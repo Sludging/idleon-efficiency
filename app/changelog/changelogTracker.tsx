@@ -1,22 +1,21 @@
 "use client";
 
 import { useEffect } from "react";
-import { useAppDataStore } from "../../lib/providers/appDataStoreProvider";
-import { useShallow } from "zustand/react/shallow";
+import { useUserPreferencesStore } from "../../lib/providers/userPreferencesStoreProvider";
 
 /**
  * Client component that marks changelogs as seen when the page is visited
  */
 export default function ChangelogTracker() {
-  const { markChangelogsSeen } = useAppDataStore(
-    useShallow((state) => ({ markChangelogsSeen: state.markChangelogsSeen }))
-  );
+  const hydrated = useUserPreferencesStore((state) => state.hydrated);
+  const markChangelogsSeen = useUserPreferencesStore((state) => state.markChangelogsSeen);
 
   useEffect(() => {
-    // Mark all changelogs as seen when the page is loaded
+    if (!hydrated) return;
+    // Mark all changelogs as seen after persisted preferences hydrate.
     markChangelogsSeen();
-  }, [markChangelogsSeen]);
+  }, [hydrated, markChangelogsSeen]);
 
   // This component doesn't render anything
   return null;
-} 
+}

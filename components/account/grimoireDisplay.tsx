@@ -6,6 +6,8 @@ import { BoneType, Grimoire, GrimoireUpgrade } from "../../data/domain/grimoire"
 import ShadowBox from "../base/ShadowBox";
 import { ComponentAndLabel } from "../base/TextAndLabel";
 import { useAppDataStore } from "../../lib/providers/appDataStoreProvider";
+import { useActiveAccountScope, useUserPreferencesStore } from "../../lib/providers/userPreferencesStoreProvider";
+import { resolveNumericWeights, toStringKeyWeights } from "../../lib/stores/userPreferencesStore";
 import { useShallow } from "zustand/react/shallow";
 import IconImage from "../base/IconImage";
 import { CircleInformation, Configure } from "grommet-icons";
@@ -18,12 +20,19 @@ import ResourceWeightModal from "./shared/ResourceWeightModal";
 import SmallButton from "../base/SmallButton";
 
 // Efficiency Section with consolidated component
-function EfficiencySection() {
+function EfficiencySection({ weights }: { weights: Record<number, number> }) {
     const { theData, lastUpdated } = useAppDataStore(useShallow(
         (state) => ({ theData: state.data.getData(), lastUpdated: state.lastUpdated })
     ));
 
     const grimoire = theData.get("grimoire") as Grimoire;
+
+    const computedResults = useMemo(() => {
+        if (!grimoire || grimoire.currentWraithDamage === 0) {
+            return new Map();
+        }
+        return grimoire.computeEfficiencyResults(weights);
+    }, [grimoire, lastUpdated, weights]);
 
     // Early return if no grimoire data or no Death Bringer
     if (!grimoire || grimoire.currentWraithDamage === 0) {
@@ -135,11 +144,11 @@ function EfficiencySection() {
 
     // Create efficiency results map including unlock path
     const efficiencyResults = new Map([
-        ['Wraith Damage', grimoire.efficiencyResults.get('Wraith Damage') || { goal: "", pathUpgrades: [], totalValue: 0, resourceCosts: {} }],
-        ['Bone Drop Rate', grimoire.efficiencyResults.get('Bone Drop Rate') || { goal: "", pathUpgrades: [], totalValue: 0, resourceCosts: {} }],
-        ['Wraith Accuracy', grimoire.efficiencyResults.get('Wraith Accuracy') || { goal: "", pathUpgrades: [], totalValue: 0, resourceCosts: {} }],
-        ['Wraith Defense', grimoire.efficiencyResults.get('Wraith Defense') || { goal: "", pathUpgrades: [], totalValue: 0, resourceCosts: {} }],
-        ['Unlock Path', grimoire.efficiencyResults.get('Cheapest Path') || { goal: "", pathUpgrades: [], totalValue: 0, resourceCosts: {} }]
+        ['Wraith Damage', computedResults.get('Wraith Damage') || { goal: "", pathUpgrades: [], totalValue: 0, resourceCosts: {} }],
+        ['Bone Drop Rate', computedResults.get('Bone Drop Rate') || { goal: "", pathUpgrades: [], totalValue: 0, resourceCosts: {} }],
+        ['Wraith Accuracy', computedResults.get('Wraith Accuracy') || { goal: "", pathUpgrades: [], totalValue: 0, resourceCosts: {} }],
+        ['Wraith Defense', computedResults.get('Wraith Defense') || { goal: "", pathUpgrades: [], totalValue: 0, resourceCosts: {} }],
+        ['Unlock Path', computedResults.get('Cheapest Path') || { goal: "", pathUpgrades: [], totalValue: 0, resourceCosts: {} }]
     ]);
 
     return (
@@ -157,9 +166,20 @@ export function GrimoireDisplay() {
     const { theData, lastUpdated } = useAppDataStore(useShallow(
         (state) => ({ theData: state.data.getData(), lastUpdated: state.lastUpdated })
     ));
+    const accountScope = useActiveAccountScope();
+    const { savedWeights, setEfficiencyWeights } = useUserPreferencesStore(useShallow((state) => ({
+        savedWeights: accountScope ? state.byAccount[accountScope]?.efficiencyWeights.grimoire : undefined,
+        setEfficiencyWeights: state.setEfficiencyWeights,
+    })));
 
     const grimoire = theData.get("grimoire") as Grimoire;
     const [isWeightModalOpen, setIsWeightModalOpen] = useState(false);
+    const [ephemeralWeights, setEphemeralWeights] = useState<Record<number, number> | undefined>(undefined);
+
+    const currentWeights = useMemo(
+        () => ephemeralWeights ?? resolveNumericWeights(savedWeights, grimoire.getDefaultResourceWeights()),
+        [ephemeralWeights, savedWeights, grimoire],
+    );
 
     // Calculate stats for summary
     const totalUpgrades = grimoire?.upgrades.length || 0;
@@ -296,7 +316,7 @@ export function GrimoireDisplay() {
                 </Box>
             </ShadowBox>
 
-            <EfficiencySection />
+            <EfficiencySection weights={currentWeights} />
 
             <EfficiencyUpgradeTable
                 upgradeData={upgradeData}
@@ -309,16 +329,22 @@ export function GrimoireDisplay() {
                 tooltipHeading="Exact Bone Count"
             />
 
-            <ResourceWeightModal<Grimoire>
-                isOpen={isWeightModalOpen}
-                onClose={() => setIsWeightModalOpen(false)}
-                onRecalculate={(weights) => {
-                    grimoire.saveResourceWeights(weights);
-                    grimoire.calculateAllEfficiencies();
-                }}
-                currentWeights={grimoire.loadResourceWeights()}
-                domain={grimoire}
-            />
+            {isWeightModalOpen && (
+                <ResourceWeightModal<Grimoire>
+                    isOpen={isWeightModalOpen}
+                    onClose={() => setIsWeightModalOpen(false)}
+                    onRecalculate={(weights) => {
+                        if (accountScope) {
+                            setEphemeralWeights(undefined);
+                            setEfficiencyWeights(accountScope, 'grimoire', toStringKeyWeights(weights));
+                        } else {
+                            setEphemeralWeights(weights);
+                        }
+                    }}
+                    currentWeights={currentWeights}
+                    domain={grimoire}
+                />
+            )}
         </Box>
     )
 } 

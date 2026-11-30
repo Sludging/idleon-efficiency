@@ -598,7 +598,6 @@ export class Compass extends Domain implements EfficiencyDomain {
     currentDustMultiplier: number = 0;
     currentTempestAccuracy: number = 0;
     currentTempestDefense: number = 0;
-    efficiencyResults: Map<string, EfficiencyPathInfo> = new Map();
 
     // Compass raw data for calculations
     medallionsCollected: any[] = [];
@@ -808,35 +807,8 @@ export class Compass extends Domain implements EfficiencyDomain {
         return (upgrade as CompassUpgrade).data.dustType; // Dust type
     }
 
-    getLocalStorageKey(): string {
-        return "idleon_efficiency_compass_resource_weights";
-    }
-
-    loadResourceWeights(): Record<number, number> {
-        if (typeof window === 'undefined') {
-            return { 0: 1.0, 1: 1.0, 2: 1.0, 3: 1.0, 4: 1.0 }; // Default weights
-        }
-
-        try {
-            const stored = localStorage.getItem(this.getLocalStorageKey());
-            if (stored) {
-                return JSON.parse(stored);
-            }
-        } catch (error) {
-            console.warn('Failed to load compass resource weights:', error);
-        }
-
-        return { 0: 1.0, 1: 1.0, 2: 1.0, 3: 1.0, 4: 1.0 }; // Default weights
-    }
-
-    saveResourceWeights(weights: Record<number, number>): void {
-        if (typeof window === 'undefined') return;
-        
-        try {
-            localStorage.setItem(this.getLocalStorageKey(), JSON.stringify(weights));
-        } catch (error) {
-            console.warn('Failed to save compass resource weights:', error);
-        }
+    getDefaultResourceWeights(): Record<number, number> {
+        return { 0: 1.0, 1: 1.0, 2: 1.0, 3: 1.0, 4: 1.0 };
     }
 
     getResourceImageData(resourceType: number): ImageData {
@@ -1251,40 +1223,35 @@ export class Compass extends Domain implements EfficiencyDomain {
     /**
      * Calculate efficiency for all supported attributes using the efficiency system
      */
-    calculateAllEfficiencies(): void {
-        const currentDamage = this.calculateTempestDamage();
-        this.currentTempestDamage = currentDamage;
-        
-        const currentDustMultiplier = this.calculateDustMultiplier();
-        this.currentDustMultiplier = currentDustMultiplier;
-        
-        const currentAccuracy = this.calculateTempestAccuracy();
-        this.currentTempestAccuracy = currentAccuracy;
-        
-        const currentDefense = this.calculateTempestDefense();
-        this.currentTempestDefense = currentDefense;
-        
+    prepareCurrentStats(): void {
+        this.currentTempestDamage = this.calculateTempestDamage();
+        this.currentDustMultiplier = this.calculateDustMultiplier();
+        this.currentTempestAccuracy = this.calculateTempestAccuracy();
+        this.currentTempestDefense = this.calculateTempestDefense();
+    }
+
+    computeEfficiencyResults(
+        resourceWeights: Record<number, number> = this.getDefaultResourceWeights(),
+    ): Map<string, EfficiencyPathInfo> {
         const engine = new EfficiencyEngine<Compass>();
         const calculators = [
             new DamageEfficiencyCalculator(),
             new DustEfficiencyCalculator(),
             new AccuracyEfficiencyCalculator(),
             new DefenseEfficiencyCalculator(),
-            // Easy to add more calculators here in the future
         ];
-        
-        // Load resource weights
-        const resourceWeights = this.loadResourceWeights();
-        
+
+        const results = new Map<string, EfficiencyPathInfo>();
         calculators.forEach(calculator => {
             const pathInfo = engine.calculateEfficiency(
-                this, 
-                calculator, 
+                this,
+                calculator,
                 100,
-                resourceWeights
+                resourceWeights,
             );
-            this.efficiencyResults.set(calculator.name, pathInfo);
+            results.set(calculator.name, pathInfo);
         });
+        return results;
     }
 
     prepareStampDoublers(eventShopOwned: boolean): void {
@@ -1471,7 +1438,7 @@ export const updateCompassDamageEfficiency = (accountData: Map<string, any>) => 
             compass.mainframeBonus122 = lab.jewels[22].getBonus();
         }
 
-        compass.calculateAllEfficiencies();
+        compass.prepareCurrentStats();
     } catch (error) {
         console.error("Failed to calculate compass efficiency:", error);
     }

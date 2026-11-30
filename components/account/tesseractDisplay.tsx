@@ -1,11 +1,13 @@
 "use client"
 
 import { Box, Text } from "grommet";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { PrismaBubbleTesseractUpgrade, Tesseract, TesseractType, TesseractUpgrade } from "../../data/domain/tesseract";
 import ShadowBox from "../base/ShadowBox";
 import { ComponentAndLabel } from "../base/TextAndLabel";
 import { useAppDataStore } from "../../lib/providers/appDataStoreProvider";
+import { useActiveAccountScope, useUserPreferencesStore } from "../../lib/providers/userPreferencesStoreProvider";
+import { resolveNumericWeights, toStringKeyWeights } from "../../lib/stores/userPreferencesStore";
 import { useShallow } from "zustand/react/shallow";
 import IconImage from "../base/IconImage";
 import TipDisplay, { TipDirection } from "../base/TipDisplay";
@@ -21,9 +23,25 @@ export function TesseractDisplay() {
     const { theData, lastUpdated } = useAppDataStore(useShallow(
         (state) => ({ theData: state.data.getData(), lastUpdated: state.lastUpdated })
     ));
+    const accountScope = useActiveAccountScope();
+    const { savedWeights, setEfficiencyWeights } = useUserPreferencesStore(useShallow((state) => ({
+        savedWeights: accountScope ? state.byAccount[accountScope]?.efficiencyWeights.tesseract : undefined,
+        setEfficiencyWeights: state.setEfficiencyWeights,
+    })));
 
     const tesseract = theData.get("tesseract") as Tesseract;
     const [isWeightModalOpen, setIsWeightModalOpen] = useState(false);
+    const [ephemeralWeights, setEphemeralWeights] = useState<Record<number, number> | undefined>(undefined);
+
+    const currentWeights = useMemo(
+        () => ephemeralWeights ?? resolveNumericWeights(savedWeights, tesseract.getDefaultResourceWeights()),
+        [ephemeralWeights, savedWeights, tesseract],
+    );
+
+    const computedResults = useMemo(
+        () => tesseract.computeEfficiencyResults(currentWeights),
+        [tesseract, lastUpdated, currentWeights],
+    );
 
     // Calculate summary stats
     const totalUpgrades = tesseract.upgrades.length;
@@ -122,11 +140,11 @@ export function TesseractDisplay() {
     // Create efficiency results map
     const defaultPathInfo = { goal: "", pathUpgrades: [], totalValue: 0, resourceCosts: {} };
     const efficiencyResults = new Map([
-        ['Unlock Path', tesseract.efficiencyResults.get('Cheapest Path') || defaultPathInfo],
-        ['Arcane Damage', tesseract.efficiencyResults.get('Arcane Damage') || defaultPathInfo],
-        ['Tachyon Drop Rate', tesseract.efficiencyResults.get('Tachyon Drop Rate') || defaultPathInfo],
-        ['Arcane Accuracy', tesseract.efficiencyResults.get('Arcane Accuracy') || defaultPathInfo],
-        ['Arcane Defense', tesseract.efficiencyResults.get('Arcane Defense') || defaultPathInfo]
+        ['Unlock Path', computedResults.get('Cheapest Path') || defaultPathInfo],
+        ['Arcane Damage', computedResults.get('Arcane Damage') || defaultPathInfo],
+        ['Tachyon Drop Rate', computedResults.get('Tachyon Drop Rate') || defaultPathInfo],
+        ['Arcane Accuracy', computedResults.get('Arcane Accuracy') || defaultPathInfo],
+        ['Arcane Defense', computedResults.get('Arcane Defense') || defaultPathInfo]
     ]);
 
     // Prepare data for filtering
@@ -258,16 +276,22 @@ export function TesseractDisplay() {
                 tooltipHeading="Exact Tachyon Count"
             />
 
-            <ResourceWeightModal
-                isOpen={isWeightModalOpen}
-                onClose={() => setIsWeightModalOpen(false)}
-                onRecalculate={(weights) => {
-                    tesseract.saveResourceWeights(weights);
-                    tesseract.calculateAllEfficiencies();
-                }}
-                currentWeights={tesseract?.loadResourceWeights() || { 0: 1.0, 1: 1.0, 2: 1.0, 3: 1.0, 4: 1.0, 5: 1.0 }}
-                domain={tesseract}
-            />
+            {isWeightModalOpen && (
+                <ResourceWeightModal
+                    isOpen={isWeightModalOpen}
+                    onClose={() => setIsWeightModalOpen(false)}
+                    onRecalculate={(weights) => {
+                        if (accountScope) {
+                            setEphemeralWeights(undefined);
+                            setEfficiencyWeights(accountScope, 'tesseract', toStringKeyWeights(weights));
+                        } else {
+                            setEphemeralWeights(weights);
+                        }
+                    }}
+                    currentWeights={currentWeights}
+                    domain={tesseract}
+                />
+            )}
         </Box>
     )
 } 

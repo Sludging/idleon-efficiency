@@ -455,7 +455,6 @@ export class Tesseract extends Domain implements EfficiencyDomain {
  currentTachyonDropRate: number = 1;
  currentArcaneAccuracy: number = 0;
  currentArcaneDefense: number = 0;
- efficiencyResults: Map<string, EfficiencyPathInfo> = new Map();
  bestArcaneCultist: Player | null = null;
  arcaneMapStatusKillCounts: (ArcaneMapStatusKillCounts | null)[] = [];
  pristineBonus22: number = 0;
@@ -618,35 +617,8 @@ export class Tesseract extends Domain implements EfficiencyDomain {
   return (upgrade as TesseractUpgrade).data.x1; // Tachyon type
  }
 
- getLocalStorageKey(): string {
-  return "idleon_efficiency_tesseract_resource_weights";
- }
-
- loadResourceWeights(): Record<number, number> {
-  if (typeof window === 'undefined') {
-   return { 0: 1.0, 1: 1.0, 2: 1.0, 3: 1.0, 4: 1.0, 5: 1.0 }; // Default weights
-  }
-
-  try {
-   const stored = localStorage.getItem(this.getLocalStorageKey());
-   if (stored) {
-    return JSON.parse(stored);
-   }
-  } catch (error) {
-   console.warn('Failed to load tesseract resource weights:', error);
-  }
-
-  return { 0: 1.0, 1: 1.0, 2: 1.0, 3: 1.0, 4: 1.0, 5: 1.0 }; // Default weights
- }
-
- saveResourceWeights(weights: Record<number, number>): void {
-  if (typeof window === 'undefined') return;
-
-  try {
-   localStorage.setItem(this.getLocalStorageKey(), JSON.stringify(weights));
-  } catch (error) {
-   console.warn('Failed to save tesseract resource weights:', error);
-  }
+ getDefaultResourceWeights(): Record<number, number> {
+  return { 0: 1.0, 1: 1.0, 2: 1.0, 3: 1.0, 4: 1.0, 5: 1.0 };
  }
 
  getNextLockedUpgrade(): EfficiencyUpgrade | null {
@@ -885,12 +857,16 @@ export class Tesseract extends Domain implements EfficiencyDomain {
   return defense;
  }
 
- calculateAllEfficiencies(): void {
+ prepareCurrentStats(): void {
   this.currentArcaneDamage = this.calculateArcaneDamage();
   this.currentTachyonDropRate = this.calculateTachyonDropRate();
   this.currentArcaneAccuracy = this.calculateArcaneAccuracy();
   this.currentArcaneDefense = this.calculateArcaneDefense();
+ }
 
+ computeEfficiencyResults(
+  resourceWeights: Record<number, number> = this.getDefaultResourceWeights(),
+ ): Map<string, EfficiencyPathInfo> {
   const engine = new EfficiencyEngine<Tesseract>();
   const calculators = [
    new DamageEfficiencyCalculator(),
@@ -900,17 +876,11 @@ export class Tesseract extends Domain implements EfficiencyDomain {
    new CheapestPathCalculator<Tesseract>(),
   ];
 
-  // Load resource weights
-  const resourceWeights = this.loadResourceWeights();
-
+  const results = new Map<string, EfficiencyPathInfo>();
   calculators.forEach(calculator => {
    let maxUpgrades = 100;
-   // If we're using the cheapest path calculator, we need to calculate the number of levels needed to reach the next unlock
    if (calculator instanceof CheapestPathCalculator) {
-    // Find the next locked item with the lowest requirement
     const nextUnlock = this.getNextLockedUpgrade();
-
-    // Calculate the number of levels needed to reach the next unlock
     maxUpgrades = nextUnlock ? Math.max(0, (nextUnlock.getUnlockRequirement?.() || 0) - this.totalTesseractLevel) : 100;
    }
 
@@ -920,8 +890,9 @@ export class Tesseract extends Domain implements EfficiencyDomain {
     maxUpgrades,
     resourceWeights
    );
-   this.efficiencyResults.set(calculator.name, pathInfo);
+   results.set(calculator.name, pathInfo);
   });
+  return results;
  }
 
  public getUpgradeBonus(upgradeId: number): number {
@@ -1015,7 +986,7 @@ export const updateTesseractEfficiency = (accountData: Map<string, any>) => {
   // Set emperor bonus 6 (Arcane Cultist Extra Tachyons)
   tesseract.emperorBonus6 = emperor.getEffectiveBonus(6);
 
-  tesseract.calculateAllEfficiencies();
+  tesseract.prepareCurrentStats();
  } catch (error) {
   console.error("Failed to calculate tesseract efficiency:", error);
  }

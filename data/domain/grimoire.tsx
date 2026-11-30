@@ -385,7 +385,6 @@ export class Grimoire extends Domain implements EfficiencyDomain {
     currentBoneDropRate: number = 0;
     currentWraithAccuracy: number = 0;
     currentWraithDefense: number = 0;
-    efficiencyResults: Map<string, EfficiencyPathInfo> = new Map();
 
     // External bonuses for calculations
     bestDeathBringer: Player | null = null;
@@ -468,35 +467,8 @@ export class Grimoire extends Domain implements EfficiencyDomain {
         return [];
     }
 
-    getLocalStorageKey(): string {
-        return "idleon_efficiency_grimoire_resource_weights";
-    }
-
-    loadResourceWeights(): Record<number, number> {
-        if (typeof window === 'undefined') {
-            return { 0: 1.0, 1: 1.0, 2: 1.0, 3: 1.0 }; // Default weights
-        }
-
-        try {
-            const stored = localStorage.getItem(this.getLocalStorageKey());
-            if (stored) {
-                return JSON.parse(stored);
-            }
-        } catch (error) {
-            console.warn('Failed to load grimoire resource weights:', error);
-        }
-
-        return { 0: 1.0, 1: 1.0, 2: 1.0, 3: 1.0 }; // Default weights
-    }
-
-    saveResourceWeights(weights: Record<number, number>): void {
-        if (typeof window === 'undefined') return;
-        
-        try {
-            localStorage.setItem(this.getLocalStorageKey(), JSON.stringify(weights));
-        } catch (error) {
-            console.warn('Failed to save grimoire resource weights:', error);
-        }
+    getDefaultResourceWeights(): Record<number, number> {
+        return { 0: 1.0, 1: 1.0, 2: 1.0, 3: 1.0 };
     }
 
     getUpgradeResourceType(upgrade: EfficiencyUpgrade): number {
@@ -768,19 +740,16 @@ export class Grimoire extends Domain implements EfficiencyDomain {
     /**
      * Calculate efficiency for all supported attributes using the efficiency system
      */
-    calculateAllEfficiencies(): void {
-        const currentDamage = this.calculateWraithDamage();
-        this.currentWraithDamage = currentDamage;
-        
-        const currentBoneDropRate = this.calculateBoneDropRate();
-        this.currentBoneDropRate = currentBoneDropRate;
-        
-        const currentAccuracy = this.calculateWraithAccuracy();
-        this.currentWraithAccuracy = currentAccuracy;
-        
-        const currentDefense = this.calculateWraithDefense();
-        this.currentWraithDefense = currentDefense;
-        
+    prepareCurrentStats(): void {
+        this.currentWraithDamage = this.calculateWraithDamage();
+        this.currentBoneDropRate = this.calculateBoneDropRate();
+        this.currentWraithAccuracy = this.calculateWraithAccuracy();
+        this.currentWraithDefense = this.calculateWraithDefense();
+    }
+
+    computeEfficiencyResults(
+        resourceWeights: Record<number, number> = this.getDefaultResourceWeights(),
+    ): Map<string, EfficiencyPathInfo> {
         const engine = new EfficiencyEngine<Grimoire>();
         const calculators = [
             new DamageEfficiencyCalculator(),
@@ -789,29 +758,24 @@ export class Grimoire extends Domain implements EfficiencyDomain {
             new DefenseEfficiencyCalculator(),
             new CheapestPathCalculator<Grimoire>(),
         ];
-        
-        // Load resource weights
-        const resourceWeights = this.loadResourceWeights();
-        
+
+        const results = new Map<string, EfficiencyPathInfo>();
         calculators.forEach(calculator => {
             let maxUpgrades = 100;
-            // If we're using the cheapest path calculator, we need to calculate the number of levels needed to reach the next unlock
             if (calculator instanceof CheapestPathCalculator) {
-                // Find the next locked item with the lowest requirement
                 const nextUnlock = this.getNextLockedUpgrade();
-
-                // Calculate the number of levels needed to reach the next unlock
                 maxUpgrades = nextUnlock ? Math.max(0, (nextUnlock.getUnlockRequirement?.() || 0) - this.totalGrimoireLevel) : 100;
             }
 
             const pathInfo = engine.calculateEfficiency(
-                this, 
-                calculator, 
+                this,
+                calculator,
                 maxUpgrades,
-                resourceWeights
+                resourceWeights,
             );
-            this.efficiencyResults.set(calculator.name, pathInfo);
+            results.set(calculator.name, pathInfo);
         });
+        return results;
     }
 
     /**
@@ -952,7 +916,7 @@ export const updateGrimoireEfficiency = (accountData: Map<string, any>) => {
         // PLACEHOLDER - need to implement later
         grimoire.gambitBonus12 = 0; // From holes system
 
-        grimoire.calculateAllEfficiencies();
+        grimoire.prepareCurrentStats();
     } catch (error) {
         console.error("Failed to calculate grimoire efficiency:", error);
     }

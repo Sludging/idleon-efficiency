@@ -9,6 +9,7 @@ import { normalizeColor } from "grommet/utils";
 import { useAuthStore } from '../../lib/providers/authStoreProvider';
 import { DataStatus } from '../../lib/stores/appDataStore';
 import { useAppDataStore } from '../../lib/providers/appDataStoreProvider';
+import { useUserPreferencesStore } from '../../lib/providers/userPreferencesStoreProvider';
 import { useShallow } from 'zustand/react/shallow'
 import TextAndLabel from '../base/TextAndLabel';
 import { UserCircleIcon } from '@phosphor-icons/react/dist/csr/UserCircle';
@@ -45,7 +46,6 @@ export const Profile = () => {
     const {
         profile,
         dataStatus,
-        hasUnseenChangelogs,
         activeFirstCharName,
     } = useAppDataStore(
         useShallow((state) => {
@@ -53,12 +53,12 @@ export const Profile = () => {
             return {
                 profile: state.profile,
                 dataStatus: state.dataStatus,
-                hasUnseenChangelogs: state.hasUnseenChangelogs,
                 activeFirstCharName: playerNames?.[0],
                 lastUpdated: state.lastUpdated,
             };
         })
     )
+    const hasUnseenChangelogs = useUserPreferencesStore((state) => state.hasUnseenChangelogs());
     const theme = useContext<ThemeType>(ThemeContext);
 
     const [profileDropDownOpen, setProfileDropDownOpen] = useState<boolean>(false);
