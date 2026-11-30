@@ -49,7 +49,7 @@ import { SourcesModel } from '../../data/domain/model/sourcesModel';
 import { Chip } from '../../data/domain/world-4/lab';
 import { AnvilWrapper } from '../../data/domain/world-1/anvil';
 import { AnvilProductProgress } from '../world-1/anvil/anvilDetails';
-import { Alerts, CardSetAlert } from '../../data/domain/alerts';
+import { Alerts, AlertType } from '../../data/domain/alerts';
 import { POExtra } from '../../data/domain/world-2/postoffice';
 import TalentDisplay from '../../components/players/TalentDisplay';
 
@@ -213,7 +213,7 @@ function MiscStats({ player, activeBubbles }: { player: Player, activeBubbles: B
     }, [theData, player]);
 
     const cardSetAlert = useMemo(() => {
-        return alerts.getPlayerAlertsOfType(player.playerID, "CardSet").pop() as CardSetAlert;
+        return alerts.getPlayerAlertsOfType(player.playerID, AlertType.CardSet).pop();
     }, [alerts, player]);
 
     const activePrayers = useMemo(() => {

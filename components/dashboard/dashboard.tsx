@@ -8,7 +8,7 @@ import IconImage from "../base/IconImage";
 import ShadowBox from "../base/ShadowBox";
 import TextAndLabel, { ComponentAndLabel } from "../base/TextAndLabel";
 import { Account, Key } from "../../data/domain/account";
-import { Alerts, AlertType, PlayerAlert, Alert } from "../../data/domain/alerts";
+import { AlertType, evaluateAlerts, type AlertInstance } from "../../data/domain/alerts";
 import { EnemyInfo } from "../../data/domain/enemies";
 import { getCoinsArray, nFormatter } from "../../data/utility";
 import TipDisplay from "../base/TipDisplay";
@@ -18,6 +18,7 @@ import { TimeDown } from "../base/TimeDisplay";
 import { Arcade } from "../../data/domain/world-2/arcade";
 import { AFKTypeEnum } from "../../data/domain/enum/aFKTypeEnum";
 import { useAppDataStore } from "../../lib/providers/appDataStoreProvider";
+import { useActiveAccountScope, useUserPreferencesStore } from "../../lib/providers/userPreferencesStoreProvider";
 import { DataStatus } from "../../lib/stores/appDataStore";
 import type { Metadata } from 'next'
 import { useShallow } from "zustand/react/shallow";
@@ -25,8 +26,6 @@ import { useShallow } from "zustand/react/shallow";
 export const metadata: Metadata = {
     title: "Dashboard",
 }
-
-const isPlayerAlert = (x: Alert): x is PlayerAlert => "player" in x
 
 function KeyDisplay({ toShow }: { toShow: Key }) {
     return (
@@ -86,14 +85,14 @@ function ActivityDisplay({ activity, count }: { activity: AFKTypeEnum, count: nu
     )
 }
 
-function AlertDisplay({ alert, iconScale = 1 }: { alert: Alert, iconScale?: number }) {
-    const getIcon = (alert: Alert) => {
-        const playerAlert = isPlayerAlert(alert);
+function AlertDisplay({ alert, iconScale = 1 }: { alert: AlertInstance, iconScale?: number }) {
+    const getIcon = (alert: AlertInstance) => {
+        const isPlayer = alert.scope === 'player';
         switch (alert.type) {
-            case AlertType.Anvil: return playerAlert ? <Tools size="medium" /> : null;
-            case AlertType.CardSet: return playerAlert ? <UserSettings size="medium" /> : null;
-            case AlertType.EmptyObolSlot: return playerAlert ? <EmptyCircle size="medium" /> : null;
-            case AlertType.Worship: return playerAlert ? <BarChart size="medium" /> : null;
+            case AlertType.Anvil: return isPlayer ? <Tools size="medium" /> : null;
+            case AlertType.CardSet: return isPlayer ? <UserSettings size="medium" /> : null;
+            case AlertType.EmptyObolSlot: return isPlayer ? <EmptyCircle size="medium" /> : null;
+            case AlertType.Worship: return isPlayer ? <BarChart size="medium" /> : null;
             default: return null;
         }
     }
@@ -109,8 +108,11 @@ function AlertDisplay({ alert, iconScale = 1 }: { alert: Alert, iconScale?: numb
     )
 }
 
-function CharacterAlerts({ alerts }: { alerts: PlayerAlert[] }) {
-    const player = alerts[0].player;
+function CharacterAlerts({ alerts }: { alerts: AlertInstance[] }) {
+    const player = alerts[0]?.player;
+    if (!player) {
+        return null;
+    }
 
     return (
         <Box background="dark-3" gap="xsmall" direction="row" align="center" pad='16px'>
@@ -124,7 +126,7 @@ function CharacterAlerts({ alerts }: { alerts: PlayerAlert[] }) {
                     </Box>
                     <Box direction="row" wrap border={{ side: 'top', color: 'grey-1', size: '1px' }} pad={{ top: 'xsmall' }}>
                         {
-                            alerts.map((alert, index) => <Box margin={{ right: 'xsmall' }} key={index}><AlertDisplay alert={alert} iconScale={0.7} /></Box>)
+                            alerts.map((alert) => <Box margin={{ right: 'xsmall' }} key={alert.id}><AlertDisplay alert={alert} iconScale={0.7} /></Box>)
                         }
                     </Box>
                 </Box>
@@ -152,19 +154,27 @@ function DashboardWidget({ children, direction = "row", wrap, heading, gridArea 
 function Dashboard() {
     const size = useContext(ResponsiveContext);
 
-    const { theData, dataStatus } = useAppDataStore(
+    const { theData, dataStatus, lastUpdated } = useAppDataStore(
         useShallow((state) => ({
             theData: state.data.getData(),
             dataStatus: state.dataStatus,
             lastUpdated: state.lastUpdated,
     })));
+    const accountScope = useActiveAccountScope();
+    const alertPreferences = useUserPreferencesStore((state) => (
+        accountScope ? state.byAccount[accountScope]?.alerts : undefined
+    ));
 
     const accountData = theData.get("account") as Account;
-    const alertData = theData.get("alerts") as Alerts;
+
+    const evaluatedAlerts = useMemo(
+        () => evaluateAlerts(theData, alertPreferences),
+        [theData, lastUpdated, alertPreferences],
+    );
 
     const playerAlerts = useMemo(() => {
-        return Object.entries(alertData.playerAlerts).filter(([_, alerts]) => alerts.length > 0)
-    }, [alertData]);
+        return Object.entries(evaluatedAlerts.playerAlerts).filter(([_, alerts]) => alerts.length > 0);
+    }, [evaluatedAlerts]);
 
     // We have a single column layout if it's a public profile, small screen, or not player alerts. Else 2 columns.
     const mainColumns = dataStatus == DataStatus.StaticData || size == "small" || playerAlerts.length == 0 ? ["100%"] : ["75%", "25%"];
@@ -303,11 +313,11 @@ function Dashboard() {
                             }
                         </DashboardWidget>
                         {
-                            alertData.generalAlerts.length > 0 && dataStatus != DataStatus.StaticData &&
+                            evaluatedAlerts.generalAlerts.length > 0 && dataStatus != DataStatus.StaticData &&
                             <DashboardWidget heading="Global Alerts" gridArea="globalAlerts">
                                 {
-                                    alertData.generalAlerts.map((alert, index) => (
-                                        <Box key={index}>
+                                    evaluatedAlerts.generalAlerts.map((alert) => (
+                                        <Box key={alert.id}>
                                             <AlertDisplay alert={alert} />
                                         </Box>
                                     ))
@@ -322,10 +332,10 @@ function Dashboard() {
                         <Heading level="3" size="medium" style={{ fontWeight: 'normal' }}>Alerts</Heading>
                         <Box>
                             {
-                                Object.entries(alertData.playerAlerts).filter(([_, alerts]) => alerts.length > 0).map(([playerID, playerAlerts]) => {
+                                playerAlerts.map(([playerID, characterAlerts]) => {
                                     return (
                                         <Box key={`alerts_${playerID}`} margin={{ bottom: 'small' }}>
-                                            <CharacterAlerts alerts={playerAlerts as PlayerAlert[]} />
+                                            <CharacterAlerts alerts={characterAlerts} />
                                         </Box>
                                     )
                                 })
