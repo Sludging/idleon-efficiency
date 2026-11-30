@@ -251,7 +251,7 @@ function Cooking() {
                             extraSections={[
                                 {
                                     heading: 'Shared account cooking speed bonuses',
-                                    contributors: cooking.cookingSpeedFactors,
+                                    contributors: cooking.getCookingSpeedFactors(isStarSignActive, silkRodeChip),
                                 },
                             ]}
                             trigger={

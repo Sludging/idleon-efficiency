@@ -1,7 +1,8 @@
 import { evaluateStatBreakdown } from '../../../data/domain/base/statBreakdown';
+import { safeJsonParse } from '../../../data/domain/cloudsave';
 import type { Player } from '../../../data/domain/player';
-import { Cooking, KitchenStatus } from '../../../data/domain/world-4/cooking';
-import { loadGameDataFromSave } from '../../utils/cloudsave-loader';
+import { Cooking, KitchenStatus, updateCooking } from '../../../data/domain/world-4/cooking';
+import { loadGameDataFromSave, loadTestSave } from '../../utils/cloudsave-loader';
 import { getTargetPlayer } from '../../utils/target-player';
 
 describe('Legacy Stat to StatBreakdown migration invariants', () => {
@@ -53,6 +54,19 @@ describe('Legacy Stat to StatBreakdown migration invariants', () => {
         expect(superChow?.operation).toBe('multiply');
         expect(triagulon?.operation).toBe('addPercent');
 
+        // Gordonius Major factor follows Star Sign and Silkrode toggles
+        const baseStarSign = cooking.cookingSpeedFactors.find(f => f.id === 'cooking.factor.starSign')!;
+        const starSignOff = cooking.getCookingSpeedFactors(false, false).find(f => f.id === 'cooking.factor.starSign')!;
+        const starSignOn = cooking.getCookingSpeedFactors(true, false).find(f => f.id === 'cooking.factor.starSign')!;
+        const starSignSilkrode = cooking.getCookingSpeedFactors(true, true).find(f => f.id === 'cooking.factor.starSign')!;
+        expect(starSignOff.active).toBe(false);
+        expect(starSignOff.currentValue).toBe(0);
+        if (baseStarSign.currentValue > 0) {
+            expect(starSignOff.potentialValue).toBe(baseStarSign.currentValue);
+        }
+        expect(starSignOn.currentValue).toBe(baseStarSign.currentValue);
+        expect(starSignSilkrode.currentValue).toBe(baseStarSign.currentValue * 2);
+
         const factorIds = new Set<string>();
         for (const factor of cooking.cookingSpeedFactors) {
             expect(Number.isFinite(factor.currentValue)).toBe(true);
@@ -60,5 +74,35 @@ describe('Legacy Stat to StatBreakdown migration invariants', () => {
             factorIds.add(factor.id);
         }
         expect(factorIds.size).toBeGreaterThan(15);
+    });
+
+    it('completes updateCooking and omits Super Chow factor when no character has the talent', () => {
+        const gameData = loadGameDataFromSave('latest');
+        const cloudSave = loadTestSave('latest');
+        const freshCooking = new Cooking('cooking');
+        freshCooking.init([], 0);
+        const rawMap = new Map<string, any>([['cooking', freshCooking]]);
+        for (const rawKey of freshCooking.getRawKeys()) {
+            rawMap.set(rawKey.key, safeJsonParse(cloudSave, rawKey.key, rawKey.default));
+        }
+        rawMap.set('OptLacc', safeJsonParse(cloudSave, 'OptLacc', []));
+        freshCooking.parse(rawMap);
+
+        const playersWithoutSuperChow = (gameData.get('players') as Player[]).map(player =>
+            Object.assign(
+                Object.create(Object.getPrototypeOf(player)),
+                player,
+                { talents: player.talents.filter(talent => talent.skillIndex !== 146) },
+            ),
+        );
+
+        const clonedData = new Map<string, any>(gameData);
+        clonedData.set('cooking', freshCooking);
+        clonedData.set('players', playersWithoutSuperChow);
+
+        expect(() => updateCooking(clonedData)).not.toThrow();
+        expect(freshCooking.cookingSpeedFactors.some(f => f.id === 'cooking.factor.superChow')).toBe(false);
+        expect(freshCooking.totalCookingSpeed.value).toBeGreaterThan(0);
+        expect(freshCooking.mealsDiscovered).toBeGreaterThan(0);
     });
 });

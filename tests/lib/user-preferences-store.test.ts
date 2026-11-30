@@ -95,21 +95,73 @@ describe('userPreferencesStore', () => {
         expect(tabC.getState().getLastProfileUploadIso('uid-b')).toBeUndefined();
     });
 
-    it('treats public-profile / null account scope as ephemeral with zero storage writes', () => {
+    it('preserves unrelated preferences across concurrent tabs on the same account and falls back to memory when storage fails', () => {
         const mem = createMemoryStorage();
-        const store = createUserPreferencesStore(mem.storage);
+        const tabA = createUserPreferencesStore(mem.storage);
+        const tabB = createUserPreferencesStore(mem.storage);
 
-        store.getState().hydrate(null);
-        const writesAfterHydrate = mem.setCalls;
+        tabA.getState().hydrate('uid-same');
+        tabB.getState().hydrate('uid-same');
 
-        store.getState().setEfficiencyWeights(null, 'grimoire', { '0': 10 });
-        store.getState().setAlertRuleMuted(null, 'global.traps.ready', true);
-        store.getState().setLastProfileUploadIso(null, '2026-11-30T00:00:00.000Z');
+        tabA.getState().setEfficiencyWeights('uid-same', 'compass', { '0': 4.5, '1': 0 });
+        // Tab B has stale memory from hydration; muting an alert must not erase Tab A's weights
+        tabB.getState().setAlertRuleMuted('uid-same', 'player.obols.empty-slots', true);
 
-        expect(mem.setCalls).toBe(0);
-        expect(writesAfterHydrate).toBe(0);
-        expect(store.getState().byAccount).toEqual({});
-        expect(store.getState().getEfficiencyWeights(null, 'grimoire', { '0': 1 })).toEqual({ '0': 1 });
+        const tabC = createUserPreferencesStore(mem.storage);
+        tabC.getState().hydrate('uid-same');
+        expect(tabC.getState().getEfficiencyWeights('uid-same', 'compass', { '0': 1, '1': 1 }))
+            .toEqual({ '0': 4.5, '1': 0 });
+        expect(tabC.getState().getAlertPreferences('uid-same').mutedRuleIds)
+            .toEqual(['player.obols.empty-slots']);
+
+        // When storage throws, updates still accumulate in memory without losing prior in-memory edits
+        const brokenStorage: StateStorage = {
+            getItem: () => { throw new Error('storage blocked'); },
+            setItem: () => { throw new Error('storage blocked'); },
+            removeItem: () => { throw new Error('storage blocked'); },
+        };
+        const memoryOnly = createUserPreferencesStore(brokenStorage);
+        memoryOnly.getState().hydrate('uid-mem');
+        memoryOnly.getState().setEfficiencyWeights('uid-mem', 'compass', { '0': 7 });
+        memoryOnly.getState().setAlertRuleMuted('uid-mem', 'global.traps.ready', true);
+        expect(memoryOnly.getState().getEfficiencyWeights('uid-mem', 'compass', { '0': 1 })).toEqual({ '0': 7 });
+        expect(memoryOnly.getState().getAlertPreferences('uid-mem').mutedRuleIds).toEqual(['global.traps.ready']);
+    });
+
+    it('keeps public-profile sessions completely write-free including changelog seen, while signed-out main site persists changelog', () => {
+        const publicMem = createMemoryStorage({
+            idleon_efficiency_changelog_seen: '0.0.1',
+        });
+        const publicStore = createUserPreferencesStore(publicMem.storage);
+
+        publicStore.getState().hydrate(null, { isPublicProfile: true });
+        publicStore.getState().setEfficiencyWeights(null, 'grimoire', { '0': 10 });
+        publicStore.getState().setAlertRuleMuted(null, 'global.traps.ready', true);
+        publicStore.getState().setLastProfileUploadIso(null, '2026-11-30T00:00:00.000Z');
+        publicStore.getState().markChangelogsSeen();
+
+        expect(publicMem.setCalls).toBe(0);
+        expect(publicStore.getState().byAccount).toEqual({});
+        expect(publicStore.getState().getEfficiencyWeights(null, 'grimoire', { '0': 1 })).toEqual({ '0': 1 });
+        if (getLatestChangelogVersion()) {
+            expect(publicStore.getState().hasUnseenChangelogs()).toBe(false);
+        }
+
+        // Signed-out main site: account writes remain no-ops, but changelog seen persists to global key
+        const signedOutMem = createMemoryStorage();
+        const signedOutStore = createUserPreferencesStore(signedOutMem.storage);
+        signedOutStore.getState().hydrate(null, { isPublicProfile: false });
+        signedOutStore.getState().setEfficiencyWeights(null, 'grimoire', { '0': 10 });
+        expect(signedOutMem.setCalls).toBe(0);
+
+        signedOutStore.getState().markChangelogsSeen();
+        if (getLatestChangelogVersion()) {
+            expect(signedOutMem.setCalls).toBe(1);
+            expect(signedOutMem.data.has(USER_PREFERENCES_GLOBAL_KEY)).toBe(true);
+            const reloaded = createUserPreferencesStore(signedOutMem.storage);
+            reloaded.getState().hydrate(null, { isPublicProfile: false });
+            expect(reloaded.getState().hasUnseenChangelogs()).toBe(false);
+        }
     });
 
     it('imports legacy localStorage keys once per account without overwriting newer values', () => {

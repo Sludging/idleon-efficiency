@@ -37,12 +37,13 @@ export interface GlobalPreferences {
 
 export interface UserPreferencesState {
     hydrated: boolean;
+    isPublicProfile: boolean;
     global: GlobalPreferences;
     byAccount: Record<string, AccountPreferences>;
 }
 
 export interface UserPreferencesActions {
-    hydrate: (accountScope: string | null) => void;
+    hydrate: (accountScope: string | null, options?: { isPublicProfile?: boolean }) => void;
     // Global (changelog)
     markChangelogsSeen: () => void;
     hasUnseenChangelogs: () => boolean;
@@ -333,16 +334,23 @@ export const createUserPreferencesStore = (
 ) => {
     const commitAccount = (
         set: (fn: (state: UserPreferencesStore) => Partial<UserPreferencesStore>) => void,
+        get: () => UserPreferencesStore,
         accountScope: string | null,
         updater: (current: AccountPreferences) => AccountPreferences,
     ) => {
         // Public profiles and signed-out sessions are ephemeral; never write to storage.
-        if (!accountScope) {
+        if (!accountScope || get().isPublicProfile) {
             return;
         }
         let nextAccount: AccountPreferences | undefined;
         set(state => {
-            const current = state.byAccount[accountScope] ?? loadAccountPreferences(storage, accountScope).prefs;
+            // Re-read the latest stored account record so concurrent tabs on the same account
+            // do not overwrite each other's unrelated preferences; fall back to memory only when
+            // no stored record is available (e.g. storage unavailable or quota-blocked).
+            const storedEnvelope = safeReadEnvelope(storage, getAccountPreferencesStorageKey(accountScope));
+            const current = storedEnvelope
+                ? loadAccountPreferences(storage, accountScope).prefs
+                : (state.byAccount[accountScope] ?? loadAccountPreferences(storage, accountScope).prefs);
             nextAccount = updater(current);
             return {
                 byAccount: {
@@ -358,33 +366,37 @@ export const createUserPreferencesStore = (
 
     return createStore<UserPreferencesStore>()((set, get) => ({
         hydrated: false,
+        isPublicProfile: false,
         global: {
             lastSeenChangelogVersion: null,
         },
         byAccount: {},
 
-        hydrate: (accountScope: string | null) => {
+        hydrate: (accountScope: string | null, options?: { isPublicProfile?: boolean }) => {
+            const isPublicProfile = options?.isPublicProfile ?? false;
+            const effectiveScope = isPublicProfile ? null : accountScope;
             const { prefs: globalPrefs, dirty: globalDirty } = loadGlobalPreferences(storage);
-            if (globalDirty && accountScope !== null) {
+            if (globalDirty && !isPublicProfile) {
                 safeWriteEnvelope(storage, USER_PREFERENCES_GLOBAL_KEY, globalPrefs);
             }
 
-            if (!accountScope) {
-                set({ hydrated: true, global: globalPrefs });
+            if (!effectiveScope) {
+                set({ hydrated: true, isPublicProfile, global: globalPrefs });
                 return;
             }
 
-            const { prefs: accountPrefs, dirty: accountDirty } = loadAccountPreferences(storage, accountScope);
+            const { prefs: accountPrefs, dirty: accountDirty } = loadAccountPreferences(storage, effectiveScope);
             if (accountDirty) {
-                safeWriteEnvelope(storage, getAccountPreferencesStorageKey(accountScope), accountPrefs);
+                safeWriteEnvelope(storage, getAccountPreferencesStorageKey(effectiveScope), accountPrefs);
             }
 
             set(state => ({
                 hydrated: true,
+                isPublicProfile,
                 global: globalPrefs,
                 byAccount: {
                     ...state.byAccount,
-                    [accountScope]: accountPrefs,
+                    [effectiveScope]: accountPrefs,
                 },
             }));
         },
@@ -394,13 +406,16 @@ export const createUserPreferencesStore = (
             if (!latestVersion) {
                 return;
             }
+            const isPublicProfile = get().isPublicProfile;
             const nextGlobal: GlobalPreferences = {
                 ...get().global,
                 lastSeenChangelogVersion: latestVersion,
                 legacyChangelogMigrated: true,
             };
             set({ global: nextGlobal });
-            safeWriteEnvelope(storage, USER_PREFERENCES_GLOBAL_KEY, nextGlobal);
+            if (!isPublicProfile) {
+                safeWriteEnvelope(storage, USER_PREFERENCES_GLOBAL_KEY, nextGlobal);
+            }
         },
 
         hasUnseenChangelogs: () => {
@@ -431,7 +446,7 @@ export const createUserPreferencesStore = (
             if (!normalized) {
                 return;
             }
-            commitAccount(set, accountScope, current => ({
+            commitAccount(set, get, accountScope, current => ({
                 ...current,
                 efficiencyWeights: {
                     ...current.efficiencyWeights,
@@ -448,7 +463,7 @@ export const createUserPreferencesStore = (
         },
 
         setAlertRuleMuted: (accountScope, ruleId, muted) => {
-            commitAccount(set, accountScope, current => {
+            commitAccount(set, get, accountScope, current => {
                 const next = new Set(current.alerts.mutedRuleIds);
                 if (muted) next.add(ruleId);
                 else next.delete(ruleId);
@@ -460,7 +475,7 @@ export const createUserPreferencesStore = (
         },
 
         setAlertKeyMuted: (accountScope, dedupeKey, muted) => {
-            commitAccount(set, accountScope, current => {
+            commitAccount(set, get, accountScope, current => {
                 const next = new Set(current.alerts.mutedAlertKeys);
                 if (muted) next.add(dedupeKey);
                 else next.delete(dedupeKey);
@@ -472,7 +487,7 @@ export const createUserPreferencesStore = (
         },
 
         setAlertPlayerExcluded: (accountScope, playerId, excluded) => {
-            commitAccount(set, accountScope, current => {
+            commitAccount(set, get, accountScope, current => {
                 const next = new Set(current.alerts.excludedPlayerIds);
                 if (excluded) next.add(playerId);
                 else next.delete(playerId);
@@ -484,7 +499,7 @@ export const createUserPreferencesStore = (
         },
 
         setAlertThreshold: (accountScope, ruleId, value) => {
-            commitAccount(set, accountScope, current => {
+            commitAccount(set, get, accountScope, current => {
                 const thresholds = { ...current.alerts.thresholds };
                 if (value === undefined || !Number.isFinite(value)) {
                     delete thresholds[ruleId];
@@ -499,14 +514,14 @@ export const createUserPreferencesStore = (
         },
 
         setHideInfoTier: (accountScope, hide) => {
-            commitAccount(set, accountScope, current => ({
+            commitAccount(set, get, accountScope, current => ({
                 ...current,
                 alerts: { ...current.alerts, hideInfoTier: hide },
             }));
         },
 
         resetAlertPreferences: (accountScope) => {
-            commitAccount(set, accountScope, current => ({
+            commitAccount(set, get, accountScope, current => ({
                 ...current,
                 alerts: cloneDefaultAlertPreferences(),
             }));
@@ -520,14 +535,14 @@ export const createUserPreferencesStore = (
         },
 
         setLastProfileUploadIso: (accountScope, iso) => {
-            commitAccount(set, accountScope, current => ({
+            commitAccount(set, get, accountScope, current => ({
                 ...current,
                 lastProfileUploadIso: iso,
             }));
         },
 
         clearAccountPreferences: (accountScope) => {
-            if (!accountScope) {
+            if (!accountScope || get().isPublicProfile) {
                 return;
             }
             set(state => {

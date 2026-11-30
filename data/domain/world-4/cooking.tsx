@@ -1108,6 +1108,28 @@ export class Cooking extends Domain {
         return silkrodeBonus ? this.totalCookingSpeedWithSilkrodeBreakdown : this.totalCookingSpeed;
     }
 
+    getCookingSpeedFactors = (starSignEquipped: boolean, silkrodeBonus: boolean): BreakdownContributor[] => {
+        return this.cookingSpeedFactors.map(contributor => {
+            if (contributor.id !== 'cooking.factor.starSign') {
+                return contributor;
+            }
+            const baseBonus = contributor.currentValue;
+            if (!starSignEquipped) {
+                return percentContributor(contributor.id, contributor.label, 0, {
+                    sourceDomain: contributor.sourceDomain,
+                    active: false,
+                    potentialValue: baseBonus > 0 ? baseBonus : undefined,
+                    gate: baseBonus > 0 ? 'Gordonius Major not equipped' : undefined,
+                });
+            }
+            const activeBonus = silkrodeBonus ? baseBonus * 2 : baseBonus;
+            return percentContributor(contributor.id, contributor.label, activeBonus, {
+                sourceDomain: contributor.sourceDomain,
+                active: activeBonus > 0,
+            });
+        });
+    }
+
     getZerkerBonus = () => {
         return this.bestBerserker?.talents.find(talent => talent.skillIndex == 148)?.getBonus(false, false, true) ?? 0;
     }
@@ -1579,7 +1601,9 @@ export const updateCooking = (data: Map<string, any>) => {
     cooking.cookingSpeedFactors = [
         percentContributor('cooking.factor.bloodMarrow', `Blood Marrow (Level ${bestBloodMarrowTalent?.level ?? 0})`, bestBloodMarrowTalent?.getBonus() ?? 0, { sourceDomain: 'talents' }),
         multiplierContributor('cooking.factor.cropScientist', 'Crop Scientist', Math.max(1, cookingSpeedParameters.cropScientistBonus), { sourceDomain: 'farming' }),
-        multiplierContributor('cooking.factor.superChow', `Super Chow (Level ${bestApocalypseChowTalent.level})`, Math.max(1, cookingSpeedParameters.superChowBonus), { sourceDomain: 'talents' }),
+        ...(bestApocalypseChowTalent
+            ? [multiplierContributor('cooking.factor.superChow', `Super Chow (Level ${bestApocalypseChowTalent.level})`, Math.max(1, cookingSpeedParameters.superChowBonus), { sourceDomain: 'talents' })]
+            : []),
         percentContributor('cooking.factor.votes', 'Voting Bonus', cookingSpeedParameters.votingBonus13, { sourceDomain: 'votes' }),
         multiplierContributor('cooking.factor.vault', 'Kitchen Dream-mare (Vault)', 1 + upgradeVaultBonus / 100, { sourceDomain: 'upgradeVault' }),
         percentContributor('cooking.factor.burnedMarshmallow', `Burned Marshmallow (Farming Lv. ${cookingSpeedParameters.farmingLevel})`, cookingSpeedParameters.meal63Bonus * Math.ceil((cookingSpeedParameters.farmingLevel + 1) / 50), { sourceDomain: 'cooking' }),

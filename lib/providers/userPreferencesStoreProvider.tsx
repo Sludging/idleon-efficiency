@@ -20,11 +20,12 @@ export const UserPreferencesStoreProvider = ({
 }: UserPreferencesStoreProviderProps) => {
     const [store] = useState(() => createUserPreferencesStore());
     const userUid = useAuthStore(state => state.user?.uid ?? null);
-    const activeScope = !isSubDomain() ? userUid : null;
 
     useEffect(() => {
-        store.getState().hydrate(activeScope);
-    }, [store, activeScope]);
+        const publicProfile = isSubDomain();
+        const activeScope = !publicProfile ? userUid : null;
+        store.getState().hydrate(activeScope, { isPublicProfile: publicProfile });
+    }, [store, userUid]);
 
     return (
         <UserPreferencesStoreContext.Provider value={store}>
