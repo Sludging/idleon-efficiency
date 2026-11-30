@@ -13,6 +13,6 @@
 - **Use competitor (IdleonToolbox) for content reference.** Learn which information and imagery help players. Take layout, navigation, and styling from our website.
 - **Show comparisons when they matter.** Offer character selection when values differ meaningfully. Avoid controls that only repeat identical results.
 - **Prefer useful game descriptions.** Use genuine game descriptions when they help the player’s task. Omit invented tutorials, lengthy mechanic explanations, and internal terminology.
-- **Keep navigation local.** Avoid cross-content deep links. Preserve the user’s scroll position when changing tabs.
+- **Keep navigation local.** Avoid cross-content deep links on ordinary feature pages. Preserve the user’s scroll position when changing tabs. Global triage and discovery pages (Dashboard, Account Bonus Explorer, Character Matrix) are an explicit exception and may provide direct one-hop links to an owning feature page.
 - **Keep inactive content readable.** Distinguish active content with restrained emphasis rather than heavy dimming. Distinguish locked, incomplete, and completed states.
 - **Show the value of unobtained rewards.** Show what a source provides when obtained, not its current zero contribution.
