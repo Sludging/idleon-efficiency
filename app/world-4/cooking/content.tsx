@@ -238,6 +238,9 @@ function Cooking() {
     }
 
     const hasColliderBonus = (theData.get("collider") as AtomCollider).atoms[8].level > 0;
+    const cookingFactors = cooking.getCookingSpeedFactors(isStarSignActive, silkRodeChip);
+    const sharedMultipliers = cookingFactors.filter(factor => factor.operation === 'multiply');
+    const sharedAdditiveBonuses = cookingFactors.filter(factor => factor.operation !== 'multiply');
 
     return (
         <Box>
@@ -250,8 +253,12 @@ function Cooking() {
                             breakdown={cooking.getTotalCookingSpeedBreakdown(isStarSignActive, silkRodeChip)}
                             extraSections={[
                                 {
-                                    heading: 'Shared account cooking speed bonuses',
-                                    contributors: cooking.getCookingSpeedFactors(isStarSignActive, silkRodeChip),
+                                    heading: 'Shared multipliers',
+                                    contributors: sharedMultipliers,
+                                },
+                                {
+                                    heading: 'Shared additive bonuses',
+                                    contributors: sharedAdditiveBonuses,
                                 },
                             ]}
                             trigger={

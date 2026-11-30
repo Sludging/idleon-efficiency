@@ -1,8 +1,9 @@
 "use client"
 
-import { Box, Button, CheckBox, Layer, Text, TextInput } from "grommet";
+import { Box, Button, Layer, Text, TextInput } from "grommet";
 import { Close } from "grommet-icons";
-import { useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import styled from "styled-components";
 import {
     flattenTransparentContributors,
     groupBreakdownForDisplay,
@@ -17,6 +18,7 @@ import TipDisplay, { TipDirection } from "./TipDisplay";
 export interface BreakdownExtraSection {
     readonly heading: string;
     readonly contributors: readonly BreakdownContributor[];
+    readonly preserveOrder?: boolean;
 }
 
 export interface BreakdownDisplayProps {
@@ -38,7 +40,31 @@ export interface BreakdownDisplayProps {
     extraSections?: readonly BreakdownExtraSection[];
 }
 
+type SourceFilterMode = 'active' | 'unlockable' | 'all';
+
 const COMPACT_TOOLTIP_MAX_ROWS = 12;
+
+const ScrollableLedgerBody = styled(Box)`
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #6B747F #1B1D24;
+
+    &::-webkit-scrollbar {
+        width: 8px;
+    }
+    &::-webkit-scrollbar-track {
+        background: #1B1D24;
+    }
+    &::-webkit-scrollbar-thumb {
+        background-color: #6B747F;
+        border-radius: 4px;
+    }
+    &::-webkit-scrollbar-thumb:hover {
+        background-color: #BEC2CC;
+    }
+`;
 
 export function formatBreakdownValue(breakdown: StatBreakdown): string {
     const prefix = breakdown.prefix ?? '';
@@ -103,15 +129,17 @@ function hasActionableInactiveValue(contributor: BreakdownContributor): boolean 
     return false;
 }
 
-function isZeroWithoutPotential(contributor: BreakdownContributor): boolean {
-    return !contributor.active && !hasActionableInactiveValue(contributor);
+function contributorCategoryRank(contributor: BreakdownContributor): 0 | 1 | 2 {
+    if (contributor.active) return 0;
+    if (hasActionableInactiveValue(contributor)) return 1;
+    return 2;
 }
 
-function filterContributors(
+function filterAndSortContributors(
     contributors: readonly BreakdownContributor[],
-    showInactive: boolean,
-    includeZeroScaling: boolean,
+    filterMode: SourceFilterMode,
     searchQuery: string,
+    preserveOrder: boolean,
 ): BreakdownContributor[] {
     const normalizedQuery = searchQuery.trim().toLowerCase();
 
@@ -127,45 +155,73 @@ function filterContributors(
 
     const visible = contributors.filter(contributor => {
         if (!matchesSearch(contributor)) return false;
-        if (contributor.active) return true;
-        if (!showInactive) return false;
-        if (hasActionableInactiveValue(contributor)) return true;
-        return includeZeroScaling;
+        const rank = contributorCategoryRank(contributor);
+        if (filterMode === 'active') return rank === 0;
+        if (filterMode === 'unlockable') return rank <= 1;
+        return true;
     });
 
-    // Present active contributors first, then dimmed unlockable/capped sources, then 0/1x sources.
+    if (preserveOrder) {
+        return visible;
+    }
+
+    // Predictable order across the site:
+    // 1. Active sources by largest contribution descending
+    // 2. Dimmed unlockable/capped sources by largest potential/cap descending
+    // 3. Zero-bonus sources (in All mode) alphabetically
     return [...visible].sort((left, right) => {
-        const rank = (item: BreakdownContributor) => {
-            if (item.active) return 0;
-            if (hasActionableInactiveValue(item)) return 1;
-            return 2;
-        };
-        return rank(left) - rank(right);
+        const leftRank = contributorCategoryRank(left);
+        const rightRank = contributorCategoryRank(right);
+        if (leftRank !== rightRank) {
+            return leftRank - rightRank;
+        }
+        if (leftRank === 0) {
+            if (right.currentValue !== left.currentValue) {
+                return right.currentValue - left.currentValue;
+            }
+        } else if (leftRank === 1) {
+            const leftGain = left.potentialValue ?? left.cap ?? 0;
+            const rightGain = right.potentialValue ?? right.cap ?? 0;
+            if (rightGain !== leftGain) {
+                return rightGain - leftGain;
+            }
+        }
+        return left.label.localeCompare(right.label);
     });
 }
 
-function countHiddenZeroScaling(
+function summarizeSourceCounts(
     groups: readonly DisplayBreakdownGroup[],
     extraSections?: readonly BreakdownExtraSection[],
-): number {
-    let count = 0;
-    for (const group of groups) {
-        for (const contributor of group.contributors) {
-            if (isZeroWithoutPotential(contributor)) {
-                count += 1;
-            }
+): { activeCount: number; unlockableCount: number; zeroCount: number; totalCount: number } {
+    let activeCount = 0;
+    let unlockableCount = 0;
+    let zeroCount = 0;
+
+    const tally = (list: readonly BreakdownContributor[]) => {
+        for (const contributor of list) {
+            const rank = contributorCategoryRank(contributor);
+            if (rank === 0) activeCount += 1;
+            else if (rank === 1) unlockableCount += 1;
+            else zeroCount += 1;
         }
+    };
+
+    for (const group of groups) {
+        tally(group.contributors);
     }
     if (extraSections) {
         for (const section of extraSections) {
-            for (const contributor of flattenTransparentContributors(section.contributors)) {
-                if (isZeroWithoutPotential(contributor)) {
-                    count += 1;
-                }
-            }
+            tally(flattenTransparentContributors(section.contributors));
         }
     }
-    return count;
+
+    return {
+        activeCount,
+        unlockableCount,
+        zeroCount,
+        totalCount: activeCount + unlockableCount + zeroCount,
+    };
 }
 
 function ContributorRow({
@@ -173,15 +229,13 @@ function ContributorRow({
     depth = 0,
     layout = 'compact',
     breakdownFormat,
-    showInactive = true,
-    includeZeroScaling = false,
+    filterMode = 'unlockable',
 }: {
     contributor: BreakdownContributor;
     depth?: number;
     layout?: 'compact' | 'ledger';
     breakdownFormat?: StatBreakdown['format'];
-    showInactive?: boolean;
-    includeZeroScaling?: boolean;
+    filterMode?: SourceFilterMode;
 }) {
     const isInactive = !contributor.active;
     const showingCapAsValue = isInactive && contributor.potentialValue === undefined && contributor.cap !== undefined;
@@ -202,7 +256,7 @@ function ContributorRow({
     const metaSuffix = metaParts.length > 0 ? ` · ${metaParts.join(' · ')}` : '';
 
     const visibleChildren = contributor.components && contributor.components.length > 0
-        ? filterContributors(flattenTransparentContributors(contributor.components), showInactive, includeZeroScaling, '')
+        ? filterAndSortContributors(flattenTransparentContributors(contributor.components), filterMode, '', false)
         : [];
 
     if (layout === 'ledger') {
@@ -240,8 +294,7 @@ function ContributorRow({
                                 depth={depth + 1}
                                 layout="ledger"
                                 breakdownFormat={breakdownFormat}
-                                showInactive={showInactive}
-                                includeZeroScaling={includeZeroScaling}
+                                filterMode={filterMode}
                             />
                         ))}
                     </Box>
@@ -268,8 +321,7 @@ function ContributorRow({
                             depth={depth + 1}
                             layout="compact"
                             breakdownFormat={breakdownFormat}
-                            showInactive={showInactive}
-                            includeZeroScaling={includeZeroScaling}
+                            filterMode={filterMode}
                         />
                     ))}
                 </Box>
@@ -282,34 +334,32 @@ function BreakdownSections({
     groups,
     extraSections,
     breakdownFormat,
-    showInactive,
-    includeZeroScaling,
+    filterMode,
     searchQuery,
     layout,
 }: {
     groups: readonly DisplayBreakdownGroup[];
     extraSections?: readonly BreakdownExtraSection[];
     breakdownFormat: StatBreakdown['format'];
-    showInactive: boolean;
-    includeZeroScaling: boolean;
+    filterMode: SourceFilterMode;
     searchQuery: string;
     layout: 'compact' | 'ledger';
 }) {
     const visibleGroups = groups
         .map(group => ({
             ...group,
-            visibleContributors: filterContributors(group.contributors, showInactive, includeZeroScaling, searchQuery),
+            visibleContributors: filterAndSortContributors(group.contributors, filterMode, searchQuery, group.preserveOrder),
         }))
         .filter(group => group.visibleContributors.length > 0);
 
     const visibleExtraSections = (extraSections ?? [])
         .map(section => ({
             ...section,
-            visibleContributors: filterContributors(
+            visibleContributors: filterAndSortContributors(
                 flattenTransparentContributors(section.contributors),
-                showInactive,
-                includeZeroScaling,
+                filterMode,
                 searchQuery,
+                section.preserveOrder ?? false,
             ),
         }))
         .filter(section => section.visibleContributors.length > 0);
@@ -344,8 +394,7 @@ function BreakdownSections({
                             contributor={contributor}
                             layout={layout}
                             breakdownFormat={breakdownFormat}
-                            showInactive={showInactive}
-                            includeZeroScaling={includeZeroScaling}
+                            filterMode={filterMode}
                         />
                     ))}
                 </Box>
@@ -355,8 +404,8 @@ function BreakdownSections({
                     key={section.heading}
                     flex={false}
                     gap="xxsmall"
-                    pad={{ top: 'xsmall' }}
-                    border={layout === 'compact' ? { side: 'top', color: 'grey-1' } : undefined}
+                    pad={{ top: 'xsmall', bottom: layout === 'ledger' ? 'xsmall' : undefined }}
+                    border={layout === 'compact' ? { side: 'top', color: 'grey-1' } : { side: 'bottom', color: 'grey-1' }}
                 >
                     <Text size={layout === 'ledger' ? 'small' : 'xsmall'} weight="bold">{section.heading}</Text>
                     {section.visibleContributors.map(contributor => (
@@ -365,8 +414,7 @@ function BreakdownSections({
                             contributor={contributor}
                             layout={layout}
                             breakdownFormat={breakdownFormat}
-                            showInactive={showInactive}
-                            includeZeroScaling={includeZeroScaling}
+                            filterMode={filterMode}
                         />
                     ))}
                 </Box>
@@ -379,12 +427,12 @@ function SummaryTooltipBody({
     groups,
     extraSections,
     breakdownFormat,
-    meaningfulRowCount,
+    visibleDefaultCount,
 }: {
     groups: readonly DisplayBreakdownGroup[];
     extraSections?: readonly BreakdownExtraSection[];
     breakdownFormat: StatBreakdown['format'];
-    meaningfulRowCount: number;
+    visibleDefaultCount: number;
 }) {
     return (
         <Box flex={false} gap="xxsmall">
@@ -403,9 +451,37 @@ function SummaryTooltipBody({
                 );
             })}
             <Text size="xsmall" style={{ opacity: 0.7, marginTop: '4px' }}>
-                Click to inspect all {meaningfulRowCount} sources
+                Click to inspect all {visibleDefaultCount} sources
             </Text>
         </Box>
+    );
+}
+
+function FilterPill({
+    label,
+    active,
+    onClick,
+}: {
+    label: string;
+    active: boolean;
+    onClick: () => void;
+}) {
+    return (
+        <Button
+            plain
+            onClick={onClick}
+            style={{
+                padding: '4px 10px',
+                borderRadius: '4px',
+                backgroundColor: active ? '#0376E3' : '#1B1D24',
+                color: active ? '#efefef' : '#BEC2CC',
+                border: active ? '1px solid #0376E3' : '1px solid #30333A',
+                fontSize: '12px',
+                lineHeight: '16px',
+            }}
+        >
+            {label}
+        </Button>
     );
 }
 
@@ -420,39 +496,61 @@ export default function BreakdownDisplay({
     formatDisplayValue,
     extraSections,
 }: BreakdownDisplayProps) {
-    const [dialogOpen, setDialogOpen] = useState(false);
-    const [dialogShowInactive, setDialogShowInactive] = useState(showInactive);
-    const [includeZeroScaling, setIncludeZeroScaling] = useState(false);
-    const [searchQuery, setSearchQuery] = useState('');
-
     const displayGroups = useMemo(() => groupBreakdownForDisplay(breakdown), [breakdown]);
+    const counts = useMemo(() => summarizeSourceCounts(displayGroups, extraSections), [displayGroups, extraSections]);
 
-    const meaningfulRowCount = useMemo(() => {
+    const defaultFilterMode: SourceFilterMode = showInactive && counts.unlockableCount > 0 ? 'unlockable' : 'active';
+    const [dialogOpen, setDialogOpen] = useState(false);
+    const [filterMode, setFilterMode] = useState<SourceFilterMode>(defaultFilterMode);
+    const [searchQuery, setSearchQuery] = useState('');
+    const [canScrollDown, setCanScrollDown] = useState(false);
+    const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
+
+    const visibleDefaultCount = defaultFilterMode === 'unlockable'
+        ? counts.activeCount + counts.unlockableCount
+        : counts.activeCount;
+
+    const visibleDialogRowCount = useMemo(() => {
         let count = 0;
         for (const group of displayGroups) {
-            count += filterContributors(group.contributors, showInactive, false, '').length;
+            count += filterAndSortContributors(group.contributors, filterMode, searchQuery, group.preserveOrder).length;
         }
         if (extraSections) {
             for (const section of extraSections) {
-                count += filterContributors(flattenTransparentContributors(section.contributors), showInactive, false, '').length;
+                count += filterAndSortContributors(
+                    flattenTransparentContributors(section.contributors),
+                    filterMode,
+                    searchQuery,
+                    section.preserveOrder ?? false,
+                ).length;
             }
         }
         return count;
-    }, [displayGroups, extraSections, showInactive]);
+    }, [displayGroups, extraSections, filterMode, searchQuery]);
 
-    const hiddenZeroCount = useMemo(
-        () => countHiddenZeroScaling(displayGroups, extraSections),
-        [displayGroups, extraSections],
-    );
-
-    const totalContributorCount = useMemo(() => {
-        let count = 0;
-        for (const group of displayGroups) count += group.contributors.length;
-        if (extraSections) {
-            for (const section of extraSections) count += flattenTransparentContributors(section.contributors).length;
+    const updateScrollCue = useCallback(() => {
+        if (!scrollEl) {
+            return;
         }
-        return count;
-    }, [displayGroups, extraSections]);
+        const remaining = scrollEl.scrollHeight - scrollEl.clientHeight - scrollEl.scrollTop;
+        setCanScrollDown(remaining > 6);
+    }, [scrollEl]);
+
+    useEffect(() => {
+        if (!dialogOpen || !scrollEl) {
+            return;
+        }
+        const frame = requestAnimationFrame(updateScrollCue);
+        if (typeof ResizeObserver === 'undefined') {
+            return () => cancelAnimationFrame(frame);
+        }
+        const observer = new ResizeObserver(updateScrollCue);
+        observer.observe(scrollEl);
+        return () => {
+            cancelAnimationFrame(frame);
+            observer.disconnect();
+        };
+    }, [dialogOpen, scrollEl, filterMode, searchQuery, visibleDialogRowCount, updateScrollCue]);
 
     if (mode === 'inline') {
         return (
@@ -460,20 +558,20 @@ export default function BreakdownDisplay({
                 groups={displayGroups}
                 extraSections={extraSections}
                 breakdownFormat={breakdown.format}
-                showInactive={showInactive}
-                includeZeroScaling={false}
+                filterMode={defaultFilterMode}
                 searchQuery=""
                 layout="ledger"
             />
         );
     }
 
-    const useDialog = mode === 'dialog' || (mode === 'auto' && meaningfulRowCount > COMPACT_TOOLTIP_MAX_ROWS);
+    const useDialog = mode === 'dialog' || (mode === 'auto' && visibleDefaultCount > COMPACT_TOOLTIP_MAX_ROWS);
     const heading = `${breakdown.name}${breakdown.max !== undefined ? ` (Max: ${breakdown.max}${breakdown.suffix ?? ''})` : ''}`;
     const displayValue = formatDisplayValue ? formatDisplayValue(breakdown) : formatBreakdownValue(breakdown);
 
     const openDialog = () => {
         setSearchQuery('');
+        setFilterMode(defaultFilterMode);
         setDialogOpen(true);
     };
 
@@ -484,6 +582,8 @@ export default function BreakdownDisplay({
             openDialog();
         }
     };
+
+    const hasFilterChoices = counts.unlockableCount > 0 || counts.zeroCount > 0;
 
     const triggerContent = trigger ? (
         useDialog ? (
@@ -534,15 +634,14 @@ export default function BreakdownDisplay({
                                 groups={displayGroups}
                                 extraSections={extraSections}
                                 breakdownFormat={breakdown.format}
-                                meaningfulRowCount={meaningfulRowCount}
+                                visibleDefaultCount={visibleDefaultCount}
                             />
                         ) : (
                             <BreakdownSections
                                 groups={displayGroups}
                                 extraSections={extraSections}
                                 breakdownFormat={breakdown.format}
-                                showInactive={showInactive}
-                                includeZeroScaling={false}
+                                filterMode={defaultFilterMode}
                                 searchQuery=""
                                 layout="compact"
                             />
@@ -584,56 +683,85 @@ export default function BreakdownDisplay({
                             />
                         </Box>
 
-                        <Box
-                            direction="row"
-                            wrap
-                            align="center"
-                            justify="between"
-                            gap="small"
-                            pad={{ vertical: 'xsmall' }}
-                            border={{ side: 'horizontal', color: 'grey-1' }}
-                            flex={false}
-                        >
-                            <Box direction="row" wrap align="center" gap="medium">
-                                <CheckBox
-                                    checked={dialogShowInactive}
-                                    onChange={(e) => setDialogShowInactive(e.target.checked)}
-                                    label={<Text size="xsmall">Show unobtained</Text>}
-                                />
-                                {dialogShowInactive && hiddenZeroCount > 0 && (
-                                    <CheckBox
-                                        checked={includeZeroScaling}
-                                        onChange={(e) => setIncludeZeroScaling(e.target.checked)}
-                                        label={<Text size="xsmall">Show 0 / ×1 scaling ({hiddenZeroCount})</Text>}
-                                    />
+                        {(hasFilterChoices || counts.totalCount > 15) && (
+                            <Box
+                                direction="row"
+                                wrap
+                                align="center"
+                                justify="between"
+                                gap="small"
+                                pad={{ vertical: 'xsmall' }}
+                                border={{ side: 'horizontal', color: 'grey-1' }}
+                                flex={false}
+                            >
+                                <Box direction="row" wrap align="center" gap="xsmall">
+                                    {hasFilterChoices && (
+                                        <FilterPill
+                                            label={`Active (${counts.activeCount})`}
+                                            active={filterMode === 'active'}
+                                            onClick={() => setFilterMode('active')}
+                                        />
+                                    )}
+                                    {counts.unlockableCount > 0 && (
+                                        <FilterPill
+                                            label={`+ Unlockable (${counts.activeCount + counts.unlockableCount})`}
+                                            active={filterMode === 'unlockable'}
+                                            onClick={() => setFilterMode('unlockable')}
+                                        />
+                                    )}
+                                    {counts.zeroCount > 0 && (
+                                        <FilterPill
+                                            label={`All (${counts.totalCount})`}
+                                            active={filterMode === 'all'}
+                                            onClick={() => setFilterMode('all')}
+                                        />
+                                    )}
+                                </Box>
+                                {counts.totalCount > 15 && (
+                                    <Box width={{ min: '180px', max: '240px' }}>
+                                        <TextInput
+                                            size="xsmall"
+                                            placeholder="Filter sources…"
+                                            value={searchQuery}
+                                            onChange={(e) => setSearchQuery(e.target.value)}
+                                        />
+                                    </Box>
                                 )}
                             </Box>
-                            {totalContributorCount > 15 && (
-                                <Box width={{ min: '180px', max: '240px' }}>
-                                    <TextInput
-                                        size="xsmall"
-                                        placeholder="Filter sources…"
-                                        value={searchQuery}
-                                        onChange={(e) => setSearchQuery(e.target.value)}
-                                    />
-                                </Box>
-                            )}
-                        </Box>
+                        )}
 
-                        <Box
-                            pad={{ right: 'xsmall' }}
-                            flex="grow"
-                            style={{ minHeight: 0, overflowY: 'auto' }}
+                        <ScrollableLedgerBody
+                            ref={setScrollEl}
+                            data-breakdown-scroll-body
+                            onScroll={updateScrollCue}
+                            pad={{ right: 'small', bottom: 'xsmall' }}
                         >
                             <BreakdownSections
                                 groups={displayGroups}
                                 extraSections={extraSections}
                                 breakdownFormat={breakdown.format}
-                                showInactive={dialogShowInactive}
-                                includeZeroScaling={includeZeroScaling}
+                                filterMode={filterMode}
                                 searchQuery={searchQuery}
                                 layout="ledger"
                             />
+                        </ScrollableLedgerBody>
+
+                        <Box
+                            direction="row"
+                            justify="between"
+                            align="center"
+                            pad={{ top: 'xsmall' }}
+                            border={{ side: 'top', color: 'grey-1' }}
+                            flex={false}
+                        >
+                            <Text size="xsmall" color="accent-2">
+                                Showing {visibleDialogRowCount} of {counts.totalCount} sources · Sorted by largest contribution
+                            </Text>
+                            {canScrollDown && (
+                                <Text size="xsmall" color="brand" data-breakdown-scroll-cue>
+                                    Scroll for more ↓
+                                </Text>
+                            )}
                         </Box>
                     </Box>
                 </Layer>

@@ -49,6 +49,8 @@ export type PoolKind =
 export interface PoolDisplayGroup {
     readonly id: string;
     readonly label: string;
+    /** When true, UI preserves natural/index order instead of sorting by largest contribution. */
+    readonly preserveOrder?: boolean;
 }
 
 export interface ContributionPool {
@@ -303,6 +305,7 @@ export interface DisplayBreakdownGroup {
     readonly contributors: readonly BreakdownContributor[];
     readonly activeCount: number;
     readonly combinedValue: number;
+    readonly preserveOrder: boolean;
 }
 
 /**
@@ -317,6 +320,7 @@ export function groupBreakdownForDisplay(
         id: string;
         label: string;
         contributors: BreakdownContributor[];
+        preserveOrder: boolean;
     }>();
 
     for (const pool of breakdown.pools) {
@@ -326,10 +330,13 @@ export function groupBreakdownForDisplay(
         }
         const groupId = pool.displayGroup?.id ?? pool.id;
         const groupLabel = pool.displayGroup?.label ?? pool.label;
+        const poolPreserveOrder = pool.displayGroup?.preserveOrder ?? (pool.kind === 'base');
         let bucket = groupsById.get(groupId);
         if (!bucket) {
-            bucket = { id: groupId, label: groupLabel, contributors: [] };
+            bucket = { id: groupId, label: groupLabel, contributors: [], preserveOrder: poolPreserveOrder };
             groupsById.set(groupId, bucket);
+        } else if (poolPreserveOrder) {
+            bucket.preserveOrder = true;
         }
         bucket.contributors.push(...flattened);
     }
@@ -365,6 +372,7 @@ export function groupBreakdownForDisplay(
             contributors: bucket.contributors,
             activeCount: activeContributors.length,
             combinedValue,
+            preserveOrder: bucket.preserveOrder,
         });
     }
 
