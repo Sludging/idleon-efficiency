@@ -1,27 +1,59 @@
 'use client'
 
 import Link from 'next/link';
-import { Box, Button, Text } from 'grommet';
-import { Close, EmptyCircle, FormNextLink, Tools, UserSettings, BarChart } from 'grommet-icons';
+import { useMemo, useState } from 'react';
+import { Box, Button, Select, Text } from 'grommet';
+import {
+    BarChart,
+    Close,
+    EmptyCircle,
+    FormDown,
+    FormUp,
+    Tools,
+    UserSettings,
+} from 'grommet-icons';
 import styled from 'styled-components';
 import {
     AlertType,
     type AlertInstance,
     type AlertSeverity,
     type AlertTier,
+    type AlertWorld,
 } from '../../data/domain/alerts';
-import type { Player } from '../../data/domain/player';
+import type { ImageData } from '../../data/domain/imageData';
 import IconImage from '../base/IconImage';
-import ShadowBox from '../base/ShadowBox';
-import TipDisplay from '../base/TipDisplay';
+import RoundedShadowBox from '../base/RoundedShadowBox';
+import TabButton from '../base/TabButton';
+import {
+    buildCharacterLedger,
+    buildLedgerEntries,
+    type CharacterLedgerGroup,
+    type LedgerEntry,
+} from './alertPresenter';
 
-const TierHeader = styled(Box)`
-    position: relative;
-    z-index: 1;
-    box-shadow: 0 3px 6px rgba(0, 0, 0, 0.18);
+export type DashboardLedgerTab = 'all' | 'wasting' | 'ready' | 'characters';
+
+const WORLD_OPTIONS: readonly ('All worlds' | AlertWorld)[] = [
+    'All worlds',
+    'Account',
+    'W1',
+    'W2',
+    'W3',
+    'W4',
+    'W5',
+    'W6',
+    'W7',
+];
+
+const WorldSelect = styled(Select)`
+    height: 32px;
+    min-height: 32px;
+    font-size: 12px;
 `;
 
-const AlertRow = styled(Box)`
+const GroupBand = styled(Box)`
+    padding: 8px 18px;
+    background: #181A20;
     border-top: 1px solid #30333A;
 
     &:first-child {
@@ -29,397 +61,681 @@ const AlertRow = styled(Box)`
     }
 `;
 
-const RouteLink = styled(Link)`
-    color: #BEC2CC;
-    text-decoration: none;
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    font-size: 12px;
-    padding: 3px 8px;
-    border-radius: 4px;
-    border: 1px solid #30333A;
-    background: #1B1D24;
-    white-space: nowrap;
+const GroupLabel = styled.span<{ $tone: 'wasting' | 'ready' }>`
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: ${props => (props.$tone === 'wasting' ? '#FF3E82' : '#7BC0FF')};
+`;
+
+const LedgerRowShell = styled(Box)<{ $accent?: string }>`
+    position: relative;
+    border-top: 1px solid rgba(48, 51, 58, 0.72);
+    border-left: 3px solid ${props => props.$accent ?? 'transparent'};
+    transition: background-color 120ms ease;
+
+    &:first-child {
+        border-top: none;
+    }
 
     &:hover {
-        color: #efefef;
-        border-color: #0376E3;
+        background: #232730;
+    }
+
+    &:hover .ledger-mute-btn,
+    &:focus-within .ledger-mute-btn {
+        opacity: 0.9;
     }
 `;
 
-const BreakdownChip = styled(Box)`
-    background: #1B1C22;
-    border: 1px solid #30333A;
-    border-radius: 4px;
-    padding: 2px 8px;
+const RowLink = styled(Link)`
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: 1 1 0%;
+    min-width: 0;
+    text-decoration: none;
+    color: inherit;
+    padding: 11px 8px 11px 15px;
+
+    &:hover .ledger-headline {
+        color: #ffffff;
+    }
 `;
 
-const CountBadge = styled.span<{ $tone: 'wasting' | 'ready' }>`
-    display: inline-flex;
+const RowStaticButton = styled.button`
+    display: flex;
     align-items: center;
-    justify-content: center;
-    padding: 1px 7px;
-    border-radius: 4px;
-    font-size: 12px;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    background: ${props => (props.$tone === 'wasting' ? 'rgba(255, 62, 130, 0.18)' : 'rgba(3, 118, 227, 0.2)')};
-    color: ${props => (props.$tone === 'wasting' ? '#FF3E82' : '#7BC0FF')};
-    border: 1px solid ${props => (props.$tone === 'wasting' ? 'rgba(255, 62, 130, 0.4)' : 'rgba(3, 118, 227, 0.45)')};
+    gap: 12px;
+    flex: 1 1 0%;
+    min-width: 0;
+    background: transparent;
+    border: none;
+    padding: 11px 8px 11px 15px;
+    text-align: left;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+
+    &:hover .ledger-headline {
+        color: #ffffff;
+    }
 `;
 
-const WorldTag = styled.span`
-    display: inline-flex;
+const RowStaticDiv = styled.div`
+    display: flex;
     align-items: center;
-    padding: 1px 6px;
-    border-radius: 3px;
-    font-size: 11px;
+    gap: 12px;
+    flex: 1 1 0%;
+    min-width: 0;
+    padding: 11px 8px 11px 15px;
+`;
+
+const MetricText = styled.span<{ $tone: 'critical' | 'warning' | 'ready' }>`
+    font-size: 13px;
     font-weight: 500;
-    color: #BEC2CC;
-    background: #22252B;
-    border: 1px solid #30333A;
-`;
-
-const SeverityDot = styled.span<{ $severity: AlertSeverity }>`
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
     flex-shrink: 0;
-    background: ${props => {
-        switch (props.$severity) {
-            case 'critical':
-                return '#FF3E82';
-            case 'warning':
-                return '#ffc142';
-            default:
-                return '#6B747F';
-        }
+    color: ${props => {
+        if (props.$tone === 'critical') return '#FF5C96';
+        if (props.$tone === 'warning') return '#F2C15A';
+        return '#D8DCE6';
     }};
 `;
 
-const ChipLink = styled(Link)`
-    color: #efefef;
+const SubtleIconButton = styled(Button)`
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 4px;
+    color: #8A93A2;
+    transition: opacity 120ms ease, color 120ms ease, background-color 120ms ease;
+
+    &:hover {
+        color: #efefef;
+        background: rgba(255, 255, 255, 0.06);
+    }
+`;
+
+const QuietMuteButton = styled(SubtleIconButton)`
+    opacity: 0.3;
+`;
+
+const SubList = styled(Box)`
+    background: #181A20;
+    border-top: 1px solid rgba(48, 51, 58, 0.55);
+    padding: 4px 16px 8px 54px;
+`;
+
+const SubRow = styled(Box)`
+    min-height: 32px;
+    border-top: 1px solid rgba(48, 51, 58, 0.35);
+
+    &:first-child {
+        border-top: none;
+    }
+
+    &:hover .sub-mute-btn,
+    &:focus-within .sub-mute-btn {
+        opacity: 0.9;
+    }
+`;
+
+const SubLink = styled(Link)`
+    color: #D8DCE6;
     text-decoration: none;
     display: inline-flex;
     align-items: center;
-    gap: 3px;
+    gap: 8px;
+    min-width: 0;
 
     &:hover {
         color: #7BC0FF;
     }
 `;
 
-const MuteButton = styled(Button)`
-    padding: 3px;
-    border-radius: 4px;
-    color: #6B747F;
+const HideRuleLink = styled.button`
+    background: transparent;
+    border: none;
+    padding: 4px 0 2px;
+    color: #8A93A2;
+    font-size: 11px;
+    font-family: inherit;
+    cursor: pointer;
 
     &:hover {
         color: #efefef;
-        background: #22252B;
+        text-decoration: underline;
     }
 `;
 
-function FallbackAlertIcon({ alert }: { alert: AlertInstance }) {
-    const isPlayer = alert.scope === 'player';
-    switch (alert.type) {
+const CharacterRowShell = styled(Box)`
+    border-top: 1px solid rgba(48, 51, 58, 0.72);
+    padding: 12px 18px;
+
+    &:first-child {
+        border-top: none;
+    }
+`;
+
+const CharacterIssueRow = styled(Box)`
+    min-height: 28px;
+
+    &:hover .char-mute-btn,
+    &:focus-within .char-mute-btn {
+        opacity: 0.9;
+    }
+`;
+
+const InlineIssueLink = styled(Link)`
+    color: #D8DCE6;
+    text-decoration: none;
+    font-size: 13px;
+
+    &:hover {
+        color: #7BC0FF;
+    }
+`;
+
+function fitIconScale(icon: ImageData, maxSize: number): number {
+    const largest = Math.max(icon.width || maxSize, icon.height || maxSize);
+    return Math.min(1, maxSize / largest);
+}
+
+function EntryIcon({
+    icon,
+    fallbackType,
+    size = 26,
+}: {
+    icon?: ImageData;
+    fallbackType?: AlertType;
+    size?: number;
+}) {
+    if (icon) {
+        return (
+            <Box width={`${size}px`} height={`${size}px`} align="center" justify="center" flex={false}>
+                <IconImage data={icon} scale={fitIconScale(icon, size)} />
+            </Box>
+        );
+    }
+
+    let fallback = null;
+    switch (fallbackType) {
         case AlertType.Anvil:
-            return isPlayer ? <Tools size="small" color="accent-2" /> : null;
+            fallback = <Tools size="small" color="accent-2" />;
+            break;
         case AlertType.CardSet:
-            return isPlayer ? <UserSettings size="small" color="accent-2" /> : null;
+            fallback = <UserSettings size="small" color="accent-2" />;
+            break;
         case AlertType.EmptyObolSlot:
-            return isPlayer ? <EmptyCircle size="small" color="accent-2" /> : null;
+            fallback = <EmptyCircle size="small" color="accent-2" />;
+            break;
         case AlertType.Worship:
-            return isPlayer ? <BarChart size="small" color="accent-2" /> : null;
+            fallback = <BarChart size="small" color="accent-2" />;
+            break;
         default:
-            return null;
+            break;
     }
-}
-
-function GlobalAlertItemRow({
-    alert,
-    tier,
-    onMuteKey,
-}: {
-    alert: AlertInstance;
-    tier: AlertTier;
-    onMuteKey?: (dedupeKey: string) => void;
-}) {
-    const iconScale = alert.icon
-        ? Math.min(1, 32 / Math.max(alert.icon.width, alert.icon.height, 1))
-        : 1;
 
     return (
-        <AlertRow
-            direction="row"
-            align="start"
-            justify="between"
-            gap="small"
-            pad={{ horizontal: 'medium', vertical: 'small' }}
-        >
-            <Box direction="row" align="start" gap="small" style={{ minWidth: 0, flex: '1 1 0%' }}>
-                <Box
-                    width="34px"
-                    height="34px"
-                    align="center"
-                    justify="center"
-                    flex={false}
-                    margin={{ top: '2px' }}
+        <Box width={`${size}px`} height={`${size}px`} align="center" justify="center" flex={false}>
+            {fallback}
+        </Box>
+    );
+}
+
+function getRowAccent(tier: AlertTier, severity: AlertSeverity): string | undefined {
+    if (tier !== 'wasting') return undefined;
+    if (severity === 'critical') return '#FF3E82';
+    if (severity === 'warning') return '#E0A43B';
+    return '#4A5160';
+}
+
+function getMetricTone(tier: AlertTier, severity: AlertSeverity): 'critical' | 'warning' | 'ready' {
+    if (tier === 'wasting' && severity === 'critical') return 'critical';
+    if (tier === 'wasting' && severity === 'warning') return 'warning';
+    return 'ready';
+}
+
+function LedgerRow({
+    entry,
+    expanded,
+    onToggleExpand,
+    onMuteKey,
+    onMuteRule,
+}: {
+    entry: LedgerEntry;
+    expanded: boolean;
+    onToggleExpand: (key: string) => void;
+    onMuteKey: (dedupeKey: string) => void;
+    onMuteRule: (ruleId: string) => void;
+}) {
+    const hasDetails = entry.items.length > 0;
+    const accent = getRowAccent(entry.tier, entry.severity);
+    const metricTone = getMetricTone(entry.tier, entry.severity);
+
+    const content = (
+        <>
+            <EntryIcon icon={entry.icon} fallbackType={entry.fallbackIconType} size={26} />
+            <Box flex style={{ minWidth: 0 }}>
+                <Text
+                    className="ledger-headline"
+                    size="small"
+                    weight={500}
+                    style={{ lineHeight: '20px', color: '#ECEEF2' }}
+                    truncate
                 >
-                    {alert.icon ? (
-                        <IconImage data={alert.icon} scale={iconScale} />
-                    ) : (
-                        <FallbackAlertIcon alert={alert} />
-                    )}
-                </Box>
-                <Box gap="xxsmall" style={{ minWidth: 0, flex: '1 1 0%' }}>
-                    <Box direction="row" align="center" gap="xsmall" wrap>
-                        <SeverityDot $severity={alert.severity} />
-                        <Text size="small" weight="bold">
-                            {alert.title}
-                        </Text>
-                        {typeof alert.count === 'number' && alert.count > 0 && (
-                            <CountBadge $tone={tier}>{alert.count}</CountBadge>
-                        )}
-                        {alert.world && <WorldTag>{alert.world}</WorldTag>}
-                    </Box>
-                    {alert.text && (
-                        <Text size="xsmall" color="accent-2">
-                            {alert.text}
-                        </Text>
-                    )}
-                    {alert.breakdown && alert.breakdown.length > 0 && (
-                        <Box direction="row" gap="xsmall" wrap margin={{ top: 'xxsmall' }}>
-                            {alert.breakdown.map((entry, index) => {
-                                const chipScale = entry.icon
-                                    ? Math.min(1, 18 / Math.max(entry.icon.width, entry.icon.height, 1))
-                                    : 1;
-                                return (
-                                    <BreakdownChip
-                                        key={`${alert.id}:b:${index}`}
-                                        direction="row"
-                                        align="center"
-                                        gap="xxsmall"
-                                    >
-                                        {entry.icon && (
-                                            <IconImage data={entry.icon} scale={chipScale} />
-                                        )}
-                                        <Text size="xsmall" weight={500}>
-                                            {entry.label}
-                                        </Text>
-                                        {entry.detail && (
-                                            <Text size="xsmall" color="accent-2">
-                                                {entry.detail}
-                                            </Text>
-                                        )}
-                                    </BreakdownChip>
-                                );
-                            })}
-                        </Box>
-                    )}
-                </Box>
-            </Box>
-
-            <Box direction="row" align="center" gap="xsmall" flex={false}>
-                {alert.targetRoute && (
-                    <RouteLink href={alert.targetRoute} prefetch={false}>
-                        Open
-                        <FormNextLink size="small" color="accent-2" />
-                    </RouteLink>
-                )}
-                {onMuteKey && (
-                    <TipDisplay heading="Mute this alert" body="Re-enable anytime from Configure." size="small">
-                        <MuteButton
-                            plain
-                            icon={<Close size="12px" />}
-                            a11yTitle={`Mute ${alert.title}`}
-                            onClick={() => onMuteKey(alert.dedupeKey)}
-                        />
-                    </TipDisplay>
+                    {entry.headline}
+                </Text>
+                {entry.detail && (
+                    <Text
+                        size="xsmall"
+                        color="accent-2"
+                        style={{ lineHeight: '17px', opacity: 0.86 }}
+                        truncate
+                    >
+                        {entry.detail}
+                    </Text>
                 )}
             </Box>
-        </AlertRow>
+            {entry.metric && <MetricText $tone={metricTone}>{entry.metric}</MetricText>}
+        </>
     );
-}
-
-interface CharacterGroup {
-    readonly player: Player;
-    readonly alerts: AlertInstance[];
-}
-
-function groupPlayerAlerts(alerts: readonly AlertInstance[]): CharacterGroup[] {
-    const byPlayer = new Map<number, CharacterGroup>();
-    for (const alert of alerts) {
-        if (alert.scope !== 'player' || alert.playerId === undefined || !alert.player) continue;
-        const existing = byPlayer.get(alert.playerId);
-        if (existing) {
-            existing.alerts.push(alert);
-        } else {
-            byPlayer.set(alert.playerId, { player: alert.player, alerts: [alert] });
-        }
-    }
-    return Array.from(byPlayer.values()).sort((left, right) => left.player.playerID - right.player.playerID);
-}
-
-function CharacterAlertsGroup({
-    groups,
-    tier,
-    onMuteKey,
-}: {
-    groups: readonly CharacterGroup[];
-    tier: AlertTier;
-    onMuteKey?: (dedupeKey: string) => void;
-}) {
-    if (groups.length === 0) return null;
 
     return (
-        <AlertRow pad={{ horizontal: 'medium', vertical: 'small' }} gap="xsmall">
-            <Box direction="row" align="center" justify="between">
-                <Text size="xsmall" weight="bold" color="accent-2">
-                    {tier === 'wasting' ? 'Character issues' : 'Character actions ready'} ({groups.length})
-                </Text>
-                <RouteLink href="/players" prefetch={false}>
-                    Players
-                    <FormNextLink size="small" color="accent-2" />
-                </RouteLink>
+        <LedgerRowShell $accent={accent}>
+            <Box direction="row" align="center" pad={{ right: 'small' }} gap="xxsmall">
+                {entry.targetRoute ? (
+                    <RowLink href={entry.targetRoute}>{content}</RowLink>
+                ) : hasDetails ? (
+                    <RowStaticButton type="button" onClick={() => onToggleExpand(entry.key)}>
+                        {content}
+                    </RowStaticButton>
+                ) : (
+                    <RowStaticDiv>{content}</RowStaticDiv>
+                )}
+
+                {hasDetails && (
+                    <SubtleIconButton
+                        plain
+                        title={expanded ? 'Collapse details' : 'Show details'}
+                        aria-label={expanded ? `Collapse ${entry.headline}` : `Expand ${entry.headline}`}
+                        onClick={() => onToggleExpand(entry.key)}
+                        icon={expanded ? <FormUp size="small" /> : <FormDown size="small" />}
+                    />
+                )}
+
+                {entry.muteKey && (
+                    <QuietMuteButton
+                        className="ledger-mute-btn"
+                        plain
+                        title={`Mute ${entry.headline}`}
+                        aria-label={`Mute ${entry.headline}`}
+                        onClick={() => onMuteKey(entry.muteKey!)}
+                        icon={<Close size="12px" />}
+                    />
+                )}
             </Box>
-            <Box gap="xsmall">
-                {groups.map(({ player, alerts }) => (
-                    <Box
-                        key={`char_group_${tier}_${player.playerID}`}
-                        background="dark-3"
-                        border={{ color: 'grey-1' }}
-                        round="4px"
-                        pad={{ horizontal: 'small', vertical: 'xsmall' }}
-                        direction="row"
-                        align="center"
-                        gap="small"
-                        wrap
-                    >
-                        <Box direction="row" align="center" gap="xsmall" width={{ min: '132px' }} flex={false}>
-                            <IconImage data={player.getClassImageData()} scale={0.65} />
-                            <Text size="small" weight="bold" truncate>
-                                {player.playerName}
-                            </Text>
+
+            {hasDetails && expanded && (
+                <SubList>
+                    {entry.items.map(sub => {
+                        const rowTarget = sub.targetRoute;
+                        const labelNode = (
+                            <Box direction="row" align="center" gap="xsmall" style={{ minWidth: 0 }}>
+                                {sub.icon && (
+                                    <Box width="18px" height="18px" align="center" justify="center" flex={false}>
+                                        <IconImage data={sub.icon} scale={fitIconScale(sub.icon, 18)} />
+                                    </Box>
+                                )}
+                                <Text size="xsmall" style={{ color: '#D8DCE6' }} truncate>
+                                    {sub.label}
+                                </Text>
+                            </Box>
+                        );
+
+                        const subMuteLabel = sub.detail
+                            ? `Mute ${sub.detail} for ${sub.label}`
+                            : `Mute ${entry.headline} for ${sub.label}`;
+
+                        return (
+                            <SubRow
+                                key={sub.key}
+                                direction="row"
+                                align="center"
+                                justify="between"
+                                gap="small"
+                                pad={{ vertical: 'xxsmall' }}
+                            >
+                                <Box flex style={{ minWidth: 0 }}>
+                                    {rowTarget ? (
+                                        <SubLink href={rowTarget}>{labelNode}</SubLink>
+                                    ) : (
+                                        labelNode
+                                    )}
+                                </Box>
+                                <Box direction="row" align="center" gap="xsmall" flex={false}>
+                                    {sub.detail && (
+                                        <Text
+                                            size="xsmall"
+                                            color="accent-2"
+                                            style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}
+                                        >
+                                            {sub.detail}
+                                        </Text>
+                                    )}
+                                    {sub.muteKey && (
+                                        <QuietMuteButton
+                                            className="sub-mute-btn"
+                                            plain
+                                            title={subMuteLabel}
+                                            aria-label={subMuteLabel}
+                                            onClick={() => onMuteKey(sub.muteKey!)}
+                                            icon={<Close size="11px" />}
+                                        />
+                                    )}
+                                </Box>
+                            </SubRow>
+                        );
+                    })}
+
+                    {entry.muteRuleId && (
+                        <Box direction="row" justify="end" pad={{ top: 'xxsmall' }}>
+                            <HideRuleLink
+                                type="button"
+                                onClick={() => onMuteRule(entry.muteRuleId!)}
+                            >
+                                Disable “{entry.headline}” rule
+                            </HideRuleLink>
                         </Box>
-                        <Box direction="row" align="center" gap="xsmall" wrap flex="grow">
-                            {alerts.map(alert => {
-                                const iconScale = alert.icon
-                                    ? Math.min(1, 20 / Math.max(alert.icon.width, alert.icon.height, 1))
-                                    : 1;
-                                const chipLabel = alert.text
-                                    ? `${alert.title}: ${alert.text}`
-                                    : alert.title;
-                                return (
-                                    <BreakdownChip
-                                        key={alert.id}
-                                        direction="row"
-                                        align="center"
-                                        gap="xxsmall"
-                                    >
-                                        <SeverityDot $severity={alert.severity} />
-                                        {alert.icon ? (
-                                            <IconImage data={alert.icon} scale={iconScale} />
-                                        ) : (
-                                            <FallbackAlertIcon alert={alert} />
-                                        )}
-                                        {alert.targetRoute && alert.targetRoute !== '/players' ? (
-                                            <ChipLink href={alert.targetRoute} prefetch={false}>
-                                                <Text size="xsmall">{chipLabel}</Text>
-                                                <FormNextLink size="12px" color="accent-2" />
-                                            </ChipLink>
-                                        ) : (
-                                            <Text size="xsmall">{chipLabel}</Text>
-                                        )}
-                                        {onMuteKey && (
-                                            <MuteButton
-                                                plain
-                                                icon={<Close size="10px" />}
-                                                a11yTitle={`Mute ${alert.title} for ${player.playerName}`}
-                                                onClick={() => onMuteKey(alert.dedupeKey)}
-                                            />
-                                        )}
-                                    </BreakdownChip>
-                                );
-                            })}
-                        </Box>
-                    </Box>
-                ))}
-            </Box>
-        </AlertRow>
+                    )}
+                </SubList>
+            )}
+        </LedgerRowShell>
     );
 }
 
-export interface AlertTriageSectionProps {
-    tier: AlertTier;
-    title: string;
-    subtitle: string;
-    emptyText: string;
-    alerts: readonly AlertInstance[];
-    onMuteKey?: (dedupeKey: string) => void;
+function CharacterLedgerView({
+    groups,
+    includedCharacters,
+    worldFilter,
+    onMuteKey,
+}: {
+    groups: readonly CharacterLedgerGroup[];
+    includedCharacters: number;
+    worldFilter: 'All worlds' | AlertWorld;
+    onMuteKey: (dedupeKey: string) => void;
+}) {
+    if (groups.length === 0) {
+        return (
+            <Box pad="large" align="center">
+                <Text size="small" color="accent-2">
+                    {worldFilter === 'All worlds'
+                        ? 'No character alerts right now.'
+                        : `No character alerts in ${worldFilter}.`}
+                </Text>
+            </Box>
+        );
+    }
+
+    const clearCount = Math.max(0, includedCharacters - groups.length);
+    const scopeSuffix = worldFilter === 'All worlds' ? '' : ` in ${worldFilter}`;
+
+    return (
+        <Box>
+            {groups.map(group => (
+                <CharacterRowShell key={group.playerId} gap="xsmall">
+                    <Box direction="row" align="center" justify="between" gap="small">
+                        <Box direction="row" align="center" gap="small" style={{ minWidth: 0 }}>
+                            {group.player && (
+                                <Box width="24px" height="24px" align="center" justify="center" flex={false}>
+                                    <IconImage
+                                        data={group.player.getClassImageData()}
+                                        scale={fitIconScale(group.player.getClassImageData(), 24)}
+                                    />
+                                </Box>
+                            )}
+                            <Link href="/players" style={{ textDecoration: 'none', color: '#ECEEF2' }}>
+                                <Text size="small" weight={500}>
+                                    {group.playerName}
+                                </Text>
+                            </Link>
+                        </Box>
+                        <Text
+                            size="xsmall"
+                            color={group.wastingCount > 0 ? 'accent-1' : 'accent-2'}
+                            style={{ fontVariantNumeric: 'tabular-nums' }}
+                        >
+                            {group.items.length} {group.items.length === 1 ? 'item' : 'items'}
+                        </Text>
+                    </Box>
+
+                    <Box pad={{ left: '36px' }} gap="xxsmall">
+                        {group.items.map(item => (
+                            <CharacterIssueRow
+                                key={item.key}
+                                direction="row"
+                                align="center"
+                                justify="between"
+                                gap="small"
+                            >
+                                <Box direction="row" align="center" gap="xsmall" flex style={{ minWidth: 0 }}>
+                                    <EntryIcon icon={item.icon} fallbackType={item.fallbackIconType} size={18} />
+                                    {item.targetRoute ? (
+                                        <InlineIssueLink href={item.targetRoute}>
+                                            {item.label}
+                                            {item.detail ? ` — ${item.detail}` : ''}
+                                        </InlineIssueLink>
+                                    ) : (
+                                        <Text size="small" style={{ color: '#D8DCE6' }}>
+                                            {item.label}
+                                            {item.detail ? ` — ${item.detail}` : ''}
+                                        </Text>
+                                    )}
+                                </Box>
+                                <QuietMuteButton
+                                    className="char-mute-btn"
+                                    plain
+                                    title={`Mute ${item.label} for ${group.playerName}`}
+                                    aria-label={`Mute ${item.label} for ${group.playerName}`}
+                                    onClick={() => onMuteKey(item.dedupeKey)}
+                                    icon={<Close size="11px" />}
+                                />
+                            </CharacterIssueRow>
+                        ))}
+                    </Box>
+                </CharacterRowShell>
+            ))}
+
+            {clearCount > 0 && (
+                <Box
+                    pad={{ horizontal: '18px', vertical: 'small' }}
+                    border={{ side: 'top', color: 'grey-1' }}
+                >
+                    <Text size="xsmall" color="accent-2">
+                        {clearCount} other {clearCount === 1 ? 'character has' : 'characters have'} no active alerts{scopeSuffix}.
+                    </Text>
+                </Box>
+            )}
+        </Box>
+    );
+}
+
+interface AlertTriageSectionProps {
+    wastingAlerts: readonly AlertInstance[];
+    readyAlerts: readonly AlertInstance[];
+    includedCharacters: number;
+    activeTab: DashboardLedgerTab;
+    onTabChange: (tab: DashboardLedgerTab) => void;
+    worldFilter: 'All worlds' | AlertWorld;
+    onWorldFilterChange: (world: 'All worlds' | AlertWorld) => void;
+    onMuteKey: (dedupeKey: string) => void;
+    onMuteRule: (ruleId: string) => void;
 }
 
 export default function AlertTriageSection({
-    tier,
-    title,
-    subtitle,
-    emptyText,
-    alerts,
+    wastingAlerts,
+    readyAlerts,
+    includedCharacters,
+    activeTab,
+    onTabChange,
+    worldFilter,
+    onWorldFilterChange,
     onMuteKey,
+    onMuteRule,
 }: AlertTriageSectionProps) {
-    const globalAlerts = alerts.filter(alert => alert.scope === 'global');
-    const playerGroups = groupPlayerAlerts(alerts);
-    const totalCount = alerts.length;
+    const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
+
+    const toggleExpand = (key: string) => {
+        setExpandedKeys(prev => ({ ...prev, [key]: !prev[key] }));
+    };
+
+    const allWastingEntries = useMemo(() => buildLedgerEntries(wastingAlerts), [wastingAlerts]);
+    const allReadyEntries = useMemo(() => buildLedgerEntries(readyAlerts), [readyAlerts]);
+
+    const filteredWasting = useMemo(
+        () => (worldFilter === 'All worlds' ? allWastingEntries : allWastingEntries.filter(e => e.world === worldFilter)),
+        [allWastingEntries, worldFilter],
+    );
+    const filteredReady = useMemo(
+        () => (worldFilter === 'All worlds' ? allReadyEntries : allReadyEntries.filter(e => e.world === worldFilter)),
+        [allReadyEntries, worldFilter],
+    );
+
+    const allAlerts = useMemo(
+        () => [...wastingAlerts, ...readyAlerts],
+        [wastingAlerts, readyAlerts],
+    );
+    const characterGroups = useMemo(() => {
+        const scoped = worldFilter === 'All worlds'
+            ? allAlerts
+            : allAlerts.filter(alert => alert.world === worldFilter);
+        return buildCharacterLedger(scoped);
+    }, [allAlerts, worldFilter]);
+
+    const showWasting = activeTab === 'all' || activeTab === 'wasting';
+    const showReady = activeTab === 'all' || activeTab === 'ready';
+    const visibleCount = (showWasting ? filteredWasting.length : 0) + (showReady ? filteredReady.length : 0);
 
     return (
-        <ShadowBox
-            background="dark-1"
-            border={{ color: 'grey-1' }}
-            overflow="hidden"
-        >
-            <TierHeader
-                background="grey-1"
-                pad={{ horizontal: 'medium', vertical: 'small' }}
-                direction="row"
-                align="center"
-                justify="between"
-                gap="small"
-            >
-                <Box direction="row" align="center" gap="small">
-                    <Text size="small" weight="bold">
-                        {title}
-                    </Text>
-                    <CountBadge $tone={tier}>{totalCount}</CountBadge>
-                </Box>
-                <Text size="xsmall" color="accent-2">
-                    {subtitle}
-                </Text>
-            </TierHeader>
-
-            {totalCount === 0 ? (
-                <Box pad={{ horizontal: 'medium', vertical: 'small' }}>
-                    <Text size="small" color="accent-2">
-                        {emptyText}
-                    </Text>
-                </Box>
-            ) : (
-                <Box>
-                    {globalAlerts.map(alert => (
-                        <GlobalAlertItemRow
-                            key={alert.id}
-                            alert={alert}
-                            tier={tier}
-                            onMuteKey={onMuteKey}
-                        />
-                    ))}
-                    <CharacterAlertsGroup
-                        groups={playerGroups}
-                        tier={tier}
-                        onMuteKey={onMuteKey}
+        <Box gap="small">
+            <Box direction="row" align="center" justify="between" wrap gap="small">
+                <Box direction="row" align="center" gap="xsmall" wrap>
+                    <TabButton
+                        text="Action Queue"
+                        isActive={activeTab === 'all'}
+                        clickHandler={() => onTabChange('all')}
+                    />
+                    <TabButton
+                        text="Wasting"
+                        isActive={activeTab === 'wasting'}
+                        clickHandler={() => onTabChange('wasting')}
+                    />
+                    <TabButton
+                        text="Ready"
+                        isActive={activeTab === 'ready'}
+                        clickHandler={() => onTabChange('ready')}
+                    />
+                    <TabButton
+                        text="By Character"
+                        isActive={activeTab === 'characters'}
+                        clickHandler={() => onTabChange('characters')}
                     />
                 </Box>
-            )}
-        </ShadowBox>
+
+                <Box width="128px" flex={false}>
+                    <WorldSelect
+                        aria-label="Filter alerts by world"
+                        options={[...WORLD_OPTIONS]}
+                        value={worldFilter}
+                        onChange={({ option }) => onWorldFilterChange(option)}
+                        size="small"
+                    />
+                </Box>
+            </Box>
+
+            <RoundedShadowBox background="dark-1" overflow="hidden">
+                {activeTab === 'characters' ? (
+                    <CharacterLedgerView
+                        groups={characterGroups}
+                        includedCharacters={includedCharacters}
+                        worldFilter={worldFilter}
+                        onMuteKey={onMuteKey}
+                    />
+                ) : visibleCount === 0 ? (
+                    <Box pad="large" align="center">
+                        <Text size="small" color="accent-2">
+                            {worldFilter === 'All worlds'
+                                ? activeTab === 'wasting'
+                                    ? 'Nothing is currently capped, draining, or blocked.'
+                                    : activeTab === 'ready'
+                                        ? 'No pending claims or unspent points.'
+                                        : 'Everything is caught up.'
+                                : `No alerts in ${worldFilter}.`}
+                        </Text>
+                    </Box>
+                ) : (
+                    <Box>
+                        {showWasting && filteredWasting.length > 0 && (
+                            <Box>
+                                {activeTab === 'all' && (
+                                    <GroupBand direction="row" align="center" justify="between">
+                                        <GroupLabel $tone="wasting">Wasting &amp; Blocking</GroupLabel>
+                                        {worldFilter !== 'All worlds' && (
+                                            <Text size="xsmall" color="accent-2" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                                                {filteredWasting.length}
+                                            </Text>
+                                        )}
+                                    </GroupBand>
+                                )}
+                                <Box>
+                                    {filteredWasting.map(entry => (
+                                        <LedgerRow
+                                            key={entry.key}
+                                            entry={entry}
+                                            expanded={Boolean(expandedKeys[entry.key])}
+                                            onToggleExpand={toggleExpand}
+                                            onMuteKey={onMuteKey}
+                                            onMuteRule={onMuteRule}
+                                        />
+                                    ))}
+                                </Box>
+                            </Box>
+                        )}
+
+                        {showReady && filteredReady.length > 0 && (
+                            <Box>
+                                {activeTab === 'all' && (
+                                    <GroupBand direction="row" align="center" justify="between">
+                                        <GroupLabel $tone="ready">Ready to Claim &amp; Spend</GroupLabel>
+                                        {worldFilter !== 'All worlds' && (
+                                            <Text size="xsmall" color="accent-2" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                                                {filteredReady.length}
+                                            </Text>
+                                        )}
+                                    </GroupBand>
+                                )}
+                                <Box>
+                                    {filteredReady.map(entry => (
+                                        <LedgerRow
+                                            key={entry.key}
+                                            entry={entry}
+                                            expanded={Boolean(expandedKeys[entry.key])}
+                                            onToggleExpand={toggleExpand}
+                                            onMuteKey={onMuteKey}
+                                            onMuteRule={onMuteRule}
+                                        />
+                                    ))}
+                                </Box>
+                            </Box>
+                        )}
+                    </Box>
+                )}
+            </RoundedShadowBox>
+        </Box>
     );
 }

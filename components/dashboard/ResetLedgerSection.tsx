@@ -2,73 +2,72 @@
 
 import Link from 'next/link';
 import { Box, Text } from 'grommet';
-import { Checkmark, FormNextLink } from 'grommet-icons';
+import { Checkmark } from 'grommet-icons';
 import styled from 'styled-components';
 import {
     formatResetCountdown,
     type ResetLedgerItem,
     type ResetStatus,
 } from '../../data/domain/alerts';
+import type { ImageData } from '../../data/domain/imageData';
 import IconImage from '../base/IconImage';
-import ShadowBox from '../base/ShadowBox';
+import RoundedShadowBox from '../base/RoundedShadowBox';
 
-const LedgerHeader = styled(Box)`
-    position: relative;
-    z-index: 1;
-    box-shadow: 0 3px 6px rgba(0, 0, 0, 0.18);
+const CadenceBand = styled(Box)`
+    padding: 7px 16px 5px;
+    background: #181A20;
+    border-top: 1px solid #30333A;
 `;
 
-const ResetRow = styled(Box)`
-    border-top: 1px solid #30333A;
+const CadenceLabel = styled.span`
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #8A93A2;
+`;
+
+const ResetRowLink = styled(Link)<{ $dimmed: boolean }>`
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 16px;
+    text-decoration: none;
+    color: inherit;
+    border-top: 1px solid rgba(48, 51, 58, 0.65);
+    opacity: ${props => (props.$dimmed ? 0.5 : 1)};
+    transition: background-color 120ms ease, opacity 120ms ease;
 
     &:first-child {
         border-top: none;
     }
+
+    &:hover {
+        background: #232730;
+        opacity: 1;
+    }
 `;
 
-const StatusPill = styled.span<{ $status: ResetStatus }>`
+const StatusText = styled.span<{ $status: ResetStatus }>`
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    padding: 2px 7px;
-    border-radius: 4px;
     font-size: 12px;
     font-weight: 500;
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
-    background: ${props => {
-        switch (props.$status) {
-            case 'capped':
-                return 'rgba(255, 62, 130, 0.18)';
-            case 'pending':
-                return 'rgba(255, 193, 66, 0.16)';
-            case 'stale':
-                return '#22252B';
-            default:
-                return 'rgba(72, 187, 120, 0.14)';
-        }
-    }};
     color: ${props => {
         switch (props.$status) {
             case 'capped':
-                return '#FF3E82';
+                return '#FF5C96';
             case 'pending':
-                return '#ffc142';
-            case 'stale':
-                return '#BEC2CC';
-            default:
+                return '#F2C15A';
+            case 'done':
                 return '#68D391';
-        }
-    }};
-    border: 1px solid ${props => {
-        switch (props.$status) {
-            case 'capped':
-                return 'rgba(255, 62, 130, 0.4)';
-            case 'pending':
-                return 'rgba(255, 193, 66, 0.35)';
             case 'stale':
-                return '#30333A';
             default:
-                return 'rgba(72, 187, 120, 0.35)';
+                return '#8A93A2';
         }
     }};
 `;
@@ -78,31 +77,26 @@ const CountdownText = styled(Text)`
     white-space: nowrap;
 `;
 
-const ResetLink = styled(Link)`
-    color: #efefef;
-    text-decoration: none;
-    display: inline-flex;
+const ResetRowStatic = styled.div<{ $dimmed: boolean }>`
+    display: flex;
     align-items: center;
-    gap: 4px;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 16px;
+    border-top: 1px solid rgba(48, 51, 58, 0.65);
+    opacity: ${props => (props.$dimmed ? 0.5 : 1)};
 
-    &:hover {
-        color: #0376E3;
+    &:first-child {
+        border-top: none;
     }
 `;
 
-const WorldTag = styled.span`
-    display: inline-flex;
-    align-items: center;
-    padding: 1px 5px;
-    border-radius: 3px;
-    font-size: 10px;
-    font-weight: 500;
-    color: #BEC2CC;
-    background: #22252B;
-    border: 1px solid #30333A;
-`;
+function fitIconScale(icon: ImageData, maxSize: number): number {
+    const largest = Math.max(icon.width || maxSize, icon.height || maxSize);
+    return Math.min(1, maxSize / largest);
+}
 
-function ResetItemRow({
+function ResetRow({
     item,
     liveNowSeconds,
 }: {
@@ -118,7 +112,6 @@ function ResetItemRow({
         } else {
             const secondsRemaining = item.resetAtSeconds - liveNowSeconds;
             if (secondsRemaining <= 0) {
-                countdownDisplay = 'Reset elapsed';
                 isElapsed = true;
             } else {
                 countdownDisplay = formatResetCountdown(secondsRemaining);
@@ -126,58 +119,58 @@ function ResetItemRow({
         }
     }
 
-    return (
-        <ResetRow
-            direction="row"
-            align="center"
-            justify="between"
-            gap="small"
-            pad={{ horizontal: 'medium', vertical: 'xsmall' }}
-        >
-            <Box direction="row" align="center" gap="small" flex="grow" style={{ minWidth: 0 }}>
-                <Box width="28px" height="28px" align="center" justify="center" flex={false}>
-                    {item.icon && <IconImage data={item.icon} />}
+    const effectiveStatus: ResetStatus =
+        item.status === 'stale' || (isElapsed && !item.isGlobalSchedule)
+            ? 'stale'
+            : item.status;
+
+    const statusLabel = effectiveStatus === 'stale' ? 'Resync' : item.statusLabel;
+    const dimmed = effectiveStatus === 'done' || effectiveStatus === 'stale';
+
+    const inner = (
+        <>
+            <Box direction="row" align="center" gap="small" flex style={{ minWidth: 0 }}>
+                <Box width="22px" height="22px" align="center" justify="center" flex={false}>
+                    {item.icon && <IconImage data={item.icon} scale={fitIconScale(item.icon, 22)} />}
                 </Box>
                 <Box style={{ minWidth: 0 }}>
-                    <Box direction="row" align="center" gap="xsmall">
-                        {item.targetRoute ? (
-                            <ResetLink href={item.targetRoute} prefetch={false}>
-                                <Text size="small" weight={500} truncate>
-                                    {item.name}
-                                </Text>
-                                <FormNextLink size="14px" color="accent-2" />
-                            </ResetLink>
-                        ) : (
-                            <Text size="small" weight={500} truncate>
-                                {item.name}
-                            </Text>
-                        )}
-                        <WorldTag>{item.world}</WorldTag>
-                    </Box>
-                    {item.detail && (
-                        <Text size="xsmall" color="accent-2" truncate>
+                    <Text size="small" weight={500} style={{ color: '#ECEEF2', lineHeight: '19px' }} truncate>
+                        {item.name}
+                    </Text>
+                    {item.detail && effectiveStatus !== 'stale' && (
+                        <Text size="xsmall" color="accent-2" style={{ lineHeight: '15px', opacity: 0.8 }} truncate>
                             {item.detail}
                         </Text>
                     )}
                 </Box>
             </Box>
 
-            <Box align="end" gap="2px" flex={false}>
-                <StatusPill $status={item.status}>
-                    {item.status === 'done' && <Checkmark size="11px" color="#68D391" />}
-                    {item.statusLabel}
-                </StatusPill>
-                {countdownDisplay && (
-                    <CountdownText size="xsmall" color={isElapsed ? 'accent-3' : 'accent-2'}>
-                        {isElapsed ? countdownDisplay : `Resets in ${countdownDisplay}`}
+            <Box align="end" flex={false} gap="none">
+                <StatusText $status={effectiveStatus}>
+                    {effectiveStatus === 'done' && <Checkmark size="11px" color="#68D391" />}
+                    {statusLabel}
+                </StatusText>
+                {countdownDisplay && effectiveStatus !== 'stale' && (
+                    <CountdownText size="xsmall" color="accent-2" style={{ fontSize: '11px', opacity: 0.78 }}>
+                        {countdownDisplay}
                     </CountdownText>
                 )}
             </Box>
-        </ResetRow>
+        </>
     );
+
+    if (item.targetRoute) {
+        return (
+            <ResetRowLink href={item.targetRoute} $dimmed={dimmed}>
+                {inner}
+            </ResetRowLink>
+        );
+    }
+
+    return <ResetRowStatic $dimmed={dimmed}>{inner}</ResetRowStatic>;
 }
 
-export interface ResetLedgerSectionProps {
+interface ResetLedgerSectionProps {
     items: readonly ResetLedgerItem[];
     liveNowSeconds: number | undefined;
 }
@@ -188,86 +181,105 @@ export default function ResetLedgerSection({
 }: ResetLedgerSectionProps) {
     const weeklyItems = items.filter(item => item.cadence === 'weekly');
     const dailyItems = items.filter(item => item.cadence === 'daily');
-    const pendingCount = items.filter(item => item.status === 'pending' || item.status === 'capped').length;
+
+    const activePendingCount = items.filter(item => {
+        const elapsed =
+            item.resetAtSeconds !== null
+            && liveNowSeconds !== undefined
+            && item.resetAtSeconds <= liveNowSeconds;
+        const stale = item.status === 'stale' || (elapsed && !item.isGlobalSchedule);
+        return !stale && item.status !== 'done';
+    }).length;
+
+    const staleCount = items.filter(item => {
+        const elapsed =
+            item.resetAtSeconds !== null
+            && liveNowSeconds !== undefined
+            && item.resetAtSeconds <= liveNowSeconds;
+        return item.status === 'stale' || (elapsed && !item.isGlobalSchedule);
+    }).length;
 
     return (
-        <ShadowBox
-            background="dark-1"
-            border={{ color: 'grey-1' }}
-            overflow="hidden"
-        >
-            <LedgerHeader
-                background="grey-1"
-                pad={{ horizontal: 'medium', vertical: 'small' }}
+        <RoundedShadowBox background="dark-1" overflow="hidden">
+            <Box
+                pad={{ horizontal: '16px', vertical: '12px' }}
                 direction="row"
                 align="center"
                 justify="between"
-                gap="small"
             >
-                <Box direction="row" align="center" gap="small">
-                    <Text size="small" weight="bold">
-                        Daily &amp; Weekly Resets
-                    </Text>
-                    <Text size="xsmall" color={pendingCount > 0 ? 'gold-1' : 'accent-2'} weight="bold">
-                        {pendingCount} pending
+                <Text size="small" weight={600} style={{ color: '#ECEEF2' }}>
+                    Resets
+                </Text>
+                <Text
+                    size="xsmall"
+                    color={activePendingCount > 0 ? 'accent-2' : 'status-ok'}
+                    style={{ fontVariantNumeric: 'tabular-nums' }}
+                >
+                    {items.length === 0
+                        ? 'None unlocked'
+                        : activePendingCount > 0
+                            ? `${activePendingCount} pending`
+                            : staleCount > 0
+                                ? 'Needs resync'
+                                : 'All done'}
+                </Text>
+            </Box>
+
+            {staleCount > 0 && (
+                <Box
+                    background="#181A20"
+                    pad={{ horizontal: '16px', vertical: 'xsmall' }}
+                    border={{ side: 'top', color: 'grey-1' }}
+                >
+                    <Text size="xsmall" color="accent-2" style={{ fontSize: '11px', opacity: 0.85 }}>
+                        Save predates latest reset — resync for updated daily &amp; Killroy counts.
                     </Text>
                 </Box>
-                <Text size="xsmall" color="accent-2">
-                    From save state
-                </Text>
-            </LedgerHeader>
+            )}
 
             {items.length === 0 ? (
-                <Box pad={{ horizontal: 'medium', vertical: 'small' }}>
-                    <Text size="small" color="accent-2">
-                        No tracked daily or weekly resets unlocked yet.
+                <Box pad="medium" align="center" border={{ side: 'top', color: 'grey-1' }}>
+                    <Text size="xsmall" color="accent-2">
+                        Weekly and daily resets appear as you unlock World 2–7 systems.
                     </Text>
                 </Box>
             ) : (
                 <Box>
                     {weeklyItems.length > 0 && (
                         <Box>
-                            <Box
-                                background="dark-3"
-                                pad={{ horizontal: 'medium', vertical: 'xxsmall' }}
-                                border={{ side: 'bottom', color: 'grey-1' }}
-                            >
-                                <Text size="xsmall" weight="bold" color="accent-2">
-                                    Weekly
-                                </Text>
+                            <CadenceBand>
+                                <CadenceLabel>Weekly</CadenceLabel>
+                            </CadenceBand>
+                            <Box>
+                                {weeklyItems.map(item => (
+                                    <ResetRow
+                                        key={item.id}
+                                        item={item}
+                                        liveNowSeconds={liveNowSeconds}
+                                    />
+                                ))}
                             </Box>
-                            {weeklyItems.map(item => (
-                                <ResetItemRow
-                                    key={item.id}
-                                    item={item}
-                                    liveNowSeconds={liveNowSeconds}
-                                />
-                            ))}
                         </Box>
                     )}
 
                     {dailyItems.length > 0 && (
                         <Box>
-                            <Box
-                                background="dark-3"
-                                pad={{ horizontal: 'medium', vertical: 'xxsmall' }}
-                                border={{ side: 'horizontal', color: 'grey-1' }}
-                            >
-                                <Text size="xsmall" weight="bold" color="accent-2">
-                                    Daily
-                                </Text>
+                            <CadenceBand>
+                                <CadenceLabel>Daily</CadenceLabel>
+                            </CadenceBand>
+                            <Box>
+                                {dailyItems.map(item => (
+                                    <ResetRow
+                                        key={item.id}
+                                        item={item}
+                                        liveNowSeconds={liveNowSeconds}
+                                    />
+                                ))}
                             </Box>
-                            {dailyItems.map(item => (
-                                <ResetItemRow
-                                    key={item.id}
-                                    item={item}
-                                    liveNowSeconds={liveNowSeconds}
-                                />
-                            ))}
                         </Box>
                     )}
                 </Box>
             )}
-        </ShadowBox>
+        </RoundedShadowBox>
     );
 }

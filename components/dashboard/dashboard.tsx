@@ -1,23 +1,26 @@
 'use client'
 
+import Link from 'next/link';
 import { useContext, useMemo, useState } from 'react';
-import { Box, Grid, Heading, ResponsiveContext, Text } from 'grommet';
+import { Box, Button, Grid, Heading, ResponsiveContext, Text } from 'grommet';
 import { Configure } from 'grommet-icons';
 import styled from 'styled-components';
 import { useShallow } from 'zustand/react/shallow';
 import { Account, Key } from '../../data/domain/account';
 import {
     cloneDefaultAlertPreferences,
+    DEFAULT_ALERT_PREFERENCES,
     deriveResetLedger,
     evaluateAlerts,
     formatResetCountdown,
     type AlertPreferences,
+    type AlertWorld,
 } from '../../data/domain/alerts';
 import { EnemyInfo } from '../../data/domain/enemies';
 import { AFKTypeEnum } from '../../data/domain/enum/aFKTypeEnum';
 import { Player } from '../../data/domain/player';
 import { Arcade } from '../../data/domain/world-2/arcade';
-import { getCoinsArray, notateNumber } from '../../data/utility';
+import { commaNotation, getCoinsArray, notateNumber } from '../../data/utility';
 import useCurrentTime from '../../lib/hooks/useCurrentTime';
 import { useAppDataStore } from '../../lib/providers/appDataStoreProvider';
 import {
@@ -26,211 +29,179 @@ import {
 } from '../../lib/providers/userPreferencesStoreProvider';
 import { DataStatus } from '../../lib/stores/appDataStore';
 import IconImage from '../base/IconImage';
-import ShadowBox from '../base/ShadowBox';
-import SmallButton from '../base/SmallButton';
+import RoundedShadowBox from '../base/RoundedShadowBox';
 import TextAndLabel from '../base/TextAndLabel';
 import TipDisplay from '../base/TipDisplay';
 import CoinsDisplay from '../coinsDisplay';
 import AlertConfigModal from './AlertConfigModal';
-import AlertTriageSection from './AlertTriageSection';
+import AlertTriageSection, { type DashboardLedgerTab } from './AlertTriageSection';
+import { buildLedgerEntries } from './alertPresenter';
 import ResetLedgerSection from './ResetLedgerSection';
 
-const SummaryPill = styled(Box)<{ $tone: 'wasting' | 'ready' | 'reset' }>`
-    padding: 3px 10px;
-    border-radius: 4px;
-    border: 1px solid ${props => {
-        if (props.$tone === 'wasting') return 'rgba(255, 62, 130, 0.35)';
-        if (props.$tone === 'ready') return 'rgba(3, 118, 227, 0.4)';
-        return 'rgba(255, 193, 66, 0.35)';
-    }};
-    background: ${props => {
-        if (props.$tone === 'wasting') return 'rgba(255, 62, 130, 0.12)';
-        if (props.$tone === 'ready') return 'rgba(3, 118, 227, 0.14)';
-        return 'rgba(255, 193, 66, 0.12)';
-    }};
+const SummaryStrip = styled(Grid)`
+    border-top: 1px solid #30333A;
+    border-bottom: 1px solid #30333A;
+    padding: 16px 0;
 `;
 
-const SectionHeader = styled(Box)`
-    position: relative;
-    z-index: 1;
-    box-shadow: 0 3px 6px rgba(0, 0, 0, 0.18);
+const ClickableMetric = styled.button`
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    background: transparent;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    text-align: left;
+    color: inherit;
+    font: inherit;
+
+    &:hover .metric-label {
+        color: #efefef;
+    }
 `;
 
-function KeyDisplay({ toShow }: { toShow: Key }) {
+const PreferencesTrigger = styled(Button)`
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 6px;
+    border: 1px solid #30333A;
+    background: #1E2127;
+    color: #BEC2CC;
+    font-size: 13px;
+    font-weight: 500;
+    transition: border-color 120ms ease, color 120ms ease, background-color 120ms ease;
+
+    &:hover {
+        border-color: #0376E3;
+        color: #efefef;
+        background: #232730;
+    }
+`;
+
+const KeyItemTile = styled(Box)<{ $capped: boolean }>`
+    padding: 8px 10px;
+    border-radius: 6px;
+    background: #181A20;
+    border: 1px solid ${props => (props.$capped ? 'rgba(255, 62, 130, 0.5)' : 'rgba(48, 51, 58, 0.7)')};
+`;
+
+const MiniBossCell = styled(Box)`
+    padding: 10px 12px;
+    border-radius: 6px;
+    background: #181A20;
+`;
+
+function KeyTile({ toShow }: { toShow: Key }) {
     const capped = toShow.amountPerDay > 0 && toShow.daysSincePickup >= 3;
-    return (
-        <Box style={{ opacity: toShow.item.count === 0 ? 0.45 : 1 }}>
-            <TipDisplay
-                visibility={toShow.amountPerDay === 0 ? 'none' : ''}
-                heading={`${toShow.item.displayName} (${toShow.keysAvailableForPickup()} ready to pick up)`}
-                body={
-                    <Box gap="xsmall">
-                        <Box direction="row" gap="small">
-                            <TextAndLabel
-                                label="Characters per day"
-                                text={`${toShow.amountPerDay}`}
-                                labelColor="black"
-                                textSize="medium"
-                            />
-                            <TextAndLabel
-                                label="Days since pickup"
-                                text={`${toShow.daysSincePickup}`}
-                                labelColor="black"
-                                textSize="medium"
-                            />
-                        </Box>
-                        {capped && (
-                            <Text size="xsmall">
-                                Keys stop accumulating at 3 days. Claim them to avoid wasting daily keys.
-                            </Text>
-                        )}
-                    </Box>
-                }
-            >
-                <Box
-                    direction="row"
-                    border={{ color: capped ? 'accent-1' : 'grey-1' }}
-                    background="accent-4"
-                    pad={{ horizontal: 'small', vertical: 'xsmall' }}
-                    align="center"
-                    gap="xsmall"
-                    round="4px"
-                >
-                    <IconImage
-                        data={toShow.item.getImageData()}
-                        scale={toShow.item.getImageData().width > 36 ? 0.5 : 0.85}
-                    />
-                    <Box>
-                        <Text size="xsmall" weight={500}>
-                            {notateNumber(toShow.item.count, 'Small')}
-                        </Text>
-                        {toShow.amountPerDay > 0 && (
-                            <Text color={capped ? 'accent-1' : 'accent-2'} size="xsmall">
-                                +{toShow.keysAvailableForPickup()}
-                            </Text>
-                        )}
-                    </Box>
-                </Box>
-            </TipDisplay>
-        </Box>
-    );
-}
+    const pickupCount = toShow.keysAvailableForPickup();
+    const imgData = toShow.item.getImageData();
+    const scale = Math.min(1, 24 / Math.max(imgData.width || 24, imgData.height || 24));
 
-function ActivityDisplay({ activity, count }: { activity: AFKTypeEnum; count: number }) {
     return (
-        <Box
-            direction="row"
-            gap="xxsmall"
-            align="center"
-            background="accent-4"
-            border={{ color: 'grey-1' }}
-            round="4px"
-            pad={{ horizontal: 'small', vertical: 'xsmall' }}
-            title={activity}
+        <TipDisplay
+            visibility={toShow.amountPerDay === 0 ? 'none' : ''}
+            heading={`${toShow.item.displayName} (${pickupCount} ready to pick up)`}
+            body={
+                <Box gap="xsmall">
+                    <Box direction="row" gap="small">
+                        <TextAndLabel
+                            label="Per day"
+                            text={`${toShow.amountPerDay}`}
+                            labelColor="black"
+                            textSize="medium"
+                        />
+                        <TextAndLabel
+                            label="Days since pickup"
+                            text={`${toShow.daysSincePickup}`}
+                            labelColor="black"
+                            textSize="medium"
+                        />
+                    </Box>
+                    {capped && (
+                        <Text size="xsmall">
+                            Keys stop accumulating at 3 days. Claim them to avoid wasting daily keys.
+                        </Text>
+                    )}
+                </Box>
+            }
         >
-            <IconImage data={Player.getActivityIcon(activity)} scale={0.75} />
-            <Text size="xsmall" weight="bold">
-                {count}
-            </Text>
-        </Box>
+            <KeyItemTile $capped={capped} direction="row" align="center" gap="xsmall">
+                <Box width="24px" height="24px" align="center" justify="center" flex={false}>
+                    <IconImage data={imgData} scale={scale} />
+                </Box>
+                <Box>
+                    <Text size="xsmall" weight={500} style={{ fontVariantNumeric: 'tabular-nums', lineHeight: '16px' }}>
+                        {notateNumber(toShow.item.count, 'Small')}
+                    </Text>
+                    {toShow.amountPerDay > 0 && (
+                        <Text
+                            size="xsmall"
+                            color={capped ? 'accent-1' : 'accent-2'}
+                            style={{ fontSize: '11px', fontVariantNumeric: 'tabular-nums', lineHeight: '14px' }}
+                        >
+                            +{pickupCount}
+                        </Text>
+                    )}
+                </Box>
+            </KeyItemTile>
+        </TipDisplay>
     );
 }
 
 function Dashboard() {
     const size = useContext(ResponsiveContext);
     const currentTimeMs = useCurrentTime();
-    const liveNowSeconds = currentTimeMs !== undefined ? Math.floor(currentTimeMs / 1000) : undefined;
+    const [configOpen, setConfigOpen] = useState(false);
+    const [activeTab, setActiveTab] = useState<DashboardLedgerTab>('all');
+    const [worldFilter, setWorldFilter] = useState<'All worlds' | AlertWorld>('All worlds');
+    const [ephemeralAlertPrefs, setEphemeralAlertPrefs] = useState<AlertPreferences>(() => cloneDefaultAlertPreferences());
 
-    const { theData, dataStatus, lastUpdated } = useAppDataStore(
-        useShallow((state) => ({
-            theData: state.data.getData(),
+    const { data, dataStatus, lastUpdated } = useAppDataStore(useShallow(
+        state => ({
+            data: state.data,
             dataStatus: state.dataStatus,
             lastUpdated: state.lastUpdated,
-        })),
-    );
+        }),
+    ));
     const accountScope = useActiveAccountScope();
-    const canPersistPreferences = dataStatus !== DataStatus.StaticData && accountScope !== null;
+    const canPersistPreferences = dataStatus !== DataStatus.StaticData;
 
     const {
         storedAlertPrefs,
         setAlertRuleMuted,
-        setAlertKeyMuted,
-        setAlertPlayerExcluded,
         setAlertThreshold,
+        setAlertPlayerExcluded,
+        setAlertKeyMuted,
         setHideInfoTier,
         resetAlertPreferences,
-    } = useUserPreferencesStore(
-        useShallow((state) => ({
-            storedAlertPrefs: accountScope ? state.byAccount[accountScope]?.alerts : undefined,
-            setAlertRuleMuted: state.setAlertRuleMuted,
-            setAlertKeyMuted: state.setAlertKeyMuted,
-            setAlertPlayerExcluded: state.setAlertPlayerExcluded,
-            setAlertThreshold: state.setAlertThreshold,
-            setHideInfoTier: state.setHideInfoTier,
-            resetAlertPreferences: state.resetAlertPreferences,
-        })),
-    );
+    } = useUserPreferencesStore(useShallow(state => ({
+        storedAlertPrefs: accountScope ? state.byAccount[accountScope]?.alerts : undefined,
+        setAlertRuleMuted: state.setAlertRuleMuted,
+        setAlertThreshold: state.setAlertThreshold,
+        setAlertPlayerExcluded: state.setAlertPlayerExcluded,
+        setAlertKeyMuted: state.setAlertKeyMuted,
+        setHideInfoTier: state.setHideInfoTier,
+        resetAlertPreferences: state.resetAlertPreferences,
+    })));
 
-    // Ephemeral session-only preferences used exclusively on public profiles (zero storage writes).
-    const [ephemeralPrefs, setEphemeralPrefs] = useState<AlertPreferences>(() => cloneDefaultAlertPreferences());
-    const [configOpen, setConfigOpen] = useState(false);
-
-    const activeAlertPrefs = useMemo(
-        () => (canPersistPreferences ? (storedAlertPrefs ?? cloneDefaultAlertPreferences()) : ephemeralPrefs),
-        [canPersistPreferences, storedAlertPrefs, ephemeralPrefs],
-    );
-
-    const accountData = theData.get('account') as Account | undefined;
-    const players = (theData.get('players') as Player[] | undefined) ?? [];
-
-    const evaluatedAlerts = useMemo(
-        () => evaluateAlerts(theData, activeAlertPrefs),
-        [theData, lastUpdated, activeAlertPrefs],
-    );
-
-    const resetItems = useMemo(
-        () => deriveResetLedger(theData, liveNowSeconds),
-        [theData, lastUpdated, liveNowSeconds],
-    );
-
-    if (!accountData) {
-        return null;
-    }
+    const activeAlertPrefs = canPersistPreferences
+        ? (storedAlertPrefs ?? DEFAULT_ALERT_PREFERENCES)
+        : ephemeralAlertPrefs;
 
     const handleToggleRuleMuted = (ruleId: string, muted: boolean) => {
         if (canPersistPreferences) {
             setAlertRuleMuted(accountScope, ruleId, muted);
             return;
         }
-        setEphemeralPrefs(prev => {
-            const next = new Set(prev.mutedRuleIds);
-            if (muted) next.add(ruleId);
-            else next.delete(ruleId);
-            return { ...prev, mutedRuleIds: Array.from(next) };
+        setEphemeralAlertPrefs(prev => {
+            const nextMuted = muted
+                ? (prev.mutedRuleIds.includes(ruleId) ? prev.mutedRuleIds : [...prev.mutedRuleIds, ruleId])
+                : prev.mutedRuleIds.filter(id => id !== ruleId);
+            return { ...prev, mutedRuleIds: nextMuted };
         });
-    };
-
-    const handleMuteKey = (dedupeKey: string) => {
-        if (canPersistPreferences) {
-            setAlertKeyMuted(accountScope, dedupeKey, true);
-            return;
-        }
-        setEphemeralPrefs(prev => {
-            const next = new Set(prev.mutedAlertKeys);
-            next.add(dedupeKey);
-            return { ...prev, mutedAlertKeys: Array.from(next) };
-        });
-    };
-
-    const handleUnmuteKey = (dedupeKey: string) => {
-        if (canPersistPreferences) {
-            setAlertKeyMuted(accountScope, dedupeKey, false);
-            return;
-        }
-        setEphemeralPrefs(prev => ({
-            ...prev,
-            mutedAlertKeys: prev.mutedAlertKeys.filter(key => key !== dedupeKey),
-        }));
     };
 
     const handleSetThreshold = (ruleId: string, value: number | undefined) => {
@@ -238,14 +209,14 @@ function Dashboard() {
             setAlertThreshold(accountScope, ruleId, value);
             return;
         }
-        setEphemeralPrefs(prev => {
-            const thresholds = { ...prev.thresholds };
+        setEphemeralAlertPrefs(prev => {
+            const nextThresholds = { ...prev.thresholds };
             if (value === undefined || !Number.isFinite(value)) {
-                delete thresholds[ruleId];
+                delete nextThresholds[ruleId];
             } else {
-                thresholds[ruleId] = value;
+                nextThresholds[ruleId] = value;
             }
-            return { ...prev, thresholds };
+            return { ...prev, thresholds: nextThresholds };
         });
     };
 
@@ -254,12 +225,35 @@ function Dashboard() {
             setAlertPlayerExcluded(accountScope, playerId, excluded);
             return;
         }
-        setEphemeralPrefs(prev => {
-            const next = new Set(prev.excludedPlayerIds);
-            if (excluded) next.add(playerId);
-            else next.delete(playerId);
-            return { ...prev, excludedPlayerIds: Array.from(next) };
+        setEphemeralAlertPrefs(prev => {
+            const nextExcluded = excluded
+                ? (prev.excludedPlayerIds.includes(playerId) ? prev.excludedPlayerIds : [...prev.excludedPlayerIds, playerId])
+                : prev.excludedPlayerIds.filter(id => id !== playerId);
+            return { ...prev, excludedPlayerIds: nextExcluded };
         });
+    };
+
+    const handleMuteKey = (dedupeKey: string) => {
+        if (canPersistPreferences) {
+            setAlertKeyMuted(accountScope, dedupeKey, true);
+            return;
+        }
+        setEphemeralAlertPrefs(prev => (
+            prev.mutedAlertKeys.includes(dedupeKey)
+                ? prev
+                : { ...prev, mutedAlertKeys: [...prev.mutedAlertKeys, dedupeKey] }
+        ));
+    };
+
+    const handleUnmuteKey = (dedupeKey: string) => {
+        if (canPersistPreferences) {
+            setAlertKeyMuted(accountScope, dedupeKey, false);
+            return;
+        }
+        setEphemeralAlertPrefs(prev => ({
+            ...prev,
+            mutedAlertKeys: prev.mutedAlertKeys.filter(key => key !== dedupeKey),
+        }));
     };
 
     const handleToggleHideInfoTier = (hide: boolean) => {
@@ -267,7 +261,7 @@ function Dashboard() {
             setHideInfoTier(accountScope, hide);
             return;
         }
-        setEphemeralPrefs(prev => ({ ...prev, hideInfoTier: hide }));
+        setEphemeralAlertPrefs(prev => ({ ...prev, hideInfoTier: hide }));
     };
 
     const handleResetDefaults = () => {
@@ -275,8 +269,66 @@ function Dashboard() {
             resetAlertPreferences(accountScope);
             return;
         }
-        setEphemeralPrefs(cloneDefaultAlertPreferences());
+        setEphemeralAlertPrefs(cloneDefaultAlertPreferences());
     };
+
+    const theData = data.getData();
+    const accountData = theData.get('account') as Account | undefined;
+    const arcadeData = theData.get('arcade') as Arcade | undefined;
+    const players = useMemo(() => (theData.get('players') as Player[] | undefined) ?? [], [theData, lastUpdated]);
+
+    const evaluatedAlerts = useMemo(
+        () => evaluateAlerts(theData, activeAlertPrefs),
+        [theData, lastUpdated, activeAlertPrefs],
+    );
+
+    const groupedWastingCount = useMemo(
+        () => buildLedgerEntries(evaluatedAlerts.wastingAlerts).length,
+        [evaluatedAlerts.wastingAlerts],
+    );
+    const groupedReadyCount = useMemo(
+        () => buildLedgerEntries(evaluatedAlerts.readyAlerts).length,
+        [evaluatedAlerts.readyAlerts],
+    );
+
+    const liveNowSeconds = currentTimeMs !== undefined ? Math.floor(currentTimeMs / 1000) : undefined;
+    const resetItems = useMemo(
+        () => deriveResetLedger(theData, liveNowSeconds),
+        [theData, lastUpdated, liveNowSeconds],
+    );
+
+    const nextResetSummary = useMemo(() => {
+        const upcoming = resetItems
+            .filter(item => {
+                if (item.resetAtSeconds === null || liveNowSeconds === undefined) return false;
+                const remaining = item.resetAtSeconds - liveNowSeconds;
+                if (remaining <= 0) return false;
+                return item.status !== 'done' && item.status !== 'stale';
+            })
+            .sort((a, b) => (a.resetAtSeconds ?? Number.MAX_SAFE_INTEGER) - (b.resetAtSeconds ?? Number.MAX_SAFE_INTEGER));
+
+        if (upcoming.length > 0 && upcoming[0].resetAtSeconds !== null && liveNowSeconds !== undefined) {
+            return {
+                primary: formatResetCountdown(upcoming[0].resetAtSeconds - liveNowSeconds),
+                label: `Next pending · ${upcoming[0].name}`,
+            };
+        }
+
+        const anyUpcoming = resetItems
+            .filter(item => item.resetAtSeconds !== null && liveNowSeconds !== undefined && item.resetAtSeconds > liveNowSeconds)
+            .sort((a, b) => (a.resetAtSeconds ?? Number.MAX_SAFE_INTEGER) - (b.resetAtSeconds ?? Number.MAX_SAFE_INTEGER));
+        if (anyUpcoming.length > 0 && anyUpcoming[0].resetAtSeconds !== null && liveNowSeconds !== undefined) {
+            return {
+                primary: formatResetCountdown(anyUpcoming[0].resetAtSeconds - liveNowSeconds),
+                label: `Next reset · ${anyUpcoming[0].name}`,
+            };
+        }
+
+        return {
+            primary: liveNowSeconds === undefined ? '--' : 'Caught up',
+            label: 'Resets',
+        };
+    }, [resetItems, liveNowSeconds]);
 
     const customizationCount =
         activeAlertPrefs.mutedRuleIds.length
@@ -285,236 +337,324 @@ function Dashboard() {
         + Object.keys(activeAlertPrefs.thresholds).length
         + (activeAlertPrefs.hideInfoTier ? 1 : 0);
 
-    const pendingResetsCount = resetItems.filter(item => item.status === 'pending' || item.status === 'capped').length;
+    if (!accountData) {
+        return null;
+    }
 
-    const libraryCalculatedAtSeconds = accountData.library.calculatedAtMs > 0
-        ? Math.floor(accountData.library.calculatedAtMs / 1000)
-        : Math.floor(lastUpdated.getTime() / 1000);
-    const elapsedSinceLibraryCalcSeconds = liveNowSeconds !== undefined
-        ? Math.max(0, liveNowSeconds - libraryCalculatedAtSeconds)
+    const arcadeCapped = arcadeData !== undefined && arcadeData.maxBalls > 0 && arcadeData.ballsToClaim >= arcadeData.maxBalls;
+
+    const libraryAnchorMs = accountData.library.calculatedAtMs > 0
+        ? accountData.library.calculatedAtMs
+        : lastUpdated.getTime();
+    const elapsedSinceLibraryCalcSeconds = currentTimeMs !== undefined
+        ? Math.max(0, Math.floor((currentTimeMs - libraryAnchorMs) / 1000))
         : 0;
-    const nextBookSeconds = Math.max(0, accountData.library.secondsToNextCheckout - elapsedSinceLibraryCalcSeconds);
-    const maxBookSeconds = Math.max(0, accountData.library.secondsToMaxCheckout - elapsedSinceLibraryCalcSeconds);
+    const libraryNextBookRemaining = Math.max(0, accountData.library.secondsToNextCheckout - elapsedSinceLibraryCalcSeconds);
+    const libraryMaxRemaining = Math.max(0, accountData.library.secondsToMaxCheckout - elapsedSinceLibraryCalcSeconds);
 
-    const mainColumns = size === 'small' ? ['100%'] : ['flex', '420px'];
+    const visibleKeys = Array.from(
+        accountData.keys.reduce((map, key) => {
+            if (key.item.count <= 0 && key.amountPerDay <= 0 && key.keysAvailableForPickup() <= 0) return map;
+            const existing = map.get(key.item.internalName);
+            if (
+                !existing
+                || key.item.count > existing.item.count
+                || (key.item.count === existing.item.count && key.amountPerDay > existing.amountPerDay)
+            ) {
+                map.set(key.item.internalName, key);
+            }
+            return map;
+        }, new Map<string, Key>()).values(),
+    );
+    const excludedPlayerSet = new Set(activeAlertPrefs.excludedPlayerIds);
+    const includedCharacters = players.filter(player => !excludedPlayerSet.has(player.playerID)).length;
+    const activeActivities = Object.entries(accountData.activity).filter(([, count]) => count > 0);
+    const isNarrow = size === 'small';
 
     return (
         <Box
             width={{ max: '1440px' }}
-            pad={{ left: 'large', right: 'large', bottom: 'medium' }}
-            fill
-            margin={{ left: 'auto', right: 'auto' }}
+            margin={{ horizontal: 'auto' }}
+            pad={{ horizontal: isNarrow ? 'medium' : 'large', top: 'medium', bottom: 'large' }}
             gap="medium"
+            fill="horizontal"
         >
-            {/* Header & Live Triage Summary */}
+            {/* Page Header */}
             <Box direction="row" align="center" justify="between" wrap gap="small">
-                <Box direction="row" align="center" gap="medium" wrap>
-                    <Heading margin="none" level="2" size="medium" style={{ fontWeight: 'normal' }}>
-                        Dashboard
-                    </Heading>
-                    <Box direction="row" align="center" gap="xsmall" wrap>
-                        <SummaryPill $tone="wasting" direction="row" align="center" gap="xxsmall">
-                            <Text size="xsmall" color="accent-2">Wasting</Text>
-                            <Text size="xsmall" weight="bold" color="#FF3E82">
-                                {evaluatedAlerts.wastingAlerts.length}
-                            </Text>
-                        </SummaryPill>
-                        <SummaryPill $tone="ready" direction="row" align="center" gap="xxsmall">
-                            <Text size="xsmall" color="accent-2">Ready</Text>
-                            <Text size="xsmall" weight="bold" color="#7BC0FF">
-                                {evaluatedAlerts.readyAlerts.length}
-                            </Text>
-                        </SummaryPill>
-                        <SummaryPill $tone="reset" direction="row" align="center" gap="xxsmall">
-                            <Text size="xsmall" color="accent-2">Resets</Text>
-                            <Text size="xsmall" weight="bold" color="gold-1">
-                                {pendingResetsCount} pending
-                            </Text>
-                        </SummaryPill>
-                    </Box>
-                </Box>
+                <Heading level="2" size="medium" margin="none" style={{ fontWeight: 'normal' }}>
+                    Dashboard
+                </Heading>
 
                 <Box direction="row" align="center" gap="small">
                     {!canPersistPreferences && (
-                        <Text size="xsmall" color="accent-2">
-                            Public profile (read-only storage)
+                        <Text size="xsmall" color="accent-3">
+                            Session-only
                         </Text>
                     )}
-                    <SmallButton
-                        secondary
-                        color="brand"
-                        icon={<Configure size="14px" />}
-                        label={customizationCount > 0 ? `Configure (${customizationCount})` : 'Configure'}
+                    <PreferencesTrigger
+                        plain
+                        aria-label={`Preferences${customizationCount > 0 ? ` (${customizationCount})` : ''}`}
                         onClick={() => setConfigOpen(true)}
-                    />
+                    >
+                        <Configure size="14px" color="#BEC2CC" aria-hidden="true" />
+                        <span>
+                            Preferences{customizationCount > 0 ? ` (${customizationCount})` : ''}
+                        </span>
+                    </PreferencesTrigger>
                 </Box>
             </Box>
 
-            {/* Compact Account Snapshot Strip */}
-            <ShadowBox background="dark-1" border={{ color: 'grey-1' }} pad="small">
-                <Box direction="row" align="center" justify="between" gap="medium" wrap>
-                    <Box direction="row" align="center" gap="xsmall" wrap>
-                        {accountData.keys.map((key, index) => (
-                            <KeyDisplay key={`key_${index}`} toShow={key} />
-                        ))}
-                        <Box
-                            direction="row"
-                            border={{ color: 'grey-1' }}
-                            background="accent-4"
-                            pad={{ horizontal: 'small', vertical: 'xsmall' }}
-                            align="center"
-                            gap="xsmall"
-                            round="4px"
+            {/* Open-Canvas Summary Strip */}
+            <SummaryStrip
+                columns={
+                    isNarrow
+                        ? ['minmax(0, 1fr)']
+                        : ['minmax(0, 1fr)', 'minmax(0, 1fr)', 'minmax(0, 1.15fr)', 'minmax(0, 1.15fr)']
+                }
+                gap={isNarrow ? 'medium' : 'none'}
+            >
+                {/* 1. Triage Counts */}
+                <Box
+                    direction="row"
+                    align="baseline"
+                    gap="large"
+                    pad={isNarrow ? undefined : { right: 'medium' }}
+                >
+                    <ClickableMetric
+                        type="button"
+                        onClick={() => {
+                            setWorldFilter('All worlds');
+                            setActiveTab('wasting');
+                        }}
+                    >
+                        <Text
+                            size="xxlarge"
+                            weight="normal"
+                            color={groupedWastingCount > 0 ? 'accent-1' : undefined}
+                            style={{ fontVariantNumeric: 'tabular-nums', lineHeight: '38px' }}
                         >
-                            <IconImage
-                                data={accountData.coloTickets.getImageData()}
-                                scale={accountData.coloTickets.getImageData().width > 36 ? 0.5 : 0.85}
-                            />
-                            <Text size="xsmall" weight={500}>
-                                {notateNumber(accountData.coloTickets.count, 'Small')}
-                            </Text>
-                        </Box>
-                        <Box
-                            direction="row"
-                            border={{
-                                color: accountData.arcadeMaxBalls > 0 && accountData.arcadeBallsToClaim >= accountData.arcadeMaxBalls
-                                    ? 'accent-1'
-                                    : 'grey-1',
-                            }}
-                            background="accent-4"
-                            pad={{ horizontal: 'small', vertical: 'xsmall' }}
-                            align="center"
-                            gap="xsmall"
-                            round="4px"
+                            {groupedWastingCount}
+                        </Text>
+                        <Text className="metric-label" size="xsmall" color="accent-2">
+                            Wasting
+                        </Text>
+                    </ClickableMetric>
+
+                    <ClickableMetric
+                        type="button"
+                        onClick={() => {
+                            setWorldFilter('All worlds');
+                            setActiveTab('ready');
+                        }}
+                    >
+                        <Text
+                            size="xxlarge"
+                            weight="normal"
+                            style={{ fontVariantNumeric: 'tabular-nums', lineHeight: '38px' }}
                         >
-                            <IconImage data={Arcade.silverBallImageData()} scale={0.85} />
-                            <Text size="xsmall" weight={500}>
-                                {accountData.arcadeBallsToClaim}/{accountData.arcadeMaxBalls}
+                            {groupedReadyCount}
+                        </Text>
+                        <Text className="metric-label" size="xsmall" color="accent-2">
+                            Ready
+                        </Text>
+                    </ClickableMetric>
+                </Box>
+
+                {/* 2. Next Reset */}
+                <Box
+                    justify="center"
+                    pad={isNarrow ? undefined : { horizontal: 'medium' }}
+                    border={isNarrow ? undefined : { side: 'left', color: 'grey-1' }}
+                    style={{ minWidth: 0 }}
+                >
+                    <Text
+                        size="xxlarge"
+                        weight="normal"
+                        style={{ fontVariantNumeric: 'tabular-nums', lineHeight: '38px' }}
+                        truncate
+                    >
+                        {nextResetSummary.primary}
+                    </Text>
+                    <Text size="xsmall" color="accent-2" truncate>
+                        {nextResetSummary.label}
+                    </Text>
+                </Box>
+
+                {/* 3. Library & Arcade */}
+                <Box
+                    direction="row"
+                    align="end"
+                    gap="large"
+                    pad={isNarrow ? undefined : { horizontal: 'medium' }}
+                    border={isNarrow ? undefined : { side: 'left', color: 'grey-1' }}
+                    wrap
+                >
+                    <Box style={{ minWidth: 0 }}>
+                        <Box direction="row" align="baseline" gap="xsmall">
+                            <Text
+                                size="xxlarge"
+                                weight="normal"
+                                style={{ fontVariantNumeric: 'tabular-nums', lineHeight: '38px' }}
+                            >
+                                {commaNotation(accountData.library.currentBooks)}
                             </Text>
+                            {accountData.library.currentBooks < 20 && (
+                                <Text size="xsmall" color="accent-2" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                                    +1 in {formatResetCountdown(libraryNextBookRemaining)}
+                                </Text>
+                            )}
                         </Box>
+                        <Text size="xsmall" color="accent-2">
+                            Library books
+                            {accountData.library.currentBooks < 20
+                                ? ` · 20 in ${formatResetCountdown(libraryMaxRemaining)}`
+                                : ''}
+                        </Text>
                     </Box>
 
-                    <Box direction="row" align="center" gap="medium" wrap>
-                        <Box>
-                            <CoinsDisplay coinMap={getCoinsArray(accountData.totalMoney)} maxCoins={4} />
-                        </Box>
-                        <Box direction="row" align="center" gap="xsmall" wrap>
-                            {Object.entries(accountData.activity).map(([activity, count]) => {
-                                if (count === 0) return null;
-                                return (
-                                    <ActivityDisplay
-                                        key={activity}
-                                        activity={AFKTypeEnum[activity as keyof typeof AFKTypeEnum]}
-                                        count={count}
+                    {arcadeData && (
+                        <Link href="/world-2/arcade" style={{ textDecoration: 'none', color: 'inherit' }}>
+                            <Box>
+                                <Text
+                                    size="xxlarge"
+                                    weight="normal"
+                                    color={arcadeCapped ? 'accent-1' : undefined}
+                                    style={{ fontVariantNumeric: 'tabular-nums', lineHeight: '38px' }}
+                                >
+                                    {arcadeData.ballsToClaim}/{arcadeData.maxBalls}
+                                </Text>
+                                <Text size="xsmall" color="accent-2">
+                                    Arcade balls
+                                </Text>
+                            </Box>
+                        </Link>
+                    )}
+                </Box>
+
+                {/* 4. Treasury & Crew */}
+                <Box
+                    justify="center"
+                    gap="xsmall"
+                    pad={isNarrow ? undefined : { left: 'medium' }}
+                    border={isNarrow ? undefined : { side: 'left', color: 'grey-1' }}
+                    style={{ minWidth: 0 }}
+                >
+                    <CoinsDisplay
+                        coinMap={getCoinsArray(accountData.totalMoney)}
+                        maxCoins={4}
+                    />
+                    {activeActivities.length > 0 && (
+                        <Box direction="row" align="center" gap="small" wrap>
+                            {activeActivities.map(([activity, count]) => (
+                                <Box
+                                    key={activity}
+                                    title={`${activity}: ${count}`}
+                                    direction="row"
+                                    align="center"
+                                    gap="xxsmall"
+                                >
+                                    <IconImage
+                                        data={Player.getActivityIcon(AFKTypeEnum[activity as keyof typeof AFKTypeEnum])}
+                                        scale={0.55}
                                     />
-                                );
-                            })}
+                                    <Text size="xsmall" color="accent-2" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                                        {count}
+                                    </Text>
+                                </Box>
+                            ))}
                         </Box>
-                    </Box>
+                    )}
                 </Box>
-            </ShadowBox>
+            </SummaryStrip>
 
-            {/* Signal-First 3-Tier Triage Ledger */}
-            <Grid columns={mainColumns} gap="medium" align="start">
-                {/* Left Column: Tier 1 (Wasting / Blocking) + Tier 2 (Ready to Act / Unspent) */}
-                <Box gap="medium">
-                    <AlertTriageSection
-                        tier="wasting"
-                        title="Wasting / Blocking Progress"
-                        subtitle="Hard caps, starving production, and setup leaks"
-                        emptyText="Nothing is currently capped, starving, or blocked."
-                        alerts={evaluatedAlerts.wastingAlerts}
-                        onMuteKey={handleMuteKey}
-                    />
+            {/* Primary 2-Column Workspace */}
+            <Grid
+                columns={isNarrow ? ['minmax(0, 1fr)'] : ['minmax(0, 1.6fr)', 'minmax(300px, 0.85fr)']}
+                gap="medium"
+                align="start"
+            >
+                {/* Left Column: Unified Action Ledger */}
+                <AlertTriageSection
+                    wastingAlerts={evaluatedAlerts.wastingAlerts}
+                    readyAlerts={evaluatedAlerts.readyAlerts}
+                    includedCharacters={includedCharacters}
+                    activeTab={activeTab}
+                    onTabChange={setActiveTab}
+                    worldFilter={worldFilter}
+                    onWorldFilterChange={setWorldFilter}
+                    onMuteKey={handleMuteKey}
+                    onMuteRule={ruleId => handleToggleRuleMuted(ruleId, true)}
+                />
 
-                    <AlertTriageSection
-                        tier="ready"
-                        title="Ready to Act / Unspent"
-                        subtitle="Claimable progress, unspent points, and ready upgrades"
-                        emptyText="No pending claims or unspent points right now."
-                        alerts={evaluatedAlerts.readyAlerts}
-                        onMuteKey={handleMuteKey}
-                    />
-                </Box>
-
-                {/* Right Column: Tier 3 (Daily & Weekly Resets) + Library & Minibosses */}
+                {/* Right Rail: Resets + Minibosses + Keys & Tickets */}
                 <Box gap="medium">
                     <ResetLedgerSection
                         items={resetItems}
                         liveNowSeconds={liveNowSeconds}
                     />
 
-                    <ShadowBox background="dark-1" border={{ color: 'grey-1' }} overflow="hidden">
-                        <SectionHeader
-                            background="grey-1"
-                            pad={{ horizontal: 'medium', vertical: 'small' }}
-                            direction="row"
-                            align="center"
-                            justify="between"
-                        >
-                            <Text size="small" weight="bold">Library &amp; Minibosses</Text>
-                            <Text size="xsmall" color="accent-2">Timers</Text>
-                        </SectionHeader>
-
-                        <Box pad="medium" gap="small">
-                            {/* Library */}
-                            <Box
-                                direction="row"
-                                align="center"
-                                gap="medium"
-                                pad={{ bottom: 'small' }}
-                                border={{ side: 'bottom', color: 'grey-1' }}
-                                wrap
-                            >
-                                <IconImage data={accountData.library.getImageData()} scale={0.85} />
-                                <TextAndLabel
-                                    label="Books"
-                                    text={accountData.library.currentBooks.toString()}
-                                />
-                                <TextAndLabel
-                                    label="Next book"
-                                    text={liveNowSeconds === undefined ? '--' : formatResetCountdown(nextBookSeconds)}
-                                />
-                                {accountData.library.currentBooks < 20 && (
-                                    <TextAndLabel
-                                        label="Time to 20"
-                                        text={liveNowSeconds === undefined ? '--' : formatResetCountdown(maxBookSeconds)}
-                                    />
-                                )}
-                            </Box>
-
-                            {/* Minibosses */}
-                            <Box direction="row" gap="xsmall" wrap>
-                                {accountData.miniBosses.map((miniBoss, index) => {
-                                    const miniBossInfo = EnemyInfo.find(enemy => enemy.id === miniBoss.bossInternalName);
-                                    if (!miniBossInfo) return null;
-                                    const maxed = miniBoss.currentCount >= miniBoss.getMaxCount();
-                                    return (
-                                        <Box
-                                            key={`boss_${index}`}
-                                            background="dark-3"
-                                            border={{ color: maxed ? 'accent-1' : 'grey-1' }}
-                                            round="4px"
-                                            pad={{ horizontal: 'small', vertical: 'xsmall' }}
-                                            direction="row"
-                                            align="center"
-                                            gap="xsmall"
-                                        >
-                                            <IconImage data={miniBossInfo.getImageData()} scale={0.45} />
-                                            <Box>
-                                                <Text size="xsmall" weight="bold">
-                                                    {miniBoss.currentCount}/{miniBoss.getMaxCount()}
-                                                </Text>
-                                                <Text size="xsmall" color={maxed ? 'accent-1' : 'accent-2'}>
-                                                    {maxed ? 'Maxed' : `+1 in ${miniBoss.daysToNext}d`}
-                                                </Text>
-                                            </Box>
+                    {/* Minibosses */}
+                    <RoundedShadowBox background="dark-1" pad="16px" gap="small">
+                        <Text size="small" weight={600} style={{ color: '#ECEEF2' }}>
+                            Minibosses
+                        </Text>
+                        <Grid columns={['minmax(0, 1fr)', 'minmax(0, 1fr)']} gap="small">
+                            {accountData.miniBosses.map((miniBoss, index) => {
+                                const miniBossInfo = EnemyInfo.find(enemy => enemy.id === miniBoss.bossInternalName);
+                                if (!miniBossInfo) return null;
+                                const maxed = miniBoss.currentCount >= miniBoss.getMaxCount();
+                                const img = miniBossInfo.getImageData();
+                                const scale = Math.min(0.5, 32 / Math.max(img.width || 32, img.height || 32));
+                                return (
+                                    <MiniBossCell
+                                        key={`boss_${index}`}
+                                        direction="row"
+                                        align="center"
+                                        gap="small"
+                                    >
+                                        <Box width="32px" height="32px" align="center" justify="center" flex={false}>
+                                            <IconImage data={img} scale={scale} />
                                         </Box>
-                                    );
-                                })}
-                            </Box>
-                        </Box>
-                    </ShadowBox>
+                                        <Box>
+                                            <Text size="small" weight={500} style={{ fontVariantNumeric: 'tabular-nums', lineHeight: '18px' }}>
+                                                {miniBoss.currentCount}/{miniBoss.getMaxCount()}
+                                            </Text>
+                                            <Text size="xsmall" color={maxed ? 'accent-1' : 'accent-2'} style={{ lineHeight: '15px' }}>
+                                                {maxed ? 'Maxed' : `+1 in ${miniBoss.daysToNext}d`}
+                                            </Text>
+                                        </Box>
+                                    </MiniBossCell>
+                                );
+                            })}
+                        </Grid>
+                    </RoundedShadowBox>
+
+                    {/* Keys & Tickets */}
+                    {(visibleKeys.length > 0 || accountData.coloTickets.count > 0) && (
+                        <RoundedShadowBox background="dark-1" pad="16px" gap="small">
+                            <Text size="small" weight={600} style={{ color: '#ECEEF2' }}>
+                                Keys &amp; Tickets
+                            </Text>
+                            <Grid columns={{ count: 'fit', size: '108px' }} gap="xsmall">
+                                {visibleKeys.map(key => (
+                                    <KeyTile key={key.item.internalName} toShow={key} />
+                                ))}
+                                <KeyItemTile $capped={false} direction="row" align="center" gap="xsmall">
+                                    <Box width="24px" height="24px" align="center" justify="center" flex={false}>
+                                        <IconImage data={accountData.coloTickets.getImageData()} scale={0.75} />
+                                    </Box>
+                                    <Box>
+                                        <Text size="xsmall" weight={500} style={{ fontVariantNumeric: 'tabular-nums', lineHeight: '16px' }}>
+                                            {notateNumber(accountData.coloTickets.count, 'Small')}
+                                        </Text>
+                                        <Text size="xsmall" color="accent-2" style={{ fontSize: '11px', lineHeight: '14px' }}>
+                                            Tickets
+                                        </Text>
+                                    </Box>
+                                </KeyItemTile>
+                            </Grid>
+                        </RoundedShadowBox>
+                    )}
                 </Box>
             </Grid>
 

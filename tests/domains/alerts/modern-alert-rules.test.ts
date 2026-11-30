@@ -1,4 +1,8 @@
 import {
+    buildCharacterLedger,
+    buildLedgerEntries,
+} from '../../../components/dashboard/alertPresenter';
+import {
     Alerts,
     AlertType,
     DEFAULT_ALERT_RULES,
@@ -760,6 +764,198 @@ describe('Bet 3 extended alert rules and progression defaults', () => {
                 primary: 'Refinery salt ready to rank up',
                 secondary: 'Redox Salts',
             });
+        });
+    });
+
+    describe('Dashboard alert ledger presenter', () => {
+        it('groups multi-character alerts and multi-salt refinery rank-ups into concise non-redundant rows', () => {
+            const p0 = makePlayer({ playerID: 0, playerName: 'Alpha' }) as any;
+            const p1 = makePlayer({ playerID: 1, playerName: 'Beta' }) as any;
+            const entries = buildLedgerEntries([
+                {
+                    id: 'player.anvil.capacity:0:Thread',
+                    ruleId: 'player.anvil.capacity',
+                    type: AlertType.Anvil,
+                    scope: 'player',
+                    tier: 'wasting',
+                    severity: 'warning',
+                    group: 'capacity',
+                    world: 'W1',
+                    title: 'Anvil issues',
+                    text: 'Thread production is at capacity, go collect!',
+                    playerId: 0,
+                    player: p0,
+                    dedupeKey: 'player.anvil.capacity:0:Thread',
+                    targetRoute: '/world-1/anvil',
+                },
+                {
+                    id: 'player.anvil.capacity:1:BoringBrick',
+                    ruleId: 'player.anvil.capacity',
+                    type: AlertType.Anvil,
+                    scope: 'player',
+                    tier: 'wasting',
+                    severity: 'warning',
+                    group: 'capacity',
+                    world: 'W1',
+                    title: 'Anvil issues',
+                    text: 'Boring Brick production is at capacity, go collect!',
+                    playerId: 1,
+                    player: p1,
+                    dedupeKey: 'player.anvil.capacity:1:BoringBrick',
+                    targetRoute: '/world-1/anvil',
+                },
+                {
+                    id: 'global.refinery.salt-rank-up:Refinery1',
+                    ruleId: 'global.refinery.salt-rank-up',
+                    type: AlertType.Refinery,
+                    scope: 'global',
+                    tier: 'ready',
+                    severity: 'warning',
+                    group: 'capacity',
+                    world: 'W3',
+                    title: 'Refinery1 is ready for rank up.',
+                    text: 'Redox Salts reached rank cap.',
+                    dedupeKey: 'global.refinery.salt-rank-up:Refinery1',
+                    targetRoute: '/world-3/construction',
+                },
+                {
+                    id: 'global.refinery.salt-rank-up:Refinery2',
+                    ruleId: 'global.refinery.salt-rank-up',
+                    type: AlertType.Refinery,
+                    scope: 'global',
+                    tier: 'ready',
+                    severity: 'warning',
+                    group: 'capacity',
+                    world: 'W3',
+                    title: 'Refinery2 is ready for rank up.',
+                    text: 'Explosive Salts reached rank cap.',
+                    dedupeKey: 'global.refinery.salt-rank-up:Refinery2',
+                    targetRoute: '/world-3/construction',
+                },
+            ]);
+
+            expect(entries).toHaveLength(2);
+            expect(entries[0]).toMatchObject({
+                headline: 'Anvil full',
+                detail: 'Thread, Boring Brick',
+                metric: '2 chars',
+                muteRuleId: 'player.anvil.capacity',
+            });
+            expect(entries[0].items).toHaveLength(2);
+            expect(entries[0].items[0].muteKey).toBe('player.anvil.capacity:0:Thread');
+
+            expect(entries[1]).toMatchObject({
+                headline: 'Refinery rank-ups',
+                detail: 'Redox Salts, Explosive Salts',
+                metric: '2 salts',
+                muteRuleId: 'global.refinery.salt-rank-up',
+            });
+            expect(entries[1].items.map(i => i.label)).toEqual(['Redox Salts', 'Explosive Salts']);
+
+            const byChar = buildCharacterLedger([
+                {
+                    id: 'player.anvil.capacity:0:Thread',
+                    ruleId: 'player.anvil.capacity',
+                    type: AlertType.Anvil,
+                    scope: 'player',
+                    tier: 'wasting',
+                    severity: 'warning',
+                    group: 'capacity',
+                    world: 'W1',
+                    title: 'Anvil issues',
+                    text: 'Thread production is at capacity, go collect!',
+                    playerId: 0,
+                    player: p0,
+                    dedupeKey: 'player.anvil.capacity:0:Thread',
+                    targetRoute: '/world-1/anvil',
+                },
+            ]);
+            expect(byChar).toHaveLength(1);
+            expect(byChar[0].playerName).toBe('Alpha');
+            expect(byChar[0].items[0]).toMatchObject({ label: 'Anvil full', detail: 'Thread' });
+
+            // R1, R2, R3 regressions: Luckier Lad craftable wording, distinct talent names, Hole Bell methods preserved
+            const edgeEntries = buildLedgerEntries([
+                {
+                    id: 'global.crafting.luckier-lad',
+                    ruleId: 'global.crafting.luckier-lad',
+                    type: AlertType.CanCraftLuckierLad,
+                    scope: 'global',
+                    tier: 'ready',
+                    severity: 'info',
+                    group: 'progression',
+                    world: 'W1',
+                    title: 'You have 75 Lucky Lads, enough to craft Luckier Lad!',
+                    text: '75 / 75 Lucky Lads owned',
+                    count: 1,
+                    dedupeKey: 'global.crafting.luckier-lad',
+                    targetRoute: '/account/storage',
+                },
+                {
+                    id: 'player.talent.cooldown-ready:0:490',
+                    ruleId: 'player.talent.cooldown-ready',
+                    type: AlertType.CDReady,
+                    scope: 'player',
+                    tier: 'ready',
+                    severity: 'info',
+                    group: 'daily-reset',
+                    world: 'Account',
+                    title: 'Printer Go Brrr is ready',
+                    text: '',
+                    playerId: 0,
+                    player: p0,
+                    dedupeKey: 'player.talent.cooldown-ready:0:490',
+                    targetRoute: '/players',
+                },
+                {
+                    id: 'player.talent.cooldown-ready:0:130',
+                    ruleId: 'player.talent.cooldown-ready',
+                    type: AlertType.CDReady,
+                    scope: 'player',
+                    tier: 'ready',
+                    severity: 'info',
+                    group: 'daily-reset',
+                    world: 'Account',
+                    title: 'Refinery Throttle is ready',
+                    text: '',
+                    playerId: 0,
+                    player: p0,
+                    dedupeKey: 'player.talent.cooldown-ready:0:130',
+                    targetRoute: '/players',
+                },
+                {
+                    id: 'global.hole.bell-ready',
+                    ruleId: 'global.hole.bell-ready',
+                    type: AlertType.HoleBellReady,
+                    scope: 'global',
+                    tier: 'ready',
+                    severity: 'warning',
+                    group: 'progression',
+                    world: 'W5',
+                    title: '2 Hole Bell actions ready',
+                    text: 'Ping and Clean are ready.',
+                    count: 2,
+                    breakdown: [
+                        { label: 'Ping', detail: 'Ready' },
+                        { label: 'Clean', detail: 'Ready' },
+                    ],
+                    dedupeKey: 'global.hole.bell-ready',
+                    targetRoute: '/world-5/hole',
+                },
+            ]);
+
+            expect(edgeEntries[0]).toMatchObject({
+                headline: 'Luckier Lad craftable',
+                detail: '75 / 75 Lucky Lads owned',
+                metric: '1 craftable',
+            });
+            expect(edgeEntries[1].items.map(i => i.detail)).toEqual(['Printer Go Brrr', 'Refinery Throttle']);
+            expect(edgeEntries[2]).toMatchObject({
+                headline: 'Hole bell ready',
+                detail: 'Ping, Clean',
+                metric: '2 ready',
+            });
+            expect(edgeEntries[2].items).toHaveLength(2);
         });
     });
 
