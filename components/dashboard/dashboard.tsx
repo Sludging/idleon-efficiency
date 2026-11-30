@@ -1,351 +1,540 @@
 'use client'
 
-import { Box, Grid, Heading, ResponsiveContext, Text } from "grommet";
-import { EmptyCircle, Tools, UserSettings, BarChart, CircleInformation } from "grommet-icons";
-import { DirectionType } from "grommet/utils";
-import { useContext, useMemo } from "react";
-import IconImage from "../base/IconImage";
-import ShadowBox from "../base/ShadowBox";
-import TextAndLabel, { ComponentAndLabel } from "../base/TextAndLabel";
-import { Account, Key } from "../../data/domain/account";
-import { AlertType, evaluateAlerts, type AlertInstance } from "../../data/domain/alerts";
-import { EnemyInfo } from "../../data/domain/enemies";
-import { getCoinsArray, nFormatter } from "../../data/utility";
-import TipDisplay from "../base/TipDisplay";
-import { Player } from "../../data/domain/player";
-import CoinsDisplay from "../coinsDisplay";
-import { TimeDown } from "../base/TimeDisplay";
-import { Arcade } from "../../data/domain/world-2/arcade";
-import { AFKTypeEnum } from "../../data/domain/enum/aFKTypeEnum";
-import { useAppDataStore } from "../../lib/providers/appDataStoreProvider";
-import { useActiveAccountScope, useUserPreferencesStore } from "../../lib/providers/userPreferencesStoreProvider";
-import { DataStatus } from "../../lib/stores/appDataStore";
-import type { Metadata } from 'next'
-import { useShallow } from "zustand/react/shallow";
- 
-export const metadata: Metadata = {
-    title: "Dashboard",
-}
+import { useContext, useMemo, useState } from 'react';
+import { Box, Grid, Heading, ResponsiveContext, Text } from 'grommet';
+import { Configure } from 'grommet-icons';
+import styled from 'styled-components';
+import { useShallow } from 'zustand/react/shallow';
+import { Account, Key } from '../../data/domain/account';
+import {
+    cloneDefaultAlertPreferences,
+    deriveResetLedger,
+    evaluateAlerts,
+    formatResetCountdown,
+    type AlertPreferences,
+} from '../../data/domain/alerts';
+import { EnemyInfo } from '../../data/domain/enemies';
+import { AFKTypeEnum } from '../../data/domain/enum/aFKTypeEnum';
+import { Player } from '../../data/domain/player';
+import { Arcade } from '../../data/domain/world-2/arcade';
+import { getCoinsArray, notateNumber } from '../../data/utility';
+import useCurrentTime from '../../lib/hooks/useCurrentTime';
+import { useAppDataStore } from '../../lib/providers/appDataStoreProvider';
+import {
+    useActiveAccountScope,
+    useUserPreferencesStore,
+} from '../../lib/providers/userPreferencesStoreProvider';
+import { DataStatus } from '../../lib/stores/appDataStore';
+import IconImage from '../base/IconImage';
+import ShadowBox from '../base/ShadowBox';
+import SmallButton from '../base/SmallButton';
+import TextAndLabel from '../base/TextAndLabel';
+import TipDisplay from '../base/TipDisplay';
+import CoinsDisplay from '../coinsDisplay';
+import AlertConfigModal from './AlertConfigModal';
+import AlertTriageSection from './AlertTriageSection';
+import ResetLedgerSection from './ResetLedgerSection';
+
+const SummaryPill = styled(Box)<{ $tone: 'wasting' | 'ready' | 'reset' }>`
+    padding: 3px 10px;
+    border-radius: 4px;
+    border: 1px solid ${props => {
+        if (props.$tone === 'wasting') return 'rgba(255, 62, 130, 0.35)';
+        if (props.$tone === 'ready') return 'rgba(3, 118, 227, 0.4)';
+        return 'rgba(255, 193, 66, 0.35)';
+    }};
+    background: ${props => {
+        if (props.$tone === 'wasting') return 'rgba(255, 62, 130, 0.12)';
+        if (props.$tone === 'ready') return 'rgba(3, 118, 227, 0.14)';
+        return 'rgba(255, 193, 66, 0.12)';
+    }};
+`;
+
+const SectionHeader = styled(Box)`
+    position: relative;
+    z-index: 1;
+    box-shadow: 0 3px 6px rgba(0, 0, 0, 0.18);
+`;
 
 function KeyDisplay({ toShow }: { toShow: Key }) {
+    const capped = toShow.amountPerDay > 0 && toShow.daysSincePickup >= 3;
     return (
-        <Box style={{opacity: toShow.item.count == 0 ? 0.3 : 1}}>
+        <Box style={{ opacity: toShow.item.count === 0 ? 0.45 : 1 }}>
             <TipDisplay
-                visibility={toShow.amountPerDay == 0 ? 'none' : ''}
-                heading={`${toShow.item.displayName} (${toShow.keysAvailableForPickup()} available to pickup)`}
+                visibility={toShow.amountPerDay === 0 ? 'none' : ''}
+                heading={`${toShow.item.displayName} (${toShow.keysAvailableForPickup()} ready to pick up)`}
                 body={
-                    <Box>
+                    <Box gap="xsmall">
                         <Box direction="row" gap="small">
                             <TextAndLabel
-                                label="Characters awarding keys per day"
+                                label="Characters per day"
                                 text={`${toShow.amountPerDay}`}
                                 labelColor="black"
-                                textSize="large"
+                                textSize="medium"
                             />
                             <TextAndLabel
-                                label="Days since last Pickup"
+                                label="Days since pickup"
                                 text={`${toShow.daysSincePickup}`}
                                 labelColor="black"
-                                textSize="large"
+                                textSize="medium"
                             />
                         </Box>
-                        {
-                            toShow.daysSincePickup >= 3 &&
-                            <Text size="xsmall">3 days is the maximum for keys to accumulate, you are wasting keys. GO CLAIM!</Text>
-                        }
+                        {capped && (
+                            <Text size="xsmall">
+                                Keys stop accumulating at 3 days. Claim them to avoid wasting daily keys.
+                            </Text>
+                        )}
                     </Box>
-
                 }
             >
-                <Box direction="row" border={{ color: 'grey-1' }} background="accent-4" pad='small' align="center" margin={{ right: 'small', bottom: 'small' }}>
-                    <Box margin={{ right: 'small' }}>
-                        <IconImage data={toShow.item.getImageData()} scale={toShow.item.getImageData().width > 36 ? 0.5 : 1} />
-                    </Box>
+                <Box
+                    direction="row"
+                    border={{ color: capped ? 'accent-1' : 'grey-1' }}
+                    background="accent-4"
+                    pad={{ horizontal: 'small', vertical: 'xsmall' }}
+                    align="center"
+                    gap="xsmall"
+                    round="4px"
+                >
+                    <IconImage
+                        data={toShow.item.getImageData()}
+                        scale={toShow.item.getImageData().width > 36 ? 0.5 : 0.85}
+                    />
                     <Box>
-                        <Text size="small">{nFormatter(toShow.item.count)}</Text>
-                        {
-                            toShow.amountPerDay > 0 &&
-                            <Text color={toShow.daysSincePickup >= 3 ? 'red' : ''} size="xsmall">{toShow.keysAvailableForPickup()}</Text>
-                        }
+                        <Text size="xsmall" weight={500}>
+                            {notateNumber(toShow.item.count, 'Small')}
+                        </Text>
+                        {toShow.amountPerDay > 0 && (
+                            <Text color={capped ? 'accent-1' : 'accent-2'} size="xsmall">
+                                +{toShow.keysAvailableForPickup()}
+                            </Text>
+                        )}
                     </Box>
                 </Box>
             </TipDisplay>
         </Box>
-    )
+    );
 }
 
-function ActivityDisplay({ activity, count }: { activity: AFKTypeEnum, count: number }) {
-    const size = useContext(ResponsiveContext);
-
+function ActivityDisplay({ activity, count }: { activity: AFKTypeEnum; count: number }) {
     return (
-        <Box gap="small" align="center">
-            <IconImage data={Player.getActivityIcon(activity)} scale={size == "small" ? 0.7 : 1} />
-            <Text size="small">{count}</Text>
+        <Box
+            direction="row"
+            gap="xxsmall"
+            align="center"
+            background="accent-4"
+            border={{ color: 'grey-1' }}
+            round="4px"
+            pad={{ horizontal: 'small', vertical: 'xsmall' }}
+            title={activity}
+        >
+            <IconImage data={Player.getActivityIcon(activity)} scale={0.75} />
+            <Text size="xsmall" weight="bold">
+                {count}
+            </Text>
         </Box>
-    )
-}
-
-function AlertDisplay({ alert, iconScale = 1 }: { alert: AlertInstance, iconScale?: number }) {
-    const getIcon = (alert: AlertInstance) => {
-        const isPlayer = alert.scope === 'player';
-        switch (alert.type) {
-            case AlertType.Anvil: return isPlayer ? <Tools size="medium" /> : null;
-            case AlertType.CardSet: return isPlayer ? <UserSettings size="medium" /> : null;
-            case AlertType.EmptyObolSlot: return isPlayer ? <EmptyCircle size="medium" /> : null;
-            case AlertType.Worship: return isPlayer ? <BarChart size="medium" /> : null;
-            default: return null;
-        }
-    }
-    
-    return (
-        <Box>
-            <TipDisplay
-                heading={alert.title}
-                body={alert.text}>
-                {alert.icon ? <IconImage data={alert.icon} scale={iconScale} /> : getIcon(alert)}
-            </TipDisplay>
-        </Box>
-    )
-}
-
-function CharacterAlerts({ alerts }: { alerts: AlertInstance[] }) {
-    const player = alerts[0]?.player;
-    if (!player) {
-        return null;
-    }
-
-    return (
-        <Box background="dark-3" gap="xsmall" direction="row" align="center" pad='16px'>
-            <Box fill direction="row">
-                <Box align="center" gap="xsmall" margin={{ right: '16px' }}>
-                    <IconImage data={player.getClassImageData()} />
-                </Box>
-                <Box fill>
-                    <Box pad={{ vertical: 'small' }}>
-                        <Text weight='bold' size="small" truncate={true}>{player.playerName}</Text>
-                    </Box>
-                    <Box direction="row" wrap border={{ side: 'top', color: 'grey-1', size: '1px' }} pad={{ top: 'xsmall' }}>
-                        {
-                            alerts.map((alert) => <Box margin={{ right: 'xsmall' }} key={alert.id}><AlertDisplay alert={alert} iconScale={0.7} /></Box>)
-                        }
-                    </Box>
-                </Box>
-            </Box>
-        </Box >
-    )
-}
-
-function DashboardWidget({ children, direction = "row", wrap, heading, gridArea }: { children: React.ReactNode, direction?: DirectionType, wrap?: boolean, heading: string, gridArea?: string }) {
-    return (
-        <ShadowBox background="dark-1" pad="24px" margin={{ right: 'small', bottom: 'small' }} gridArea={gridArea}>
-            <ComponentAndLabel
-                label={heading}
-                labelSize="medium"
-                labelColor="white"
-                component={
-                    <Box direction={direction} wrap={wrap} alignContent='evenly' align='stretch'>
-                        {children}
-                    </Box>
-                } />
-        </ShadowBox>
-    )
+    );
 }
 
 function Dashboard() {
     const size = useContext(ResponsiveContext);
+    const currentTimeMs = useCurrentTime();
+    const liveNowSeconds = currentTimeMs !== undefined ? Math.floor(currentTimeMs / 1000) : undefined;
 
     const { theData, dataStatus, lastUpdated } = useAppDataStore(
         useShallow((state) => ({
             theData: state.data.getData(),
             dataStatus: state.dataStatus,
             lastUpdated: state.lastUpdated,
-    })));
+        })),
+    );
     const accountScope = useActiveAccountScope();
-    const alertPreferences = useUserPreferencesStore((state) => (
-        accountScope ? state.byAccount[accountScope]?.alerts : undefined
-    ));
+    const canPersistPreferences = dataStatus !== DataStatus.StaticData && accountScope !== null;
 
-    const accountData = theData.get("account") as Account;
-
-    const evaluatedAlerts = useMemo(
-        () => evaluateAlerts(theData, alertPreferences),
-        [theData, lastUpdated, alertPreferences],
+    const {
+        storedAlertPrefs,
+        setAlertRuleMuted,
+        setAlertKeyMuted,
+        setAlertPlayerExcluded,
+        setAlertThreshold,
+        setHideInfoTier,
+        resetAlertPreferences,
+    } = useUserPreferencesStore(
+        useShallow((state) => ({
+            storedAlertPrefs: accountScope ? state.byAccount[accountScope]?.alerts : undefined,
+            setAlertRuleMuted: state.setAlertRuleMuted,
+            setAlertKeyMuted: state.setAlertKeyMuted,
+            setAlertPlayerExcluded: state.setAlertPlayerExcluded,
+            setAlertThreshold: state.setAlertThreshold,
+            setHideInfoTier: state.setHideInfoTier,
+            resetAlertPreferences: state.resetAlertPreferences,
+        })),
     );
 
-    const playerAlerts = useMemo(() => {
-        return Object.entries(evaluatedAlerts.playerAlerts).filter(([_, alerts]) => alerts.length > 0);
-    }, [evaluatedAlerts]);
+    // Ephemeral session-only preferences used exclusively on public profiles (zero storage writes).
+    const [ephemeralPrefs, setEphemeralPrefs] = useState<AlertPreferences>(() => cloneDefaultAlertPreferences());
+    const [configOpen, setConfigOpen] = useState(false);
 
-    // We have a single column layout if it's a public profile, small screen, or not player alerts. Else 2 columns.
-    const mainColumns = dataStatus == DataStatus.StaticData || size == "small" || playerAlerts.length == 0 ? ["100%"] : ["75%", "25%"];
-    // If single column, use a different grid layout.
-    const dashboardGridArea = dataStatus == DataStatus.StaticData || playerAlerts.length == 0 ?
-        [
-            { name: 'accountItems', start: [0, 0], end: [2, 0] },
-            { name: 'money', start: [0, 1], end: [1, 1] },
-            { name: 'activity', start: [1, 1], end: [2, 1] },
-            { name: 'minibosses', start: [0, 2], end: [1, 2] },
-            { name: 'library', start: [1, 2], end: [2, 2] },
-            { name: 'globalAlerts', start: [0, 3], end: [2, 3] },
-        ]
-        :
-        [
-            { name: 'accountItems', start: [0, 0], end: [2, 0] },
-            { name: 'money', start: [0, 1], end: [1, 1] },
-            { name: 'activity', start: [1, 1], end: [2, 1] },
-            { name: 'minibosses', start: [0, 2], end: [2, 2] },
-            { name: 'library', start: [0, 3], end: [1, 3] },
-            { name: 'globalAlerts', start: [1, 3], end: [2, 3] },
-        ]
+    const activeAlertPrefs = useMemo(
+        () => (canPersistPreferences ? (storedAlertPrefs ?? cloneDefaultAlertPreferences()) : ephemeralPrefs),
+        [canPersistPreferences, storedAlertPrefs, ephemeralPrefs],
+    );
+
+    const accountData = theData.get('account') as Account | undefined;
+    const players = (theData.get('players') as Player[] | undefined) ?? [];
+
+    const evaluatedAlerts = useMemo(
+        () => evaluateAlerts(theData, activeAlertPrefs),
+        [theData, lastUpdated, activeAlertPrefs],
+    );
+
+    const resetItems = useMemo(
+        () => deriveResetLedger(theData, liveNowSeconds),
+        [theData, lastUpdated, liveNowSeconds],
+    );
+
+    if (!accountData) {
+        return null;
+    }
+
+    const handleToggleRuleMuted = (ruleId: string, muted: boolean) => {
+        if (canPersistPreferences) {
+            setAlertRuleMuted(accountScope, ruleId, muted);
+            return;
+        }
+        setEphemeralPrefs(prev => {
+            const next = new Set(prev.mutedRuleIds);
+            if (muted) next.add(ruleId);
+            else next.delete(ruleId);
+            return { ...prev, mutedRuleIds: Array.from(next) };
+        });
+    };
+
+    const handleMuteKey = (dedupeKey: string) => {
+        if (canPersistPreferences) {
+            setAlertKeyMuted(accountScope, dedupeKey, true);
+            return;
+        }
+        setEphemeralPrefs(prev => {
+            const next = new Set(prev.mutedAlertKeys);
+            next.add(dedupeKey);
+            return { ...prev, mutedAlertKeys: Array.from(next) };
+        });
+    };
+
+    const handleUnmuteKey = (dedupeKey: string) => {
+        if (canPersistPreferences) {
+            setAlertKeyMuted(accountScope, dedupeKey, false);
+            return;
+        }
+        setEphemeralPrefs(prev => ({
+            ...prev,
+            mutedAlertKeys: prev.mutedAlertKeys.filter(key => key !== dedupeKey),
+        }));
+    };
+
+    const handleSetThreshold = (ruleId: string, value: number | undefined) => {
+        if (canPersistPreferences) {
+            setAlertThreshold(accountScope, ruleId, value);
+            return;
+        }
+        setEphemeralPrefs(prev => {
+            const thresholds = { ...prev.thresholds };
+            if (value === undefined || !Number.isFinite(value)) {
+                delete thresholds[ruleId];
+            } else {
+                thresholds[ruleId] = value;
+            }
+            return { ...prev, thresholds };
+        });
+    };
+
+    const handleTogglePlayerExcluded = (playerId: number, excluded: boolean) => {
+        if (canPersistPreferences) {
+            setAlertPlayerExcluded(accountScope, playerId, excluded);
+            return;
+        }
+        setEphemeralPrefs(prev => {
+            const next = new Set(prev.excludedPlayerIds);
+            if (excluded) next.add(playerId);
+            else next.delete(playerId);
+            return { ...prev, excludedPlayerIds: Array.from(next) };
+        });
+    };
+
+    const handleToggleHideInfoTier = (hide: boolean) => {
+        if (canPersistPreferences) {
+            setHideInfoTier(accountScope, hide);
+            return;
+        }
+        setEphemeralPrefs(prev => ({ ...prev, hideInfoTier: hide }));
+    };
+
+    const handleResetDefaults = () => {
+        if (canPersistPreferences) {
+            resetAlertPreferences(accountScope);
+            return;
+        }
+        setEphemeralPrefs(cloneDefaultAlertPreferences());
+    };
+
+    const customizationCount =
+        activeAlertPrefs.mutedRuleIds.length
+        + activeAlertPrefs.mutedAlertKeys.length
+        + activeAlertPrefs.excludedPlayerIds.length
+        + Object.keys(activeAlertPrefs.thresholds).length
+        + (activeAlertPrefs.hideInfoTier ? 1 : 0);
+
+    const pendingResetsCount = resetItems.filter(item => item.status === 'pending' || item.status === 'capped').length;
+
+    const libraryCalculatedAtSeconds = accountData.library.calculatedAtMs > 0
+        ? Math.floor(accountData.library.calculatedAtMs / 1000)
+        : Math.floor(lastUpdated.getTime() / 1000);
+    const elapsedSinceLibraryCalcSeconds = liveNowSeconds !== undefined
+        ? Math.max(0, liveNowSeconds - libraryCalculatedAtSeconds)
+        : 0;
+    const nextBookSeconds = Math.max(0, accountData.library.secondsToNextCheckout - elapsedSinceLibraryCalcSeconds);
+    const maxBookSeconds = Math.max(0, accountData.library.secondsToMaxCheckout - elapsedSinceLibraryCalcSeconds);
+
+    const mainColumns = size === 'small' ? ['100%'] : ['flex', '420px'];
 
     return (
-        <Box width={{ max: '1440px' }} pad={{ left: "large", right: 'large', bottom: 'medium' }} fill margin={{ left: 'auto', right: 'auto' }}>
-            <Grid columns={mainColumns}>
-                <Box pad={{ right: '24px' }}>
-                    <Box direction="row" align="center">
-                        <Heading margin={{ right: 'small' }} level="2" size="medium" style={{ fontWeight: 'normal' }}>Dashboard</Heading>
-                        <TipDisplay
-                            heading="This is a work in progress"
-                            body={
-                                <Box gap="xsmall">
-                                    <Text size="small">Only a handful of alerts are supported at the moment but more will be added over time.</Text>
-                                    <Text size="small">For suggestions and feature requests, please reach out to me over Discord (see link at the bottom)</Text>
-                                </Box>
-                            }
-                        >
-                            <CircleInformation size="small" />
-                        </TipDisplay>
+        <Box
+            width={{ max: '1440px' }}
+            pad={{ left: 'large', right: 'large', bottom: 'medium' }}
+            fill
+            margin={{ left: 'auto', right: 'auto' }}
+            gap="medium"
+        >
+            {/* Header & Live Triage Summary */}
+            <Box direction="row" align="center" justify="between" wrap gap="small">
+                <Box direction="row" align="center" gap="medium" wrap>
+                    <Heading margin="none" level="2" size="medium" style={{ fontWeight: 'normal' }}>
+                        Dashboard
+                    </Heading>
+                    <Box direction="row" align="center" gap="xsmall" wrap>
+                        <SummaryPill $tone="wasting" direction="row" align="center" gap="xxsmall">
+                            <Text size="xsmall" color="accent-2">Wasting</Text>
+                            <Text size="xsmall" weight="bold" color="#FF3E82">
+                                {evaluatedAlerts.wastingAlerts.length}
+                            </Text>
+                        </SummaryPill>
+                        <SummaryPill $tone="ready" direction="row" align="center" gap="xxsmall">
+                            <Text size="xsmall" color="accent-2">Ready</Text>
+                            <Text size="xsmall" weight="bold" color="#7BC0FF">
+                                {evaluatedAlerts.readyAlerts.length}
+                            </Text>
+                        </SummaryPill>
+                        <SummaryPill $tone="reset" direction="row" align="center" gap="xxsmall">
+                            <Text size="xsmall" color="accent-2">Resets</Text>
+                            <Text size="xsmall" weight="bold" color="gold-1">
+                                {pendingResetsCount} pending
+                            </Text>
+                        </SummaryPill>
                     </Box>
-                    <Grid
-                        areas={dashboardGridArea}
-                        columns={[
-                            ["50%", "20%", "30%"]
-                        ]}
-                        gap="24px"
-                        rows={["fit", "fit", "fit", "fit"]}
-                    >
-                        <DashboardWidget direction="row" heading="Account wide items" wrap gridArea="accountItems">
-                            {
-                                accountData.keys.map((key, index) => (
-                                    <KeyDisplay key={index} toShow={key} />
-                                ))
-                            }
-                            <Box direction="row" border={{ color: 'grey-1' }} background="accent-4" pad='small' align="center" margin={{ right: 'small', bottom: 'small' }}>
-                                <Box>
-                                    <IconImage data={accountData.coloTickets.getImageData()} scale={accountData.coloTickets.getImageData().width > 36 ? 0.5 : 1} />
-                                </Box>
-                                <Text size="small">{nFormatter(accountData.coloTickets.count)}</Text>
-                            </Box>
-                            <Box direction="row" border={{ color: 'grey-1' }} background="accent-4" pad='small' align="center" margin={{ right: 'small', bottom: 'small' }}>
-                                <Box>
-                                    <IconImage data={Arcade.silverBallImageData()} />
-                                </Box>
-                                <Text size="small">{accountData.arcadeBallsToClaim}/{accountData.arcadeMaxBalls}</Text>
-                            </Box>
-                        </DashboardWidget>
-                        <DashboardWidget heading="Money" gridArea="money">
-                            <Box pad="small">
-                                <CoinsDisplay coinMap={getCoinsArray(accountData.totalMoney)} maxCoins={4} />
-                            </Box>
-                        </DashboardWidget>
-                        <DashboardWidget heading="Library" gridArea="library">
-                            <Box direction="row" pad={{ vertical: 'small' }} gap="large" wrap>
-                                <IconImage data={accountData.library.getImageData()} />
-                                <TextAndLabel
-                                    label="Book count"
-                                    text={accountData.library.currentBooks.toString()}
-                                />
-                                <ComponentAndLabel
-                                    label={"Time till next"}
-                                    component={
-                                        <TimeDown addSeconds={accountData.library.secondsToNextCheckout} />
-                                    }
-                                />
-                                {accountData.library.currentBooks < 20 &&
-                                    <ComponentAndLabel
-                                        label={"Time till 20"}
-                                        component={
-                                            <TimeDown addSeconds={accountData.library.secondsToMaxCheckout} />
-                                        }
-                                    />
-                                }
-                            </Box>
-                        </DashboardWidget>
-                        <DashboardWidget heading="Minibosses" wrap gridArea="minibosses">
-                            {
-                                accountData.miniBosses.map((miniBoss, index) => {
-                                    const miniBossInfo = EnemyInfo.find(enemy => enemy.id == miniBoss.bossInternalName)
-                                    if (!miniBossInfo) {
-                                        return null
-                                    }
-                                    return (
-                                        <Box key={`boss_${index}`} border={{ color: 'grey-1' }} pad="16px" direction="row" margin={{ right: 'small', bottom: 'small' }} align="center" gap="small">
-                                            <IconImage data={miniBossInfo?.getImageData()} scale={0.5} />
-                                            <TextAndLabel
-                                                label="Current Count"
-                                                labelSize="small"
-                                                text={miniBoss.currentCount.toString()}
-                                            />
-                                            <TextAndLabel
-                                                label="Days till +1"
-                                                labelSize="small"
-                                                text={miniBoss.currentCount == miniBoss.getMaxCount() ? 'Maxed' : miniBoss.daysToNext.toString()}
-                                            />
-                                            <Text></Text>
-                                        </Box>
-                                    )
-                                })
-                            }
-                        </DashboardWidget>
-                        <DashboardWidget heading="Activity" gridArea="activity">
-                            {
-                                Object.entries(accountData.activity).map(([activity, count], index) => {
-                                    if (count == 0) {
-                                        return null;
-                                    }
-
-                                    return (
-                                        <Box key={index} title={activity} margin={{ right: 'small' }}>
-                                            <ActivityDisplay activity={AFKTypeEnum[activity as keyof typeof AFKTypeEnum]} count={count} />
-                                        </Box>
-                                    )
-                                })
-                            }
-                        </DashboardWidget>
-                        {
-                            evaluatedAlerts.generalAlerts.length > 0 && dataStatus != DataStatus.StaticData &&
-                            <DashboardWidget heading="Global Alerts" gridArea="globalAlerts">
-                                {
-                                    evaluatedAlerts.generalAlerts.map((alert) => (
-                                        <Box key={alert.id}>
-                                            <AlertDisplay alert={alert} />
-                                        </Box>
-                                    ))
-                                }
-                            </DashboardWidget>
-                        }
-                    </Grid>
                 </Box>
-                {
-                    dataStatus != DataStatus.StaticData && playerAlerts.length > 0 &&
-                    <Box background="dark-1" pad={{ left: 'medium', right: 'medium' }}>
-                        <Heading level="3" size="medium" style={{ fontWeight: 'normal' }}>Alerts</Heading>
-                        <Box>
-                            {
-                                playerAlerts.map(([playerID, characterAlerts]) => {
-                                    return (
-                                        <Box key={`alerts_${playerID}`} margin={{ bottom: 'small' }}>
-                                            <CharacterAlerts alerts={characterAlerts} />
-                                        </Box>
-                                    )
-                                })
-                            }
+
+                <Box direction="row" align="center" gap="small">
+                    {!canPersistPreferences && (
+                        <Text size="xsmall" color="accent-2">
+                            Public profile (read-only storage)
+                        </Text>
+                    )}
+                    <SmallButton
+                        secondary
+                        color="brand"
+                        icon={<Configure size="14px" />}
+                        label={customizationCount > 0 ? `Configure (${customizationCount})` : 'Configure'}
+                        onClick={() => setConfigOpen(true)}
+                    />
+                </Box>
+            </Box>
+
+            {/* Compact Account Snapshot Strip */}
+            <ShadowBox background="dark-1" border={{ color: 'grey-1' }} pad="small">
+                <Box direction="row" align="center" justify="between" gap="medium" wrap>
+                    <Box direction="row" align="center" gap="xsmall" wrap>
+                        {accountData.keys.map((key, index) => (
+                            <KeyDisplay key={`key_${index}`} toShow={key} />
+                        ))}
+                        <Box
+                            direction="row"
+                            border={{ color: 'grey-1' }}
+                            background="accent-4"
+                            pad={{ horizontal: 'small', vertical: 'xsmall' }}
+                            align="center"
+                            gap="xsmall"
+                            round="4px"
+                        >
+                            <IconImage
+                                data={accountData.coloTickets.getImageData()}
+                                scale={accountData.coloTickets.getImageData().width > 36 ? 0.5 : 0.85}
+                            />
+                            <Text size="xsmall" weight={500}>
+                                {notateNumber(accountData.coloTickets.count, 'Small')}
+                            </Text>
+                        </Box>
+                        <Box
+                            direction="row"
+                            border={{
+                                color: accountData.arcadeMaxBalls > 0 && accountData.arcadeBallsToClaim >= accountData.arcadeMaxBalls
+                                    ? 'accent-1'
+                                    : 'grey-1',
+                            }}
+                            background="accent-4"
+                            pad={{ horizontal: 'small', vertical: 'xsmall' }}
+                            align="center"
+                            gap="xsmall"
+                            round="4px"
+                        >
+                            <IconImage data={Arcade.silverBallImageData()} scale={0.85} />
+                            <Text size="xsmall" weight={500}>
+                                {accountData.arcadeBallsToClaim}/{accountData.arcadeMaxBalls}
+                            </Text>
                         </Box>
                     </Box>
-                }
+
+                    <Box direction="row" align="center" gap="medium" wrap>
+                        <Box>
+                            <CoinsDisplay coinMap={getCoinsArray(accountData.totalMoney)} maxCoins={4} />
+                        </Box>
+                        <Box direction="row" align="center" gap="xsmall" wrap>
+                            {Object.entries(accountData.activity).map(([activity, count]) => {
+                                if (count === 0) return null;
+                                return (
+                                    <ActivityDisplay
+                                        key={activity}
+                                        activity={AFKTypeEnum[activity as keyof typeof AFKTypeEnum]}
+                                        count={count}
+                                    />
+                                );
+                            })}
+                        </Box>
+                    </Box>
+                </Box>
+            </ShadowBox>
+
+            {/* Signal-First 3-Tier Triage Ledger */}
+            <Grid columns={mainColumns} gap="medium" align="start">
+                {/* Left Column: Tier 1 (Wasting / Blocking) + Tier 2 (Ready to Act / Unspent) */}
+                <Box gap="medium">
+                    <AlertTriageSection
+                        tier="wasting"
+                        title="Wasting / Blocking Progress"
+                        subtitle="Hard caps, starving production, and setup leaks"
+                        emptyText="Nothing is currently capped, starving, or blocked."
+                        alerts={evaluatedAlerts.wastingAlerts}
+                        onMuteKey={handleMuteKey}
+                    />
+
+                    <AlertTriageSection
+                        tier="ready"
+                        title="Ready to Act / Unspent"
+                        subtitle="Claimable progress, unspent points, and ready upgrades"
+                        emptyText="No pending claims or unspent points right now."
+                        alerts={evaluatedAlerts.readyAlerts}
+                        onMuteKey={handleMuteKey}
+                    />
+                </Box>
+
+                {/* Right Column: Tier 3 (Daily & Weekly Resets) + Library & Minibosses */}
+                <Box gap="medium">
+                    <ResetLedgerSection
+                        items={resetItems}
+                        liveNowSeconds={liveNowSeconds}
+                    />
+
+                    <ShadowBox background="dark-1" border={{ color: 'grey-1' }} overflow="hidden">
+                        <SectionHeader
+                            background="grey-1"
+                            pad={{ horizontal: 'medium', vertical: 'small' }}
+                            direction="row"
+                            align="center"
+                            justify="between"
+                        >
+                            <Text size="small" weight="bold">Library &amp; Minibosses</Text>
+                            <Text size="xsmall" color="accent-2">Timers</Text>
+                        </SectionHeader>
+
+                        <Box pad="medium" gap="small">
+                            {/* Library */}
+                            <Box
+                                direction="row"
+                                align="center"
+                                gap="medium"
+                                pad={{ bottom: 'small' }}
+                                border={{ side: 'bottom', color: 'grey-1' }}
+                                wrap
+                            >
+                                <IconImage data={accountData.library.getImageData()} scale={0.85} />
+                                <TextAndLabel
+                                    label="Books"
+                                    text={accountData.library.currentBooks.toString()}
+                                />
+                                <TextAndLabel
+                                    label="Next book"
+                                    text={liveNowSeconds === undefined ? '--' : formatResetCountdown(nextBookSeconds)}
+                                />
+                                {accountData.library.currentBooks < 20 && (
+                                    <TextAndLabel
+                                        label="Time to 20"
+                                        text={liveNowSeconds === undefined ? '--' : formatResetCountdown(maxBookSeconds)}
+                                    />
+                                )}
+                            </Box>
+
+                            {/* Minibosses */}
+                            <Box direction="row" gap="xsmall" wrap>
+                                {accountData.miniBosses.map((miniBoss, index) => {
+                                    const miniBossInfo = EnemyInfo.find(enemy => enemy.id === miniBoss.bossInternalName);
+                                    if (!miniBossInfo) return null;
+                                    const maxed = miniBoss.currentCount >= miniBoss.getMaxCount();
+                                    return (
+                                        <Box
+                                            key={`boss_${index}`}
+                                            background="dark-3"
+                                            border={{ color: maxed ? 'accent-1' : 'grey-1' }}
+                                            round="4px"
+                                            pad={{ horizontal: 'small', vertical: 'xsmall' }}
+                                            direction="row"
+                                            align="center"
+                                            gap="xsmall"
+                                        >
+                                            <IconImage data={miniBossInfo.getImageData()} scale={0.45} />
+                                            <Box>
+                                                <Text size="xsmall" weight="bold">
+                                                    {miniBoss.currentCount}/{miniBoss.getMaxCount()}
+                                                </Text>
+                                                <Text size="xsmall" color={maxed ? 'accent-1' : 'accent-2'}>
+                                                    {maxed ? 'Maxed' : `+1 in ${miniBoss.daysToNext}d`}
+                                                </Text>
+                                            </Box>
+                                        </Box>
+                                    );
+                                })}
+                            </Box>
+                        </Box>
+                    </ShadowBox>
+                </Box>
             </Grid>
+
+            {configOpen && (
+                <AlertConfigModal
+                    accountData={theData}
+                    players={players}
+                    preferences={activeAlertPrefs}
+                    canPersist={canPersistPreferences}
+                    onToggleRuleMuted={handleToggleRuleMuted}
+                    onSetThreshold={handleSetThreshold}
+                    onTogglePlayerExcluded={handleTogglePlayerExcluded}
+                    onUnmuteKey={handleUnmuteKey}
+                    onToggleHideInfoTier={handleToggleHideInfoTier}
+                    onResetDefaults={handleResetDefaults}
+                    onClose={() => setConfigOpen(false)}
+                />
+            )}
         </Box>
-    )
+    );
 }
 
 export default Dashboard;

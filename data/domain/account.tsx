@@ -131,6 +131,7 @@ export class Account extends Domain {
     talentsMaxLevels: number[] = [];
     plunderousMobKills: number = 0;
     onyxStatuesUnlocked: boolean = false;
+    zenithStatuesUnlocked: boolean = false;
     hasDeathBringerBundle: boolean = false;
     hasExplorerBundle: boolean = false;
     hasBankBundle: boolean = false;
@@ -234,6 +235,7 @@ export class Account extends Domain {
 
         account.plunderousMobKills = Number(optionList?.[139] ?? 0);
         account.onyxStatuesUnlocked = Number(optionList?.[69] ?? 0) >= 2;
+        account.zenithStatuesUnlocked = Number(optionList?.[69] ?? 0) >= 3;
         account.obolFragments = Number(obolFragments);
         account.movementSpeedBonusPercent = Number(optionList?.[438] ?? 0);
         account.spelunkingPowerBonus = Number(optionList?.[500] ?? 0);

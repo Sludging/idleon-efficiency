@@ -87,11 +87,13 @@ function makePrefs(partial: Partial<AlertPreferences> = {}): AlertPreferences {
 }
 
 describe('Modular Alerts rule registry', () => {
-    it('registers all 22 unique rules (11 player + 11 global)', () => {
+    it('registers unique rules with valid tiers, worlds, and routes', () => {
         const ids = DEFAULT_ALERT_RULES.map(rule => rule.id);
         expect(new Set(ids).size).toBe(ids.length);
-        expect(DEFAULT_ALERT_RULES.filter(r => r.scope === 'player')).toHaveLength(11);
-        expect(DEFAULT_ALERT_RULES.filter(r => r.scope === 'global')).toHaveLength(11);
+        expect(DEFAULT_ALERT_RULES.every(r => r.tier === 'wasting' || r.tier === 'ready')).toBe(true);
+        // Prayers live on /world-3/worship (regression fix for 404 /world-3/prayers).
+        const prayerRule = DEFAULT_ALERT_RULES.find(r => r.id === 'player.prayer.unending-energy-overcap');
+        expect(prayerRule?.targetRoute).toBe('/world-3/worship');
     });
 
     describe('Player alert rules', () => {

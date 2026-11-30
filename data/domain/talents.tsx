@@ -330,6 +330,18 @@ export class EnhancedTalent extends Talent {
     isEnhanced: boolean = false;
 }
 
+export const RIGHT_HAND_OF_ACTION_SKILLS: readonly SkillsIndex[] = [
+    SkillsIndex.Mining,
+    SkillsIndex.Smithing,
+    SkillsIndex.Chopping,
+    SkillsIndex.Fishing,
+    SkillsIndex.Alchemy,
+    SkillsIndex.Catching,
+    SkillsIndex.Trapping,
+    SkillsIndex.Construction,
+    SkillsIndex.Worship,
+];
+
 export class RightHandOfActionTalent extends EnhancedTalent {
     getActionBonus(): number {
         // Cross-character efficiency uses allocated points, not boosted talent levels.

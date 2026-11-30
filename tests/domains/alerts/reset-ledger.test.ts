@@ -1,0 +1,186 @@
+import {
+    deriveResetLedger,
+    formatResetCountdown,
+} from '../../../data/domain/alerts';
+import { SkillsIndex } from '../../../data/domain/SkillsIndex';
+import { loadGameDataFromSave } from '../../utils/cloudsave-loader';
+
+function makePlayerWithSkills(entries: [SkillsIndex, { level: number }][]) {
+    return {
+        playerID: 0,
+        playerName: 'Hero',
+        skills: new Map(entries),
+    };
+}
+
+describe('Reset Ledger derivations', () => {
+    it('formats countdowns cleanly across days, hours, minutes, and zero/negative bounds', () => {
+        expect(formatResetCountdown(0)).toBe('0m 00s');
+        expect(formatResetCountdown(-42)).toBe('0m 00s');
+        expect(formatResetCountdown(65)).toBe('1m 05s');
+        expect(formatResetCountdown(3661)).toBe('1h 01m 01s');
+        expect(formatResetCountdown(90061)).toBe('1d 01h 01m');
+    });
+
+    it('derives verified weekly and daily reset items with exact statuses and deadlines', () => {
+        const nowSeconds = 1_750_000_000;
+        const liveWeekNumber = Math.floor(nowSeconds / 604800);
+        const data = new Map<string, any>();
+        data.set('timeAway', { GlobalTime: nowSeconds - 3600, ShopRestock: 7200 });
+        data.set('players', [
+            makePlayerWithSkills([
+                [SkillsIndex.Alchemy, { level: 50 }],
+                [SkillsIndex.Spelunking, { level: 30 }],
+                [SkillsIndex.Research, { level: 20 }],
+            ]),
+        ]);
+        data.set('killroy', {
+            accountFightProjection: { fights: [{}, {}] },
+            savedWeekEndTimestamp: nowSeconds + 86400,
+            airhornUsed: true,
+        });
+        data.set('account', {
+            weeklyBoss: {
+                savedBattleWeekNumber: liveWeekNumber,
+                currentWeekNumber: liveWeekNumber,
+                defeatedDifficultiesThisWeek: 4,
+                getWeek: () => ({ endsAtSeconds: (liveWeekNumber + 1) * 604800 }),
+            },
+        });
+        data.set('votes', {
+            currentBonusIndex: 3,
+            hasVotedThisWeek: () => false,
+            getNextRotationAt: () => nowSeconds + 150_000,
+        });
+        data.set('meritocraty', {
+            haveReachedW7: true,
+            canVote: true,
+            currentBonusIndex: 2,
+            hasVotedThisWeek: () => true,
+            getNextRotationAt: () => nowSeconds + 160_000,
+        });
+        data.set('emperor', {
+            emperorKills: 10,
+            getAttemptsLeft: () => 16,
+            getDisplayedMaxAttempts: () => 16,
+        });
+        data.set('research', {
+            progress: { highestLevel: 20 },
+            discoveryAllowance: { remainingAttempts: 3, dailyAllocation: 5 },
+            getBonusForId: (id: number) => (id === 129 ? 1 : 0),
+        });
+        data.set('spelunking', {
+            stamina: [{ maximum: 100 }],
+            dailyReadLimit: 6,
+            dailyReadsRemaining: 0,
+        });
+        data.set('minehead', {
+            dailyTries: 5,
+            remainingDailyAttempts: 2,
+            opponentsDefeated: 1,
+            mineheadDoublersOwned: 0,
+        });
+        data.set('sushi', {
+            uniqueSushi: 5,
+            fuel: 10,
+            sushiDoublersOwned: 0,
+            shakers: [
+                { kind: 'salt', unlocked: true, remainingUses: 2 },
+                { kind: 'pepper', unlocked: true, remainingUses: 1 },
+                { kind: 'saffron', unlocked: false, remainingUses: 0 },
+            ],
+        });
+
+        const items = deriveResetLedger(data, nowSeconds);
+        const byId = new Map(items.map(item => [item.id, item]));
+
+        expect(byId.get('reset.weekly.killroy')).toMatchObject({
+            cadence: 'weekly',
+            status: 'pending',
+            statusLabel: '2 fights left',
+            detail: 'Airhorn used',
+            resetAtSeconds: nowSeconds + 86400,
+            isGlobalSchedule: false,
+        });
+
+        expect(byId.get('reset.weekly.weekly-boss')).toMatchObject({
+            cadence: 'weekly',
+            status: 'done',
+            statusLabel: '4 stages cleared',
+            resetAtSeconds: (liveWeekNumber + 1) * 604800,
+            isGlobalSchedule: true,
+        });
+
+        // After weekly rotation (live time advances into next week), last week's clear flips to pending with updated deadline,
+        // and save-anchored daily/Killroy rows past their reset deadline flip to stale ('Resync needed').
+        const nextWeekItems = deriveResetLedger(data, nowSeconds + 604800);
+        const nextWeekBoss = nextWeekItems.find(item => item.id === 'reset.weekly.weekly-boss');
+        expect(nextWeekBoss).toMatchObject({
+            status: 'pending',
+            statusLabel: 'Not cleared this week',
+            resetAtSeconds: (liveWeekNumber + 2) * 604800,
+        });
+        expect(nextWeekItems.find(item => item.id === 'reset.weekly.killroy')).toMatchObject({
+            status: 'stale',
+            statusLabel: 'Resync needed',
+        });
+        expect(nextWeekItems.find(item => item.id === 'reset.daily.emperor')).toMatchObject({
+            status: 'stale',
+            statusLabel: 'Resync needed',
+        });
+
+        expect(byId.get('reset.weekly.vote-ballot')).toMatchObject({
+            status: 'pending',
+            statusLabel: 'Vote available',
+            resetAtSeconds: nowSeconds + 150_000,
+        });
+
+        expect(byId.get('reset.weekly.meritocracy')).toMatchObject({
+            status: 'done',
+            statusLabel: 'Voted',
+            resetAtSeconds: nowSeconds + 160_000,
+        });
+
+        expect(byId.get('reset.daily.emperor')).toMatchObject({
+            cadence: 'daily',
+            status: 'capped',
+            statusLabel: '16 / 16 attempts',
+            resetAtSeconds: nowSeconds + 3600,
+        });
+
+        expect(byId.get('reset.daily.research-rolls')).toMatchObject({
+            status: 'pending',
+            statusLabel: '3 / 5 rolls',
+        });
+
+        expect(byId.get('reset.daily.spelunking-reads')).toMatchObject({
+            status: 'done',
+            statusLabel: 'All reads used',
+        });
+
+        expect(byId.get('reset.daily.minehead-tries')).toMatchObject({
+            status: 'pending',
+            statusLabel: '2 / 5 tries',
+        });
+
+        expect(byId.get('reset.daily.sushi-shakers')).toMatchObject({
+            status: 'pending',
+            statusLabel: '3 uses left',
+            detail: 'Salt 2, Pepper 1',
+        });
+    });
+
+    it('gates resets off on early W1 accounts and derives cleanly on the latest fixture save', () => {
+        const early = new Map<string, any>();
+        early.set('players', [makePlayerWithSkills([])]);
+        expect(deriveResetLedger(early, 1_750_000_000)).toEqual([]);
+
+        const saveData = loadGameDataFromSave('latest');
+        const ledger = deriveResetLedger(saveData);
+        expect(ledger.length).toBeGreaterThan(0);
+        for (const item of ledger) {
+            expect(['daily', 'weekly']).toContain(item.cadence);
+            expect(['pending', 'capped', 'done', 'stale']).toContain(item.status);
+        }
+    });
+});

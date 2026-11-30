@@ -27,9 +27,40 @@ export enum AlertType {
     DivinityStyleBad = "Divinity style should be changed",
     DivinityGodBad = "Divinity linked should be changed",
     EnderCaptain = "Go check sailing captains to buy",
+    BossKeysCapped = "Boss Keys Capped",
+    RefineryStarvation = "Refinery Salt Starvation",
+    MaestroRightHand = "Maestro Right Hand Behind",
+    AlchemyLiquidFull = "Alchemy Liquid Full",
+    LibraryBooksReady = "Library Books Ready",
+    SlabMissingOwned = "Owned Items Missing from Slab",
+    OnyxStatueReady = "Onyx Statue Ready",
+    ZenithStatueReady = "Zenith Statue Ready",
+    ZenithClustersUndeposited = "Undeposited Zenith Clusters",
+    GamingLogbookReady = "Gaming Logbook Ready",
+    HoleWellFull = "Hole Well Sediment Full",
+    HoleStudiesReady = "Hole Studies Ready",
+    HoleVillagersReady = "Hole Villagers Ready",
+    HoleMonumentsReady = "Hole Monuments Ready",
+    HoleBellReady = "Hole Bell Ready",
+    HoleMajikPoints = "Unspent Hole Majik Points",
+    FarmingLandRankPoints = "Unspent Land Rank Points",
+    SummoningDoublers = "Unplaced Summoning Doublers",
+    EmperorAttemptsCapped = "Emperor Attempts Capped",
+    SpelunkingStaminaFull = "Spelunking Stamina Full",
+    ResearchGridPoints = "Unspent Research Grid Points",
+    ResearchLenses = "Unplaced Research Lenses",
+    LegendTalentPoints = "Unspent Legend Talent Points",
+    SushiDoublers = "Unplaced Sushi Doublers",
+    MineheadDoublers = "Unplaced Minehead Doublers",
+    ButtonTaskReady = "The Button Task Ready",
+    GlimboTradesAffordable = "Glimbo Trades Affordable",
 }
 
 export type AlertSeverity = 'critical' | 'warning' | 'info';
+
+export type AlertTier = 'wasting' | 'ready';
+
+export type AlertWorld = 'Account' | 'W1' | 'W2' | 'W3' | 'W4' | 'W5' | 'W6' | 'W7';
 
 export type AlertGroup =
     | 'daily-reset'
@@ -39,6 +70,12 @@ export type AlertGroup =
     | 'economy';
 
 export type AlertScope = 'global' | 'player';
+
+export interface AlertBreakdownItem {
+    readonly label: string;
+    readonly detail?: string;
+    readonly icon?: ImageData;
+}
 
 export interface AlertThresholdSpec {
     readonly key: string;
@@ -56,10 +93,14 @@ export interface AlertInstance {
     readonly ruleId: string;
     readonly type: AlertType;
     readonly scope: AlertScope;
+    readonly tier: AlertTier;
     readonly severity: AlertSeverity;
     readonly group: AlertGroup;
+    readonly world?: AlertWorld;
     readonly title: string;
     readonly text: string;
+    readonly count?: number;
+    readonly breakdown?: readonly AlertBreakdownItem[];
     readonly icon?: ImageData;
     readonly playerId?: number;
     /** Preserved for character alert display components. */
@@ -73,11 +114,30 @@ export interface AlertInstance {
 export interface AccountProgressionContext {
     readonly highestUnlockedWorld: number;
     readonly dootOwned: boolean;
+    readonly hasPermanentArctis: boolean;
     readonly hasEquinox: boolean;
     readonly hasSailing: boolean;
     readonly hasDivinity: boolean;
+    readonly hasGaming: boolean;
+    readonly hasHole: boolean;
     readonly hasSummoning: boolean;
     readonly hasFarming: boolean;
+    readonly hasSneaking: boolean;
+    readonly hasEmperor: boolean;
+    readonly hasW7: boolean;
+    readonly hasSpelunking: boolean;
+    readonly hasOverstim: boolean;
+    readonly hasResearch: boolean;
+    readonly hasSushi: boolean;
+    readonly hasMinehead: boolean;
+    readonly hasLegendTalents: boolean;
+    readonly hasOnyxStatues: boolean;
+    readonly hasZenithStatues: boolean;
+    readonly hasZenithMarket: boolean;
+    readonly hasSlab: boolean;
+    readonly hasButton: boolean;
+    readonly hasMeritocracyVote: boolean;
+    readonly hasGlimbo: boolean;
 }
 
 export interface AlertRuleContext {
@@ -86,12 +146,17 @@ export interface AlertRuleContext {
     readonly preferences?: AlertPreferences;
     /** Resolves user threshold override when present, otherwise returns `fallback`. */
     getThreshold(ruleId: string, fallback: number): number;
+    /** Returns true when the character ID is excluded in user alert preferences. */
+    isPlayerExcluded(playerId: number): boolean;
 }
 
 export interface AlertRule {
     readonly id: string;
     readonly name: string;
+    readonly description?: string;
     readonly scope: AlertScope;
+    readonly tier: AlertTier;
+    readonly world: AlertWorld;
     readonly defaultSeverity: AlertSeverity;
     readonly group: AlertGroup;
     readonly threshold?: AlertThresholdSpec;
@@ -105,4 +170,28 @@ export interface AlertEvaluationResult {
     readonly allAlerts: AlertInstance[];
     readonly generalAlerts: AlertInstance[];
     readonly playerAlerts: Record<number, AlertInstance[]>;
+    readonly wastingAlerts: AlertInstance[];
+    readonly readyAlerts: AlertInstance[];
+}
+
+export type ResetCadence = 'daily' | 'weekly';
+
+export type ResetStatus = 'pending' | 'capped' | 'done' | 'stale';
+
+export interface ResetLedgerItem {
+    readonly id: string;
+    readonly name: string;
+    readonly cadence: ResetCadence;
+    readonly world: AlertWorld;
+    readonly status: ResetStatus;
+    readonly statusLabel: string;
+    readonly detail?: string;
+    readonly remaining?: number;
+    readonly total?: number;
+    /** Absolute Unix timestamp in seconds when the current cycle resets. */
+    readonly resetAtSeconds: number | null;
+    /** True for fixed server schedules; false for save-anchored ShopRestock timers. */
+    readonly isGlobalSchedule: boolean;
+    readonly icon?: ImageData;
+    readonly targetRoute?: string;
 }
