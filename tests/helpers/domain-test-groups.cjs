@@ -1,9 +1,11 @@
 const rootDirectoryToGroup = {
   account: 'account',
   alchemy: 'world-2',
+  alerts: 'account',
   anvil: 'world-1',
   arcade: 'world-2',
   'armor-smithy': 'world-3',
+  base: 'account',
   breeding: 'world-4',
   bribes: 'world-1',
   button: 'world-7',
