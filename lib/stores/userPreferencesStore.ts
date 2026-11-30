@@ -122,31 +122,19 @@ function createSafeBrowserStorage(): StateStorage {
             if (typeof window === 'undefined') {
                 return null;
             }
-            try {
-                return window.localStorage.getItem(name);
-            } catch {
-                return null;
-            }
+            return window.localStorage.getItem(name);
         },
         setItem: (name: string, value: string): void => {
             if (typeof window === 'undefined') {
-                return;
+                throw new Error('localStorage unavailable');
             }
-            try {
-                window.localStorage.setItem(name, value);
-            } catch {
-                // Ignore quota or privacy-mode storage errors; keep in-memory state working.
-            }
+            window.localStorage.setItem(name, value);
         },
         removeItem: (name: string): void => {
             if (typeof window === 'undefined') {
                 return;
             }
-            try {
-                window.localStorage.removeItem(name);
-            } catch {
-                // Ignore storage errors.
-            }
+            window.localStorage.removeItem(name);
         },
     };
 }
@@ -160,15 +148,17 @@ function safeReadString(storage: StateStorage, key: string): string | null {
     }
 }
 
-function safeWriteEnvelope<T>(storage: StateStorage, key: string, data: T): void {
+function safeWriteEnvelope<T>(storage: StateStorage, key: string, data: T): boolean {
     try {
         const envelope: VersionedEnvelope<T> = {
             version: USER_PREFERENCES_SCHEMA_VERSION,
             data,
         };
         storage.setItem(key, JSON.stringify(envelope));
+        return true;
     } catch {
-        // Ignore storage errors.
+        // Quota or privacy-mode storage errors: report failure so callers keep pending edits in memory.
+        return false;
     }
 }
 
@@ -332,6 +322,8 @@ function loadAccountPreferences(
 export const createUserPreferencesStore = (
     storage: StateStorage = createSafeBrowserStorage(),
 ) => {
+    const pendingAccountUpdaters = new Map<string, Array<(current: AccountPreferences) => AccountPreferences>>();
+
     const commitAccount = (
         set: (fn: (state: UserPreferencesStore) => Partial<UserPreferencesStore>) => void,
         get: () => UserPreferencesStore,
@@ -342,16 +334,18 @@ export const createUserPreferencesStore = (
         if (!accountScope || get().isPublicProfile) {
             return;
         }
+        const key = getAccountPreferencesStorageKey(accountScope);
+        const queue = [...(pendingAccountUpdaters.get(accountScope) ?? []), updater];
         let nextAccount: AccountPreferences | undefined;
         set(state => {
             // Re-read the latest stored account record so concurrent tabs on the same account
-            // do not overwrite each other's unrelated preferences; fall back to memory only when
-            // no stored record is available (e.g. storage unavailable or quota-blocked).
-            const storedEnvelope = safeReadEnvelope(storage, getAccountPreferencesStorageKey(accountScope));
-            const current = storedEnvelope
+            // do not overwrite each other's unrelated preferences, and replay any unpersisted
+            // local edits on top so failed writes never discard prior in-memory changes.
+            const storedEnvelope = safeReadEnvelope(storage, key);
+            const base = storedEnvelope
                 ? loadAccountPreferences(storage, accountScope).prefs
                 : (state.byAccount[accountScope] ?? loadAccountPreferences(storage, accountScope).prefs);
-            nextAccount = updater(current);
+            nextAccount = queue.reduce((acc, apply) => apply(acc), base);
             return {
                 byAccount: {
                     ...state.byAccount,
@@ -360,7 +354,11 @@ export const createUserPreferencesStore = (
             };
         });
         if (nextAccount) {
-            safeWriteEnvelope(storage, getAccountPreferencesStorageKey(accountScope), nextAccount);
+            if (safeWriteEnvelope(storage, key, nextAccount)) {
+                pendingAccountUpdaters.delete(accountScope);
+            } else {
+                pendingAccountUpdaters.set(accountScope, queue);
+            }
         }
     };
 
@@ -545,6 +543,7 @@ export const createUserPreferencesStore = (
             if (!accountScope || get().isPublicProfile) {
                 return;
             }
+            pendingAccountUpdaters.delete(accountScope);
             set(state => {
                 if (!(accountScope in state.byAccount)) {
                     return {};

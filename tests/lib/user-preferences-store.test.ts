@@ -114,7 +114,7 @@ describe('userPreferencesStore', () => {
         expect(tabC.getState().getAlertPreferences('uid-same').mutedRuleIds)
             .toEqual(['player.obols.empty-slots']);
 
-        // When storage throws, updates still accumulate in memory without losing prior in-memory edits
+        // When storage throws on both read and write, updates accumulate in memory
         const brokenStorage: StateStorage = {
             getItem: () => { throw new Error('storage blocked'); },
             setItem: () => { throw new Error('storage blocked'); },
@@ -126,6 +126,40 @@ describe('userPreferencesStore', () => {
         memoryOnly.getState().setAlertRuleMuted('uid-mem', 'global.traps.ready', true);
         expect(memoryOnly.getState().getEfficiencyWeights('uid-mem', 'compass', { '0': 1 })).toEqual({ '0': 7 });
         expect(memoryOnly.getState().getAlertPreferences('uid-mem').mutedRuleIds).toEqual(['global.traps.ready']);
+
+        // When storage reads succeed (with an older persisted record) but writes fail (e.g. quota),
+        // subsequent edits must preserve earlier unpersisted in-memory edits instead of reverting them.
+        let allowWrites = true;
+        const flakyBacking = createMemoryStorage();
+        const flakyStorage: StateStorage = {
+            getItem: (name) => flakyBacking.storage.getItem(name),
+            setItem: (name, value) => {
+                if (!allowWrites) {
+                    throw new Error('QuotaExceededError');
+                }
+                flakyBacking.storage.setItem(name, value);
+            },
+            removeItem: (name) => flakyBacking.storage.removeItem(name),
+        };
+        const flakyStore = createUserPreferencesStore(flakyStorage);
+        flakyStore.getState().hydrate('uid-flaky');
+        flakyStore.getState().setEfficiencyWeights('uid-flaky', 'compass', { '0': 2 });
+
+        // Simulate quota failure: weight changes 2 -> 7 in memory, then alert mute runs while reads still return 2
+        allowWrites = false;
+        flakyStore.getState().setEfficiencyWeights('uid-flaky', 'compass', { '0': 7 });
+        flakyStore.getState().setAlertRuleMuted('uid-flaky', 'player.obols.empty-slots', true);
+        expect(flakyStore.getState().getEfficiencyWeights('uid-flaky', 'compass', { '0': 1 })).toEqual({ '0': 7 });
+        expect(flakyStore.getState().getAlertPreferences('uid-flaky').mutedRuleIds).toEqual(['player.obols.empty-slots']);
+
+        // Once writes recover, the next edit flushes all pending in-memory edits cleanly to storage
+        allowWrites = true;
+        flakyStore.getState().setLastProfileUploadIso('uid-flaky', '2026-11-30T12:00:00.000Z');
+        const reloaded = createUserPreferencesStore(flakyBacking.storage);
+        reloaded.getState().hydrate('uid-flaky');
+        expect(reloaded.getState().getEfficiencyWeights('uid-flaky', 'compass', { '0': 1 })).toEqual({ '0': 7 });
+        expect(reloaded.getState().getAlertPreferences('uid-flaky').mutedRuleIds).toEqual(['player.obols.empty-slots']);
+        expect(reloaded.getState().getLastProfileUploadIso('uid-flaky')).toBe('2026-11-30T12:00:00.000Z');
     });
 
     it('keeps public-profile sessions completely write-free including changelog seen, while signed-out main site persists changelog', () => {
