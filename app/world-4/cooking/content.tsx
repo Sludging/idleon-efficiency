@@ -11,6 +11,7 @@ import { useState } from 'react';
 import IconImage from '../../../components/base/IconImage';
 import ShadowBox from '../../../components/base/ShadowBox';
 import { TimeDown } from '../../../components/base/TimeDisplay';
+import BreakdownDisplay from '../../../components/base/BreakdownDisplay';
 import TipDisplay, { TipDirection } from '../../../components/base/TipDisplay';
 import CoinsDisplay from '../../../components/coinsDisplay';
 import { territoryNiceNames } from '../../../data/domain/world-4/breeding';
@@ -245,21 +246,20 @@ function Cooking() {
                 <Box gap="small">
                     <Text size="small">Cooking speed</Text>
                     <Box gap="xxsmall">
-                        <TipDisplay heading="Cooking speed" size="small" maxWidth="620px" body={
-                            <Box gap="xxsmall" style={{ maxHeight: '40vh', overflowY: 'auto', overflowWrap: 'anywhere' }}>
-                                {cooking.totalCookingSpeed.sources.map(source => (
-                                    <Text size="xsmall" key={source.name}>
-                                        {source.name}: {typeof source.value === 'number'
-                                            ? source.format === 'None' ? source.value.toString() : notateNumber(source.value, source.format ?? 'Smaller')
-                                            : source.value}
-                                    </Text>
-                                ))}
-                            </Box>
-                        }>
-                            <Text size="xxlarge" tabIndex={0} style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px', cursor: 'help' }}>
-                                {notateNumber(cooking.getTotalCookingSpeed(isStarSignActive, silkRodeChip))}
-                            </Text>
-                        </TipDisplay>
+                        <BreakdownDisplay
+                            breakdown={cooking.totalCookingSpeed}
+                            extraSections={[
+                                {
+                                    heading: 'Shared account cooking speed bonuses',
+                                    contributors: cooking.cookingSpeedFactors,
+                                },
+                            ]}
+                            trigger={
+                                <Text size="xxlarge" tabIndex={0} style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px', cursor: 'help' }}>
+                                    {notateNumber(cooking.getTotalCookingSpeed(isStarSignActive, silkRodeChip))}
+                                </Text>
+                            }
+                        />
                         <Text size="xsmall" color="accent-2">Total speed / hour</Text>
                     </Box>
                 </Box>
