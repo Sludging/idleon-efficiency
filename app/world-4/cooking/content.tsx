@@ -247,7 +247,7 @@ function Cooking() {
                     <Text size="small">Cooking speed</Text>
                     <Box gap="xxsmall">
                         <BreakdownDisplay
-                            breakdown={cooking.totalCookingSpeed}
+                            breakdown={cooking.getTotalCookingSpeedBreakdown(isStarSignActive, silkRodeChip)}
                             extraSections={[
                                 {
                                     heading: 'Shared account cooking speed bonuses',

@@ -23,10 +23,7 @@ export const UserPreferencesStoreProvider = ({
     const activeScope = !isSubDomain() ? userUid : null;
 
     useEffect(() => {
-        void Promise.resolve(store.persist.rehydrate()).then(() => {
-            store.getState().setHydrated(true);
-            store.getState().migrateLegacyForAccount(activeScope);
-        });
+        store.getState().hydrate(activeScope);
     }, [store, activeScope]);
 
     return (

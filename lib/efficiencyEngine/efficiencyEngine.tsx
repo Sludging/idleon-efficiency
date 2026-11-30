@@ -1,5 +1,10 @@
 import { ImageData } from "../../data/domain/imageData";
 
+/**
+ * Resource key type for efficiency domains.
+ * Each EfficiencyDomain<R> must use a uniform key kind (either numeric keys or string keys, not mixed)
+ * because JavaScript Record maps coerce numeric and string keys identically.
+ */
 export type ResourceKey = string | number;
 
 /** Base interface for upgrades that participate in greedy efficiency calculations. */
@@ -77,6 +82,25 @@ export function compareResourceKeys<R extends ResourceKey>(left: R, right: R): n
     return String(left).localeCompare(String(right));
 }
 
+function assertUniformResourceKeys<R extends ResourceKey>(domain: EfficiencyDomain<R>): void {
+    let seenKind: 'number' | 'string' | undefined;
+    const check = (key: R) => {
+        const kind = typeof key as 'number' | 'string';
+        if (seenKind === undefined) {
+            seenKind = kind;
+        } else if (seenKind !== kind) {
+            throw new Error('EfficiencyDomain cannot mix numeric and string resource keys');
+        }
+    };
+
+    for (const key of Object.values(domain.getResourceTypes()) as R[]) {
+        check(key);
+    }
+    for (const upgrade of domain.upgrades) {
+        check(upgrade.getCostType());
+    }
+}
+
 export class EfficiencyEngine<
     T extends EfficiencyDomain<R>,
     R extends ResourceKey = number,
@@ -87,6 +111,7 @@ export class EfficiencyEngine<
         maxUpgrades: number = 100,
         resourceWeights?: Partial<Record<R, number>>,
     ): EfficiencyPathInfo<R> {
+        assertUniformResourceKeys(domain);
         const currentValue = calculator.calculateCurrentValue(domain);
         const result: EfficiencyPathInfo<R> = {
             goal: calculator.name,

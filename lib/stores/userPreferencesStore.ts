@@ -1,13 +1,18 @@
 import { createStore } from 'zustand/vanilla';
-import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
+import type { StateStorage } from 'zustand/middleware';
 import { changelogData } from '../../data/changelog';
 import {
     cloneDefaultAlertPreferences,
     type AlertPreferences,
 } from '../../data/domain/alerts/preferences';
 
-export const USER_PREFERENCES_STORAGE_KEY = 'idleon_efficiency_user_preferences';
+export const USER_PREFERENCES_STORAGE_PREFIX = 'idleon_efficiency_user_preferences';
+export const USER_PREFERENCES_GLOBAL_KEY = `${USER_PREFERENCES_STORAGE_PREFIX}:global`;
 export const USER_PREFERENCES_SCHEMA_VERSION = 1;
+
+export function getAccountPreferencesStorageKey(accountScope: string): string {
+    return `${USER_PREFERENCES_STORAGE_PREFIX}:account:${accountScope}`;
+}
 
 const LEGACY_CHANGELOG_KEY = 'idleon_efficiency_changelog_seen';
 const LEGACY_WEIGHT_KEYS: Readonly<Record<string, string>> = {
@@ -20,8 +25,6 @@ export interface AccountPreferences {
     /** Domain key ('compass' | 'grimoire' | 'tesseract' | ...) -> resourceKey -> weight */
     efficiencyWeights: Record<string, Record<string, number>>;
     alerts: AlertPreferences;
-    /** Page/table key -> sticky filter key/value map */
-    stickyFilters: Record<string, Record<string, unknown>>;
     lastProfileUploadIso?: string;
     /** Marks that one-time legacy localStorage import has run for this account scope. */
     legacyMigrated?: boolean;
@@ -39,8 +42,7 @@ export interface UserPreferencesState {
 }
 
 export interface UserPreferencesActions {
-    setHydrated: (hydrated: boolean) => void;
-    migrateLegacyForAccount: (accountScope: string | null) => void;
+    hydrate: (accountScope: string | null) => void;
     // Global (changelog)
     markChangelogsSeen: () => void;
     hasUnseenChangelogs: () => boolean;
@@ -63,17 +65,6 @@ export interface UserPreferencesActions {
     setAlertThreshold: (accountScope: string | null, ruleId: string, value: number | undefined) => void;
     setHideInfoTier: (accountScope: string | null, hide: boolean) => void;
     resetAlertPreferences: (accountScope: string | null) => void;
-    // Sticky filters
-    getStickyFilters: <T extends Record<string, unknown>>(
-        accountScope: string | null,
-        pageKey: string,
-        defaults: T,
-    ) => T;
-    setStickyFilters: (
-        accountScope: string | null,
-        pageKey: string,
-        patch: Record<string, unknown>,
-    ) => void;
     // Profile upload timestamp
     getLastProfileUploadIso: (accountScope: string | null) => string | undefined;
     setLastProfileUploadIso: (accountScope: string | null, iso: string) => void;
@@ -83,13 +74,15 @@ export interface UserPreferencesActions {
 
 export type UserPreferencesStore = UserPreferencesState & UserPreferencesActions;
 
-type PersistedUserPreferences = Pick<UserPreferencesState, 'global' | 'byAccount'>;
+interface VersionedEnvelope<T> {
+    version: number;
+    data: T;
+}
 
 export function createDefaultAccountPreferences(): AccountPreferences {
     return {
         efficiencyWeights: {},
         alerts: cloneDefaultAlertPreferences(),
-        stickyFilters: {},
     };
 }
 
@@ -157,12 +150,43 @@ function createSafeBrowserStorage(): StateStorage {
     };
 }
 
-function safeReadLegacyKey(storage: StateStorage, key: string): string | null {
+function safeReadString(storage: StateStorage, key: string): string | null {
     try {
         const value = storage.getItem(key);
         return typeof value === 'string' ? value : null;
     } catch {
         return null;
+    }
+}
+
+function safeWriteEnvelope<T>(storage: StateStorage, key: string, data: T): void {
+    try {
+        const envelope: VersionedEnvelope<T> = {
+            version: USER_PREFERENCES_SCHEMA_VERSION,
+            data,
+        };
+        storage.setItem(key, JSON.stringify(envelope));
+    } catch {
+        // Ignore storage errors.
+    }
+}
+
+function safeReadEnvelope(storage: StateStorage, key: string): { version: number; data: unknown } | undefined {
+    const raw = safeReadString(storage, key);
+    if (!raw) {
+        return undefined;
+    }
+    try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object' && 'data' in parsed) {
+            return {
+                version: typeof parsed.version === 'number' ? parsed.version : 0,
+                data: parsed.data,
+            };
+        }
+        return { version: 0, data: parsed };
+    } catch {
+        return undefined;
     }
 }
 
@@ -179,7 +203,20 @@ function normalizeWeightsRecord(raw: unknown): Record<string, number> | undefine
     return Object.keys(normalized).length > 0 ? normalized : undefined;
 }
 
-function normalizeAccountPreferences(raw: unknown): AccountPreferences {
+export function normalizeGlobalPreferences(raw: unknown): GlobalPreferences {
+    if (!raw || typeof raw !== 'object') {
+        return { lastSeenChangelogVersion: null };
+    }
+    const candidate = raw as Partial<GlobalPreferences>;
+    return {
+        lastSeenChangelogVersion: typeof candidate.lastSeenChangelogVersion === 'string'
+            ? candidate.lastSeenChangelogVersion
+            : null,
+        legacyChangelogMigrated: Boolean(candidate.legacyChangelogMigrated),
+    };
+}
+
+export function normalizeAccountPreferences(raw: unknown): AccountPreferences {
     const base = createDefaultAccountPreferences();
     if (!raw || typeof raw !== 'object') {
         return base;
@@ -205,7 +242,9 @@ function normalizeAccountPreferences(raw: unknown): AccountPreferences {
             alerts.mutedAlertKeys = candidate.alerts.mutedAlertKeys.filter((id): id is string => typeof id === 'string');
         }
         if (Array.isArray(candidate.alerts.excludedPlayerIds)) {
-            alerts.excludedPlayerIds = candidate.alerts.excludedPlayerIds.filter((id): id is number => typeof id === 'number' && Number.isFinite(id));
+            alerts.excludedPlayerIds = candidate.alerts.excludedPlayerIds.filter(
+                (id): id is number => typeof id === 'number' && Number.isFinite(id),
+            );
         }
         if (candidate.alerts.thresholds && typeof candidate.alerts.thresholds === 'object') {
             for (const [ruleId, value] of Object.entries(candidate.alerts.thresholds)) {
@@ -219,19 +258,9 @@ function normalizeAccountPreferences(raw: unknown): AccountPreferences {
         }
     }
 
-    const stickyFilters: Record<string, Record<string, unknown>> = {};
-    if (candidate.stickyFilters && typeof candidate.stickyFilters === 'object') {
-        for (const [pageKey, filterMap] of Object.entries(candidate.stickyFilters)) {
-            if (filterMap && typeof filterMap === 'object' && !Array.isArray(filterMap)) {
-                stickyFilters[pageKey] = { ...filterMap };
-            }
-        }
-    }
-
     return {
         efficiencyWeights,
         alerts,
-        stickyFilters,
         lastProfileUploadIso: typeof candidate.lastProfileUploadIso === 'string'
             ? candidate.lastProfileUploadIso
             : undefined,
@@ -239,350 +268,281 @@ function normalizeAccountPreferences(raw: unknown): AccountPreferences {
     };
 }
 
-export function migratePersistedUserPreferences(
-    persistedState: unknown,
-    _version: number,
-): PersistedUserPreferences {
-    const empty: PersistedUserPreferences = {
-        global: { lastSeenChangelogVersion: null },
-        byAccount: {},
-    };
-    if (!persistedState || typeof persistedState !== 'object') {
-        return empty;
+function loadGlobalPreferences(storage: StateStorage): { prefs: GlobalPreferences; dirty: boolean } {
+    const envelope = safeReadEnvelope(storage, USER_PREFERENCES_GLOBAL_KEY);
+    const prefs = normalizeGlobalPreferences(envelope?.data);
+    if (!prefs.legacyChangelogMigrated) {
+        const legacyVersion = safeReadString(storage, LEGACY_CHANGELOG_KEY);
+        const migrated: GlobalPreferences = {
+            lastSeenChangelogVersion: prefs.lastSeenChangelogVersion ?? legacyVersion,
+            legacyChangelogMigrated: true,
+        };
+        return { prefs: migrated, dirty: legacyVersion !== null || Boolean(envelope) };
     }
-
-    const candidate = persistedState as Partial<PersistedUserPreferences>;
-    const global: GlobalPreferences = {
-        lastSeenChangelogVersion: typeof candidate.global?.lastSeenChangelogVersion === 'string'
-            ? candidate.global.lastSeenChangelogVersion
-            : null,
-        legacyChangelogMigrated: Boolean(candidate.global?.legacyChangelogMigrated),
-    };
-
-    const byAccount: Record<string, AccountPreferences> = {};
-    if (candidate.byAccount && typeof candidate.byAccount === 'object') {
-        for (const [scope, prefs] of Object.entries(candidate.byAccount)) {
-            if (scope.length > 0) {
-                byAccount[scope] = normalizeAccountPreferences(prefs);
-            }
-        }
-    }
-
-    return { global, byAccount };
+    return { prefs, dirty: false };
 }
 
-function updateAccount(
-    state: UserPreferencesState,
-    accountScope: string | null,
-    updater: (current: AccountPreferences) => AccountPreferences,
-): Partial<UserPreferencesState> {
-    // Public profiles and unauthenticated scopes are ephemeral; never persist writes.
-    if (!accountScope) {
-        return {};
+function loadAccountPreferences(
+    storage: StateStorage,
+    accountScope: string,
+): { prefs: AccountPreferences; dirty: boolean } {
+    const key = getAccountPreferencesStorageKey(accountScope);
+    const envelope = safeReadEnvelope(storage, key);
+    const existing = normalizeAccountPreferences(envelope?.data);
+
+    if (!existing.legacyMigrated) {
+        const mergedWeights: Record<string, Record<string, number>> = {
+            ...existing.efficiencyWeights,
+        };
+        let importedAnyLegacy = false;
+
+        for (const [domainKey, legacyKey] of Object.entries(LEGACY_WEIGHT_KEYS)) {
+            if (mergedWeights[domainKey]) continue;
+            const raw = safeReadString(storage, legacyKey);
+            if (!raw) continue;
+            try {
+                const parsed = normalizeWeightsRecord(JSON.parse(raw));
+                if (parsed) {
+                    mergedWeights[domainKey] = parsed;
+                    importedAnyLegacy = true;
+                }
+            } catch {
+                // Ignore malformed legacy weights.
+            }
+        }
+
+        const legacyUpload = safeReadString(storage, `${accountScope}/last_profile_upload`);
+        if (legacyUpload && !existing.lastProfileUploadIso) {
+            importedAnyLegacy = true;
+        }
+
+        const migrated: AccountPreferences = {
+            ...existing,
+            efficiencyWeights: mergedWeights,
+            lastProfileUploadIso: existing.lastProfileUploadIso ?? legacyUpload ?? undefined,
+            legacyMigrated: true,
+        };
+        return { prefs: migrated, dirty: importedAnyLegacy || Boolean(envelope) };
     }
-    const existing = state.byAccount[accountScope] ?? createDefaultAccountPreferences();
-    return {
-        byAccount: {
-            ...state.byAccount,
-            [accountScope]: updater(existing),
-        },
-    };
+
+    return { prefs: existing, dirty: false };
 }
 
 export const createUserPreferencesStore = (
     storage: StateStorage = createSafeBrowserStorage(),
 ) => {
-    return createStore<UserPreferencesStore>()(
-        persist(
-            (set, get) => ({
-                hydrated: false,
-                global: {
-                    lastSeenChangelogVersion: null,
+    const commitAccount = (
+        set: (fn: (state: UserPreferencesStore) => Partial<UserPreferencesStore>) => void,
+        accountScope: string | null,
+        updater: (current: AccountPreferences) => AccountPreferences,
+    ) => {
+        // Public profiles and signed-out sessions are ephemeral; never write to storage.
+        if (!accountScope) {
+            return;
+        }
+        let nextAccount: AccountPreferences | undefined;
+        set(state => {
+            const current = state.byAccount[accountScope] ?? loadAccountPreferences(storage, accountScope).prefs;
+            nextAccount = updater(current);
+            return {
+                byAccount: {
+                    ...state.byAccount,
+                    [accountScope]: nextAccount,
                 },
-                byAccount: {},
+            };
+        });
+        if (nextAccount) {
+            safeWriteEnvelope(storage, getAccountPreferencesStorageKey(accountScope), nextAccount);
+        }
+    };
 
-                setHydrated: (hydrated: boolean) => set({ hydrated }),
+    return createStore<UserPreferencesStore>()((set, get) => ({
+        hydrated: false,
+        global: {
+            lastSeenChangelogVersion: null,
+        },
+        byAccount: {},
 
-                migrateLegacyForAccount: (accountScope: string | null) => {
-                    const state = get();
-                    let nextGlobal = state.global;
-                    let globalChanged = false;
+        hydrate: (accountScope: string | null) => {
+            const { prefs: globalPrefs, dirty: globalDirty } = loadGlobalPreferences(storage);
+            if (globalDirty && accountScope !== null) {
+                safeWriteEnvelope(storage, USER_PREFERENCES_GLOBAL_KEY, globalPrefs);
+            }
 
-                    if (!state.global.legacyChangelogMigrated) {
-                        const legacyVersion = safeReadLegacyKey(storage, LEGACY_CHANGELOG_KEY);
-                        nextGlobal = {
-                            lastSeenChangelogVersion: state.global.lastSeenChangelogVersion ?? legacyVersion,
-                            legacyChangelogMigrated: true,
-                        };
-                        globalChanged = true;
-                    }
+            if (!accountScope) {
+                set({ hydrated: true, global: globalPrefs });
+                return;
+            }
 
-                    let nextByAccount = state.byAccount;
-                    let accountChanged = false;
+            const { prefs: accountPrefs, dirty: accountDirty } = loadAccountPreferences(storage, accountScope);
+            if (accountDirty) {
+                safeWriteEnvelope(storage, getAccountPreferencesStorageKey(accountScope), accountPrefs);
+            }
 
-                    if (accountScope) {
-                        const existing = state.byAccount[accountScope] ?? createDefaultAccountPreferences();
-                        if (!existing.legacyMigrated) {
-                            const mergedWeights: Record<string, Record<string, number>> = {
-                                ...existing.efficiencyWeights,
-                            };
-
-                            for (const [domainKey, legacyKey] of Object.entries(LEGACY_WEIGHT_KEYS)) {
-                                if (mergedWeights[domainKey]) {
-                                    continue;
-                                }
-                                const raw = safeReadLegacyKey(storage, legacyKey);
-                                if (!raw) {
-                                    continue;
-                                }
-                                try {
-                                    const parsed = normalizeWeightsRecord(JSON.parse(raw));
-                                    if (parsed) {
-                                        mergedWeights[domainKey] = parsed;
-                                    }
-                                } catch {
-                                    // Ignore malformed legacy weights.
-                                }
-                            }
-
-                            const legacyUploadIso = existing.lastProfileUploadIso
-                                ?? safeReadLegacyKey(storage, `${accountScope}/last_profile_upload`)
-                                ?? undefined;
-
-                            nextByAccount = {
-                                ...state.byAccount,
-                                [accountScope]: {
-                                    ...existing,
-                                    efficiencyWeights: mergedWeights,
-                                    lastProfileUploadIso: legacyUploadIso,
-                                    legacyMigrated: true,
-                                },
-                            };
-                            accountChanged = true;
-                        }
-                    }
-
-                    if (globalChanged || accountChanged) {
-                        set({
-                            ...(globalChanged ? { global: nextGlobal } : {}),
-                            ...(accountChanged ? { byAccount: nextByAccount } : {}),
-                        });
-                    }
+            set(state => ({
+                hydrated: true,
+                global: globalPrefs,
+                byAccount: {
+                    ...state.byAccount,
+                    [accountScope]: accountPrefs,
                 },
+            }));
+        },
 
-                markChangelogsSeen: () => {
-                    const latestVersion = getLatestChangelogVersion();
-                    if (!latestVersion) {
-                        return;
-                    }
-                    set(state => ({
-                        global: {
-                            ...state.global,
-                            lastSeenChangelogVersion: latestVersion,
-                            legacyChangelogMigrated: true,
-                        },
-                    }));
-                },
+        markChangelogsSeen: () => {
+            const latestVersion = getLatestChangelogVersion();
+            if (!latestVersion) {
+                return;
+            }
+            const nextGlobal: GlobalPreferences = {
+                ...get().global,
+                lastSeenChangelogVersion: latestVersion,
+                legacyChangelogMigrated: true,
+            };
+            set({ global: nextGlobal });
+            safeWriteEnvelope(storage, USER_PREFERENCES_GLOBAL_KEY, nextGlobal);
+        },
 
-                hasUnseenChangelogs: () => {
-                    const { hydrated, global } = get();
-                    if (!hydrated) {
-                        return false;
-                    }
-                    const latestVersion = getLatestChangelogVersion();
-                    if (!latestVersion) {
-                        return false;
-                    }
-                    return global.lastSeenChangelogVersion !== latestVersion;
-                },
+        hasUnseenChangelogs: () => {
+            const { hydrated, global } = get();
+            if (!hydrated) {
+                return false;
+            }
+            const latestVersion = getLatestChangelogVersion();
+            if (!latestVersion) {
+                return false;
+            }
+            return global.lastSeenChangelogVersion !== latestVersion;
+        },
 
-                getEfficiencyWeights: (accountScope, domainKey, defaults) => {
-                    if (!accountScope) {
-                        return { ...defaults };
-                    }
-                    const saved = get().byAccount[accountScope]?.efficiencyWeights[domainKey];
-                    if (!saved) {
-                        return { ...defaults };
-                    }
-                    return { ...defaults, ...saved };
-                },
+        getEfficiencyWeights: (accountScope, domainKey, defaults) => {
+            if (!accountScope) {
+                return { ...defaults };
+            }
+            const saved = get().byAccount[accountScope]?.efficiencyWeights[domainKey];
+            if (!saved) {
+                return { ...defaults };
+            }
+            return { ...defaults, ...saved };
+        },
 
-                setEfficiencyWeights: (accountScope, domainKey, weights) => {
-                    if (!accountScope) {
-                        return;
-                    }
-                    const normalized = normalizeWeightsRecord(weights);
-                    if (!normalized) {
-                        return;
-                    }
-                    set(state => updateAccount(state, accountScope, current => ({
-                        ...current,
-                        efficiencyWeights: {
-                            ...current.efficiencyWeights,
-                            [domainKey]: normalized,
-                        },
-                    })));
+        setEfficiencyWeights: (accountScope, domainKey, weights) => {
+            const normalized = normalizeWeightsRecord(weights);
+            if (!normalized) {
+                return;
+            }
+            commitAccount(set, accountScope, current => ({
+                ...current,
+                efficiencyWeights: {
+                    ...current.efficiencyWeights,
+                    [domainKey]: normalized,
                 },
+            }));
+        },
 
-                getAlertPreferences: (accountScope) => {
-                    if (!accountScope) {
-                        return cloneDefaultAlertPreferences();
-                    }
-                    return get().byAccount[accountScope]?.alerts ?? cloneDefaultAlertPreferences();
-                },
+        getAlertPreferences: (accountScope) => {
+            if (!accountScope) {
+                return cloneDefaultAlertPreferences();
+            }
+            return get().byAccount[accountScope]?.alerts ?? cloneDefaultAlertPreferences();
+        },
 
-                setAlertRuleMuted: (accountScope, ruleId, muted) => {
-                    if (!accountScope) {
-                        return;
-                    }
-                    set(state => updateAccount(state, accountScope, current => {
-                        const next = new Set(current.alerts.mutedRuleIds);
-                        if (muted) next.add(ruleId);
-                        else next.delete(ruleId);
-                        return {
-                            ...current,
-                            alerts: { ...current.alerts, mutedRuleIds: Array.from(next) },
-                        };
-                    }));
-                },
+        setAlertRuleMuted: (accountScope, ruleId, muted) => {
+            commitAccount(set, accountScope, current => {
+                const next = new Set(current.alerts.mutedRuleIds);
+                if (muted) next.add(ruleId);
+                else next.delete(ruleId);
+                return {
+                    ...current,
+                    alerts: { ...current.alerts, mutedRuleIds: Array.from(next) },
+                };
+            });
+        },
 
-                setAlertKeyMuted: (accountScope, dedupeKey, muted) => {
-                    if (!accountScope) {
-                        return;
-                    }
-                    set(state => updateAccount(state, accountScope, current => {
-                        const next = new Set(current.alerts.mutedAlertKeys);
-                        if (muted) next.add(dedupeKey);
-                        else next.delete(dedupeKey);
-                        return {
-                            ...current,
-                            alerts: { ...current.alerts, mutedAlertKeys: Array.from(next) },
-                        };
-                    }));
-                },
+        setAlertKeyMuted: (accountScope, dedupeKey, muted) => {
+            commitAccount(set, accountScope, current => {
+                const next = new Set(current.alerts.mutedAlertKeys);
+                if (muted) next.add(dedupeKey);
+                else next.delete(dedupeKey);
+                return {
+                    ...current,
+                    alerts: { ...current.alerts, mutedAlertKeys: Array.from(next) },
+                };
+            });
+        },
 
-                setAlertPlayerExcluded: (accountScope, playerId, excluded) => {
-                    if (!accountScope) {
-                        return;
-                    }
-                    set(state => updateAccount(state, accountScope, current => {
-                        const next = new Set(current.alerts.excludedPlayerIds);
-                        if (excluded) next.add(playerId);
-                        else next.delete(playerId);
-                        return {
-                            ...current,
-                            alerts: { ...current.alerts, excludedPlayerIds: Array.from(next) },
-                        };
-                    }));
-                },
+        setAlertPlayerExcluded: (accountScope, playerId, excluded) => {
+            commitAccount(set, accountScope, current => {
+                const next = new Set(current.alerts.excludedPlayerIds);
+                if (excluded) next.add(playerId);
+                else next.delete(playerId);
+                return {
+                    ...current,
+                    alerts: { ...current.alerts, excludedPlayerIds: Array.from(next) },
+                };
+            });
+        },
 
-                setAlertThreshold: (accountScope, ruleId, value) => {
-                    if (!accountScope) {
-                        return;
-                    }
-                    set(state => updateAccount(state, accountScope, current => {
-                        const thresholds = { ...current.alerts.thresholds };
-                        if (value === undefined || !Number.isFinite(value)) {
-                            delete thresholds[ruleId];
-                        } else {
-                            thresholds[ruleId] = value;
-                        }
-                        return {
-                            ...current,
-                            alerts: { ...current.alerts, thresholds },
-                        };
-                    }));
-                },
+        setAlertThreshold: (accountScope, ruleId, value) => {
+            commitAccount(set, accountScope, current => {
+                const thresholds = { ...current.alerts.thresholds };
+                if (value === undefined || !Number.isFinite(value)) {
+                    delete thresholds[ruleId];
+                } else {
+                    thresholds[ruleId] = value;
+                }
+                return {
+                    ...current,
+                    alerts: { ...current.alerts, thresholds },
+                };
+            });
+        },
 
-                setHideInfoTier: (accountScope, hide) => {
-                    if (!accountScope) {
-                        return;
-                    }
-                    set(state => updateAccount(state, accountScope, current => ({
-                        ...current,
-                        alerts: { ...current.alerts, hideInfoTier: hide },
-                    })));
-                },
+        setHideInfoTier: (accountScope, hide) => {
+            commitAccount(set, accountScope, current => ({
+                ...current,
+                alerts: { ...current.alerts, hideInfoTier: hide },
+            }));
+        },
 
-                resetAlertPreferences: (accountScope) => {
-                    if (!accountScope) {
-                        return;
-                    }
-                    set(state => updateAccount(state, accountScope, current => ({
-                        ...current,
-                        alerts: cloneDefaultAlertPreferences(),
-                    })));
-                },
+        resetAlertPreferences: (accountScope) => {
+            commitAccount(set, accountScope, current => ({
+                ...current,
+                alerts: cloneDefaultAlertPreferences(),
+            }));
+        },
 
-                getStickyFilters: (accountScope, pageKey, defaults) => {
-                    if (!accountScope) {
-                        return { ...defaults };
-                    }
-                    const saved = get().byAccount[accountScope]?.stickyFilters[pageKey];
-                    if (!saved) {
-                        return { ...defaults };
-                    }
-                    return { ...defaults, ...saved };
-                },
+        getLastProfileUploadIso: (accountScope) => {
+            if (!accountScope) {
+                return undefined;
+            }
+            return get().byAccount[accountScope]?.lastProfileUploadIso;
+        },
 
-                setStickyFilters: (accountScope, pageKey, patch) => {
-                    if (!accountScope) {
-                        return;
-                    }
-                    set(state => updateAccount(state, accountScope, current => ({
-                        ...current,
-                        stickyFilters: {
-                            ...current.stickyFilters,
-                            [pageKey]: {
-                                ...(current.stickyFilters[pageKey] ?? {}),
-                                ...patch,
-                            },
-                        },
-                    })));
-                },
+        setLastProfileUploadIso: (accountScope, iso) => {
+            commitAccount(set, accountScope, current => ({
+                ...current,
+                lastProfileUploadIso: iso,
+            }));
+        },
 
-                getLastProfileUploadIso: (accountScope) => {
-                    if (!accountScope) {
-                        return undefined;
-                    }
-                    return get().byAccount[accountScope]?.lastProfileUploadIso;
-                },
-
-                setLastProfileUploadIso: (accountScope, iso) => {
-                    if (!accountScope) {
-                        return;
-                    }
-                    set(state => updateAccount(state, accountScope, current => ({
-                        ...current,
-                        lastProfileUploadIso: iso,
-                    })));
-                },
-
-                clearAccountPreferences: (accountScope) => {
-                    if (!(accountScope in get().byAccount)) {
-                        return;
-                    }
-                    set(state => {
-                        const nextByAccount = { ...state.byAccount };
-                        delete nextByAccount[accountScope];
-                        return { byAccount: nextByAccount };
-                    });
-                },
-            }),
-            {
-                name: USER_PREFERENCES_STORAGE_KEY,
-                version: USER_PREFERENCES_SCHEMA_VERSION,
-                storage: createJSONStorage(() => storage),
-                skipHydration: true,
-                partialize: (state): PersistedUserPreferences => ({
-                    global: state.global,
-                    byAccount: state.byAccount,
-                }),
-                migrate: (persistedState, version) => migratePersistedUserPreferences(persistedState, version),
-                onRehydrateStorage: () => (state) => {
-                    state?.setHydrated(true);
-                },
-            },
-        ),
-    );
+        clearAccountPreferences: (accountScope) => {
+            if (!accountScope) {
+                return;
+            }
+            set(state => {
+                if (!(accountScope in state.byAccount)) {
+                    return {};
+                }
+                const nextByAccount = { ...state.byAccount };
+                delete nextByAccount[accountScope];
+                return { byAccount: nextByAccount };
+            });
+            try {
+                storage.removeItem(getAccountPreferencesStorageKey(accountScope));
+            } catch {
+                // Ignore storage errors.
+            }
+        },
+    }));
 };

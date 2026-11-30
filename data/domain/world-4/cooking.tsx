@@ -1058,6 +1058,20 @@ export class Cooking extends Domain {
         suffix: '/HR',
         pools: [],
     });
+    totalCookingSpeedWithoutStarSignBreakdown: StatBreakdown = createStatBreakdown({
+        id: 'cooking.totalSpeed',
+        name: 'Cooking speed',
+        format: 'ratePerHour',
+        suffix: '/HR',
+        pools: [],
+    });
+    totalCookingSpeedWithSilkrodeBreakdown: StatBreakdown = createStatBreakdown({
+        id: 'cooking.totalSpeed',
+        name: 'Cooking speed',
+        format: 'ratePerHour',
+        suffix: '/HR',
+        pools: [],
+    });
     cookingSpeedFactors: BreakdownContributor[] = [];
     totalCookingSpeedWithoutStarSign: number = 0;
     totalCookingSpeedWithSilkrode: number = 0;
@@ -1084,7 +1098,14 @@ export class Cooking extends Domain {
     }
 
     getTotalCookingSpeed = (starSignEquipped: boolean, silkrodeBonus: boolean) => {
-        return starSignEquipped ? (silkrodeBonus ? this.totalCookingSpeedWithSilkrode : this.totalCookingSpeed.value) : this.totalCookingSpeedWithoutStarSign;
+        return this.getTotalCookingSpeedBreakdown(starSignEquipped, silkrodeBonus).value;
+    }
+
+    getTotalCookingSpeedBreakdown = (starSignEquipped: boolean, silkrodeBonus: boolean): StatBreakdown => {
+        if (!starSignEquipped) {
+            return this.totalCookingSpeedWithoutStarSignBreakdown;
+        }
+        return silkrodeBonus ? this.totalCookingSpeedWithSilkrodeBreakdown : this.totalCookingSpeed;
     }
 
     getZerkerBonus = () => {
@@ -1499,38 +1520,45 @@ export const updateCooking = (data: Map<string, any>) => {
 
     populateDiscovery(cooking);
 
-    // Total cooking speed is the exact sum of active kitchens' meal speeds.
-    const kitchenContributors: BreakdownContributor[] = cooking.kitchens
-        .filter(kitchen => kitchen.status !== KitchenStatus.Locked)
-        .map(kitchen => {
-            const isCookingMeal = kitchen.activeMeal !== -1;
-            return baseContributor(
-                `cooking.kitchen.${kitchen.index}`,
-                `Kitchen #${kitchen.index + 1} (Speed Lv. ${kitchen.mealLevels})`,
-                isCookingMeal ? kitchen.mealSpeed : 0,
-                {
-                    sourceDomain: 'cooking',
-                    active: isCookingMeal,
-                    potentialValue: isCookingMeal ? undefined : kitchen.mealSpeed,
-                    gate: isCookingMeal ? undefined : 'Assign a meal to cook',
-                },
-            );
-        });
+    // Total cooking speed is the exact sum of active kitchens' meal speeds for each Star Sign / Silkrode toggle state.
+    const buildKitchenSpeedBreakdown = (selectSpeed: (kitchen: Kitchen) => number): StatBreakdown => {
+        const contributors: BreakdownContributor[] = cooking.kitchens
+            .filter(kitchen => kitchen.status !== KitchenStatus.Locked)
+            .map(kitchen => {
+                const isCookingMeal = kitchen.activeMeal !== -1;
+                const speed = selectSpeed(kitchen);
+                return baseContributor(
+                    `cooking.kitchen.${kitchen.index}`,
+                    `Kitchen #${kitchen.index + 1} (Speed Lv. ${kitchen.mealLevels})`,
+                    isCookingMeal ? speed : 0,
+                    {
+                        sourceDomain: 'cooking',
+                        active: isCookingMeal,
+                        potentialValue: isCookingMeal ? undefined : speed,
+                        gate: isCookingMeal ? undefined : 'Assign a meal to cook',
+                    },
+                );
+            });
 
-    cooking.totalCookingSpeed = createStatBreakdown({
-        id: 'cooking.totalSpeed',
-        name: 'Cooking speed',
-        format: 'ratePerHour',
-        suffix: '/HR',
-        pools: [
-            {
-                id: 'kitchens',
-                label: 'Active kitchens',
-                kind: 'base',
-                contributors: kitchenContributors,
-            },
-        ],
-    });
+        return createStatBreakdown({
+            id: 'cooking.totalSpeed',
+            name: 'Cooking speed',
+            format: 'ratePerHour',
+            suffix: '/HR',
+            pools: [
+                {
+                    id: 'kitchens',
+                    label: 'Active kitchens',
+                    kind: 'base',
+                    contributors,
+                },
+            ],
+        });
+    };
+
+    cooking.totalCookingSpeed = buildKitchenSpeedBreakdown(kitchen => kitchen.mealSpeed);
+    cooking.totalCookingSpeedWithoutStarSignBreakdown = buildKitchenSpeedBreakdown(kitchen => kitchen.mealSpeedWithoutStarSign);
+    cooking.totalCookingSpeedWithSilkrodeBreakdown = buildKitchenSpeedBreakdown(kitchen => kitchen.mealSpeedWithSilkrode);
 
     // Replace account-wide cooking speed reference factors cleanly so repeated runs never duplicate entries.
     const mcookMealContributors: BreakdownContributor[] = cooking.meals
@@ -1551,14 +1579,14 @@ export const updateCooking = (data: Map<string, any>) => {
     cooking.cookingSpeedFactors = [
         percentContributor('cooking.factor.bloodMarrow', `Blood Marrow (Level ${bestBloodMarrowTalent?.level ?? 0})`, bestBloodMarrowTalent?.getBonus() ?? 0, { sourceDomain: 'talents' }),
         multiplierContributor('cooking.factor.cropScientist', 'Crop Scientist', Math.max(1, cookingSpeedParameters.cropScientistBonus), { sourceDomain: 'farming' }),
-        percentContributor('cooking.factor.superChow', `Super Chow (Level ${bestApocalypseChowTalent.level})`, bestApocalypseChowTalent.getEnhancedBonus(), { sourceDomain: 'talents' }),
+        multiplierContributor('cooking.factor.superChow', `Super Chow (Level ${bestApocalypseChowTalent.level})`, Math.max(1, cookingSpeedParameters.superChowBonus), { sourceDomain: 'talents' }),
         percentContributor('cooking.factor.votes', 'Voting Bonus', cookingSpeedParameters.votingBonus13, { sourceDomain: 'votes' }),
         multiplierContributor('cooking.factor.vault', 'Kitchen Dream-mare (Vault)', 1 + upgradeVaultBonus / 100, { sourceDomain: 'upgradeVault' }),
         percentContributor('cooking.factor.burnedMarshmallow', `Burned Marshmallow (Farming Lv. ${cookingSpeedParameters.farmingLevel})`, cookingSpeedParameters.meal63Bonus * Math.ceil((cookingSpeedParameters.farmingLevel + 1) / 50), { sourceDomain: 'cooking' }),
         multiplierContributor('cooking.factor.diamondChef', 'Diamond Chef (Bubble)', Math.max(1, cookingSpeedParameters.diamonChef), { sourceDomain: 'alchemy' }),
         percentContributor('cooking.factor.fluorideAtom', 'Fluoride (Atom)', Math.max(0, 100 * (cookingSpeedParameters.atom8Bonus - 1)), { sourceDomain: 'collider' }),
         percentContributor('cooking.factor.totalizer', 'Worship Totalizer', cookingSpeedParameters.totalizerBonus, { sourceDomain: 'worship' }),
-        multiplierContributor('cooking.factor.triagulonArtifact', 'Triagulon (Artifact)', Math.max(1, cookingSpeedParameters.artifact13Bonus), { sourceDomain: 'sailing' }),
+        percentContributor('cooking.factor.triagulonArtifact', 'Triagulon (Artifact)', cookingSpeedParameters.artifact13Bonus, { sourceDomain: 'sailing' }),
         percentContributor('cooking.factor.arcade', 'Arcade', cookingSpeedParameters.arcadeBonus, { sourceDomain: 'arcade' }),
         percentContributor('cooking.factor.turtleVial', 'Turtle (Vial)', cookingSpeedParameters.turtleVialBonus, { sourceDomain: 'alchemy' }),
         percentContributor('cooking.factor.dreadnogVial', 'Dreadnog (Vial)', alchemy.vials.find(vial => vial.data.name === "Dreadnog")?.getBonus() ?? 0, { sourceDomain: 'alchemy' }),

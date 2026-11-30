@@ -475,7 +475,8 @@ export const PLAYER_ALERT_RULES: readonly AlertRule[] = [
             const unendingEnergy = prayers?.[2];
             if (!unendingEnergy) return [];
 
-            const maxAfkSeconds = ctx.getThreshold('player.prayer.unending-energy-overcap', 10) * 60 * 60;
+            const maxAfkHours = ctx.getThreshold('player.prayer.unending-energy-overcap', 10);
+            const maxAfkSeconds = maxAfkHours * 60 * 60;
             const alerts: AlertInstance[] = [];
             for (const player of getPlayers(ctx)) {
                 if (player.activePrayers.includes(2) && player.afkFor > maxAfkSeconds) {
@@ -486,7 +487,7 @@ export const PLAYER_ALERT_RULES: readonly AlertRule[] = [
                         scope: 'player',
                         severity: 'critical',
                         group: 'character-setup',
-                        title: 'AFK for too long (>10 hours) with Unending Energy Prayer',
+                        title: `AFK for too long (>${maxAfkHours} hours) with Unending Energy Prayer`,
                         text: '',
                         icon: sizedIcon(unendingEnergy.getImageData()),
                         playerId: player.playerID,

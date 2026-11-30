@@ -34,11 +34,25 @@ describe('Legacy Stat to StatBreakdown migration invariants', () => {
 
         expect(cooking.totalCookingSpeed.value).toBe(evaluateStatBreakdown(cooking.totalCookingSpeed.pools));
         expect(cooking.totalCookingSpeed.value).toBeCloseTo(expectedActiveSum, 10);
-        expect(cooking.getTotalCookingSpeed(true, false)).toBe(cooking.totalCookingSpeed.value);
-        expect(cooking.getTotalCookingSpeed(false, false)).toBe(cooking.totalCookingSpeedWithoutStarSign);
-        expect(cooking.getTotalCookingSpeed(true, true)).toBe(cooking.totalCookingSpeedWithSilkrode);
 
-        // Shared account speed factors must have unique IDs and finite numeric values (no string/duplicate drift).
+        // Star Sign and Silkrode variants match their selected kitchen-row breakdowns
+        for (const [starSign, silkrode, expected] of [
+            [true, false, cooking.totalCookingSpeed.value],
+            [false, false, cooking.totalCookingSpeedWithoutStarSign],
+            [true, true, cooking.totalCookingSpeedWithSilkrode],
+        ] as const) {
+            const selected = cooking.getTotalCookingSpeedBreakdown(starSign, silkrode);
+            expect(selected.value).toBe(evaluateStatBreakdown(selected.pools));
+            expect(selected.value).toBeCloseTo(expected, 10);
+            expect(cooking.getTotalCookingSpeed(starSign, silkrode)).toBe(selected.value);
+        }
+
+        // Shared account speed factors must match formula units (Super Chow = multiply, Triagulon = addPercent)
+        const superChow = cooking.cookingSpeedFactors.find(f => f.id === 'cooking.factor.superChow');
+        const triagulon = cooking.cookingSpeedFactors.find(f => f.id === 'cooking.factor.triagulonArtifact');
+        expect(superChow?.operation).toBe('multiply');
+        expect(triagulon?.operation).toBe('addPercent');
+
         const factorIds = new Set<string>();
         for (const factor of cooking.cookingSpeedFactors) {
             expect(Number.isFinite(factor.currentValue)).toBe(true);

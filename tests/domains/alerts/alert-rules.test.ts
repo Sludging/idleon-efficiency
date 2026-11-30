@@ -259,11 +259,19 @@ describe('Modular Alerts rule registry', () => {
             expect(cdAlerts[0].title).toContain('Printer Go Brrr');
         });
 
-        it('player.prayer.unending-energy-overcap respects maxAfkHours threshold', () => {
+        it('player.prayer.unending-energy-overcap respects maxAfkHours threshold and formats title with it', () => {
             const data = makeAccountData({
                 players: [makePlayer({ cardSetBonusIds: [0], activePrayers: [2], afkFor: 11 * 3600 })],
             });
-            expect(evaluateAlerts(data).allAlerts.filter(a => a.ruleId === 'player.prayer.unending-energy-overcap')).toHaveLength(1);
+            const defaultAlerts = evaluateAlerts(data).allAlerts.filter(a => a.ruleId === 'player.prayer.unending-energy-overcap');
+            expect(defaultAlerts).toHaveLength(1);
+            expect(defaultAlerts[0].title).toContain('>10 hours');
+
+            const customAlerts = evaluateAlerts(data, makePrefs({ thresholds: { 'player.prayer.unending-energy-overcap': 8 } }))
+                .allAlerts.filter(a => a.ruleId === 'player.prayer.unending-energy-overcap');
+            expect(customAlerts).toHaveLength(1);
+            expect(customAlerts[0].title).toContain('>8 hours');
+
             expect(evaluateAlerts(data, makePrefs({ thresholds: { 'player.prayer.unending-energy-overcap': 12 } }))
                 .allAlerts.filter(a => a.ruleId === 'player.prayer.unending-energy-overcap')).toHaveLength(0);
         });

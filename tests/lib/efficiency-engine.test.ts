@@ -3,7 +3,6 @@ import type { Grimoire } from '../../data/domain/grimoire';
 import type { ImageData } from '../../data/domain/imageData';
 import type { Tesseract } from '../../data/domain/tesseract';
 import { CheapestPathCalculator } from '../../lib/efficiencyEngine/calculators';
-import type { CombinatorialSolver } from '../../lib/efficiencyEngine/combinatorialSolver';
 import {
     compareResourceKeys,
     EfficiencyEngine,
@@ -266,33 +265,19 @@ describe('EfficiencyEngine', () => {
         }
     });
 
-    it('supports a pure structured-cloneable CombinatorialSolver contract', () => {
-        interface KnapsackInput { readonly capacity: number; readonly items: readonly { id: string; weight: number; value: number }[] }
-        type KnapsackSolution = readonly string[];
+    it('rejects mixed numeric and string resource keys within a single domain', () => {
+        const upgrades = [
+            new MockUpgrade<ResourceKey>(0, 'Numeric', 0, 2, true, 1, 10, 1, 5),
+            new MockUpgrade<ResourceKey>(1, 'String', 0, 2, true, '1', 10, 1, 5),
+        ];
+        const domain = new MockDomain<ResourceKey>(
+            upgrades,
+            { 1: 100 } as Record<ResourceKey, number>,
+            { Num: 1, Str: '1' },
+        );
+        const engine = new EfficiencyEngine<MockDomain<ResourceKey>, ResourceKey>();
 
-        const solver: CombinatorialSolver<KnapsackInput, KnapsackSolution> = {
-            id: 'test.knapsack',
-            name: 'Test Knapsack',
-            evaluate(input, solution) {
-                const chosen = new Set(solution);
-                let w = 0;
-                let v = 0;
-                for (const item of input.items) {
-                    if (chosen.has(item.id)) {
-                        w += item.weight;
-                        v += item.value;
-                    }
-                }
-                return w <= input.capacity ? v : -1;
-            },
-            solve(input) {
-                const best = ['a'];
-                const score = this.evaluate(input, best);
-                return { solution: best, score, baselineScore: 0, converged: true, iterations: 1, elapsedMs: 0, cancelled: false };
-            },
-        };
-
-        const result = solver.solve({ capacity: 10, items: [{ id: 'a', weight: 4, value: 9 }] });
-        expect(result).toMatchObject({ solution: ['a'], score: 9, converged: true, cancelled: false });
+        expect(() => engine.calculateEfficiency(domain, new LinearValueCalculator<ResourceKey>(), 2))
+            .toThrow('EfficiencyDomain cannot mix numeric and string resource keys');
     });
 });
