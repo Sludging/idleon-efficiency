@@ -152,14 +152,19 @@ describe('userPreferencesStore', () => {
         expect(flakyStore.getState().getEfficiencyWeights('uid-flaky', 'compass', { '0': 1 })).toEqual({ '0': 7 });
         expect(flakyStore.getState().getAlertPreferences('uid-flaky').mutedRuleIds).toEqual(['player.obols.empty-slots']);
 
-        // Once writes recover, the next edit flushes all pending in-memory edits cleanly to storage
+        // Re-hydrating (e.g. sign out then sign back into the same store) must replay pending edits
+        flakyStore.getState().hydrate(null);
+        flakyStore.getState().hydrate('uid-flaky');
+        expect(flakyStore.getState().getEfficiencyWeights('uid-flaky', 'compass', { '0': 1 })).toEqual({ '0': 7 });
+        expect(flakyStore.getState().getAlertPreferences('uid-flaky').mutedRuleIds).toEqual(['player.obols.empty-slots']);
+
+        // Once writes recover, re-hydration or the next edit flushes all pending edits cleanly to storage
         allowWrites = true;
-        flakyStore.getState().setLastProfileUploadIso('uid-flaky', '2026-11-30T12:00:00.000Z');
+        flakyStore.getState().hydrate('uid-flaky');
         const reloaded = createUserPreferencesStore(flakyBacking.storage);
         reloaded.getState().hydrate('uid-flaky');
         expect(reloaded.getState().getEfficiencyWeights('uid-flaky', 'compass', { '0': 1 })).toEqual({ '0': 7 });
         expect(reloaded.getState().getAlertPreferences('uid-flaky').mutedRuleIds).toEqual(['player.obols.empty-slots']);
-        expect(reloaded.getState().getLastProfileUploadIso('uid-flaky')).toBe('2026-11-30T12:00:00.000Z');
     });
 
     it('keeps public-profile sessions completely write-free including changelog seen, while signed-out main site persists changelog', () => {

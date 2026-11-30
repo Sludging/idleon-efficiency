@@ -384,8 +384,17 @@ export const createUserPreferencesStore = (
             }
 
             const { prefs: accountPrefs, dirty: accountDirty } = loadAccountPreferences(storage, effectiveScope);
-            if (accountDirty) {
-                safeWriteEnvelope(storage, getAccountPreferencesStorageKey(effectiveScope), accountPrefs);
+            const pending = pendingAccountUpdaters.get(effectiveScope);
+            const resolvedAccountPrefs = pending && pending.length > 0
+                ? pending.reduce((acc, apply) => apply(acc), accountPrefs)
+                : accountPrefs;
+
+            if (pending && pending.length > 0) {
+                if (safeWriteEnvelope(storage, getAccountPreferencesStorageKey(effectiveScope), resolvedAccountPrefs)) {
+                    pendingAccountUpdaters.delete(effectiveScope);
+                }
+            } else if (accountDirty) {
+                safeWriteEnvelope(storage, getAccountPreferencesStorageKey(effectiveScope), resolvedAccountPrefs);
             }
 
             set(state => ({
@@ -394,7 +403,7 @@ export const createUserPreferencesStore = (
                 global: globalPrefs,
                 byAccount: {
                     ...state.byAccount,
-                    [effectiveScope]: accountPrefs,
+                    [effectiveScope]: resolvedAccountPrefs,
                 },
             }));
         },
