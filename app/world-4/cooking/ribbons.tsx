@@ -89,7 +89,7 @@ function QuantityDetails({ cooking }: { cooking: CookingDomain }) {
                 <Box gap="xxsmall">
                     {breakdown.sources.filter(source => source.group === 'base').map(source => <Text
                         key={source.source} size="xsmall" style={{ opacity: source.active ? 1 : 0.6 }}>
-                        {quantitySourceLabels[source.source]}: {signed(source.amount)} / day{!source.active && ' (Inactive)'}
+                        {quantitySourceLabels[source.source]}: {signed(source.amount)} / day
                     </Text>)}
                 </Box>
                 <Text size="xsmall">Meritocracy: ×{amount(breakdown.meritocracyMultiplier)} to base sources only.</Text>
@@ -99,7 +99,7 @@ function QuantityDetails({ cooking }: { cooking: CookingDomain }) {
                 <Box gap="xxsmall">
                     {breakdown.sources.filter(source => source.group === 'additional').map(source => <Text
                         key={source.source} size="xsmall" style={{ opacity: source.active ? 1 : 0.6 }}>
-                        {quantitySourceLabels[source.source]}: {signed(source.amount)} / day{!source.active && ' (Inactive)'}
+                        {quantitySourceLabels[source.source]}: {signed(source.amount)} / day
                     </Text>)}
                 </Box>
             </Box>
@@ -119,7 +119,7 @@ function RankDetails({ cooking }: { cooking: CookingDomain }) {
             <Box gap="xxsmall">
                 {breakdown.sources.map(source => <Text key={source.source} size="xsmall"
                     style={{ opacity: source.active ? 1 : 0.6 }}>
-                    {rankSourceLabels[source.source]}: {signed(source.amount)}{!source.active && ' (Inactive)'}
+                    {rankSourceLabels[source.source]}: {signed(source.amount)}
                 </Text>)}
             </Box>
         </Box>

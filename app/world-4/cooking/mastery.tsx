@@ -48,7 +48,6 @@ function MasteryExperienceSources({ mastery }: { mastery: CookingMastery }) {
                 <Box gap="xxsmall">
                     {breakdown.factors.map(factor => <Text key={factor.source} size="xsmall" style={{ opacity: factor.active ? 1 : 0.6 }}>
                         {sourceNames[factor.source]}: ×{amount(factor.multiplier)}
-                        {!factor.active && " — Inactive"}
                     </Text>)}
                 </Box>
             </Box>
@@ -56,7 +55,7 @@ function MasteryExperienceSources({ mastery }: { mastery: CookingMastery }) {
                 <Text size="xsmall" weight="bold">Additive bonuses</Text>
                 <Box gap="xxsmall">
                     {breakdown.additiveBonuses.map(bonus => <Text key={bonus.source} size="xsmall" style={{ opacity: bonus.active ? 1 : 0.6 }}>
-                        {sourceNames[bonus.source]}: {signedPercent(bonus.percent)}{!bonus.active && " — Inactive"}
+                        {sourceNames[bonus.source]}: {signedPercent(bonus.percent)}
                     </Text>)}
                     <Text size="xsmall">Combined: {signedPercent(breakdown.additivePercent)} (×{amount(breakdown.additiveMultiplier)})</Text>
                 </Box>

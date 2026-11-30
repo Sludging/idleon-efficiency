@@ -1119,7 +1119,6 @@ export class Cooking extends Domain {
                     sourceDomain: contributor.sourceDomain,
                     active: false,
                     potentialValue: baseBonus > 0 ? baseBonus : undefined,
-                    gate: baseBonus > 0 ? 'Gordonius Major not equipped' : undefined,
                 });
             }
             const activeBonus = silkrodeBonus ? baseBonus * 2 : baseBonus;
@@ -1557,7 +1556,7 @@ export const updateCooking = (data: Map<string, any>) => {
                         sourceDomain: 'cooking',
                         active: isCookingMeal,
                         potentialValue: isCookingMeal ? undefined : speed,
-                        gate: isCookingMeal ? undefined : 'Assign a meal to cook',
+                        gate: isCookingMeal ? undefined : 'Idle',
                     },
                 );
             });
@@ -1587,7 +1586,7 @@ export const updateCooking = (data: Map<string, any>) => {
         .filter(meal => meal.bonusKey === "Mcook")
         .map(meal => percentContributor(
             `cooking.factor.meal.${meal.mealIndex}`,
-            `${meal.name} (Meal)`,
+            `Cooking Meal — ${meal.name}`,
             meal.getBonus(),
             { sourceDomain: 'cooking' },
         ));
@@ -1599,35 +1598,35 @@ export const updateCooking = (data: Map<string, any>) => {
     );
 
     cooking.cookingSpeedFactors = [
-        percentContributor('cooking.factor.bloodMarrow', `Blood Marrow (Level ${bestBloodMarrowTalent?.level ?? 0})`, bestBloodMarrowTalent?.getBonus() ?? 0, { sourceDomain: 'talents' }),
-        multiplierContributor('cooking.factor.cropScientist', 'Crop Scientist', Math.max(1, cookingSpeedParameters.cropScientistBonus), { sourceDomain: 'farming' }),
+        percentContributor('cooking.factor.bloodMarrow', `Talent — Blood Marrow (Lv. ${bestBloodMarrowTalent?.level ?? 0})`, bestBloodMarrowTalent?.getBonus() ?? 0, { sourceDomain: 'talents' }),
+        multiplierContributor('cooking.factor.cropScientist', 'Farming — Crop Scientist', Math.max(1, cookingSpeedParameters.cropScientistBonus), { sourceDomain: 'farming' }),
         ...(bestApocalypseChowTalent
-            ? [multiplierContributor('cooking.factor.superChow', `Super Chow (Level ${bestApocalypseChowTalent.level})`, Math.max(1, cookingSpeedParameters.superChowBonus), { sourceDomain: 'talents' })]
+            ? [multiplierContributor('cooking.factor.superChow', `Talent — Super Chow (Lv. ${bestApocalypseChowTalent.level})`, Math.max(1, cookingSpeedParameters.superChowBonus), { sourceDomain: 'talents' })]
             : []),
-        percentContributor('cooking.factor.votes', 'Voting Bonus', cookingSpeedParameters.votingBonus13, { sourceDomain: 'votes' }),
-        multiplierContributor('cooking.factor.vault', 'Kitchen Dream-mare (Vault)', 1 + upgradeVaultBonus / 100, { sourceDomain: 'upgradeVault' }),
-        percentContributor('cooking.factor.burnedMarshmallow', `Burned Marshmallow (Farming Lv. ${cookingSpeedParameters.farmingLevel})`, cookingSpeedParameters.meal63Bonus * Math.ceil((cookingSpeedParameters.farmingLevel + 1) / 50), { sourceDomain: 'cooking' }),
-        multiplierContributor('cooking.factor.diamondChef', 'Diamond Chef (Bubble)', Math.max(1, cookingSpeedParameters.diamonChef), { sourceDomain: 'alchemy' }),
-        percentContributor('cooking.factor.fluorideAtom', 'Fluoride (Atom)', Math.max(0, 100 * (cookingSpeedParameters.atom8Bonus - 1)), { sourceDomain: 'collider' }),
-        percentContributor('cooking.factor.totalizer', 'Worship Totalizer', cookingSpeedParameters.totalizerBonus, { sourceDomain: 'worship' }),
-        percentContributor('cooking.factor.triagulonArtifact', 'Triagulon (Artifact)', cookingSpeedParameters.artifact13Bonus, { sourceDomain: 'sailing' }),
-        percentContributor('cooking.factor.arcade', 'Arcade', cookingSpeedParameters.arcadeBonus, { sourceDomain: 'arcade' }),
-        percentContributor('cooking.factor.turtleVial', 'Turtle (Vial)', cookingSpeedParameters.turtleVialBonus, { sourceDomain: 'alchemy' }),
-        percentContributor('cooking.factor.dreadnogVial', 'Dreadnog (Vial)', alchemy.vials.find(vial => vial.data.name === "Dreadnog")?.getBonus() ?? 0, { sourceDomain: 'alchemy' }),
-        percentContributor('cooking.factor.longIslandTeaVial', 'Long Island Tea (Vial)', alchemy.vials.find(vial => vial.data.name === "Long Island Tea")?.getBonus() ?? 0, { sourceDomain: 'alchemy' }),
-        percentContributor('cooking.factor.cookedMealStamp', 'Cooked Meal Stamp', cookingSpeedParameters.stampBonus, { sourceDomain: 'stamps' }),
-        percentContributor('cooking.factor.emeraldPyramite', 'Emerald Pyramite Jewel', Math.max(0, cookingSpeedParameters.jewel14Bonus), { sourceDomain: 'lab' }),
+        percentContributor('cooking.factor.votes', 'Weekly Ballot — Cooking Speed', cookingSpeedParameters.votingBonus13, { sourceDomain: 'votes' }),
+        multiplierContributor('cooking.factor.vault', `Upgrade Vault — ${vaultUpgrade54?.data.name ?? 'Kitchen Dream-mare'}`, 1 + upgradeVaultBonus / 100, { sourceDomain: 'upgradeVault' }),
+        percentContributor('cooking.factor.burnedMarshmallow', `Cooking Meal — Burned Marshmallow (Farming Lv. ${cookingSpeedParameters.farmingLevel})`, cookingSpeedParameters.meal63Bonus * Math.ceil((cookingSpeedParameters.farmingLevel + 1) / 50), { sourceDomain: 'cooking' }),
+        multiplierContributor('cooking.factor.diamondChef', 'Alchemy Bubble — Diamond Chef', Math.max(1, cookingSpeedParameters.diamonChef), { sourceDomain: 'alchemy' }),
+        percentContributor('cooking.factor.fluorideAtom', 'Atom Collider — Fluoride', Math.max(0, 100 * (cookingSpeedParameters.atom8Bonus - 1)), { sourceDomain: 'collider' }),
+        percentContributor('cooking.factor.totalizer', 'Worship — Totalizer', cookingSpeedParameters.totalizerBonus, { sourceDomain: 'worship' }),
+        percentContributor('cooking.factor.triagulonArtifact', 'Sailing Artifact — Triagulon', cookingSpeedParameters.artifact13Bonus, { sourceDomain: 'sailing' }),
+        percentContributor('cooking.factor.arcade', 'Arcade — Cooking Speed', cookingSpeedParameters.arcadeBonus, { sourceDomain: 'arcade' }),
+        percentContributor('cooking.factor.turtleVial', 'Alchemy Vial — Turtle Tisane', cookingSpeedParameters.turtleVialBonus, { sourceDomain: 'alchemy' }),
+        percentContributor('cooking.factor.dreadnogVial', 'Alchemy Vial — Dreadnog', alchemy.vials.find(vial => vial.data.name === "Dreadnog")?.getBonus() ?? 0, { sourceDomain: 'alchemy' }),
+        percentContributor('cooking.factor.longIslandTeaVial', 'Alchemy Vial — Long Island Tea', alchemy.vials.find(vial => vial.data.name === "Long Island Tea")?.getBonus() ?? 0, { sourceDomain: 'alchemy' }),
+        percentContributor('cooking.factor.cookedMealStamp', 'Stamp — Cooked Meal', cookingSpeedParameters.stampBonus, { sourceDomain: 'stamps' }),
+        percentContributor('cooking.factor.emeraldPyramite', 'Lab Jewel — Emerald Pyramite', Math.max(0, cookingSpeedParameters.jewel14Bonus), { sourceDomain: 'lab' }),
         ...mcookMealContributors,
-        percentContributor('cooking.factor.starSign', 'Gordonius Major (Star Sign)', cookingSpeedParameters.starsign58bonus, { sourceDomain: 'starSigns' }),
-        percentContributor('cooking.factor.summoningWinner', 'Summoning Winner Bonus', summonBonus?.getBonus() ?? 0, { sourceDomain: 'summoning' }),
-        percentContributor('cooking.factor.braveryMonument', 'Bravery Monument', holeBraveyCookingSpeedBonus?.getBonus() ?? 0, { sourceDomain: 'hole' }),
-        multiplierContributor('cooking.factor.holeSchematic56', 'Heavy Redstone Seasoning (Hole)', Math.max(1, cookingSpeedParameters.holeSchematic56), { sourceDomain: 'hole' }),
-        percentContributor('cooking.factor.ceramicCard', 'Ceramic Card', cookingSpeedParameters.ceramicCardBonus, { sourceDomain: 'cards' }),
-        percentContributor('cooking.factor.lampBonus', 'Hole Lamp Bonus', cookingSpeedParameters.lampBonus00, { sourceDomain: 'hole' }),
-        percentContributor('cooking.factor.fireflyVial', 'Firefly (Vial)', cookingSpeedParameters.fireflyVialBonus, { sourceDomain: 'alchemy' }),
-        multiplierContributor('cooking.factor.amethystRhinestone', 'Amethyst Rhinestone (Jewel)', Math.max(1, cookingSpeedParameters.jewel0Bonus), { sourceDomain: 'lab' }),
-        percentContributor('cooking.factor.trollCardAndAchieve', 'Troll Card + Achievements', trollCardAndAchieve, { sourceDomain: 'cards', cap: 100, maxed: trollCardAndAchieve >= 100 }),
-        percentContributor('cooking.factor.cabbageKitchen0', 'Cabbage Meal (Kitchen #1)', cookingSpeedParameters.kitchenEffBonus * kitchen0LevelBlocks, { sourceDomain: 'cooking' }),
+        percentContributor('cooking.factor.starSign', 'Star Sign — Gordonius Major', cookingSpeedParameters.starsign58bonus, { sourceDomain: 'starSigns' }),
+        percentContributor('cooking.factor.summoningWinner', 'Summoning Winner — Cooking Speed', summonBonus?.getBonus() ?? 0, { sourceDomain: 'summoning' }),
+        percentContributor('cooking.factor.braveryMonument', 'Hole Monument — Bravery', holeBraveyCookingSpeedBonus?.getBonus() ?? 0, { sourceDomain: 'hole' }),
+        multiplierContributor('cooking.factor.holeSchematic56', 'Hole Schematic — Heavy Redstone Seasoning', Math.max(1, cookingSpeedParameters.holeSchematic56), { sourceDomain: 'hole' }),
+        percentContributor('cooking.factor.ceramicCard', 'Card — Ceramic Spirit', cookingSpeedParameters.ceramicCardBonus, { sourceDomain: 'cards' }),
+        percentContributor('cooking.factor.lampBonus', 'Hole — Lamp Wish', cookingSpeedParameters.lampBonus00, { sourceDomain: 'hole' }),
+        percentContributor('cooking.factor.fireflyVial', 'Alchemy Vial — Firefly', cookingSpeedParameters.fireflyVialBonus, { sourceDomain: 'alchemy' }),
+        multiplierContributor('cooking.factor.amethystRhinestone', 'Lab Jewel — Amethyst Rhinestone', Math.max(1, cookingSpeedParameters.jewel0Bonus), { sourceDomain: 'lab' }),
+        percentContributor('cooking.factor.trollCardAndAchieve', 'Card & Achievements — Massive Troll', trollCardAndAchieve, { sourceDomain: 'cards', cap: 100, maxed: trollCardAndAchieve >= 100 }),
+        percentContributor('cooking.factor.cabbageKitchen0', 'Cooking Meal — Cabbage (Kitchen #1)', cookingSpeedParameters.kitchenEffBonus * kitchen0LevelBlocks, { sourceDomain: 'cooking' }),
     ];
 
     cooking.totalCookingSpeedWithoutStarSign = totalCookingSpeedWithoutStarSign;

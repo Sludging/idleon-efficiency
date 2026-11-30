@@ -46,11 +46,22 @@ export type PoolKind =
     | 'floor'
     | 'inverseFloor';
 
+export interface PoolDisplayGroup {
+    readonly id: string;
+    readonly label: string;
+}
+
 export interface ContributionPool {
     readonly id: string;
     readonly label: string;
     readonly kind: PoolKind;
     readonly contributors: readonly BreakdownContributor[];
+    /**
+     * Optional UI display group allowing mathematically ordered pools (e.g. IEEE-754 ordering
+     * steps) to merge under one player-facing mathematical role (Base, Additive, Flat, Multipliers)
+     * without changing formula evaluation order.
+     */
+    readonly displayGroup?: PoolDisplayGroup;
     /**
      * For 'addPercent':
      * - 'direct': acc += sum(contributors) / 100
@@ -283,4 +294,79 @@ export function flattenTransparentContributors(
         }
     }
     return flattened;
+}
+
+export interface DisplayBreakdownGroup {
+    readonly id: string;
+    readonly label: string;
+    readonly operation: ContributorOperation;
+    readonly contributors: readonly BreakdownContributor[];
+    readonly activeCount: number;
+    readonly combinedValue: number;
+}
+
+/**
+ * Merges formula pools into logical player-facing display groups (e.g. Base, Additive bonuses,
+ * Flat bonuses, Multipliers) while keeping `evaluateStatBreakdown` strictly bound to exact
+ * evaluation order.
+ */
+export function groupBreakdownForDisplay(
+    breakdown: StatBreakdown,
+): DisplayBreakdownGroup[] {
+    const groupsById = new Map<string, {
+        id: string;
+        label: string;
+        contributors: BreakdownContributor[];
+    }>();
+
+    for (const pool of breakdown.pools) {
+        const flattened = flattenTransparentContributors(pool.contributors);
+        if (flattened.length === 0) {
+            continue;
+        }
+        const groupId = pool.displayGroup?.id ?? pool.id;
+        const groupLabel = pool.displayGroup?.label ?? pool.label;
+        let bucket = groupsById.get(groupId);
+        if (!bucket) {
+            bucket = { id: groupId, label: groupLabel, contributors: [] };
+            groupsById.set(groupId, bucket);
+        }
+        bucket.contributors.push(...flattened);
+    }
+
+    const result: DisplayBreakdownGroup[] = [];
+    for (const bucket of groupsById.values()) {
+        const activeContributors = bucket.contributors.filter(c => c.active);
+        const allMultiply = bucket.contributors.every(c => c.operation === 'multiply');
+        const allPercent = bucket.contributors.every(c => c.operation === 'addPercent');
+        const allFlat = bucket.contributors.every(c => c.operation === 'addFlat');
+
+        let operation: ContributorOperation = 'base';
+        let combinedValue = 0;
+
+        if (allMultiply) {
+            operation = 'multiply';
+            combinedValue = bucket.contributors.reduce((prod, c) => prod * c.currentValue, 1);
+        } else if (allPercent) {
+            operation = 'addPercent';
+            combinedValue = bucket.contributors.reduce((sum, c) => sum + c.currentValue, 0);
+        } else if (allFlat) {
+            operation = 'addFlat';
+            combinedValue = bucket.contributors.reduce((sum, c) => sum + c.currentValue, 0);
+        } else {
+            operation = 'base';
+            combinedValue = bucket.contributors.reduce((sum, c) => sum + c.currentValue, 0);
+        }
+
+        result.push({
+            id: bucket.id,
+            label: bucket.label,
+            operation,
+            contributors: bucket.contributors,
+            activeCount: activeContributors.length,
+            combinedValue,
+        });
+    }
+
+    return result;
 }

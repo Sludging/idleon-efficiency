@@ -255,7 +255,7 @@ function Cooking() {
                                 },
                             ]}
                             trigger={
-                                <Text size="xxlarge" tabIndex={0} style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px', cursor: 'help' }}>
+                                <Text size="xxlarge" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px' }}>
                                     {notateNumber(cooking.getTotalCookingSpeed(isStarSignActive, silkRodeChip))}
                                 </Text>
                             }

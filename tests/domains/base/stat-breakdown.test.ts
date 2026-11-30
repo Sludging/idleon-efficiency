@@ -5,6 +5,7 @@ import {
     evaluateStatBreakdown,
     flatContributor,
     flattenTransparentContributors,
+    groupBreakdownForDisplay,
     multiplierContributor,
     multiplyContributors,
     percentContributor,
@@ -154,5 +155,49 @@ describe('StatBreakdown primitive', () => {
         expect(displayList.map(c => c.id)).toEqual(['solo', 'cards.caveCD']);
         expect(displayList[1].maxed).toBe(true);
         expect(displayList[1].components?.map(c => c.id)).toEqual(['cards.caveC', 'cards.caveD']);
+    });
+
+    it('merges pools sharing a displayGroup while preserving formula evaluation order', () => {
+        const MULT_GROUP = { id: 'multipliers', label: 'Multipliers' } as const;
+        const breakdown = createStatBreakdown({
+            id: 'test.grouped',
+            name: 'Grouped Stat',
+            format: 'multiplier',
+            pools: [
+                { id: 'base', label: 'Base', kind: 'base', contributors: [baseContributor('b', 'Base', 2)] },
+                {
+                    id: 'earlyMult',
+                    label: 'Early Mult',
+                    displayGroup: MULT_GROUP,
+                    kind: 'multiply',
+                    contributors: [multiplierContributor('m1', 'Early', 1.5)],
+                },
+                {
+                    id: 'add',
+                    label: 'Additive bonuses',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [percentContributor('p1', 'Pct', 100)],
+                },
+                {
+                    id: 'lateMult',
+                    label: 'Late Mult',
+                    displayGroup: MULT_GROUP,
+                    kind: 'multiply',
+                    contributors: [
+                        multiplierContributor('m2', 'Late', 2),
+                        multiplierContributor('m3', 'Unowned', 1, { potentialValue: 1.3, active: false }),
+                    ],
+                },
+            ],
+        });
+
+        expect(breakdown.value).toBe(12); // 2 * 1.5 * (1 + 100/100) * 2
+        const groups = groupBreakdownForDisplay(breakdown);
+        expect(groups.map(g => g.label)).toEqual(['Base', 'Multipliers', 'Additive bonuses']);
+        const multGroup = groups.find(g => g.id === 'multipliers')!;
+        expect(multGroup.contributors.map(c => c.id)).toEqual(['m1', 'm2', 'm3']);
+        expect(multGroup.activeCount).toBe(2);
+        expect(multGroup.combinedValue).toBeCloseTo(3, 12);
     });
 });

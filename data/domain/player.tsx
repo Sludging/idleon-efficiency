@@ -503,23 +503,47 @@ export class Player {
 
 
 
-    setMonsterCash = (strBubbleBonus: number, wisBubbleBonus: number, agiBubbleBonus: number, mealBonus: number,
-        petArenaBonus1: number, petArenaBonus2: number, labBonus: number, pristineBonus: number, vialBonus: number, dungeonBonus: number, guildBonus: number,
-        prayers: Prayer[], arcadeBonus: number, goldenFood: GoldenFood) => {
+    setMonsterCash = (
+        strBubbleBonus: number,
+        wisBubbleBonus: number,
+        agiBubbleBonus: number,
+        mealBonus: number,
+        petArenaBonus1: number,
+        petArenaBonus2: number,
+        labBonus: number,
+        pristineBonus: number,
+        vialBonus: number,
+        dungeonBonus: number,
+        guildBonus: number,
+        prayers: Prayer[],
+        arcadeBonus: number,
+        goldenFood: GoldenFood,
+        meta?: {
+            labBonusName?: string;
+            labBonusPotential?: number;
+            pristineCharmName?: string;
+            pristineCharmPotential?: number;
+            guildBonusName?: string;
+        },
+    ) => {
         const gearBonus = this.gear.getBonus(EquipmentBonus.Money);
         const goldenFoodBonus = goldenFood.getMonsterCash(this);
         const cardBonus = Card.GetTotalBonusForId(this.cardInfo?.equippedCards ?? [], 11);
         const poBox = this.postOffice.find(box => box.index == 13);
         const boxBonus = poBox?.bonuses[2].getBonus(poBox.level, 2) ?? 0;
-        const prayerBonus = this.activePrayers.filter(prayer => prayer == 8).length > 0 ? (this.activePrayers.filter(prayer => prayer == 8).map(prayer => prayers.find(actual => actual.index == prayer)?.getBonus() ?? 0)[0]) : 0;
+        const cashPrayer = prayers.find(actual => actual.index == 8);
+        const prayerBonus = this.activePrayers.includes(8) ? (cashPrayer?.getBonus() ?? 0) : 0;
 
         const bubbleAtrributeMath = (strBubbleBonus * Math.floor(this.stats.strength / 250))
             + (agiBubbleBonus * Math.floor(this.stats.agility / 250))
             + (wisBubbleBonus * Math.floor(this.stats.wisdom / 250));
-        const americaTipper = (this.talents.find(talent => talent.skillIndex == 644)?.getBonus() ?? 0) * ((this.skills.get(SkillsIndex.Cooking)?.level ?? 0) / 10);
+        const talent22 = this.talents.find(talent => talent.skillIndex == 22);
+        const talent643 = this.talents.find(talent => talent.skillIndex == 643);
+        const talent644 = this.talents.find(talent => talent.skillIndex == 644);
+        const americaTipper = (talent644?.getBonus() ?? 0) * ((this.skills.get(SkillsIndex.Cooking)?.level ?? 0) / 10);
         const currentWorldBonus = 1 + Math.floor(this.currentMapId / 50);
-        const talent22Bonus = this.talents.find(talent => talent.skillIndex == 22)?.getBonus() ?? 0;
-        const talent643Bonus = this.talents.find(talent => talent.skillIndex == 643)?.getBonus() ?? 0;
+        const talent22Bonus = talent22?.getBonus() ?? 0;
+        const talent643Bonus = talent643?.getBonus() ?? 0;
 
         this.monsterCash = createStatBreakdown({
             id: 'player.monsterCash',
@@ -538,12 +562,24 @@ export class Player {
                     label: 'Multipliers',
                     kind: 'multiply',
                     contributors: [
-                        multiplierContributor('monsterCash.alchemy.bubbles', 'Alchemy Bubbles (STR/AGI/WIS)', 1 + bubbleAtrributeMath / 100, { sourceDomain: 'alchemy' }),
-                        multiplierContributor('monsterCash.cooking.meals', 'Meals', 1 + mealBonus / 100, { sourceDomain: 'cooking' }),
-                        multiplierContributor('monsterCash.breeding.petArena', 'Pet Arena', 1 + (petArenaBonus1 * 0.5) + petArenaBonus2, { sourceDomain: 'breeding' }),
-                        multiplierContributor('monsterCash.lab', 'Lab Bonus', 1 + labBonus / 100, { sourceDomain: 'lab' }),
-                        multiplierContributor('monsterCash.sneaking.pristine', 'Pristine Charm', 1 + pristineBonus / 100, { sourceDomain: 'sneaking' }),
-                        multiplierContributor('monsterCash.prayers', 'Prayer', 1 + prayerBonus / 100, { sourceDomain: 'prayers' }),
+                        multiplierContributor('monsterCash.alchemy.bubbles', 'Alchemy Bubbles — STR / AGI / WIS Cash', 1 + bubbleAtrributeMath / 100, { sourceDomain: 'alchemy' }),
+                        multiplierContributor('monsterCash.cooking.meals', 'Cooking Meals — Monster Cash', 1 + mealBonus / 100, { sourceDomain: 'cooking' }),
+                        multiplierContributor('monsterCash.breeding.petArena', 'Breeding — Pet Arena (Waves 50 & 150)', 1 + (petArenaBonus1 * 0.5) + petArenaBonus2, {
+                            sourceDomain: 'breeding',
+                            potentialValue: 2.5,
+                        }),
+                        multiplierContributor('monsterCash.lab', `Lab — ${meta?.labBonusName ?? 'Fungi Finger Pocketer'}`, 1 + labBonus / 100, {
+                            sourceDomain: 'lab',
+                            potentialValue: meta?.labBonusPotential !== undefined && meta.labBonusPotential > 0 ? 1 + meta.labBonusPotential / 100 : undefined,
+                        }),
+                        multiplierContributor('monsterCash.sneaking.pristine', `Pristine Charm — ${meta?.pristineCharmName ?? 'Monster Cash'}`, 1 + pristineBonus / 100, {
+                            sourceDomain: 'sneaking',
+                            potentialValue: meta?.pristineCharmPotential !== undefined && meta.pristineCharmPotential > 0 ? 1 + meta.pristineCharmPotential / 100 : undefined,
+                        }),
+                        multiplierContributor('monsterCash.prayers', `Prayer — ${cashPrayer?.data.name ?? 'Jawbreaker'}`, 1 + prayerBonus / 100, {
+                            sourceDomain: 'prayers',
+                            potentialValue: prayerBonus === 0 && cashPrayer && cashPrayer.level > 0 ? 1 + cashPrayer.getBonus() / 100 : undefined,
+                        }),
                     ],
                 },
                 {
@@ -552,24 +588,33 @@ export class Player {
                     kind: 'addPercent',
                     percentMode: 'factor',
                     contributors: [
-                        percentContributor('monsterCash.alchemy.vial', 'Vial', vialBonus, { sourceDomain: 'alchemy' }),
-                        percentContributor('monsterCash.equipment', 'Equipment', gearBonus, { sourceDomain: 'equipment' }),
-                        percentContributor('monsterCash.cards', 'Cards', cardBonus, { sourceDomain: 'cards' }),
-                        percentContributor('monsterCash.talents.22', 'Talent (22)', talent22Bonus, { sourceDomain: 'talents' }),
-                        percentContributor('monsterCash.dungeons', 'Dungeons Bonus', dungeonBonus, { sourceDomain: 'dungeons' }),
-                        percentContributor('monsterCash.arcade', 'Arcade', arcadeBonus, { sourceDomain: 'arcade' }),
-                        percentContributor('monsterCash.postOffice', 'Post Office', boxBonus, { sourceDomain: 'postOffice' }),
-                        percentContributor('monsterCash.guild', 'Guild + World bonus', guildBonus * currentWorldBonus, { sourceDomain: 'guild' }),
-                        percentContributor('monsterCash.talents.643', 'Talent (643)', talent643Bonus, { sourceDomain: 'talents' }),
-                        percentContributor('monsterCash.talents.americaTipper', 'America Tipper', americaTipper, { sourceDomain: 'talents' }),
-                        percentContributor('monsterCash.goldenFood', 'Golden Food', goldenFoodBonus, { sourceDomain: 'goldenFood' }),
+                        percentContributor('monsterCash.alchemy.vial', 'Alchemy Vial — Dieter Drink', vialBonus, { sourceDomain: 'alchemy' }),
+                        percentContributor('monsterCash.equipment', 'Equipment — Monster Cash', gearBonus, { sourceDomain: 'equipment' }),
+                        percentContributor('monsterCash.cards', 'Cards — Monster Cash', cardBonus, { sourceDomain: 'cards' }),
+                        percentContributor('monsterCash.talents.22', `Talent — ${talent22?.name ?? 'Chaching!'}`, talent22Bonus, { sourceDomain: 'talents' }),
+                        percentContributor('monsterCash.dungeons', 'Dungeons Flurbo — Monster Cash', dungeonBonus, { sourceDomain: 'dungeons' }),
+                        percentContributor('monsterCash.arcade', 'Arcade — Monster Cash', arcadeBonus, { sourceDomain: 'arcade' }),
+                        percentContributor('monsterCash.postOffice', `Post Office — ${poBox?.name ?? 'Box of Unwanted Stats'}`, boxBonus, { sourceDomain: 'postOffice' }),
+                        percentContributor('monsterCash.guild', `Guild — ${meta?.guildBonusName ?? 'Coin Supercharger'}`, guildBonus * currentWorldBonus, { sourceDomain: 'guild' }),
+                        percentContributor('monsterCash.talents.643', `Star Talent — ${talent643?.name ?? 'Stonks!'}`, talent643Bonus, { sourceDomain: 'talents' }),
+                        percentContributor('monsterCash.talents.americaTipper', `Star Talent — ${talent644?.name ?? 'American Tipper'}`, americaTipper, { sourceDomain: 'talents' }),
+                        percentContributor('monsterCash.goldenFood', 'Golden Food — Monster Cash', goldenFoodBonus, { sourceDomain: 'goldenFood' }),
                     ],
                 },
             ],
         });
     }
 
-    setDoubleClaimChance = (bubbleBonus: number, bribeBonus: number, guildBonus: number) => {
+    setDoubleClaimChance = (
+        bubbleBonus: number,
+        bribeBonus: number,
+        guildBonus: number,
+        meta?: {
+            bubbleName?: string;
+            bribeName?: string;
+            bribePotential?: number;
+        },
+    ) => {
         const cardBonus = Card.GetTotalBonusForId(this.cardInfo?.equippedCards ?? [], 47);
         const lazyCrateBox = this.postOffice.find(box => box.name == "Lazzzy Lootcrate");
         const boxBonus = lazyCrateBox?.bonuses[0].getBonus(lazyCrateBox.level, 0) ?? 0;
@@ -587,11 +632,14 @@ export class Player {
                     kind: 'addPercent',
                     percentMode: 'raw',
                     contributors: [
-                        percentContributor('doubleClaim.alchemy.bubble', 'Alchemy Bubble', bubbleBonus, { sourceDomain: 'alchemy' }),
-                        percentContributor('doubleClaim.bribes', 'Bribe', bribeBonus, { sourceDomain: 'bribes' }),
-                        percentContributor('doubleClaim.guild', 'Guild', guildBonus, { sourceDomain: 'guild' }),
-                        percentContributor('doubleClaim.cards', 'Card', Math.min(cardBonus, 20), { sourceDomain: 'cards', cap: 20, maxed: cardBonus >= 20 }),
-                        percentContributor('doubleClaim.postOffice', 'Post Office', boxBonus, { sourceDomain: 'postOffice' }),
+                        percentContributor('doubleClaim.alchemy.bubble', `Alchemy Bubble — ${meta?.bubbleName ?? 'Unmade Darjeeling'}`, bubbleBonus, { sourceDomain: 'alchemy' }),
+                        percentContributor('doubleClaim.bribes', `Bribe — ${meta?.bribeName ?? 'Double Exp Scheme'}`, bribeBonus, {
+                            sourceDomain: 'bribes',
+                            potentialValue: meta?.bribePotential,
+                        }),
+                        percentContributor('doubleClaim.guild', 'Guild — Anotha One', guildBonus, { sourceDomain: 'guild' }),
+                        percentContributor('doubleClaim.cards', 'Cards — Double AFK Chance', Math.min(cardBonus, 20), { sourceDomain: 'cards', cap: 20, maxed: cardBonus >= 20 }),
+                        percentContributor('doubleClaim.postOffice', 'Post Office — Lazzzy Lootcrate', boxBonus, { sourceDomain: 'postOffice' }),
                     ],
                 },
                 {
@@ -609,14 +657,22 @@ export class Player {
     setCrystalChance = (crystalSpawnStamp: number, crystalShrine: Shrine) => {
         const shrineBonus = crystalShrine.getBonus(this.currentMapId);
         const cardBonus = this.cardInfo?.equippedCards.filter((card) => card.data.effect.includes("Crystal Mob Spawn Chance")).reduce((sum, card) => sum += card.getBonus(), 0) ?? 0;
-        const crystalSpawnTalentBonus = this.talents.find(x => x.skillIndex == TalentConst.CrystalSpawnIndex)?.getBonus() ?? 0;
-        const crystalForDaysTalentBonus = this.talents.find(x => x.skillIndex == TalentConst.CrystalForDaysIndex)?.getBonus() ?? 0;
+        const crystalSpawnTalent = this.talents.find(x => x.skillIndex == TalentConst.CrystalSpawnIndex);
+        const crystalForDaysTalent = this.talents.find(x => x.skillIndex == TalentConst.CrystalForDaysIndex);
+        const crystalSpawnTalentBonus = crystalSpawnTalent?.getBonus() ?? 0;
+        const crystalForDaysTalentBonus = crystalForDaysTalent?.getBonus() ?? 0;
 
         let postOfficeBonus = 0;
+        let postOfficeBoxName = 'Non Predatory Loot Box';
         if (this.postOffice) {
             const nonPredatoryBox = this.postOffice[PostOfficeConst.NonPredatoryBoxIndex];
-            postOfficeBonus = nonPredatoryBox.level > 0 ? nonPredatoryBox.bonuses[2].getBonus(nonPredatoryBox.level, 2) : 0;
+            if (nonPredatoryBox) {
+                postOfficeBoxName = nonPredatoryBox.name;
+                postOfficeBonus = nonPredatoryBox.level > 0 ? nonPredatoryBox.bonuses[2].getBonus(nonPredatoryBox.level, 2) : 0;
+            }
         }
+
+        const MULTIPLIER_GROUP = { id: 'multipliers', label: 'Multipliers' } as const;
 
         this.crystalChance = createStatBreakdown({
             id: 'player.crystalChance',
@@ -632,30 +688,32 @@ export class Player {
                 },
                 {
                     id: 'talentSpawn',
-                    label: 'Crystal Spawn Talent',
+                    label: 'Multipliers',
+                    displayGroup: MULTIPLIER_GROUP,
                     kind: 'multiply',
                     contributors: [
-                        multiplierContributor('crystalChance.talents.spawn', 'Crystal Spawn Talent', 1 + crystalSpawnTalentBonus / 100, { sourceDomain: 'talents' }),
+                        multiplierContributor('crystalChance.talents.spawn', `Talent — ${crystalSpawnTalent?.name ?? 'Cmon Out Crystals'}`, 1 + crystalSpawnTalentBonus / 100, { sourceDomain: 'talents' }),
                     ],
                 },
                 {
                     id: 'postOfficeAndShrine',
-                    label: 'Post Office & Shrine',
+                    label: 'Additive bonuses',
                     kind: 'addPercent',
                     percentMode: 'factor',
                     contributors: [
-                        percentContributor('crystalChance.postOffice', 'Post Office', postOfficeBonus, { sourceDomain: 'postOffice' }),
-                        percentContributor('crystalChance.shrines', 'Crystal Shrine', shrineBonus, { sourceDomain: 'shrines' }),
+                        percentContributor('crystalChance.postOffice', `Post Office — ${postOfficeBoxName}`, postOfficeBonus, { sourceDomain: 'postOffice' }),
+                        percentContributor('crystalChance.shrines', `Shrine — ${crystalShrine.name}`, shrineBonus, { sourceDomain: 'shrines' }),
                     ],
                 },
                 {
                     id: 'multipliers',
                     label: 'Multipliers',
+                    displayGroup: MULTIPLIER_GROUP,
                     kind: 'multiply',
                     contributors: [
-                        multiplierContributor('crystalChance.talents.forDays', 'Crystals 4 Dayys', 1 + crystalForDaysTalentBonus / 100, { sourceDomain: 'talents' }),
-                        multiplierContributor('crystalChance.stamps', 'Crystallin Stamp', 1 + crystalSpawnStamp / 100, { sourceDomain: 'stamps' }),
-                        multiplierContributor('crystalChance.cards', 'Cards', 1 + cardBonus / 100, { sourceDomain: 'cards' }),
+                        multiplierContributor('crystalChance.talents.forDays', `Star Talent — ${crystalForDaysTalent?.name ?? 'Crystals 4 Dayys'}`, 1 + crystalForDaysTalentBonus / 100, { sourceDomain: 'talents' }),
+                        multiplierContributor('crystalChance.stamps', 'Stamp — Crystallin', 1 + crystalSpawnStamp / 100, { sourceDomain: 'stamps' }),
+                        multiplierContributor('crystalChance.cards', 'Cards — Crystal Mob Spawn Chance', 1 + cardBonus / 100, { sourceDomain: 'cards' }),
                     ],
                 },
                 {
@@ -668,11 +726,36 @@ export class Player {
         });
     }
 
-    setBuildSpeed = (stampsBonusBuildProd: number, constructionBubbleBonus: number, guildBonus5: number, gearBonus: number, achievement153: number, constructionMasteryBonus: number,
-        vialBonusContspd: number, turtleVialBonus: number, arcadeBonus44: number, votingBonus18: number, vaultUpgrade48: number, sheepiesKilled: number,
-        bubbaBonus1: number, atomCollider1: number, redoxSaltInStorage: number, winnerBonus13: number, paletteBonus25: number) => {
+    setBuildSpeed = (
+        stampsBonusBuildProd: number,
+        constructionBubbleBonus: number,
+        guildBonus5: number,
+        gearBonus: number,
+        achievement153: number,
+        constructionMasteryBonus: number,
+        vialBonusContspd: number,
+        turtleVialBonus: number,
+        arcadeBonus44: number,
+        votingBonus18: number,
+        vaultUpgrade48: number,
+        sheepiesKilled: number,
+        bubbaBonus1: number,
+        atomCollider1: number,
+        redoxSaltInStorage: number,
+        winnerBonus13: number,
+        paletteBonus25: number,
+        meta?: {
+            stampName?: string;
+            bubbleName?: string;
+            guildBonusName?: string;
+            achievement153Name?: string;
+            vaultUpgradeName?: string;
+            palette25Name?: string;
+        },
+    ) => {
         const constructionLevel = this.skills.get(SkillsIndex.Construction)?.level || 0;
-        const redoxSaltTalentBonus = this.talents.find(x => x.skillIndex == 131)?.getBonus() ?? 0;
+        const redoxSaltTalent = this.talents.find(x => x.skillIndex == 131);
+        const redoxSaltTalentBonus = redoxSaltTalent?.getBonus() ?? 0;
         let postOfficeBonus = 0;
         if (this.postOffice) {
             const constructionBox = this.postOffice.find(box => box.name == "Construction Container");
@@ -689,6 +772,8 @@ export class Player {
         const vialTurtleBonus = 1 + turtleVialBonus / 100;
         const vaultBonus = vaultUpgrade48 * Math.floor(lavaLog(sheepiesKilled));
 
+        const MULTIPLIER_GROUP = { id: 'multipliers', label: 'Multipliers' } as const;
+
         this.buildSpeed = createStatBreakdown({
             id: 'player.buildSpeed',
             name: 'Build Speed',
@@ -700,15 +785,16 @@ export class Player {
                     label: 'Base',
                     kind: 'base',
                     contributors: [
-                        baseContributor('buildSpeed.base', 'Construction Level', baseSpeed, { sourceDomain: 'construction' }),
+                        baseContributor('buildSpeed.base', 'Construction — Skill Level', baseSpeed, { sourceDomain: 'construction' }),
                     ],
                 },
                 {
                     id: 'bubble',
-                    label: 'Carpenter Bubble',
+                    label: 'Multipliers',
+                    displayGroup: MULTIPLIER_GROUP,
                     kind: 'multiply',
                     contributors: [
-                        multiplierContributor('buildSpeed.alchemy.carpenter', 'Carpenter Bubble', bubbleBonus, { sourceDomain: 'alchemy' }),
+                        multiplierContributor('buildSpeed.alchemy.carpenter', `Alchemy Bubble — ${meta?.bubbleName ?? 'Carpenter'}`, bubbleBonus, { sourceDomain: 'alchemy' }),
                     ],
                 },
                 {
@@ -717,28 +803,34 @@ export class Player {
                     kind: 'addPercent',
                     percentMode: 'factor',
                     contributors: [
-                        percentContributor('buildSpeed.stamps', 'Stamps', stampsBonusBuildProd, { sourceDomain: 'stamps' }),
-                        percentContributor('buildSpeed.postOffice', 'Post Office', postOfficeBonus, { sourceDomain: 'postOffice' }),
-                        percentContributor('buildSpeed.guild', 'Guild', guildBonus5, { sourceDomain: 'guild' }),
-                        percentContributor('buildSpeed.equipment', 'Equipment', gearBonus, { sourceDomain: 'equipment' }),
-                        percentContributor('buildSpeed.achievements.153', 'Achievement #153', achievement153, { sourceDomain: 'achievements' }),
-                        percentContributor('buildSpeed.construction.mastery', 'Construction Mastery', constructionMasteryBonus, { sourceDomain: 'construction' }),
-                        percentContributor('buildSpeed.alchemy.vialEquinoxFish', 'Vial (Equinox Fish)', vialBonusContspd, { sourceDomain: 'alchemy' }),
-                        percentContributor('buildSpeed.arcade', 'Arcade', arcadeBonus44, { sourceDomain: 'arcade' }),
-                        percentContributor('buildSpeed.votes', 'Weekly Ballot', votingBonus18, { sourceDomain: 'votes' }),
-                        percentContributor('buildSpeed.upgradeVault', 'Upgrade Vault', vaultBonus, { sourceDomain: 'upgradeVault' }),
-                        percentContributor('buildSpeed.bubba', 'Bubba', bubbaBonus1, { sourceDomain: 'bubba' }),
+                        percentContributor('buildSpeed.stamps', `Stamp — ${meta?.stampName ?? 'Build Speed'}`, stampsBonusBuildProd, { sourceDomain: 'stamps' }),
+                        percentContributor('buildSpeed.postOffice', 'Post Office — Construction Container', postOfficeBonus, { sourceDomain: 'postOffice' }),
+                        percentContributor('buildSpeed.guild', `Guild — ${meta?.guildBonusName ?? 'Make or Break'}`, guildBonus5, { sourceDomain: 'guild' }),
+                        percentContributor('buildSpeed.equipment', 'Equipment — Build Speed', gearBonus, { sourceDomain: 'equipment' }),
+                        percentContributor('buildSpeed.achievements.153', `Achievement — ${meta?.achievement153Name ?? 'Cog in the System'}`, achievement153, {
+                            sourceDomain: 'achievements',
+                            potentialValue: 5,
+                            active: achievement153 > 0,
+                            maxed: achievement153 > 0,
+                        }),
+                        percentContributor('buildSpeed.construction.mastery', 'Rift — Construction Mastery', constructionMasteryBonus, { sourceDomain: 'construction' }),
+                        percentContributor('buildSpeed.alchemy.vialEquinoxFish', 'Alchemy Vial — Shinyfin Stew', vialBonusContspd, { sourceDomain: 'alchemy' }),
+                        percentContributor('buildSpeed.arcade', 'Arcade — Build Speed', arcadeBonus44, { sourceDomain: 'arcade' }),
+                        percentContributor('buildSpeed.votes', 'Weekly Ballot — Build Speed', votingBonus18, { sourceDomain: 'votes' }),
+                        percentContributor('buildSpeed.upgradeVault', `Upgrade Vault — ${meta?.vaultUpgradeName ?? 'Buildie Sheepie'}`, vaultBonus, { sourceDomain: 'upgradeVault' }),
+                        percentContributor('buildSpeed.bubba', 'Bubba — Build Speed', bubbaBonus1, { sourceDomain: 'bubba' }),
                     ],
                 },
                 {
                     id: 'multipliers',
                     label: 'Multipliers',
+                    displayGroup: MULTIPLIER_GROUP,
                     kind: 'multiply',
                     contributors: [
-                        multiplierContributor('buildSpeed.summoning.winner13', 'Summoning Winner Bonus', winnerBonus, { sourceDomain: 'summoning' }),
-                        multiplierContributor('buildSpeed.gaming.palette25', 'Gaming Palette', paletteBonus, { sourceDomain: 'gaming' }),
-                        multiplierContributor('buildSpeed.alchemy.vialTurtle', 'Turtle Vial', vialTurtleBonus, { sourceDomain: 'alchemy' }),
-                        multiplierContributor('buildSpeed.talents.redoxSalt', 'Redox Salt Talent', talentBonus, { sourceDomain: 'talents' }),
+                        multiplierContributor('buildSpeed.summoning.winner13', 'Summoning Winner — Build Speed', winnerBonus, { sourceDomain: 'summoning' }),
+                        multiplierContributor('buildSpeed.gaming.palette25', `Gaming Palette — ${meta?.palette25Name ?? 'Peachy Pink'}`, paletteBonus, { sourceDomain: 'gaming' }),
+                        multiplierContributor('buildSpeed.alchemy.vialTurtle', 'Alchemy Vial — Turtle Tisane', vialTurtleBonus, { sourceDomain: 'alchemy' }),
+                        multiplierContributor('buildSpeed.talents.redoxSalt', `Talent — ${redoxSaltTalent?.name ?? 'Refinery Throttle'}`, talentBonus, { sourceDomain: 'talents' }),
                     ],
                 },
             ],
@@ -1557,16 +1649,20 @@ export const playerExtraCalculations = (data: Map<string, any>) => {
 
     // Double claim chance.
     const doubleChanceGuildBonus = guild.guildBonuses.find(bonus => bonus.name == "Anotha One")?.getBonus() ?? 0;
-    const doubleChanceBribeBonus = bribes.find(bribe => bribe.bonus == "AfkDoubleEXP")?.value ?? 0;
+    const doubleChanceBribe = bribes.find(bribe => bribe.bonus == "AfkDoubleEXP");
+    const doubleChanceBribeBonus = doubleChanceBribe?.value ?? 0;
+    const doubleChanceBubbleName = alchemy.cauldrons[CauldronIndex.Quicc]?.bubbles[19]?.name;
 
     // Monster Cash.
     const mealBonus = cooking.meals.filter(meal => meal.bonusKey == "Cash").reduce((sum, meal) => sum += meal.getBonus() ?? 0, 0);
     const petArenaBonus1 = breeding.hasBonus(5) ? 1 : 0;
     const petArenaBonus2 = breeding.hasBonus(14) ? 1 : 0;
-    const labBonus = lab.bonuses.find(bonus => bonus.active && bonus.index == 9)?.getBonus() ?? 0;
+    const labBonus9 = lab.bonuses.find(bonus => bonus.index == 9);
+    const labBonus = labBonus9?.active ? labBonus9.getBonus() : 0;
     const vialBonus = alchemy.vials.find(vial => vial.name == "Dieter Drink")?.getBonus() ?? 0;
     const dungeonBonus = dungeons.passives.get(PassiveType.Flurbo)?.find(bonus => bonus.effect == "Monster Cash")?.getBonus() ?? 0;
-    const guildBonus8 = guild.guildBonuses.find(bonus => bonus.index == 8)?.getBonus() ?? 0;
+    const guildBonus8Obj = guild.guildBonuses.find(bonus => bonus.index == 8);
+    const guildBonus8 = guildBonus8Obj?.getBonus() ?? 0;
     const arcadeBonus = arcade.bonuses.filter(bonus => [10, 11].includes(bonus.index)).reduce((sum, bonus) => sum += bonus.getBonus(), 0);
     const pristineCharm16 = sneaking.pristineCharms.find(charm => charm.data.itemId == 16);
 
@@ -1575,27 +1671,36 @@ export const playerExtraCalculations = (data: Map<string, any>) => {
     const crysalShrine = shrines[ShrineConstants.CrystalShrine];
 
     // Build Speed
-    const buildSpeedStampBonus = stamps.flatMap(stamp => stamp).find(stamp => stamp.raw_name == "BuildProd")?.getBonus() || 0;
-    const guildBonus5 = guild.guildBonuses.find(bonus => bonus.index == 5)?.getBonus() || 0;
+    const buildSpeedStamp = stamps.flatMap(stamp => stamp).find(stamp => stamp.raw_name == "BuildProd");
+    const buildSpeedStampBonus = buildSpeedStamp?.getBonus() || 0;
+    const guildBonus5Obj = guild.guildBonuses.find(bonus => bonus.index == 5);
+    const guildBonus5 = guildBonus5Obj?.getBonus() || 0;
     const achievement153 = achievementsInfo[153].completed ? 5 : 0;
     const constructionMasteryBonus = skillMastery.getBonusByIndex(4);
     const vialEquinoxFishBonus = alchemy.vials.find(vial => vial.name == "Shinyfin Stew")?.getBonus() || 0;
     const vialTurtleBonus = alchemy.vials.find(vial => vial.name == "Turtle Tisane")?.getBonus() || 0;
     const arcadeBonus44 = arcade.bonuses.find(bonus => bonus.index == 44)?.getBonus() || 0;
     const votingBonus18 = votes.getCurrentBonus(18);
+    const vaultUpgrade48Obj = upgradeVault.bonuses.find(b => b.id == 48);
     const vaultUpgrade48 = upgradeVault.getBonusForId(48);
     const sheepiesKilled = deathnote.mobKillCount.get("sheep")?.reduce((sum, killCount) => sum += Math.round(killCount), 0) ?? 0;
     const bubbaBonus1 = bubba.getGlobalBonus(1);
     const atomCollider1 = atomCollider.atoms.find(atom => atom.index == 1)?.getBonus() || 0;
     const redoxSaltsOwned = storage.amountInStorage("Refinery1");
     const winnerBonus13 = summoning.summonBonuses.find(bonus => bonus.index == 13)?.getBonus() || 0;
+    const palette25 = gaming.paletteColors.find(color => color.index === 25);
     const paletteBonus25 = gaming.getPaletteBonus(25);
+    const carpenterBubbleName = alchemy.cauldrons[CauldronIndex.Power]?.bubbles[12]?.name;
 
     // Apply everything to players
     players.forEach(player => {
         // Double claim chance
         const doubleChanceBubbleBonus = alchemy.getBonusForPlayer(player, CauldronIndex.Quicc, 19);
-        player.setDoubleClaimChance(doubleChanceBubbleBonus, doubleChanceBribeBonus, doubleChanceGuildBonus);
+        player.setDoubleClaimChance(doubleChanceBubbleBonus, doubleChanceBribeBonus, doubleChanceGuildBonus, {
+            bubbleName: doubleChanceBubbleName,
+            bribeName: doubleChanceBribe?.name,
+            bribePotential: doubleChanceBribe?.value,
+        });
 
         // monster cash
         const strBubbleBonus = alchemy.getBonusForPlayer(player, CauldronIndex.Power, 15);
@@ -1604,7 +1709,13 @@ export const playerExtraCalculations = (data: Map<string, any>) => {
 
         player.setMonsterCash(strBubbleBonus, wisBubbleBonus, agiBubbleBonus, mealBonus,
             petArenaBonus1, petArenaBonus2, labBonus, ((pristineCharm16 && pristineCharm16.unlocked) ? pristineCharm16.data.x1 : 0), vialBonus,
-            dungeonBonus, guildBonus8, prayers, arcadeBonus, goldenFood);
+            dungeonBonus, guildBonus8, prayers, arcadeBonus, goldenFood, {
+                labBonusName: labBonus9?.name,
+                labBonusPotential: labBonus9 && !labBonus9.active ? labBonus9.getBonus() : undefined,
+                pristineCharmName: pristineCharm16?.data.name,
+                pristineCharmPotential: pristineCharm16?.data.x1,
+                guildBonusName: guildBonus8Obj?.name,
+            });
 
         // Crystal spawn chance
         player.setCrystalChance(crystalSpawnStamp, crysalShrine);
@@ -1612,7 +1723,14 @@ export const playerExtraCalculations = (data: Map<string, any>) => {
         // Build Speed
         const constructionBubbleBonus = alchemy.getBonusForPlayer(player, CauldronIndex.Power, 12);
         player.setBuildSpeed(buildSpeedStampBonus, constructionBubbleBonus, guildBonus5, player.gear.getBonus(EquipmentBonus.BuildSpeed), achievement153, constructionMasteryBonus, vialEquinoxFishBonus, vialTurtleBonus,
-            arcadeBonus44, votingBonus18, vaultUpgrade48, sheepiesKilled, bubbaBonus1, atomCollider1, redoxSaltsOwned, winnerBonus13, paletteBonus25);
+            arcadeBonus44, votingBonus18, vaultUpgrade48, sheepiesKilled, bubbaBonus1, atomCollider1, redoxSaltsOwned, winnerBonus13, paletteBonus25, {
+                stampName: buildSpeedStamp?.name,
+                bubbleName: carpenterBubbleName,
+                guildBonusName: guildBonus5Obj?.name,
+                achievement153Name: achievementsInfo[153].data.name,
+                vaultUpgradeName: vaultUpgrade48Obj?.data.name?.replace(/\s*製\s*$/, ''),
+                palette25Name: palette25?.name,
+            });
     });
 
     construction.totalBuildSpeed = players.reduce((sum, player) => sum += player.buildSpeed.value, 0);

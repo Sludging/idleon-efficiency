@@ -1,4 +1,4 @@
-import { evaluateStatBreakdown } from '../../../data/domain/base/statBreakdown';
+import { evaluateStatBreakdown, groupBreakdownForDisplay } from '../../../data/domain/base/statBreakdown';
 import { safeJsonParse } from '../../../data/domain/cloudsave';
 import type { Player } from '../../../data/domain/player';
 import { Cooking, KitchenStatus, updateCooking } from '../../../data/domain/world-4/cooking';
@@ -23,6 +23,24 @@ describe('Legacy Stat to StatBreakdown migration invariants', () => {
 
         expect(player.doubleClaimChance.value).toBeLessThanOrEqual(75);
         expect(player.doubleClaimChance.max).toBe(75);
+
+        // Display groupings reflect logical mathematical roles without arbitrary single-item sections
+        expect(groupBreakdownForDisplay(player.crystalChance).map(g => g.label))
+            .toEqual(['Base', 'Multipliers', 'Additive bonuses']);
+        expect(groupBreakdownForDisplay(player.buildSpeed).map(g => g.label))
+            .toEqual(['Base', 'Multipliers', 'Additive bonuses']);
+        expect(groupBreakdownForDisplay(player.stats.dropRateBreakdown).map(g => g.label))
+            .toEqual(['Base', 'Additive bonuses', 'Flat bonuses', 'Multipliers']);
+
+        // Drop Rate labels use resolved game names (no raw IDs) and expose potential values for unlockables
+        const dropContributors = groupBreakdownForDisplay(player.stats.dropRateBreakdown)
+            .flatMap(group => group.contributors);
+        for (const contributor of dropContributors) {
+            expect(contributor.label).not.toMatch(/Companion \(\d+\)|Achievement #\d+|Hole Schematic #\d+|7drMulto/);
+        }
+        const pristineCharm = dropContributors.find(c => c.id === 'dropRate.sneaking.pristineCharm3');
+        expect(pristineCharm?.potentialValue).toBeGreaterThan(1);
+        expect(pristineCharm?.gate).toBeUndefined();
     });
 
     it('models cooking.totalCookingSpeed honestly as the exact sum of active kitchens and keeps factors clean', () => {

@@ -547,23 +547,67 @@ export class PlayerStats {
             spelunking, royalArmory, tome, research, minehead, equinox, sushi, jellyOperator, menagerie } = sources;
         const cards = getStatCards(player);
         const talentInputs = player.finalTalentInputs;
-        const miniBossCardLevel = player.cardInfo!.cards.find(card => card.id === 'mini5a')!.getLevels();
-        const caveCCardLevel = player.cardInfo!.cards.find(card => card.id === 'caveC')!.getLevels();
-        const caveDCardLevel = player.cardInfo!.cards.find(card => card.id === 'caveD')!.getLevels();
-        const anniversaryCardLevel = player.cardInfo!.cards.find(card => card.id === 'anni4Event1')!.getLevels();
-        const luckEventCardLevel = player.cardInfo!.cards.find(card => card.id === 'luckEvent1')!.getLevels();
+        const miniBossCard = player.cardInfo!.cards.find(card => card.id === 'mini5a')!;
+        const caveCCard = player.cardInfo!.cards.find(card => card.id === 'caveC')!;
+        const caveDCard = player.cardInfo!.cards.find(card => card.id === 'caveD')!;
+        const anniversaryCard = player.cardInfo!.cards.find(card => card.id === 'anni4Event1')!;
+        const luckEventCard = player.cardInfo!.cards.find(card => card.id === 'luckEvent1')!;
+        const miniBossCardLevel = miniBossCard.getLevels();
+        const caveCCardLevel = caveCCard.getLevels();
+        const caveDCardLevel = caveDCard.getLevels();
+        const anniversaryCardLevel = anniversaryCard.getLevels();
+        const luckEventCardLevel = luckEventCard.getLevels();
         const companion132 = getCompanionActiveBonus(companions, 132);
         const companion50 = getCompanionActiveBonus(companions, 50);
         let signDropPercent = 0;
         for (const sign of player.starSigns) {
             signDropPercent += sign.getBonus('Drop Rate') + sign.getBonus('Drop Rarity');
         }
-        const prayerPercent = prayers.find(prayer => prayer.index === 7)!.getBonusForPlayer(player);
-        const cloverShrinePercent = shrines[ShrineConstants.DropRateShrine].getMapIndependentBonus();
+        const midasPrayer = prayers.find(prayer => prayer.index === 7)!;
+        const prayerPercent = midasPrayer.getBonusForPlayer(player);
+        const cloverShrine = shrines[ShrineConstants.DropRateShrine];
+        const cloverShrinePercent = cloverShrine.getMapIndependentBonus();
         const shinyDropPercent = breeding.shinyBonuses.find(bonus => bonus.data.index === 0)?.getBonus() ?? 0;
         const wisdomMonumentPercent = hole.monuments.monuments.Wisdom.bonuses.find(bonus => bonus.index === 6)!.getBonus();
-        const dreamDropLevel = equinox.upgrades.find(upgrade => upgrade.index === 8)!.level;
-        const cloudDropCompleted = Number(equinox.challenges.find(challenge => challenge.index === 69)!.complete);
+        const dreamDropUpgrade = equinox.upgrades.find(upgrade => upgrade.index === 8)!;
+        const dreamDropLevel = dreamDropUpgrade.level;
+        const cloudDropChallenge = equinox.challenges.find(challenge => challenge.index === 69)!;
+        const cloudDropCompleted = Number(cloudDropChallenge.complete);
+
+        const getCompanion = (id: number) => companions.find(c => c.id === id);
+        const companionLabel = (id: number, channel?: string) => {
+            const name = getCompanion(id)?.name ?? `#${id}`;
+            return channel ? `Companion — ${name} (${channel})` : `Companion — ${name}`;
+        };
+        const companionUnlockValue = (id: number): number | undefined => {
+            const bonus = getCompanion(id)?.data.bonus;
+            return bonus !== undefined && bonus > 0 ? bonus : undefined;
+        };
+        const talentLabel = (skillIndex: number, fallback: string) => {
+            const name = player.getTalent(skillIndex)?.name || fallback;
+            return skillIndex >= 615 ? `Star Talent — ${name}` : `Talent — ${name}`;
+        };
+
+        const schematic82 = hole.schematics.find(schematic => schematic.index === 82)!;
+        const schematic46 = hole.schematics.find(schematic => schematic.index === 46)!;
+        const measurement15 = hole.measurements.find(measurement => measurement.index === 15)!;
+        const efauntSet = equipmentSets.equipmentSets.find(set => set.data.name === 'EFAUNT_SET');
+        const exotic59 = farming.exoticMarketUpgrades[59];
+        const legendTalent1 = legendTalents.talents.find(t => t.index === 1);
+        const spelunking50 = spelunking.upgrades.find(u => u.index === 50);
+        const landRank9 = farming.landrankDatabase.upgrades[9];
+        const grimoire44 = grimoire.upgrades[44];
+        const vault18 = upgradeVault.bonuses.find(b => b.id === 18);
+        const research173 = research.bonuses.find(b => b.index === 173);
+        const sigil11 = sigils.sigils[11];
+        const guild10 = guild.guildBonuses[10];
+        const dropRateBubble = alchemy.cauldrons.flatMap(c => c.bubbles).find(b => b.data.bonusKey === 'DropRate');
+        const postOfficeBox = player.postOffice.find(box => box.bonuses.some(b => b.data.bonusKey === 'DropRate'));
+        const royalStatue1 = royalArmory.statues.find(statue => statue.index === 1)!;
+        const sushi48 = sushi.sushi.find(entry => entry.index === 48);
+        const jelly14 = jellyOperator.obstructions.find(entry => entry.index === 14);
+        const minehead0 = minehead.opponents.find(entry => entry.index === 0);
+        const vial7drMulto = alchemy.vials.find(vial => vial.data.bonusKey === '7drMulto');
 
         // Luck changes curves at 1,000. Neither branch rounds its contribution.
         const luckFraction = this.luck < 1000
@@ -579,16 +623,24 @@ export class PlayerStats {
             'Progression Drop Rate',
             'addPercent',
             [
-                percentContributor('dropRate.hole.schematic82', 'Hole Schematic: Well Sediment', hole.schematics.find(schematic => schematic.index === 82)!.getBonus(20), { sourceDomain: 'hole' }),
-                percentContributor('dropRate.hole.wisdomMonument', 'Wisdom Monument', wisdomMonumentPercent, { sourceDomain: 'hole' }),
-                percentContributor('dropRate.emperor.bonus11', 'Emperor Showdown', emperor.getEffectiveBonus(11), { sourceDomain: 'emperor' }),
-                percentContributor('dropRate.equipmentSets.efaunt', 'Efaunt Equipment Set', equipmentSets.getSetBonus('EFAUNT_SET', true), { sourceDomain: 'equipmentSets' }),
-                percentContributor('dropRate.farming.exotic59', 'Exotic Market', farming.getExoticMarketBonusValue(59), { sourceDomain: 'farming' }),
-                percentContributor('dropRate.friends.bonus3', 'Friend Bonus', friends.getFriendBonus(3), { sourceDomain: 'friends' }),
-                percentContributor('dropRate.legendTalents.1', 'Legend Talent', legendTalents.getBonusFromIndex(1), { sourceDomain: 'legendTalents' }),
-                percentContributor('dropRate.spelunking.upgrade50', 'Spelunking Shop', spelunking.getUpgradeBonus(50), { sourceDomain: 'spelunking' }),
-                percentContributor('dropRate.companions.111', 'Companion (111)', getCompanionActiveBonus(companions, 111), { sourceDomain: 'companions' }),
-                percentContributor('dropRate.talents.239', 'Royal Armory Resource Talent', player.getTalentBonusAtInputs(239, talentInputs) * (royalArmory.totalResourceGrade / 1), { sourceDomain: 'talents' }),
+                percentContributor('dropRate.hole.schematic82', `Hole Schematic — ${schematic82.data.name}`, schematic82.getBonus(20), { sourceDomain: 'hole' }),
+                percentContributor('dropRate.hole.wisdomMonument', 'Hole Monument — Wisdom', wisdomMonumentPercent, { sourceDomain: 'hole' }),
+                percentContributor('dropRate.emperor.bonus11', 'Emperor Showdown — Drop Rate', emperor.getEffectiveBonus(11), { sourceDomain: 'emperor' }),
+                percentContributor('dropRate.equipmentSets.efaunt', 'Equipment Set — Efaunt', equipmentSets.getSetBonus('EFAUNT_SET', true), {
+                    sourceDomain: 'equipmentSets',
+                    potentialValue: efauntSet?.getBonus(true),
+                    active: efauntSet?.unlocked ?? false,
+                    maxed: efauntSet?.unlocked ?? false,
+                }),
+                percentContributor('dropRate.farming.exotic59', `Exotic Market — ${exotic59?.data.name ?? 'Drop Rate'}`, farming.getExoticMarketBonusValue(59), { sourceDomain: 'farming' }),
+                percentContributor('dropRate.friends.bonus3', 'Friends — Drop Rate', friends.getFriendBonus(3), { sourceDomain: 'friends' }),
+                percentContributor('dropRate.legendTalents.1', `Legend Talent — ${legendTalent1?.data.name ?? 'Drop Rate'}`, legendTalents.getBonusFromIndex(1), { sourceDomain: 'legendTalents' }),
+                percentContributor('dropRate.spelunking.upgrade50', `Spelunking Shop — ${spelunking50?.data.name ?? 'Drop Rate'}`, spelunking.getUpgradeBonus(50), { sourceDomain: 'spelunking' }),
+                percentContributor('dropRate.companions.111', companionLabel(111), getCompanionActiveBonus(companions, 111), {
+                    sourceDomain: 'companions',
+                    potentialValue: companionUnlockValue(111),
+                }),
+                percentContributor('dropRate.talents.239', talentLabel(239, 'Royal Armory Resource'), player.getTalentBonusAtInputs(239, talentInputs) * (royalArmory.totalResourceGrade / 1), { sourceDomain: 'talents' }),
             ],
             sumRight,
             { transparent: true },
@@ -599,8 +651,8 @@ export class PlayerStats {
             'Event Cards',
             'addPercent',
             [
-                percentContributor('dropRate.cards.anniversary', 'Anniversary Card', Math.min(2 * anniversaryCardLevel, 20), { sourceDomain: 'cards', cap: 20, maxed: 2 * anniversaryCardLevel >= 20 }),
-                percentContributor('dropRate.cards.luckEvent', 'Luck Event Card', Math.min(3 * luckEventCardLevel, 25), { sourceDomain: 'cards', cap: 25, maxed: 3 * luckEventCardLevel >= 25 }),
+                percentContributor('dropRate.cards.anniversary', `Card — ${anniversaryCard.displayName}`, Math.min(2 * anniversaryCardLevel, 20), { sourceDomain: 'cards', cap: 20, maxed: 2 * anniversaryCardLevel >= 20 }),
+                percentContributor('dropRate.cards.luckEvent', `Card — ${luckEventCard.displayName}`, Math.min(3 * luckEventCardLevel, 25), { sourceDomain: 'cards', cap: 25, maxed: 3 * luckEventCardLevel >= 25 }),
             ],
             sumLeft,
             { transparent: true },
@@ -608,11 +660,11 @@ export class PlayerStats {
 
         const caveCardsComposite = compositeContributor(
             'dropRate.cards.caveCD',
-            'Cave Cards (C & D)',
+            `Cards — ${caveCCard.displayName} & ${caveDCard.displayName}`,
             'addPercent',
             [
-                percentContributor('dropRate.cards.caveC', 'Cave C Card', 4 * caveCCardLevel, { sourceDomain: 'cards' }),
-                percentContributor('dropRate.cards.caveD', 'Cave D Card', 6 * caveDCardLevel, { sourceDomain: 'cards' }),
+                percentContributor('dropRate.cards.caveC', `Card — ${caveCCard.displayName}`, 4 * caveCCardLevel, { sourceDomain: 'cards' }),
+                percentContributor('dropRate.cards.caveD', `Card — ${caveDCard.displayName}`, 6 * caveDCardLevel, { sourceDomain: 'cards' }),
             ],
             items => Math.min(items[0].currentValue + items[1].currentValue, 100),
             { sourceDomain: 'cards', cap: 100, maxed: 4 * caveCCardLevel + 6 * caveDCardLevel >= 100 },
@@ -632,13 +684,13 @@ export class PlayerStats {
             'Achievements',
             'addPercent',
             [
-                percentContributor('dropRate.achievements.377', 'Achievement #377', 6 * Number(achievements[377].completed), {
+                percentContributor('dropRate.achievements.377', `Achievement — ${achievements[377].data.name}`, 6 * Number(achievements[377].completed), {
                     sourceDomain: 'achievements',
                     potentialValue: 6,
                     active: achievements[377].completed,
                     maxed: achievements[377].completed,
                 }),
-                percentContributor('dropRate.achievements.381', 'Achievement #381', 4 * Number(achievements[381].completed), {
+                percentContributor('dropRate.achievements.381', `Achievement — ${achievements[381].data.name}`, 4 * Number(achievements[381].completed), {
                     sourceDomain: 'achievements',
                     potentialValue: 4,
                     active: achievements[381].completed,
@@ -654,8 +706,14 @@ export class PlayerStats {
             'Companions & Progression',
             'addPercent',
             [
-                percentContributor('dropRate.companions.22', 'Companion (22)', getCompanionActiveBonus(companions, 22), { sourceDomain: 'companions' }),
-                percentContributor('dropRate.companions.158', 'Companion (158)', getCompanionActiveBonus(companions, 158), { sourceDomain: 'companions' }),
+                percentContributor('dropRate.companions.22', companionLabel(22), getCompanionActiveBonus(companions, 22), {
+                    sourceDomain: 'companions',
+                    potentialValue: companionUnlockValue(22),
+                }),
+                percentContributor('dropRate.companions.158', companionLabel(158), getCompanionActiveBonus(companions, 158), {
+                    sourceDomain: 'companions',
+                    potentialValue: companionUnlockValue(158),
+                }),
                 progressionDropGroup,
             ],
             sumLeft,
@@ -667,21 +725,21 @@ export class PlayerStats {
             'Account Progression Drop Rate',
             'addPercent',
             [
-                percentContributor('dropRate.goldenFood', 'Golden Food', goldenFood.getDropRatePercent(player), { sourceDomain: 'goldenFood' }),
+                percentContributor('dropRate.goldenFood', 'Golden Food — Drop Rate', goldenFood.getDropRatePercent(player), { sourceDomain: 'goldenFood' }),
                 compositeContributor(
                     'dropRate.additive.achievementsAndMore',
                     'Achievements & Account Sources',
                     'addPercent',
                     [
                         achievementDropPair,
-                        percentContributor('dropRate.orion.4', 'Orion Owl', orion.getGlobalBonus(4), { sourceDomain: 'orion' }),
-                        percentContributor('dropRate.farming.landRank9', 'Farming Land Rank', farming.landrankDatabase.getUpgradeBonusForPlayer(9, player), { sourceDomain: 'farming' }),
-                        percentContributor('dropRate.votes.27', 'Weekly Ballot', votes.getCurrentBonus(27), { sourceDomain: 'votes' }),
-                        percentContributor('dropRate.hole.schematic46', 'Hole Schematic #46', hole.schematics.find(schematic => schematic.index === 46)!.getBonus(), { sourceDomain: 'hole' }),
-                        percentContributor('dropRate.farming.cropScientist', 'Crop Scientist', farming.cropScientist.getBonus(CropScientistBonusText.DropRate), { sourceDomain: 'farming' }),
-                        percentContributor('dropRate.grimoire.44', 'Grimoire', grimoire.getUpgradeBonus(44), { sourceDomain: 'grimoire' }),
-                        percentContributor('dropRate.upgradeVault.18', 'Upgrade Vault', upgradeVault.getBonusForId(18), { sourceDomain: 'upgradeVault' }),
-                        percentContributor('dropRate.hole.measurement15', 'Hole Measurement #15', hole.measurements.find(measurement => measurement.index === 15)!.getBonus(), { sourceDomain: 'hole' }),
+                        percentContributor('dropRate.orion.4', 'Orion Owl — Drop Rate', orion.getGlobalBonus(4), { sourceDomain: 'orion' }),
+                        percentContributor('dropRate.farming.landRank9', `Farming Land Rank — ${landRank9?.name ?? 'Seed of Loot'}`, farming.landrankDatabase.getUpgradeBonusForPlayer(9, player), { sourceDomain: 'farming' }),
+                        percentContributor('dropRate.votes.27', 'Weekly Ballot — Drop Rate', votes.getCurrentBonus(27), { sourceDomain: 'votes' }),
+                        percentContributor('dropRate.hole.schematic46', `Hole Schematic — ${schematic46.data.name}`, schematic46.getBonus(), { sourceDomain: 'hole' }),
+                        percentContributor('dropRate.farming.cropScientist', 'Farming — Crop Scientist', farming.cropScientist.getBonus(CropScientistBonusText.DropRate), { sourceDomain: 'farming' }),
+                        percentContributor('dropRate.grimoire.44', `Grimoire — ${grimoire44?.data.name ?? 'Skull of Major Droprate'}`, grimoire.getUpgradeBonus(44), { sourceDomain: 'grimoire' }),
+                        percentContributor('dropRate.upgradeVault.18', `Upgrade Vault — ${vault18?.data.name ?? 'Drops for Days'}`, upgradeVault.getBonusForId(18), { sourceDomain: 'upgradeVault' }),
+                        percentContributor('dropRate.hole.measurement15', `Hole Measurement — ${measurement15.data.measurementType.name}`, measurement15.getBonus(), { sourceDomain: 'hole' }),
                         companions22And158AndProgression,
                     ],
                     sumRight,
@@ -697,7 +755,7 @@ export class PlayerStats {
             'Account & Card Cap Sources',
             'addPercent',
             [
-                percentContributor('dropRate.cards.miniBoss', 'Mini-Boss Card', Math.min(1.5 * miniBossCardLevel, 10), {
+                percentContributor('dropRate.cards.miniBoss', `Card — ${miniBossCard.displayName}`, Math.min(1.5 * miniBossCardLevel, 10), {
                     sourceDomain: 'cards',
                     cap: 10,
                     maxed: 1.5 * miniBossCardLevel >= 10,
@@ -715,14 +773,17 @@ export class PlayerStats {
             'Stamps, Weekly Boss & Progression',
             'addPercent',
             [
-                percentContributor('dropRate.stamps', 'Stamps', getStampBonusForKey(stamps, 'DropRate'), { sourceDomain: 'stamps' }),
-                percentContributor('dropRate.talents.655', 'Boss Battle Spillover', player.getTalentBonusAtInputs(655, talentInputs) * account.weeklyBoss.defeatedDifficultiesThisWeek, { sourceDomain: 'talents' }),
-                percentContributor('dropRate.equinox.dreamDrop', 'Equinox: Droprate', 5 * dreamDropLevel, { sourceDomain: 'equinox' }),
-                percentContributor('dropRate.summoning.winner9', 'Summoning Winner Bonus', summoning.getSummoningWinnerBonusFromIndex(9), { sourceDomain: 'summoning' }),
-                percentContributor('dropRate.tome.bonus2', 'Tome Bonus', tome.getTomeBonus(2, player), { sourceDomain: 'tome' }),
+                percentContributor('dropRate.stamps', 'Stamps — Drop Rate', getStampBonusForKey(stamps, 'DropRate'), { sourceDomain: 'stamps' }),
+                percentContributor('dropRate.talents.655', talentLabel(655, 'Boss Battle Spillover'), player.getTalentBonusAtInputs(655, talentInputs) * account.weeklyBoss.defeatedDifficultiesThisWeek, { sourceDomain: 'talents' }),
+                percentContributor('dropRate.equinox.dreamDrop', `Equinox Dream — ${dreamDropUpgrade.data.name}`, 5 * dreamDropLevel, { sourceDomain: 'equinox' }),
+                percentContributor('dropRate.summoning.winner9', 'Summoning Winner — Drop Rate', summoning.getSummoningWinnerBonusFromIndex(9), { sourceDomain: 'summoning' }),
+                percentContributor('dropRate.tome.bonus2', 'Tome — Drop Rate', tome.getTomeBonus(2, player), { sourceDomain: 'tome' }),
                 firstAdditiveGroup,
-                percentContributor('dropRate.research.173', 'Research Grid', research.getBonusForId(173, 0), { sourceDomain: 'research' }),
-                percentContributor('dropRate.companions.132Additive', 'Companion (132)', companion132, { sourceDomain: 'companions' }),
+                percentContributor('dropRate.research.173', `Research Grid — ${research173?.data.name ?? 'Drop Rate'}`, research.getBonusForId(173, 0), { sourceDomain: 'research' }),
+                percentContributor('dropRate.companions.132Additive', companionLabel(132, 'Additive'), companion132, {
+                    sourceDomain: 'companions',
+                    potentialValue: companionUnlockValue(132),
+                }),
             ],
             sumRight,
             { transparent: true },
@@ -733,8 +794,14 @@ export class PlayerStats {
             'Companions & Later Additive',
             'addPercent',
             [
-                percentContributor('dropRate.companions.3', 'Companion (3)', getCompanionActiveBonus(companions, 3), { sourceDomain: 'companions' }),
-                percentContributor('dropRate.companions.50Additive', 'Companion (50)', companion50, { sourceDomain: 'companions' }),
+                percentContributor('dropRate.companions.3', companionLabel(3), getCompanionActiveBonus(companions, 3), {
+                    sourceDomain: 'companions',
+                    potentialValue: companionUnlockValue(3),
+                }),
+                percentContributor('dropRate.companions.50Additive', companionLabel(50, 'Additive'), companion50, {
+                    sourceDomain: 'companions',
+                    potentialValue: companionUnlockValue(50),
+                }),
                 laterAdditiveGroup,
             ],
             sumLeft,
@@ -746,10 +813,16 @@ export class PlayerStats {
             'Prayer & Account Additive',
             'addPercent',
             [
-                percentContributor('dropRate.prayers.7', 'Midas Minded Prayer', prayerPercent, { sourceDomain: 'prayers' }),
-                percentContributor('dropRate.sigils.11', 'Alchemy Sigil', sigils.sigils[11].getBonus(), { sourceDomain: 'sigils' }),
-                percentContributor('dropRate.breeding.shiny0', 'Shiny Pet Bonus', shinyDropPercent, { sourceDomain: 'breeding' }),
-                percentContributor('dropRate.arcade.27', 'Arcade Shop', arcade.bonuses[27].getBonus(), { sourceDomain: 'arcade' }),
+                percentContributor('dropRate.prayers.7', `Prayer — ${midasPrayer.data.name}`, prayerPercent, {
+                    sourceDomain: 'prayers',
+                    potentialValue: prayerPercent === 0 && midasPrayer.level > 0 ? midasPrayer.getBonus() : undefined,
+                }),
+                percentContributor('dropRate.sigils.11', `Alchemy Sigil — ${sigil11.data.name}`, sigil11.getBonus(), {
+                    sourceDomain: 'sigils',
+                    potentialValue: sigil11.getBonus() === 0 ? sigil11.data.unlockBonus : undefined,
+                }),
+                percentContributor('dropRate.breeding.shiny0', 'Breeding Shiny — Drop Rate', shinyDropPercent, { sourceDomain: 'breeding' }),
+                percentContributor('dropRate.arcade.27', 'Arcade — Drop Rate', arcade.bonuses[27].getBonus(), { sourceDomain: 'arcade' }),
                 companions3And50AndLater,
             ],
             sumRight,
@@ -761,11 +834,11 @@ export class PlayerStats {
             'Star Signs, Guild & Card Sets',
             'addPercent',
             [
-                percentContributor('dropRate.starSigns', 'Star Signs', signDropPercent, { sourceDomain: 'starSigns' }),
-                percentContributor('dropRate.guild.10', 'Guild Bonus', guild.guildBonuses[10].getBonus(), { sourceDomain: 'guild' }),
-                percentContributor('dropRate.cardSets.5', 'Card Set (Bosses)', player.cardInfo!.getBonusForId(5), { sourceDomain: 'cards' }),
-                percentContributor('dropRate.cardSets.6', 'Card Set (Events)', player.cardInfo!.getBonusForId(6), { sourceDomain: 'cards' }),
-                percentContributor('dropRate.shrines.clover', 'Clover Shrine', cloverShrinePercent, { sourceDomain: 'shrines' }),
+                percentContributor('dropRate.starSigns', 'Star Signs — Drop Rate', signDropPercent, { sourceDomain: 'starSigns' }),
+                percentContributor('dropRate.guild.10', `Guild — ${guild10.name}`, guild10.getBonus(), { sourceDomain: 'guild' }),
+                percentContributor('dropRate.cardSets.5', 'Card Set — Bosses n Nightmares', player.cardInfo!.getBonusForId(5), { sourceDomain: 'cards' }),
+                percentContributor('dropRate.cardSets.6', 'Card Set — Events', player.cardInfo!.getBonusForId(6), { sourceDomain: 'cards' }),
+                percentContributor('dropRate.shrines.clover', `Shrine — ${cloverShrine.name}`, cloverShrinePercent, { sourceDomain: 'shrines' }),
                 prayerAndAccountGroup,
             ],
             sumRight,
@@ -777,16 +850,16 @@ export class PlayerStats {
             'Equipment & Core Additive',
             'addPercent',
             [
-                percentContributor('dropRate.gear.dropRate', 'Equipment (Drop Rate)', player.gear.getBonus(EquipmentBonus.DropRate), { sourceDomain: 'equipment' }),
-                percentContributor('dropRate.gear.dropChance', 'Equipment (Drop Chance)', player.gear.getBonus(EquipmentBonus.DropChance), { sourceDomain: 'equipment' }),
+                percentContributor('dropRate.gear.dropRate', 'Equipment — Drop Rate', player.gear.getBonus(EquipmentBonus.DropRate), { sourceDomain: 'equipment' }),
+                percentContributor('dropRate.gear.dropChance', 'Equipment — Drop Chance', player.gear.getBonus(EquipmentBonus.DropChance), { sourceDomain: 'equipment' }),
                 compositeContributor(
                     'dropRate.additive.bubbleCardsTalent',
                     'Bubble, Cards & Talent',
                     'addPercent',
                     [
-                        percentContributor('dropRate.alchemy.bubble', 'Alchemy Bubble', alchemy.getBubbleBonusForKey('DropRate', player), { sourceDomain: 'alchemy' }),
-                        percentContributor('dropRate.cards.equipped10', 'Equipped & Passive Cards', Card.GetTotalBonusForId(cards, 10), { sourceDomain: 'cards' }),
-                        percentContributor('dropRate.talents.24', 'Curse of Mr Looty Booty', player.getTalentBonusAtInputs(24, talentInputs), { sourceDomain: 'talents' }),
+                        percentContributor('dropRate.alchemy.bubble', `Alchemy Bubble — ${dropRateBubble?.name ?? 'Drop Rate'}`, alchemy.getBubbleBonusForKey('DropRate', player), { sourceDomain: 'alchemy' }),
+                        percentContributor('dropRate.cards.equipped10', 'Cards — Drop Rate', Card.GetTotalBonusForId(cards, 10), { sourceDomain: 'cards' }),
+                        percentContributor('dropRate.talents.24', talentLabel(24, 'Curse of Mr Looty Booty'), player.getTalentBonusAtInputs(24, talentInputs), { sourceDomain: 'talents' }),
                         signAndSetGroup,
                     ],
                     sumRight,
@@ -804,6 +877,59 @@ export class PlayerStats {
         const jellyBonus14 = jellyOperator.getObstructionBonus(14);
         const companion26Bonus = getCompanionActiveBonus(companions, 26);
         const companion160Bonus = getCompanionActiveBonus(companions, 160);
+        const companion168Unlock = companionUnlockValue(168);
+        const companion132Unlock = companionUnlockValue(132);
+        const companion26Unlock = companionUnlockValue(26);
+        const companion160Unlock = companionUnlockValue(160);
+        const companion50Unlock = companionUnlockValue(50);
+
+        const BASE_GROUP = { id: 'base', label: 'Base' } as const;
+        const ADDITIVE_GROUP = { id: 'additive', label: 'Additive bonuses' } as const;
+        const FLAT_GROUP = { id: 'flat', label: 'Flat bonuses' } as const;
+        const MULTIPLIER_GROUP = { id: 'multipliers', label: 'Multipliers' } as const;
+
+        const sushi48Contributor = percentContributor(
+            'dropRate.sushi.48',
+            `Sushi — ${sushi48?.data.name ?? 'Drop Rate'}`,
+            sushiBonus48,
+            {
+                sourceDomain: 'sushi',
+                potentialValue: sushi48?.getBaseBonus(),
+                active: sushi48?.unlocked ?? sushiBonus48 > 0,
+            },
+        );
+        const jelly14Contributor = percentContributor(
+            'dropRate.jellyOperator.14',
+            `Jelly Operator — ${jelly14?.data.name ?? 'Drop Rate'}`,
+            jellyBonus14,
+            {
+                sourceDomain: 'jellyOperator',
+                potentialValue: jelly14?.getBaseBonus(),
+                active: jelly14?.completed ?? jellyBonus14 > 0,
+            },
+        );
+        const sushiJellyPotentialPercent = (sushi48Contributor.potentialValue ?? 0) + (jelly14Contributor.potentialValue ?? 0);
+
+        const companion26Contributor = multiplierContributor(
+            'dropRate.companions.26',
+            companionLabel(26),
+            Math.min(1.3, 1 + companion26Bonus),
+            {
+                sourceDomain: 'companions',
+                cap: 1.3,
+                potentialValue: companion26Unlock !== undefined ? Math.min(1.3, 1 + companion26Unlock) : undefined,
+            },
+        );
+        const companion160Contributor = multiplierContributor(
+            'dropRate.companions.160',
+            companionLabel(160),
+            1 + 0.5 * companion160Bonus,
+            {
+                sourceDomain: 'companions',
+                potentialValue: companion160Unlock !== undefined ? 1 + 0.5 * companion160Unlock : undefined,
+            },
+        );
+        const companions26And160Potential = (companion26Contributor.potentialValue ?? 1) * (companion160Contributor.potentialValue ?? 1);
 
         this.preparedDropRateBreakdown = createStatBreakdown({
             id: 'player.dropRate',
@@ -816,26 +942,29 @@ export class PlayerStats {
                 {
                     id: 'luckBase',
                     label: 'Luck',
+                    displayGroup: BASE_GROUP,
                     kind: 'base',
                     contributors: [
-                        baseContributor('dropRate.luck', 'Luck', 1.4 * luckFraction, { sourceDomain: 'playerStats' }),
+                        baseContributor('dropRate.luck', 'Player Stat — Luck', 1.4 * luckFraction, { sourceDomain: 'playerStats' }),
                     ],
                 },
                 {
                     id: 'additivePercent',
                     label: 'Additive bonuses',
+                    displayGroup: ADDITIVE_GROUP,
                     kind: 'addPercent',
                     percentMode: 'direct',
                     reductionOrder: 'right',
                     contributors: [
-                        percentContributor('dropRate.talents.279', 'Robbinghood Talent', player.getTalentBonusAtInputs(279, talentInputs), { sourceDomain: 'talents' }),
-                        percentContributor('dropRate.postOffice', 'Post Office', player.getPostOfficeBonus('DropRate'), { sourceDomain: 'postOffice' }),
+                        percentContributor('dropRate.talents.279', talentLabel(279, 'Robbinghood'), player.getTalentBonusAtInputs(279, talentInputs), { sourceDomain: 'talents' }),
+                        percentContributor('dropRate.postOffice', `Post Office — ${postOfficeBox?.name ?? 'Non Predatory Loot Box'}`, player.getPostOfficeBonus('DropRate'), { sourceDomain: 'postOffice' }),
                         equipmentAdditiveTail,
                     ],
                 },
                 {
                     id: 'baseOne',
                     label: 'Base',
+                    displayGroup: BASE_GROUP,
                     kind: 'addFlat',
                     contributors: [
                         flatContributor('dropRate.base', 'Base drop rate', 1, { maxed: true }),
@@ -843,14 +972,14 @@ export class PlayerStats {
                 },
                 {
                     id: 'chipCap',
-                    label: 'Lab chip (up to 5x)',
+                    label: 'Lab Chip',
+                    displayGroup: BASE_GROUP,
                     kind: 'cappedAddFlat',
                     ceiling: 5,
                     contributors: [
-                        flatContributor('dropRate.lab.chip', 'Lab Drop Rate Chip', player.getChipBonus('dr') / 100, {
+                        flatContributor('dropRate.lab.chip', 'Lab Chip — Grounded Processor', player.getChipBonus('dr') / 100, {
                             sourceDomain: 'lab',
-                            cap: 5,
-                            gate: 'Only raises base drop rate up to 5.0x',
+                            gate: 'Up to 5x base',
                         }),
                     ],
                 },
@@ -858,25 +987,26 @@ export class PlayerStats {
                 {
                     id: 'prePirateFlat',
                     label: 'Pre-multiplier flat bonuses',
+                    displayGroup: FLAT_GROUP,
                     kind: 'addFlat',
                     contributors: [
-                        flatContributor('dropRate.bundle.deathBringer', 'Death Bringer Bundle', account.hasDeathBringerBundle ? 2 : 0, {
+                        flatContributor('dropRate.bundle.deathBringer', 'Gem Shop — Death Bringer Bundle', account.hasDeathBringerBundle ? 2 : 0, {
                             sourceDomain: 'account',
                             potentialValue: 2,
                             active: account.hasDeathBringerBundle,
                             maxed: account.hasDeathBringerBundle,
-                            gate: 'Gem shop bundle',
                         }),
                     ],
                 },
                 {
                     id: 'pirateMultiplier',
                     label: 'Pirate talent multiplier',
+                    displayGroup: MULTIPLIER_GROUP,
                     kind: 'multiply',
                     contributors: [
                         multiplierContributor(
                             'dropRate.talents.archlordOfThePirates',
-                            'Archlord of the Pirates',
+                            'Talent — Archlord of the Pirates',
                             Talent.getArchlordOfThePiratesMultiplier(players, talentInputs, account.plunderousMobKills),
                             { sourceDomain: 'talents' },
                         ),
@@ -885,81 +1015,93 @@ export class PlayerStats {
                 {
                     id: 'postPirateFlat',
                     label: 'Post-multiplier flat bonuses',
+                    displayGroup: FLAT_GROUP,
                     kind: 'addFlat',
                     contributors: [
-                        flatContributor('dropRate.sneaking.mastery1', 'Sneaking Mastery 1', sneaking.completedMasteries >= 1 ? 0.3 : 0, {
+                        flatContributor('dropRate.sneaking.mastery1', 'Sneaking — Mastery 1', sneaking.completedMasteries >= 1 ? 0.3 : 0, {
                             sourceDomain: 'sneaking',
                             potentialValue: 0.3,
                             active: sneaking.completedMasteries >= 1,
                             maxed: sneaking.completedMasteries >= 1,
-                            gate: 'Unlock Sneaking Mastery 1',
                         }),
                     ],
                 },
                 {
                     id: 'multipliers',
                     label: 'Multipliers',
+                    displayGroup: MULTIPLIER_GROUP,
                     kind: 'multiply',
                     contributors: [
-                        multiplierContributor('dropRate.bundle.explorer', 'Explorer Bundle', account.hasExplorerBundle ? 1.2 : 1, {
+                        multiplierContributor('dropRate.bundle.explorer', 'Gem Shop — Explorer Bundle', account.hasExplorerBundle ? 1.2 : 1, {
                             sourceDomain: 'account',
                             potentialValue: 1.2,
                             active: account.hasExplorerBundle,
                             maxed: account.hasExplorerBundle,
-                            gate: 'Gem shop bundle',
                         }),
                         // Map multipliers stay excluded. Minehead's two rewards are permanent account progression.
-                        multiplierContributor('dropRate.royalArmory.statue1', 'Royal Armory Statue', 1 + royalArmory.statues.find(statue => statue.index === 1)!.getBonus() / 100, { sourceDomain: 'royalArmory' }),
-                        multiplierContributor('dropRate.menagerie.24', 'Menagerie', menagerie.getBonusMultiplier(24), { sourceDomain: 'menagerie' }),
-                        multiplierContributor('dropRate.cards.101', 'Drop Rate Multiplier Cards', 1 + Card.GetTotalBonusForId(cards, 101) / 100, { sourceDomain: 'cards' }),
-                        multiplierContributor('dropRate.family.royalGuardian', 'Royal Guardian Family Bonus', 1 + (family.getClassBonus(ClassIndex.Royal_Guardian)?.getBonus(player) ?? 0) / 100, { sourceDomain: 'family' }),
-                        multiplierContributor('dropRate.companions.168', 'Companion (168)', 1 + 0.3 * getCompanionActiveBonus(companions, 168), { sourceDomain: 'companions' }),
-                        multiplierContributor('dropRate.companions.132Multi', 'Companion (132) Multiplier', 1 + (Math.min(0.5, companion132) + 0.2 * isCompanionLevelTwo(companions, 132)), { sourceDomain: 'companions' }),
+                        multiplierContributor('dropRate.royalArmory.statue1', 'Royal Armory — Drop Rate Statue', 1 + royalStatue1.getBonus() / 100, {
+                            sourceDomain: 'royalArmory',
+                            potentialValue: royalStatue1.level === 0 ? 1 + royalStatue1.getBonus(1) / 100 : undefined,
+                        }),
+                        multiplierContributor('dropRate.menagerie.24', 'Menagerie — Drop Rate', menagerie.getBonusMultiplier(24), { sourceDomain: 'menagerie' }),
+                        multiplierContributor('dropRate.cards.101', 'Cards — Drop Rate Multiplier', 1 + Card.GetTotalBonusForId(cards, 101) / 100, { sourceDomain: 'cards' }),
+                        multiplierContributor('dropRate.family.royalGuardian', 'Family — Royal Guardian', 1 + (family.getClassBonus(ClassIndex.Royal_Guardian)?.getBonus(player) ?? 0) / 100, { sourceDomain: 'family' }),
+                        multiplierContributor('dropRate.companions.168', companionLabel(168), 1 + 0.3 * getCompanionActiveBonus(companions, 168), {
+                            sourceDomain: 'companions',
+                            potentialValue: companion168Unlock !== undefined ? 1 + 0.3 * companion168Unlock : undefined,
+                        }),
+                        multiplierContributor('dropRate.companions.132Multi', companionLabel(132, 'Multiplier'), 1 + (Math.min(0.5, companion132) + 0.2 * isCompanionLevelTwo(companions, 132)), {
+                            sourceDomain: 'companions',
+                            potentialValue: companion132Unlock !== undefined ? 1 + Math.min(0.5, companion132Unlock) : undefined,
+                        }),
                         compositeContributor(
                             'dropRate.sushiAndJelly',
-                            'Sushi Station & Jelly Operator',
+                            'Sushi & Jelly Operator',
                             'multiply',
-                            [
-                                percentContributor('dropRate.sushi.48', 'Sushi Station', sushiBonus48, { sourceDomain: 'sushi' }),
-                                percentContributor('dropRate.jellyOperator.14', 'Jelly Operator', jellyBonus14, { sourceDomain: 'jellyOperator' }),
-                            ],
+                            [sushi48Contributor, jelly14Contributor],
                             items => 1 + (items[0].currentValue + items[1].currentValue) / 100,
-                            { sourceDomain: 'sushi' },
+                            {
+                                sourceDomain: 'sushi',
+                                potentialValue: sushiJellyPotentialPercent > 0 ? 1 + sushiJellyPotentialPercent / 100 : undefined,
+                            },
                         ),
-                        multiplierContributor('dropRate.minehead.trade', 'Minehead Trade', Math.max(1, minehead.getTradeDropRateMultiplier()), { sourceDomain: 'minehead' }),
-                        multiplierContributor('dropRate.tome.bonus7', 'Tome Epilogue Bonus', 1 + tome.getTomeBonus(7, player) / 100, { sourceDomain: 'tome' }),
-                        multiplierContributor('dropRate.gear.bonusDropRate', 'Equipment (Bonus Drop Rate)', 1 + player.gear.getBonus(EquipmentBonus.BonusDropRate) / 100, { sourceDomain: 'equipment' }),
-                        multiplierContributor('dropRate.minehead.bonus0', 'Minehead Bonus', 1 + minehead.getBonusFromIndex(0) / 100, { sourceDomain: 'minehead' }),
-                        multiplierContributor('dropRate.equinox.cloud69', 'Equinox Challenge #69', 1 + 5 * cloudDropCompleted / 100, {
+                        multiplierContributor('dropRate.minehead.trade', 'Minehead — Trade Drop Rate', Math.max(1, minehead.getTradeDropRateMultiplier()), { sourceDomain: 'minehead' }),
+                        multiplierContributor('dropRate.tome.bonus7', 'Tome Epilogue — Drop Rate', 1 + tome.getTomeBonus(7, player) / 100, { sourceDomain: 'tome' }),
+                        multiplierContributor('dropRate.gear.bonusDropRate', 'Equipment — Bonus Drop Rate', 1 + player.gear.getBonus(EquipmentBonus.BonusDropRate) / 100, { sourceDomain: 'equipment' }),
+                        multiplierContributor('dropRate.minehead.bonus0', `Minehead — ${minehead0?.data.name ?? 'Opponent #1'}`, 1 + minehead.getBonusFromIndex(0) / 100, {
+                            sourceDomain: 'minehead',
+                            potentialValue: minehead0 ? 1 + minehead0.getBaseBonus() / 100 : undefined,
+                            active: minehead0?.defeated ?? minehead.getBonusFromIndex(0) > 0,
+                        }),
+                        multiplierContributor('dropRate.equinox.cloud69', `Equinox Challenge — ${cloudDropChallenge.data.challenge}`, 1 + 5 * cloudDropCompleted / 100, {
                             sourceDomain: 'equinox',
                             potentialValue: 1.05,
                             active: cloudDropCompleted === 1,
                             maxed: cloudDropCompleted === 1,
-                            gate: 'Complete Equinox Challenge #69',
                         }),
-                        multiplierContributor('dropRate.sneaking.pristineCharm3', `Pristine Charm: ${pristineCharm.data.name}`, pristineCharm.unlocked ? pristineCharmPotential : 1, {
+                        multiplierContributor('dropRate.sneaking.pristineCharm3', `Pristine Charm — ${pristineCharm.data.name}`, pristineCharm.unlocked ? pristineCharmPotential : 1, {
                             sourceDomain: 'sneaking',
                             potentialValue: pristineCharmPotential,
                             active: pristineCharm.unlocked,
                             maxed: pristineCharm.unlocked,
-                            gate: 'Unlock Pristine Charm in Sneaking',
                         }),
-                        multiplierContributor('dropRate.gear.dropRateMulti', 'Equipment (Drop Rate Multi)', 1 + player.gear.getBonus(EquipmentBonus.DropRateMulti) / 100, { sourceDomain: 'equipment' }),
-                        multiplierContributor('dropRate.alchemy.vial7drMulto', 'Alchemy Vial (7drMulto)', 1 + alchemy.getVialBonusForKey('7drMulto') / 100, { sourceDomain: 'alchemy' }),
+                        multiplierContributor('dropRate.gear.dropRateMulti', 'Equipment — Drop Rate Multiplier', 1 + player.gear.getBonus(EquipmentBonus.DropRateMulti) / 100, { sourceDomain: 'equipment' }),
+                        multiplierContributor('dropRate.alchemy.vial7drMulto', `Alchemy Vial — ${vial7drMulto?.name ?? 'Drop Rate'}`, 1 + alchemy.getVialBonusForKey('7drMulto') / 100, { sourceDomain: 'alchemy' }),
                         compositeContributor(
                             'dropRate.companions.26And160',
-                            'Companions (26 & 160)',
+                            `Companions — ${getCompanion(26)?.name ?? '#26'} & ${getCompanion(160)?.name ?? '#160'}`,
                             'multiply',
-                            [
-                                multiplierContributor('dropRate.companions.26', 'Companion (26)', Math.min(1.3, 1 + companion26Bonus), { sourceDomain: 'companions', cap: 1.3 }),
-                                multiplierContributor('dropRate.companions.160', 'Companion (160)', 1 + 0.5 * companion160Bonus, { sourceDomain: 'companions' }),
-                            ],
+                            [companion26Contributor, companion160Contributor],
                             items => Math.max(1, items[0].currentValue * items[1].currentValue),
-                            { sourceDomain: 'companions' },
+                            {
+                                sourceDomain: 'companions',
+                                potentialValue: companions26And160Potential > 1 ? companions26And160Potential : undefined,
+                            },
                         ),
-                        multiplierContributor('dropRate.companions.50Multi', 'Companion (50) Multiplier', Math.max(1, Math.min(1.01, 1 + companion50 / 2500)), {
+                        multiplierContributor('dropRate.companions.50Multi', companionLabel(50, 'Multiplier'), Math.max(1, Math.min(1.01, 1 + companion50 / 2500)), {
                             sourceDomain: 'companions',
                             cap: 1.01,
+                            potentialValue: companion50Unlock !== undefined ? Math.max(1, Math.min(1.01, 1 + companion50Unlock / 2500)) : undefined,
                         }),
                     ],
                 },
