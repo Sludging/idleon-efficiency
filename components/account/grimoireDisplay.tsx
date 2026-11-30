@@ -90,6 +90,7 @@ function EfficiencySection({ weights }: { weights: Record<number, number> }) {
             label: 'Unlock Path',
             showCountSelector: false,
             showConsolidation: true,
+            sortByResource: true,
             currentValues: nextUnlock && levelsNeeded > 0 ? [
                 {
                     label: "Next Unlock",
