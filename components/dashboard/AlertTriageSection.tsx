@@ -5,13 +5,13 @@ import { useMemo, useState } from 'react';
 import { Box, Button, Select, Text } from 'grommet';
 import {
     BarChart,
-    Close,
     EmptyCircle,
     FormDown,
     FormUp,
     Tools,
     UserSettings,
 } from 'grommet-icons';
+import { BellSlashIcon } from '@phosphor-icons/react/dist/csr/BellSlash';
 import styled from 'styled-components';
 import {
     AlertType,
@@ -162,13 +162,22 @@ const SubtleIconButton = styled(Button)`
 `;
 
 const QuietMuteButton = styled(SubtleIconButton)`
-    opacity: 0.3;
+    opacity: 0.42;
+`;
+
+const ActionSlot = styled.div`
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    flex-shrink: 0;
 `;
 
 const SubList = styled(Box)`
     background: #181A20;
     border-top: 1px solid rgba(48, 51, 58, 0.55);
-    padding: 4px 16px 8px 54px;
+    padding: 4px 12px 8px 54px;
 `;
 
 const SubRow = styled(Box)`
@@ -359,26 +368,32 @@ function LedgerRow({
                     <RowStaticDiv>{content}</RowStaticDiv>
                 )}
 
-                {hasDetails && (
-                    <SubtleIconButton
-                        plain
-                        title={expanded ? 'Collapse details' : 'Show details'}
-                        aria-label={expanded ? `Collapse ${entry.headline}` : `Expand ${entry.headline}`}
-                        onClick={() => onToggleExpand(entry.key)}
-                        icon={expanded ? <FormUp size="small" /> : <FormDown size="small" />}
-                    />
-                )}
+                <Box direction="row" align="center" gap="xxsmall" flex={false}>
+                    <ActionSlot>
+                        {hasDetails && (
+                            <SubtleIconButton
+                                plain
+                                title={expanded ? 'Collapse details' : 'Show details'}
+                                aria-label={expanded ? `Collapse ${entry.headline}` : `Expand ${entry.headline}`}
+                                onClick={() => onToggleExpand(entry.key)}
+                                icon={expanded ? <FormUp size="small" /> : <FormDown size="small" />}
+                            />
+                        )}
+                    </ActionSlot>
 
-                {entry.muteKey && (
-                    <QuietMuteButton
-                        className="ledger-mute-btn"
-                        plain
-                        title={`Hide ${entry.headline}`}
-                        aria-label={`Hide ${entry.headline}`}
-                        onClick={() => onMuteKey(entry.muteKey!)}
-                        icon={<Close size="12px" />}
-                    />
-                )}
+                    <ActionSlot>
+                        {entry.muteKey && (
+                            <QuietMuteButton
+                                className="ledger-mute-btn"
+                                plain
+                                title={`Mute ${entry.headline}`}
+                                aria-label={`Hide ${entry.headline}`}
+                                onClick={() => onMuteKey(entry.muteKey!)}
+                                icon={<BellSlashIcon size={14} />}
+                            />
+                        )}
+                    </ActionSlot>
+                </Box>
             </Box>
 
             {hasDetails && expanded && (
@@ -435,7 +450,7 @@ function LedgerRow({
                                             title={subMuteLabel}
                                             aria-label={subMuteLabel}
                                             onClick={() => onMuteKey(sub.muteKey!)}
-                                            icon={<Close size="11px" />}
+                                            icon={<BellSlashIcon size={13} />}
                                         />
                                     )}
                                 </Box>
@@ -554,10 +569,10 @@ function CharacterLedgerView({
                                 <QuietMuteButton
                                     className="char-mute-btn"
                                     plain
-                                    title={`Hide ${item.label} for ${group.playerName}`}
+                                    title={`Mute ${item.label} for ${group.playerName}`}
                                     aria-label={`Hide ${item.label} for ${group.playerName}`}
                                     onClick={() => onMuteKey(item.dedupeKey)}
-                                    icon={<Close size="11px" />}
+                                    icon={<BellSlashIcon size={13} />}
                                 />
                             </CharacterIssueRow>
                         ))}

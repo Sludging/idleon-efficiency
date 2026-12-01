@@ -72,10 +72,24 @@ const SettingRow = styled(Box)`
 
 const ThresholdInput = styled(TextInput)`
     width: 68px;
-    padding: 4px 8px;
+    padding: 4px 10px;
     font-size: 12px;
     font-variant-numeric: tabular-nums;
     text-align: right;
+    appearance: textfield;
+    -moz-appearance: textfield;
+
+    &::-webkit-outer-spin-button,
+    &::-webkit-inner-spin-button {
+        -webkit-appearance: none;
+        margin: 0;
+    }
+`;
+
+const UnitLabel = styled(Text)`
+    width: 56px;
+    flex-shrink: 0;
+    white-space: nowrap;
 `;
 
 const SecondaryAction = styled.button`
@@ -306,7 +320,7 @@ export default function AlertConfigModal({
                         <Box>
                             <Box flex={false} pad={{ top: '10px', bottom: '8px' }}>
                                 <Text size="xsmall" color="accent-2" style={{ lineHeight: '18px' }}>
-                                    Alerts automatically adapt to your account progression. Tune numeric thresholds below, or click × on any dashboard row to hide it.
+                                    Alerts automatically adapt to your account progression. Tune numeric thresholds below, or click the mute bell on any dashboard row to hide it.
                                 </Text>
                             </Box>
                             {thresholdRules.map(rule => {
@@ -360,11 +374,9 @@ export default function AlertConfigModal({
                                                     }
                                                 }}
                                             />
-                                            {rule.threshold.unit && (
-                                                <Text size="xsmall" color="accent-2" style={{ minWidth: '34px' }}>
-                                                    {rule.threshold.unit}
-                                                </Text>
-                                            )}
+                                            <UnitLabel size="xsmall" color="accent-2">
+                                                {rule.threshold.unit ?? ''}
+                                            </UnitLabel>
                                         </Box>
                                     </SettingRow>
                                 );
@@ -417,7 +429,7 @@ export default function AlertConfigModal({
                             {hiddenCount === 0 ? (
                                 <Box pad="large" align="center">
                                     <Text size="small" color="accent-2" textAlign="center">
-                                        Nothing hidden yet. Click × on any alert in the dashboard to hide it, and restore it here anytime.
+                                        Nothing hidden yet. Click the mute bell on any alert in the dashboard to hide it, and restore it here anytime.
                                     </Text>
                                 </Box>
                             ) : (
