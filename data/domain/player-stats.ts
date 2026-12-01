@@ -632,7 +632,7 @@ export class PlayerStats {
                     active: efauntSet?.unlocked ?? false,
                     maxed: efauntSet?.unlocked ?? false,
                 }),
-                percentContributor('dropRate.farming.exotic59', `Exotic Market — ${exotic59?.data.name ?? 'Drop Rate'}`, farming.getExoticMarketBonusValue(59), { sourceDomain: 'farming' }),
+                percentContributor('dropRate.farming.exotic59', `Farming Exotic Market — ${exotic59?.data.name ?? 'Drop Rate'}`, farming.getExoticMarketBonusValue(59), { sourceDomain: 'farming' }),
                 percentContributor('dropRate.friends.bonus3', 'Friends — Drop Rate', friends.getFriendBonus(3), { sourceDomain: 'friends' }),
                 percentContributor('dropRate.legendTalents.1', `Legend Talent — ${legendTalent1?.data.name ?? 'Drop Rate'}`, legendTalents.getBonusFromIndex(1), { sourceDomain: 'legendTalents' }),
                 percentContributor('dropRate.spelunking.upgrade50', `Spelunking Shop — ${spelunking50?.data.name ?? 'Drop Rate'}`, spelunking.getUpgradeBonus(50), { sourceDomain: 'spelunking' }),
@@ -663,8 +663,8 @@ export class PlayerStats {
             `Cards — ${caveCCard.displayName} & ${caveDCard.displayName}`,
             'addPercent',
             [
-                percentContributor('dropRate.cards.caveC', `Card — ${caveCCard.displayName}`, 4 * caveCCardLevel, { sourceDomain: 'cards' }),
-                percentContributor('dropRate.cards.caveD', `Card — ${caveDCard.displayName}`, 6 * caveDCardLevel, { sourceDomain: 'cards' }),
+                percentContributor('dropRate.cards.caveC', caveCCard.displayName, 4 * caveCCardLevel, { sourceDomain: 'cards' }),
+                percentContributor('dropRate.cards.caveD', caveDCard.displayName, 6 * caveDCardLevel, { sourceDomain: 'cards' }),
             ],
             items => Math.min(items[0].currentValue + items[1].currentValue, 100),
             { sourceDomain: 'cards', cap: 100, maxed: 4 * caveCCardLevel + 6 * caveDCardLevel >= 100 },
@@ -858,7 +858,7 @@ export class PlayerStats {
                     'addPercent',
                     [
                         percentContributor('dropRate.alchemy.bubble', `Alchemy Bubble — ${dropRateBubble?.name ?? 'Drop Rate'}`, alchemy.getBubbleBonusForKey('DropRate', player), { sourceDomain: 'alchemy' }),
-                        percentContributor('dropRate.cards.equipped10', 'Cards — Drop Rate', Card.GetTotalBonusForId(cards, 10), { sourceDomain: 'cards' }),
+                        percentContributor('dropRate.cards.equipped10', 'Cards — Equipped Drop Rate', Card.GetTotalBonusForId(cards, 10), { sourceDomain: 'cards' }),
                         percentContributor('dropRate.talents.24', talentLabel(24, 'Curse of Mr Looty Booty'), player.getTalentBonusAtInputs(24, talentInputs), { sourceDomain: 'talents' }),
                         signAndSetGroup,
                     ],
@@ -991,7 +991,7 @@ export class PlayerStats {
                     kind: 'addFlat',
                     contributors: [
                         flatContributor('dropRate.bundle.deathBringer', 'Gem Shop — Death Bringer Bundle', account.hasDeathBringerBundle ? 2 : 0, {
-                            sourceDomain: 'account',
+                            sourceDomain: 'gemShop',
                             potentialValue: 2,
                             active: account.hasDeathBringerBundle,
                             maxed: account.hasDeathBringerBundle,
@@ -1033,7 +1033,7 @@ export class PlayerStats {
                     kind: 'multiply',
                     contributors: [
                         multiplierContributor('dropRate.bundle.explorer', 'Gem Shop — Explorer Bundle', account.hasExplorerBundle ? 1.2 : 1, {
-                            sourceDomain: 'account',
+                            sourceDomain: 'gemShop',
                             potentialValue: 1.2,
                             active: account.hasExplorerBundle,
                             maxed: account.hasExplorerBundle,
@@ -1079,7 +1079,7 @@ export class PlayerStats {
                             active: cloudDropCompleted === 1,
                             maxed: cloudDropCompleted === 1,
                         }),
-                        multiplierContributor('dropRate.sneaking.pristineCharm3', `Pristine Charm — ${pristineCharm.data.name}`, pristineCharm.unlocked ? pristineCharmPotential : 1, {
+                        multiplierContributor('dropRate.sneaking.pristineCharm3', `Sneaking Pristine Charm — ${pristineCharm.data.name}`, pristineCharm.unlocked ? pristineCharmPotential : 1, {
                             sourceDomain: 'sneaking',
                             potentialValue: pristineCharmPotential,
                             active: pristineCharm.unlocked,

@@ -6,7 +6,10 @@ import { useCallback, useEffect, useMemo, useState, type KeyboardEvent, type Rea
 import styled from "styled-components";
 import {
     flattenTransparentContributors,
+    getContributorSystemLabel,
     groupBreakdownForDisplay,
+    partitionContributorsForDisplay,
+    stripRedundantSystemPrefix,
     type BreakdownContributor,
     type DisplayBreakdownGroup,
     type StatBreakdown,
@@ -135,17 +138,17 @@ function contributorCategoryRank(contributor: BreakdownContributor): 0 | 1 | 2 {
     return 2;
 }
 
-function filterAndSortContributors(
+function filterContributors(
     contributors: readonly BreakdownContributor[],
     filterMode: SourceFilterMode,
     searchQuery: string,
-    preserveOrder: boolean,
 ): BreakdownContributor[] {
     const normalizedQuery = searchQuery.trim().toLowerCase();
 
     const matchesSearch = (contributor: BreakdownContributor): boolean => {
         if (!normalizedQuery) return true;
         if (contributor.label.toLowerCase().includes(normalizedQuery)) return true;
+        if (getContributorSystemLabel(contributor).toLowerCase().includes(normalizedQuery)) return true;
         if (contributor.gate?.toLowerCase().includes(normalizedQuery)) return true;
         if (contributor.components && contributor.components.length > 0) {
             return flattenTransparentContributors(contributor.components).some(matchesSearch);
@@ -153,40 +156,12 @@ function filterAndSortContributors(
         return false;
     };
 
-    const visible = contributors.filter(contributor => {
+    return contributors.filter(contributor => {
         if (!matchesSearch(contributor)) return false;
         const rank = contributorCategoryRank(contributor);
         if (filterMode === 'active') return rank === 0;
         if (filterMode === 'unlockable') return rank <= 1;
         return true;
-    });
-
-    if (preserveOrder) {
-        return visible;
-    }
-
-    // Predictable order across the site:
-    // 1. Active sources by largest contribution descending
-    // 2. Dimmed unlockable/capped sources by largest potential/cap descending
-    // 3. Zero-bonus sources (in All mode) alphabetically
-    return [...visible].sort((left, right) => {
-        const leftRank = contributorCategoryRank(left);
-        const rightRank = contributorCategoryRank(right);
-        if (leftRank !== rightRank) {
-            return leftRank - rightRank;
-        }
-        if (leftRank === 0) {
-            if (right.currentValue !== left.currentValue) {
-                return right.currentValue - left.currentValue;
-            }
-        } else if (leftRank === 1) {
-            const leftGain = left.potentialValue ?? left.cap ?? 0;
-            const rightGain = right.potentialValue ?? right.cap ?? 0;
-            if (rightGain !== leftGain) {
-                return rightGain - leftGain;
-            }
-        }
-        return left.label.localeCompare(right.label);
     });
 }
 
@@ -230,12 +205,14 @@ function ContributorRow({
     layout = 'compact',
     breakdownFormat,
     filterMode = 'unlockable',
+    labelOverride,
 }: {
     contributor: BreakdownContributor;
     depth?: number;
     layout?: 'compact' | 'ledger';
     breakdownFormat?: StatBreakdown['format'];
     filterMode?: SourceFilterMode;
+    labelOverride?: string;
 }) {
     const isInactive = !contributor.active;
     const showingCapAsValue = isInactive && contributor.potentialValue === undefined && contributor.cap !== undefined;
@@ -254,10 +231,16 @@ function ContributorRow({
         metaParts.push(contributor.gate);
     }
     const metaSuffix = metaParts.length > 0 ? ` · ${metaParts.join(' · ')}` : '';
+    const displayLabel = labelOverride ?? contributor.label;
 
-    const visibleChildren = contributor.components && contributor.components.length > 0
-        ? filterAndSortContributors(flattenTransparentContributors(contributor.components), filterMode, '', false)
-        : [];
+    const visibleChildren = useMemo(() => {
+        if (!contributor.components || contributor.components.length === 0) {
+            return [];
+        }
+        const filtered = filterContributors(flattenTransparentContributors(contributor.components), filterMode, '');
+        const partitioned = partitionContributorsForDisplay(filtered, false);
+        return [...partitioned.active, ...partitioned.inactive];
+    }, [contributor.components, filterMode]);
 
     if (layout === 'ledger') {
         return (
@@ -272,7 +255,7 @@ function ContributorRow({
                     style={{ opacity: isInactive ? 0.58 : 1 }}
                 >
                     <Text size="xsmall" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                        {contributor.label}
+                        {displayLabel}
                         {metaSuffix && (
                             <Text size="xsmall" color="accent-2">{metaSuffix}</Text>
                         )}
@@ -310,7 +293,7 @@ function ContributorRow({
                 data-breakdown-contributor={contributor.id}
                 style={{ opacity: isInactive ? 0.6 : 1 }}
             >
-                {contributor.label}: {valueText}{metaSuffix}
+                {displayLabel}: {valueText}{metaSuffix}
             </Text>
             {visibleChildren.length > 0 && (
                 <Box flex={false} gap="xxsmall">
@@ -327,6 +310,139 @@ function ContributorRow({
                 </Box>
             )}
         </Box>
+    );
+}
+
+function ContributorList({
+    contributors,
+    preserveOrder,
+    breakdownFormat,
+    filterMode,
+    layout,
+}: {
+    contributors: readonly BreakdownContributor[];
+    preserveOrder: boolean;
+    breakdownFormat: StatBreakdown['format'];
+    filterMode: SourceFilterMode;
+    layout: 'compact' | 'ledger';
+}) {
+    if (preserveOrder) {
+        return (
+            <>
+                {contributors.map(contributor => (
+                    <ContributorRow
+                        key={contributor.id}
+                        contributor={contributor}
+                        layout={layout}
+                        breakdownFormat={breakdownFormat}
+                        filterMode={filterMode}
+                    />
+                ))}
+            </>
+        );
+    }
+
+    const partitioned = partitionContributorsForDisplay(contributors, false);
+
+    if (layout === 'compact') {
+        return (
+            <>
+                {partitioned.active.map(contributor => (
+                    <ContributorRow
+                        key={contributor.id}
+                        contributor={contributor}
+                        layout="compact"
+                        breakdownFormat={breakdownFormat}
+                        filterMode={filterMode}
+                    />
+                ))}
+                {partitioned.inactive.map(contributor => (
+                    <ContributorRow
+                        key={contributor.id}
+                        contributor={contributor}
+                        layout="compact"
+                        breakdownFormat={breakdownFormat}
+                        filterMode={filterMode}
+                    />
+                ))}
+            </>
+        );
+    }
+
+    return (
+        <>
+            {partitioned.active.map(contributor => (
+                <ContributorRow
+                    key={contributor.id}
+                    contributor={contributor}
+                    layout="ledger"
+                    breakdownFormat={breakdownFormat}
+                    filterMode={filterMode}
+                />
+            ))}
+            {partitioned.inactive.length > 0 && (
+                <>
+                    {partitioned.active.length > 0 && (
+                        <Box
+                            flex={false}
+                            margin={{ top: 'xsmall' }}
+                            pad={{ top: 'xsmall', bottom: '2px' }}
+                            border={{ side: 'top', color: 'grey-1' }}
+                            data-breakdown-inactive-divider
+                        >
+                            <Text size="xsmall" color="accent-2" weight={500}>
+                                Not active ({partitioned.inactive.length})
+                            </Text>
+                        </Box>
+                    )}
+                    {partitioned.inactiveBySystem.map(systemGroup => {
+                        if (systemGroup.contributors.length === 1) {
+                            const single = systemGroup.contributors[0];
+                            return (
+                                <ContributorRow
+                                    key={single.id}
+                                    contributor={single}
+                                    layout="ledger"
+                                    breakdownFormat={breakdownFormat}
+                                    filterMode={filterMode}
+                                />
+                            );
+                        }
+                        return (
+                            <Box
+                                key={systemGroup.systemLabel}
+                                flex={false}
+                                gap="xxsmall"
+                                margin={{ vertical: '2px' }}
+                                data-breakdown-system-group={systemGroup.systemLabel}
+                            >
+                                <Text size="xsmall" color="accent-2" weight={500} style={{ opacity: 0.85 }}>
+                                    {systemGroup.systemLabel} ({systemGroup.contributors.length})
+                                </Text>
+                                <Box
+                                    flex={false}
+                                    gap="xxsmall"
+                                    margin={{ left: 'xxsmall' }}
+                                    pad={{ left: 'small' }}
+                                    border={{ side: 'left', color: 'grey-1' }}
+                                >
+                                    {systemGroup.contributors.map(contributor => (
+                                        <ContributorRow
+                                            key={contributor.id}
+                                            contributor={contributor}
+                                            layout="ledger"
+                                            breakdownFormat={breakdownFormat}
+                                            filterMode={filterMode}
+                                            labelOverride={stripRedundantSystemPrefix(contributor.label, systemGroup.systemLabel)}
+                                        />
+                                    ))}
+                                </Box>
+                            </Box>
+                        );
+                    })}
+                </>
+            )}
+        </>
     );
 }
 
@@ -348,18 +464,17 @@ function BreakdownSections({
     const visibleGroups = groups
         .map(group => ({
             ...group,
-            visibleContributors: filterAndSortContributors(group.contributors, filterMode, searchQuery, group.preserveOrder),
+            visibleContributors: filterContributors(group.contributors, filterMode, searchQuery),
         }))
         .filter(group => group.visibleContributors.length > 0);
 
     const visibleExtraSections = (extraSections ?? [])
         .map(section => ({
             ...section,
-            visibleContributors: filterAndSortContributors(
+            visibleContributors: filterContributors(
                 flattenTransparentContributors(section.contributors),
                 filterMode,
                 searchQuery,
-                section.preserveOrder ?? false,
             ),
         }))
         .filter(section => section.visibleContributors.length > 0);
@@ -388,15 +503,13 @@ function BreakdownSections({
                     ) : (
                         <Text size="xsmall" weight="bold">{group.label}</Text>
                     )}
-                    {group.visibleContributors.map(contributor => (
-                        <ContributorRow
-                            key={contributor.id}
-                            contributor={contributor}
-                            layout={layout}
-                            breakdownFormat={breakdownFormat}
-                            filterMode={filterMode}
-                        />
-                    ))}
+                    <ContributorList
+                        contributors={group.visibleContributors}
+                        preserveOrder={group.preserveOrder}
+                        breakdownFormat={breakdownFormat}
+                        filterMode={filterMode}
+                        layout={layout}
+                    />
                 </Box>
             ))}
             {visibleExtraSections.map(section => (
@@ -408,15 +521,13 @@ function BreakdownSections({
                     border={layout === 'compact' ? { side: 'top', color: 'grey-1' } : { side: 'bottom', color: 'grey-1' }}
                 >
                     <Text size={layout === 'ledger' ? 'small' : 'xsmall'} weight="bold">{section.heading}</Text>
-                    {section.visibleContributors.map(contributor => (
-                        <ContributorRow
-                            key={contributor.id}
-                            contributor={contributor}
-                            layout={layout}
-                            breakdownFormat={breakdownFormat}
-                            filterMode={filterMode}
-                        />
-                    ))}
+                    <ContributorList
+                        contributors={section.visibleContributors}
+                        preserveOrder={section.preserveOrder ?? false}
+                        breakdownFormat={breakdownFormat}
+                        filterMode={filterMode}
+                        layout={layout}
+                    />
                 </Box>
             ))}
         </Box>
@@ -513,15 +624,14 @@ export default function BreakdownDisplay({
     const visibleDialogRowCount = useMemo(() => {
         let count = 0;
         for (const group of displayGroups) {
-            count += filterAndSortContributors(group.contributors, filterMode, searchQuery, group.preserveOrder).length;
+            count += filterContributors(group.contributors, filterMode, searchQuery).length;
         }
         if (extraSections) {
             for (const section of extraSections) {
-                count += filterAndSortContributors(
+                count += filterContributors(
                     flattenTransparentContributors(section.contributors),
                     filterMode,
                     searchQuery,
-                    section.preserveOrder ?? false,
                 ).length;
             }
         }
@@ -755,7 +865,7 @@ export default function BreakdownDisplay({
                             flex={false}
                         >
                             <Text size="xsmall" color="accent-2">
-                                Showing {visibleDialogRowCount} of {counts.totalCount} sources · Sorted by largest contribution
+                                Showing {visibleDialogRowCount} of {counts.totalCount} sources · {filterMode === 'active' ? 'Sorted by contribution' : 'Active by contribution, inactive by system'}
                             </Text>
                             {canScrollDown && (
                                 <Text size="xsmall" color="brand" data-breakdown-scroll-cue>

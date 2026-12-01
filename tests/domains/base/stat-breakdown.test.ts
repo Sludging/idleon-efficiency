@@ -5,10 +5,13 @@ import {
     evaluateStatBreakdown,
     flatContributor,
     flattenTransparentContributors,
+    getContributorSystemLabel,
     groupBreakdownForDisplay,
     multiplierContributor,
     multiplyContributors,
+    partitionContributorsForDisplay,
     percentContributor,
+    stripRedundantSystemPrefix,
     sumContributors,
     type ContributionPool,
 } from '../../../data/domain/base/statBreakdown';
@@ -199,5 +202,69 @@ describe('StatBreakdown primitive', () => {
         expect(multGroup.contributors.map(c => c.id)).toEqual(['m1', 'm2', 'm3']);
         expect(multGroup.activeCount).toBe(2);
         expect(multGroup.combinedValue).toBeCloseTo(3, 12);
+    });
+
+    it('sorts active contributors by contribution descending and groups inactive contributors by system', () => {
+        const contributors = [
+            percentContributor('active.small', 'Arcade — Drop Rate', 2, { sourceDomain: 'arcade' }),
+            percentContributor('active.big', 'Shrine — Clover Shrine', 36, { sourceDomain: 'shrines' }),
+            percentContributor('inactive.card.equipped', 'Cards — Equipped Drop Rate', 0, { sourceDomain: 'cards' }),
+            percentContributor('inactive.comp.slug', 'Companion — Lucky Slug', 0, { sourceDomain: 'companions', potentialValue: 15 }),
+            percentContributor('inactive.card.luck', 'Card — Luckulyte', 0, { sourceDomain: 'cards', cap: 25 }),
+            percentContributor('inactive.card.cave', 'Cards — Ancient Golem & Crystal Glunko', 0, { sourceDomain: 'cards', cap: 100 }),
+            percentContributor('inactive.comp.clammie', 'Companion — Clammie', 0, { sourceDomain: 'companions', potentialValue: 100 }),
+            percentContributor('inactive.card.set', 'Card Set — Bosses n Nightmares', 0, { sourceDomain: 'cards' }),
+            percentContributor('inactive.sigil', 'Alchemy Sigil — Trove', 0, { sourceDomain: 'sigils', potentialValue: 10 }),
+            percentContributor('inactive.equipSet', 'Equipment Set — Efaunt', 0, { sourceDomain: 'equipmentSets', potentialValue: 25 }),
+            percentContributor('inactive.equip', 'Equipment — Drop Chance', 0, { sourceDomain: 'equipment' }),
+        ];
+
+        const partitioned = partitionContributorsForDisplay(contributors, false);
+
+        expect(partitioned.active.map(c => c.id)).toEqual(['active.big', 'active.small']);
+        expect(partitioned.inactiveBySystem.map(g => g.systemLabel)).toEqual([
+            'Alchemy',
+            'Cards',
+            'Companions',
+            'Equipment',
+        ]);
+        expect(partitioned.inactiveBySystem[1].contributors.map(c => c.id)).toEqual([
+            'inactive.card.cave',
+            'inactive.card.luck',
+            'inactive.card.set',
+            'inactive.card.equipped',
+        ]);
+        expect(partitioned.inactiveBySystem[2].contributors.map(c => c.id)).toEqual([
+            'inactive.comp.clammie',
+            'inactive.comp.slug',
+        ]);
+        expect(partitioned.inactiveBySystem[3].contributors.map(c => c.id)).toEqual([
+            'inactive.equipSet',
+            'inactive.equip',
+        ]);
+    });
+
+    it('preserves natural order when preserveOrder is true and strips only redundant system prefixes', () => {
+        const items = [
+            flatContributor('k1', 'Kitchen #1', 0, { sourceDomain: 'cooking', active: false }),
+            flatContributor('k2', 'Kitchen #2', 10, { sourceDomain: 'cooking', active: true }),
+            flatContributor('k3', 'Kitchen #3', 0, { sourceDomain: 'cooking', active: false }),
+        ];
+
+        const partitioned = partitionContributorsForDisplay(items, true);
+        expect(partitioned.active.map(c => c.id)).toEqual(['k2']);
+        expect(partitioned.inactive.map(c => c.id)).toEqual(['k1', 'k3']);
+        expect(partitioned.inactiveBySystem).toHaveLength(2);
+
+        expect(getContributorSystemLabel(percentContributor('x', 'Custom System — Foo', 0))).toBe('Custom System');
+        expect(stripRedundantSystemPrefix('Card — Luckulyte', 'Cards')).toBe('Luckulyte');
+        expect(stripRedundantSystemPrefix('Cards — Equipped Drop Rate', 'Cards')).toBe('Equipped Drop Rate');
+        expect(stripRedundantSystemPrefix('Card Set — Bosses n Nightmares', 'Cards')).toBe('Card Set — Bosses n Nightmares');
+        expect(stripRedundantSystemPrefix('Equipment Set — Efaunt', 'Equipment')).toBe('Equipment Set — Efaunt');
+        expect(stripRedundantSystemPrefix('Equipment — Drop Chance', 'Equipment')).toBe('Drop Chance');
+        expect(stripRedundantSystemPrefix('Star Talent — Boss Battle Spillover', 'Talents')).toBe('Star Talent — Boss Battle Spillover');
+        expect(stripRedundantSystemPrefix('Talent — Robbinghood', 'Talents')).toBe('Robbinghood');
+        expect(stripRedundantSystemPrefix('Farming Exotic Market — POMMELION SEED', 'Farming')).toBe('Exotic Market — POMMELION SEED');
+        expect(stripRedundantSystemPrefix('Sneaking Pristine Charm — Glimmer', 'Sneaking')).toBe('Pristine Charm — Glimmer');
     });
 });

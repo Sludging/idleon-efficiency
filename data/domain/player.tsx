@@ -572,7 +572,7 @@ export class Player {
                             sourceDomain: 'lab',
                             potentialValue: meta?.labBonusPotential !== undefined && meta.labBonusPotential > 0 ? 1 + meta.labBonusPotential / 100 : undefined,
                         }),
-                        multiplierContributor('monsterCash.sneaking.pristine', `Pristine Charm — ${meta?.pristineCharmName ?? 'Monster Cash'}`, 1 + pristineBonus / 100, {
+                        multiplierContributor('monsterCash.sneaking.pristine', `Sneaking Pristine Charm — ${meta?.pristineCharmName ?? 'Monster Cash'}`, 1 + pristineBonus / 100, {
                             sourceDomain: 'sneaking',
                             potentialValue: meta?.pristineCharmPotential !== undefined && meta.pristineCharmPotential > 0 ? 1 + meta.pristineCharmPotential / 100 : undefined,
                         }),
@@ -813,7 +813,7 @@ export class Player {
                             active: achievement153 > 0,
                             maxed: achievement153 > 0,
                         }),
-                        percentContributor('buildSpeed.construction.mastery', 'Rift — Construction Mastery', constructionMasteryBonus, { sourceDomain: 'construction' }),
+                        percentContributor('buildSpeed.construction.mastery', 'Rift — Construction Mastery', constructionMasteryBonus, { sourceDomain: 'rift' }),
                         percentContributor('buildSpeed.alchemy.vialEquinoxFish', 'Alchemy Vial — Shinyfin Stew', vialBonusContspd, { sourceDomain: 'alchemy' }),
                         percentContributor('buildSpeed.arcade', 'Arcade — Build Speed', arcadeBonus44, { sourceDomain: 'arcade' }),
                         percentContributor('buildSpeed.votes', 'Weekly Ballot — Build Speed', votingBonus18, { sourceDomain: 'votes' }),

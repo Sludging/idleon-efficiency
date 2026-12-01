@@ -378,3 +378,184 @@ export function groupBreakdownForDisplay(
 
     return result;
 }
+
+const SOURCE_SYSTEM_LABELS: Readonly<Record<string, string>> = {
+    achievements: 'Achievements',
+    alchemy: 'Alchemy',
+    arcade: 'Arcade',
+    breeding: 'Breeding',
+    bribes: 'Bribes',
+    bubba: 'Bubba',
+    cards: 'Cards',
+    collider: 'Atom Collider',
+    companions: 'Companions',
+    construction: 'Construction',
+    cooking: 'Cooking',
+    dungeons: 'Dungeons',
+    emperor: 'Emperor Showdown',
+    equinox: 'Equinox',
+    equipment: 'Equipment',
+    equipmentSets: 'Equipment',
+    family: 'Family',
+    farming: 'Farming',
+    friends: 'Friends',
+    gaming: 'Gaming',
+    gemShop: 'Gem Shop',
+    goldenFood: 'Golden Food',
+    grimoire: 'Grimoire',
+    guild: 'Guild',
+    hole: 'Hole',
+    jellyOperator: 'Jelly Operator',
+    lab: 'Lab',
+    legendTalents: 'Legend Talents',
+    menagerie: 'Menagerie',
+    minehead: 'Minehead',
+    orion: 'Orion Owl',
+    playerStats: 'Player Stats',
+    postOffice: 'Post Office',
+    prayers: 'Prayers',
+    research: 'Research Grid',
+    rift: 'Rift',
+    royalArmory: 'Royal Armory',
+    sailing: 'Sailing',
+    shrines: 'Shrines',
+    sigils: 'Alchemy',
+    sneaking: 'Sneaking',
+    spelunking: 'Spelunking',
+    stamps: 'Stamps',
+    starSigns: 'Star Signs',
+    summoning: 'Summoning',
+    sushi: 'Sushi Station',
+    talents: 'Talents',
+    tome: 'Tome',
+    upgradeVault: 'Upgrade Vault',
+    votes: 'Weekly Ballot',
+    worship: 'Worship',
+};
+
+const STRIPPABLE_SYSTEM_PREFIXES: Readonly<Record<string, readonly string[]>> = {
+    Achievements: ['Achievements — ', 'Achievement — '],
+    Alchemy: ['Alchemy — ', 'Alchemy '],
+    Cards: ['Cards — ', 'Card — '],
+    Companions: ['Companions — ', 'Companion — '],
+    Cooking: ['Cooking — ', 'Cooking '],
+    Equipment: ['Equipment — '],
+    Equinox: ['Equinox — ', 'Equinox '],
+    Farming: ['Farming — ', 'Farming '],
+    Hole: ['Hole — ', 'Hole '],
+    Lab: ['Lab — ', 'Lab '],
+    Minehead: ['Minehead — '],
+    Sneaking: ['Sneaking — ', 'Sneaking '],
+    Stamps: ['Stamps — ', 'Stamp — '],
+    Talents: ['Talents — ', 'Talent — '],
+};
+
+/** Resolves a contributor's player-facing game system name for consistent inactive grouping. */
+export function getContributorSystemLabel(contributor: BreakdownContributor): string {
+    if (contributor.sourceDomain && SOURCE_SYSTEM_LABELS[contributor.sourceDomain]) {
+        return SOURCE_SYSTEM_LABELS[contributor.sourceDomain];
+    }
+    const separatorIndex = contributor.label.indexOf(' — ');
+    if (separatorIndex > 0) {
+        return contributor.label.slice(0, separatorIndex).trim();
+    }
+    return 'Other';
+}
+
+/**
+ * Strips a redundant leading system name when a contributor is already rendered inside
+ * a multi-item system sub-group (e.g. "Card — Luckulyte" under "Cards (7)" -> "Luckulyte"),
+ * while keeping meaningful sub-system distinctions like "Card Set — ..." or "Star Talent — ...".
+ */
+export function stripRedundantSystemPrefix(label: string, systemLabel: string): string {
+    const customPrefixes = STRIPPABLE_SYSTEM_PREFIXES[systemLabel];
+    if (customPrefixes) {
+        for (const prefix of customPrefixes) {
+            if (label.startsWith(prefix) && label.length > prefix.length) {
+                return label.slice(prefix.length);
+            }
+        }
+        return label;
+    }
+
+    const exactPrefix = `${systemLabel} — `;
+    if (label.startsWith(exactPrefix) && label.length > exactPrefix.length) {
+        return label.slice(exactPrefix.length);
+    }
+    return label;
+}
+
+export interface InactiveSystemGroup {
+    readonly systemLabel: string;
+    readonly contributors: readonly BreakdownContributor[];
+}
+
+export interface PartitionedDisplayContributors {
+    readonly active: readonly BreakdownContributor[];
+    readonly inactive: readonly BreakdownContributor[];
+    readonly inactiveBySystem: readonly InactiveSystemGroup[];
+}
+
+/**
+ * Orders contributors consistently across breakdowns:
+ * - When `preserveOrder` is true: keeps natural/index order.
+ * - Otherwise:
+ *   1. Active contributors sorted by largest current contribution descending (tie-break A–Z).
+ *   2. Inactive contributors grouped by game system A–Z, and within each system sorted by
+ *      largest known potential/cap descending (tie-break A–Z).
+ */
+export function partitionContributorsForDisplay(
+    contributors: readonly BreakdownContributor[],
+    preserveOrder: boolean,
+): PartitionedDisplayContributors {
+    const active = contributors.filter(c => c.active);
+    const inactive = contributors.filter(c => !c.active);
+
+    const sortedActive = preserveOrder
+        ? active
+        : [...active].sort((left, right) => {
+            if (right.currentValue !== left.currentValue) {
+                return right.currentValue - left.currentValue;
+            }
+            return left.label.localeCompare(right.label);
+        });
+
+    const knownGain = (contributor: BreakdownContributor): number =>
+        contributor.potentialValue ?? contributor.cap ?? Number.NEGATIVE_INFINITY;
+
+    const sortedInactive = preserveOrder
+        ? inactive
+        : [...inactive].sort((left, right) => {
+            const leftSystem = getContributorSystemLabel(left);
+            const rightSystem = getContributorSystemLabel(right);
+            const systemDiff = leftSystem.localeCompare(rightSystem);
+            if (systemDiff !== 0) {
+                return systemDiff;
+            }
+            const leftGain = knownGain(left);
+            const rightGain = knownGain(right);
+            if (leftGain !== rightGain) {
+                return rightGain - leftGain;
+            }
+            const leftDisplay = stripRedundantSystemPrefix(left.label, leftSystem);
+            const rightDisplay = stripRedundantSystemPrefix(right.label, rightSystem);
+            return leftDisplay.localeCompare(rightDisplay);
+        });
+
+    const inactiveBySystem: { systemLabel: string; contributors: BreakdownContributor[] }[] = [];
+    for (const contributor of sortedInactive) {
+        const systemLabel = getContributorSystemLabel(contributor);
+        const lastGroup = inactiveBySystem[inactiveBySystem.length - 1];
+        if (!preserveOrder && lastGroup && lastGroup.systemLabel === systemLabel) {
+            lastGroup.contributors.push(contributor);
+        } else {
+            inactiveBySystem.push({ systemLabel, contributors: [contributor] });
+        }
+    }
+
+    return {
+        active: sortedActive,
+        inactive: sortedInactive,
+        inactiveBySystem,
+    };
+}
