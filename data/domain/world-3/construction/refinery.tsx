@@ -103,6 +103,7 @@ export class SaltStatus {
     maxSafeRank: number | null = null
     fuelTimeSeconds: number | null = null
     storedFuelInsufficient: boolean = false
+    nextCycleFuelInsufficient: boolean = false
     storedSaltQuantity: number = 0
     fuelInputs: RefineryFuelInput[] = []
     private powerBonus: number = 0;
@@ -199,6 +200,9 @@ export class SaltStatus {
         this.storedSaltQuantity = quantity(name);
         this.storedFuelInsufficient = this.unlocked && this.baseCost.some(cost =>
             quantity(cost.item) < cost.quantity * this.getCostMulti(cost.item.includes("Refinery"), saltMeritApplies) * cycles
+        );
+        this.nextCycleFuelInsufficient = this.unlocked && cycles > 0 && this.baseCost.some(cost =>
+            quantity(cost.item) < cost.quantity * this.getCostMulti(cost.item.includes("Refinery"), saltMeritApplies)
         );
         this.fuelTimeSeconds = null;
         const netUse = new Map<string, number>();

@@ -141,6 +141,7 @@ export class Library {
 
     secondsToNextCheckout: number = -1;
     secondsToMaxCheckout: number = -1;
+    calculatedAtMs: number = 0;
 
     gamingCheckoutBoost: number = 0;
 
@@ -421,6 +422,7 @@ export const updateConstruction = (data: Map<string, any>) => {
     }
     construction.library.secondsToNextCheckout = construction.library.getTimeTillNextCheckout() - timeSinceCheck;
     construction.library.secondsToMaxCheckout = construction.library.getTimeTillMaxCheckout() - timeSinceCheck;
+    construction.library.calculatedAtMs = time.getTime();
 
     return construction;
 }

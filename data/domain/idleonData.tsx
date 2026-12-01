@@ -482,7 +482,6 @@ const postPostProcessingMap: Record<string, Function> = {
     "tesseractEfficiency": (doc: Cloudsave, accountData: Map<string, any>) => updateTesseractEfficiency(accountData),
     "coralReefDailyGains": (doc: Cloudsave, accountData: Map<string, any>) => updateCoralReefDailyGain(accountData),
     "nonDepositedZenithClusters": (doc: Cloudsave, accountData: Map<string, any>) => updateNonDepositedZenithClusters(accountData),
-    "alerts": (doc: Cloudsave, accountData: Map<string, any>) => updateAlerts(accountData),
     "royalArmoryLate": (doc: Cloudsave, accountData: Map<string, any>) => updateRoyalArmoryLateInputs(accountData),
     // Shared ninja inputs need settled account Star Signs and final talent, statue, ballot, and Land Rank bonuses.
     "sneakingNinjas": (_doc: Cloudsave, accountData: Map<string, unknown>) => updateSneakingNinjas(accountData),
@@ -522,6 +521,8 @@ const postPostProcessingMap: Record<string, Function> = {
         updateAlchemyBrewing(accountData);
         return updateAlchemyLiquids(accountData);
     },
+    // Alerts evaluate after all late display and calculation updaters finish.
+    "alerts": (_doc: Cloudsave, accountData: Map<string, any>) => updateAlerts(accountData),
 }
 
 export const updateIdleonData = (accountData: Map<string, any>, data: Cloudsave, charNames: string[], companions: CompanionState[], serverVars: Record<string, any>, isStatic: boolean = false) => {

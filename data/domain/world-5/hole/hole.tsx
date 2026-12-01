@@ -1081,7 +1081,11 @@ export class MonumentUnlock {
  }
 }
 
+const MONUMENT_CAVERN_INDEXES = [3, 9, 12] as const;
+
 export class Monument {
+ cavernUnlocked: boolean = false;
+ readonly cavernIndex: number;
  hours: number = 0;
  bonuses: MonumentBonus[] = [];
  unlocks: MonumentUnlock[] = [];
@@ -1098,6 +1102,7 @@ export class Monument {
   public bonusesData: MonumentBonusModel[],
   public unlocksData: MonumentUnlockModel[],
  ) {
+  this.cavernIndex = MONUMENT_CAVERN_INDEXES[index] ?? 3;
   this.bonuses = bonusesData.map(bonus => new MonumentBonus(bonus.index, bonus, index));
   this.unlocks = unlocksData.map(unlock => new MonumentUnlock(unlock.index, unlock, index));
  }
@@ -1323,6 +1328,7 @@ export class BellBonus {
 }
 
 export class Bell {
+ unlocked: boolean = false;
  improvements: BellImprovement[] = [];
  bonuses: BellBonus[] = [];
  modeNames = ["Ringing", "Pinging", "Cleaning", "Renewing"];
@@ -1651,6 +1657,7 @@ export interface HarpAssignedStringContext {
 }
 
 export class Harp {
+ unlocked: boolean = false;
  notes: { name: string; index: number; current: number; accessible: boolean }[] = [];
  strings: HarpString[] = [];
  stringCount: number = 0;
@@ -1958,6 +1965,7 @@ export class Hole extends Domain {
  playerLocationData: number[] = []
 
  // Processed
+ cavernsOwned: number = 0;
  villagers!: Villager[];
  majiks!: Majiks;
  schematics!: Schematic[];
@@ -2402,6 +2410,7 @@ export class Hole extends Domain {
   hole.villagerBundleBonus = Number(bundles?.bun_u ?? 0);
   hole.playerLocationData = [...holeData[0]];
   hole.villagers.forEach(villager => villager.parse(holeData));
+  hole.cavernsOwned = Math.min(hole.studies.length, hole.villagers[VillagerIndex.Polonai]?.level ?? 0);
   hole.studies.forEach(study => study.parse(holeData, optionListAccount));
   hole.savedStudyLevelsForMeasurements = Array.from({ length: hole.studies.length },
    (_, index) => Number(holeData[26][index] ?? 0));
@@ -2439,13 +2448,18 @@ export class Hole extends Domain {
 
   hole.cove.parse(optionListAccount);
   hole.monuments.parse(holeData, optionListAccount);
+  Object.values(hole.monuments.monuments).forEach(monument => {
+   monument.cavernUnlocked = monument.cavernIndex < hole.cavernsOwned;
+  });
 
   hole.bell.parse(holeData, savedHoleData[11]?.[19] ?? null);
+  hole.bell.unlocked = hole.cavernsOwned >= 5;
 
   hole.resourceCavrens.parse(holeData, optionListAccount, hole.playerLocationData);
 
   hole.well.parse(hole, holeData);
   hole.harp.parse(holeData, savedHoleData[11]?.[21] ?? null, savedHoleData[20] ?? []);
+  hole.harp.unlocked = hole.cavernsOwned >= 6;
 
   hole.dawgDen.parse(holeData);
   hole.grotto.parse(holeData);
@@ -2455,6 +2469,7 @@ export class Hole extends Domain {
   hole.gambit.parse(holeData[11]);
 
   hole.jar.parse(holeData, (data.get("Jars") as number[][] | undefined) ?? null);
+  hole.jar.unlocked = hole.cavernsOwned >= 11;
  }
 }
 

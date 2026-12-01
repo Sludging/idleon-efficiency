@@ -239,6 +239,8 @@ export function normalizeAccountPreferences(raw: unknown): AccountPreferences {
         }
         if (candidate.alerts.thresholds && typeof candidate.alerts.thresholds === 'object') {
             for (const [ruleId, value] of Object.entries(candidate.alerts.thresholds)) {
+                // Discard legacy plot-count threshold key superseded by `global.farming.crops-ready:minOgLevel`.
+                if (ruleId === 'global.farming.crops-ready') continue;
                 if (typeof value === 'number' && Number.isFinite(value)) {
                     alerts.thresholds[ruleId] = value;
                 }

@@ -134,6 +134,7 @@ export interface JarProducerAssignment {
 }
 
 export class Jar {
+    unlocked: boolean = false;
     rupieValue: number = 0;
     jarTypes: JarType[] = [];
     jarBonuses: JarBonus[] = [];
