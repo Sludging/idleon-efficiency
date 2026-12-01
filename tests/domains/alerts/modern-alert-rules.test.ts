@@ -676,9 +676,11 @@ describe('Bet 3 extended alert rules and progression defaults', () => {
                     summoningDoublersAvailable: 3,
                 },
                 royalArmory: {
-                    builtOutpostCount: 1,
+                    builtOutpostCount: 2,
                     mapStates: new Map([
-                        [1, { mapId: 1, isOutpost: () => true, linkDetails: [{ exhausted: true }, { exhausted: false }] }],
+                        [1, { mapId: 1, isOutpost: () => true, linkDetails: [{ exhausted: true, alternatives: [{}] }, { exhausted: false, alternatives: [] }] }],
+                        // Exhausted link with no active alternatives in range should NOT alert
+                        [2, { mapId: 2, isOutpost: () => true, linkDetails: [{ exhausted: true, alternatives: [] }, { exhausted: false, alternatives: [] }] }],
                     ]),
                 },
             });
@@ -874,7 +876,7 @@ describe('Bet 3 extended alert rules and progression defaults', () => {
                     rank: 2,
                     lumiBalance: 500,
                     unlocks: [{ owned: true }],
-                    missions: [{ index: 0, ready: true, progress: 100, currentRequirement: 100, data: { description: 'Catch 100 jellyfish' } }],
+                    missions: [{ index: 0, ready: true, progress: 100, currentRequirement: 100, data: { description: 'Catch { jellyfish' } }],
                     getResourceBalances: () => ({
                         blackStarsOwned: 2,
                         blackStarsAvailable: 1,
@@ -905,6 +907,7 @@ describe('Bet 3 extended alert rules and progression defaults', () => {
             expect(result.readyAlerts.find(a => a.ruleId === 'global.sushi.knowledge-ready')?.count).toBe(1);
             expect(result.readyAlerts.find(a => a.ruleId === 'global.sushi.knowledge-ready')?.text).toContain('Bonus tab');
             expect(result.readyAlerts.find(a => a.ruleId === 'global.menagerie.missions-ready')?.count).toBe(1);
+            expect(result.readyAlerts.find(a => a.ruleId === 'global.menagerie.missions-ready')?.breakdown?.[0].label).toBe('Catch 100 jellyfish');
             expect(result.readyAlerts.find(a => a.ruleId === 'global.menagerie.unplaced-resources')?.count).toBe(5);
             expect(result.readyAlerts.filter(a => a.ruleId === 'global.clamworks.ready')).toHaveLength(1);
 
@@ -1165,6 +1168,10 @@ describe('Bet 3 extended alert rules and progression defaults', () => {
             expect(describeMutedAlertKey('global.refinery.salt-rank-up:Refinery1', data, [player as any])).toEqual({
                 primary: 'Refinery salt ready to rank up',
                 secondary: 'Redox Salts',
+            });
+            expect(describeMutedAlertKey('global.refinery.salt-rank-up:Refinery7', data, [player as any])).toEqual({
+                primary: 'Refinery salt ready to rank up',
+                secondary: 'Crosslink Salt',
             });
         });
     });

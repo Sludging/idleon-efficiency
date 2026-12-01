@@ -832,14 +832,14 @@ export const MODERN_WORLD_ALERT_RULES: readonly AlertRule[] = [
             const exhaustedOutposts = Array.from(armory.mapStates.values()).filter(
                 mapState => typeof mapState.isOutpost === 'function'
                     && mapState.isOutpost()
-                    && mapState.linkDetails.some(detail => detail.exhausted),
+                    && mapState.linkDetails.some(detail => detail.exhausted && detail.alternatives.length > 0),
             );
             if (exhaustedOutposts.length === 0) return [];
 
             const breakdown: AlertBreakdownItem[] = exhaustedOutposts.slice(0, 8).map(outpost => {
                 const mapName = MapInfo[outpost.mapId]?.data?.map?.name ?? `Map ${outpost.mapId}`;
                 const exhaustedCount = outpost.isOutpost()
-                    ? outpost.linkDetails.filter(detail => detail.exhausted).length
+                    ? outpost.linkDetails.filter(detail => detail.exhausted && detail.alternatives.length > 0).length
                     : 1;
                 return {
                     label: mapName,
@@ -1360,11 +1360,17 @@ export const MODERN_WORLD_ALERT_RULES: readonly AlertRule[] = [
             const readyMissions = menagerie.missions.filter(mission => mission.ready);
             if (readyMissions.length === 0) return [];
 
-            const breakdown: AlertBreakdownItem[] = readyMissions.map(mission => ({
-                label: mission.data?.description || `Mission #${mission.index + 1}`,
-                detail: `${notateNumber(mission.progress, 'Small')} / ${notateNumber(mission.currentRequirement, 'Small')}`,
-                icon: typeof mission.getImageData === 'function' ? sizedIcon(mission.getImageData(), 24) : undefined,
-            }));
+            const breakdown: AlertBreakdownItem[] = readyMissions.map(mission => {
+                const formattedRequirement = notateNumber(mission.currentRequirement, 'Small');
+                const label = mission.data?.description
+                    ? mission.data.description.replace(/\{/g, formattedRequirement)
+                    : `Mission #${mission.index + 1}`;
+                return {
+                    label,
+                    detail: `${notateNumber(mission.progress, 'Small')} / ${formattedRequirement}`,
+                    icon: typeof mission.getImageData === 'function' ? sizedIcon(mission.getImageData(), 24) : undefined,
+                };
+            });
 
             return [{
                 id: 'global.menagerie.missions-ready',

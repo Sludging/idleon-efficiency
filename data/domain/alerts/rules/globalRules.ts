@@ -62,6 +62,9 @@ export const SALT_DISPLAY_NAMES: Readonly<Record<string, string>> = {
     Refinery4: 'Dioxide Synthesis',
     Refinery5: 'Purple Salt',
     Refinery6: 'Nullo Salt',
+    Refinery7: 'Crosslink Salt',
+    Refinery8: 'Propagated Salt',
+    Refinery9: 'Anionic Salt',
 };
 
 export const GLOBAL_ALERT_RULES: readonly AlertRule[] = [
