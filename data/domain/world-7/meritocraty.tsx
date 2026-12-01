@@ -65,8 +65,15 @@ export class Meritocraty extends Domain {
         // qualifies the account. Missing portal data is not evidence of an unlock.
         meritocraty.haveReachedW7 = false;
         for (let playerIndex = 0; playerIndex < charCount; playerIndex++) {
-            const killsLeft = (data.get(`KLA_${playerIndex}`) as number[][] | undefined)?.[250]?.[0];
-            if (killsLeft !== undefined && killsLeft <= 0) {
+            const killsLeft = (data.get(`KLA_${playerIndex}`) as unknown[][] | undefined)?.[250]?.[0];
+            if (
+                killsLeft !== null
+                && killsLeft !== undefined
+                && killsLeft !== ''
+                && typeof killsLeft !== 'boolean'
+                && Number.isFinite(Number(killsLeft))
+                && Number(killsLeft) <= 0
+            ) {
                 meritocraty.haveReachedW7 = true;
                 break;
             }

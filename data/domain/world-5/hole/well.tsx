@@ -42,6 +42,7 @@ export class Well {
     opalAffordable: boolean = false;
     expansionLevel: number = 0;
     expansionUpgradeOwned: boolean = false;
+    expandWhenFull: boolean = false;
 
     constructor() {
         this.sediments = initSedimentRepo().map(sediment => new WellSediment(sediment.index, sediment.data));
@@ -75,6 +76,7 @@ export class Well {
 
         this.expansionLevel = Number(expansionLevel);
         this.expansionUpgradeOwned = expansionUpgrade.unlocked;
+        this.expandWhenFull = Number(holeData[11]?.[10] ?? 0) === 1;
         this.opalCost = Well.getOpalCost(this.expansionLevel);
         this.opalAffordable = Number(opalStock) >= this.opalCost;
 

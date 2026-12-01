@@ -27,6 +27,7 @@ function makePlayer(overrides: Record<string, any> = {}) {
         getCurrentCooldown: (skillIndex: number) => overrides.cooldowns?.[skillIndex] ?? 999,
         activePrayers: overrides.activePrayers ?? [],
         afkFor: overrides.afkFor ?? 0,
+        gear: overrides.gear ?? { equipment: [], tools: [], food: [] },
         getClassImageData: () => ({ location: 'ClassIcons1', width: 36, height: 36 }),
     };
 }
@@ -97,7 +98,7 @@ describe('Modular Alerts rule registry', () => {
     });
 
     describe('Player alert rules', () => {
-        it('player.card-set.suboptimal triggers for suboptimal fighting/lab/skilling and skips optimal sets', () => {
+        it('player.card-set.suboptimal triggers for suboptimal fighting/lab/skilling, skips optimal sets, and suppresses when no card set is unlocked', () => {
             const bad = evaluateAlerts(makeAccountData({
                 players: [
                     makePlayer({ playerID: 0, activity: Activity.Fighting, cardSetBonusIds: [] }),
@@ -115,31 +116,29 @@ describe('Modular Alerts rule registry', () => {
                 ],
             }));
             expect(good.allAlerts.filter(a => a.ruleId === 'player.card-set.suboptimal')).toHaveLength(0);
+
+            const noSetUnlocked = evaluateAlerts(makeAccountData({
+                players: [
+                    makePlayer({
+                        playerID: 0,
+                        activity: Activity.Fighting,
+                        cardInfo: {
+                            cardSet: { id: -1, text: "You don't have one equipped!", bonus: 0 },
+                            getBonusForId: () => 0,
+                            getCardSetText: () => '',
+                            getCardSetIcon: () => '',
+                            equippedCards: [],
+                        },
+                    }),
+                ],
+            }).set('cards', [{ count: 0 }]));
+            expect(noSetUnlocked.allAlerts.filter(a => a.ruleId === 'player.card-set.suboptimal')).toHaveLength(0);
         });
 
-        it('player.divinity.arctis-in-lab emits AlertType.DivinityGodBad (regression fix) and respects Doot', () => {
-            const baseOverrides = {
-                players: [makePlayer({
-                    playerID: 0,
-                    activity: Activity.Lab,
-                    cardSetBonusIds: [2],
-                    skillsEntries: [[SkillsIndex.Divinity, { level: 10 }]],
-                })],
-                divinity: {
-                    playerInfo: [{ active: false, style: { name: 'TranQi' }, gods: [{ data: { name: 'Arctis' } }] }],
-                },
-            };
-
-            const withoutDoot = evaluateAlerts(makeAccountData(baseOverrides));
-            const arctisAlerts = withoutDoot.allAlerts.filter(a => a.ruleId === 'player.divinity.arctis-in-lab');
-            expect(arctisAlerts).toHaveLength(1);
-            expect(arctisAlerts[0].type).toBe(AlertType.DivinityGodBad);
-
-            const withDoot = evaluateAlerts(makeAccountData({
-                ...baseOverrides,
-                companions: [{ id: 0, owned: true }],
-            }));
-            expect(withDoot.allAlerts.filter(a => a.ruleId === 'player.divinity.arctis-in-lab')).toHaveLength(0);
+        it('player.divinity.arctis-in-lab and global.crafting.luckier-lad are no longer registered noisy rules', () => {
+            expect(DEFAULT_ALERT_RULES.some(r => r.id === 'player.divinity.arctis-in-lab')).toBe(false);
+            expect(DEFAULT_ALERT_RULES.some(r => r.id === 'global.crafting.luckier-lad')).toBe(false);
+            expect(DEFAULT_ALERT_RULES.some(r => r.id === 'global.sneaking.ninja-knocked-out')).toBe(false);
         });
 
         it('player.activity.idle triggers only for Activity.Unknown', () => {
@@ -213,13 +212,27 @@ describe('Modular Alerts rule registry', () => {
             expect(defaultEval.allAlerts.filter(a => a.ruleId === 'player.anvil.capacity')).toHaveLength(0);
             expect(defaultEval.allAlerts.filter(a => a.ruleId === 'player.anvil.unused-hammer')).toHaveLength(1);
 
-            // Custom threshold (45 min): Thread now triggers
+            // Custom threshold (45 min): Thread now triggers as nearing cap (not full)
             const earlyWarn = evaluateAlerts(data, makePrefs({ thresholds: { 'player.anvil.capacity': 45 } }));
-            expect(earlyWarn.allAlerts.filter(a => a.ruleId === 'player.anvil.capacity')).toHaveLength(1);
+            const anvilAlerts = earlyWarn.allAlerts.filter(a => a.ruleId === 'player.anvil.capacity');
+            expect(anvilAlerts).toHaveLength(1);
+            expect(anvilAlerts[0].title).toBe('Anvil nearing capacity');
+            expect(anvilAlerts[0].text).toContain('hits capacity in 30m');
         });
 
-        it('player.obols.empty-slots respects configurable minEmptySlots threshold', () => {
+        it('player.obols.empty-slots gates on W2 and respects configurable minEmptySlots threshold', () => {
+            const w1Data = makeAccountData({
+                obols: {
+                    playerObols: [[
+                        { item: { internalName: 'Blank' } },
+                        { item: { internalName: 'Blank' } },
+                    ]],
+                },
+            });
+            expect(evaluateAlerts(w1Data).allAlerts.filter(a => a.ruleId === 'player.obols.empty-slots')).toHaveLength(0);
+
             const data = makeAccountData({
+                players: [makePlayer({ cardSetBonusIds: [0], skillsEntries: [[SkillsIndex.Alchemy, { level: 5 }]] })],
                 obols: {
                     playerObols: [[
                         { item: { internalName: 'Blank' } },
@@ -233,8 +246,33 @@ describe('Modular Alerts rule registry', () => {
                 .allAlerts.filter(a => a.ruleId === 'player.obols.empty-slots')).toHaveLength(0);
         });
 
-        it('player.worship.charge-full respects percentFull threshold', () => {
+        it('player.traps.missing triggers on W3 when placed traps are below equipped trap box capacity', () => {
             const data = makeAccountData({
+                players: [makePlayer({
+                    playerID: 0,
+                    cardSetBonusIds: [0],
+                    skillsEntries: [[SkillsIndex.Construction, { level: 10 }]],
+                    gear: {
+                        equipment: [],
+                        tools: [undefined, undefined, undefined, undefined, { internalName: 'TrapBoxSet3' }],
+                        food: [],
+                    },
+                })],
+                traps: {
+                    playerTraps: [[
+                        { placed: true, isReady: () => false },
+                    ]],
+                },
+            });
+            const missing = evaluateAlerts(data).wastingAlerts.filter(a => a.ruleId === 'player.traps.missing');
+            expect(missing).toHaveLength(1);
+            expect(missing[0].type).toBe(AlertType.TrapsMissing);
+            expect(missing[0].count).toBeGreaterThan(0);
+        });
+
+        it('player.worship.charge-full gates on W3 and respects percentFull threshold', () => {
+            const data = makeAccountData({
+                players: [makePlayer({ cardSetBonusIds: [0], skillsEntries: [[SkillsIndex.Worship, { level: 10 }]] })],
                 worship: {
                     playerData: [{ currentCharge: 90, maxCharge: 100 }],
                     totalData: { maxCharge: 100, overFlowTime: 3600 },
@@ -276,24 +314,43 @@ describe('Modular Alerts rule registry', () => {
 
             expect(evaluateAlerts(data, makePrefs({ thresholds: { 'player.prayer.unending-energy-overcap': 12 } }))
                 .allAlerts.filter(a => a.ruleId === 'player.prayer.unending-energy-overcap')).toHaveLength(0);
+
+            // Sparse prayer array must not throw when slot 2 is undefined
+            const sparsePrayers = makeAccountData({
+                players: [makePlayer({ cardSetBonusIds: [0], activePrayers: [2], afkFor: 11 * 3600 })],
+                prayers: [undefined, undefined, undefined],
+            });
+            expect(evaluateAlerts(sparsePrayers).allAlerts.filter(a => a.ruleId === 'player.prayer.unending-energy-overcap')).toHaveLength(0);
         });
     });
 
     describe('Global alert rules', () => {
-        it('global.worship.charge-overflow triggers at overFlowTime <= 0 when maxCharge > 0', () => {
+        const w2Player = () => makePlayer({ cardSetBonusIds: [0], skillsEntries: [[SkillsIndex.Alchemy, { level: 5 }]] });
+        const w3Player = () => makePlayer({ cardSetBonusIds: [0], skillsEntries: [[SkillsIndex.Construction, { level: 5 }], [SkillsIndex.Worship, { level: 5 }]] });
+
+        it('global.worship.charge-overflow gates on W3, triggers at overFlowTime <= 0, and ignores NaN overflow', () => {
             const overflow = evaluateAlerts(makeAccountData({
-                worship: { playerData: [], totalData: { maxCharge: 500, overFlowTime: 0 } },
+                players: [w3Player()],
+                worship: { playerData: [], totalData: { maxCharge: 500, overFlowTime: 0, chargeRate: 10 } },
             }));
             expect(overflow.generalAlerts.filter(a => a.ruleId === 'global.worship.charge-overflow')).toHaveLength(1);
 
+            const nanOverflow = evaluateAlerts(makeAccountData({
+                players: [w3Player()],
+                worship: { playerData: [], totalData: { maxCharge: 500, overFlowTime: Number.NaN, chargeRate: 0 } },
+            }));
+            expect(nanOverflow.generalAlerts.filter(a => a.ruleId === 'global.worship.charge-overflow')).toHaveLength(0);
+
             const ok = evaluateAlerts(makeAccountData({
-                worship: { playerData: [], totalData: { maxCharge: 500, overFlowTime: 60 } },
+                players: [w3Player()],
+                worship: { playerData: [], totalData: { maxCharge: 500, overFlowTime: 60, chargeRate: 10 } },
             }));
             expect(ok.generalAlerts.filter(a => a.ruleId === 'global.worship.charge-overflow')).toHaveLength(0);
         });
 
         it('global.refinery.salt-rank-up triggers when unlocked salt reaches or exceeds cap', () => {
             const result = evaluateAlerts(makeAccountData({
+                players: [w3Player()],
                 refinery: {
                     salts: {
                         Refinery1: { unlocked: true, progress: 100, getCap: () => 100 },
@@ -309,6 +366,7 @@ describe('Modular Alerts rule registry', () => {
 
         it('global.traps.ready respects minReadyCount threshold', () => {
             const data = makeAccountData({
+                players: [w3Player()],
                 traps: {
                     playerTraps: [[
                         { placed: true, isReady: () => true },
@@ -322,15 +380,18 @@ describe('Modular Alerts rule registry', () => {
                 .generalAlerts.filter(a => a.ruleId === 'global.traps.ready')).toHaveLength(0);
         });
 
-        it('global.arcade.balls-capped triggers when ballsToClaim >= maxBalls', () => {
+        it('global.arcade.balls-capped gates on W2 and triggers when ballsToClaim >= maxBalls', () => {
             expect(evaluateAlerts(makeAccountData({ arcade: { maxBalls: 50, ballsToClaim: 50 } }))
+                .generalAlerts.filter(a => a.ruleId === 'global.arcade.balls-capped')).toHaveLength(0);
+            expect(evaluateAlerts(makeAccountData({ players: [w2Player()], arcade: { maxBalls: 50, ballsToClaim: 50 } }))
                 .generalAlerts.filter(a => a.ruleId === 'global.arcade.balls-capped')).toHaveLength(1);
-            expect(evaluateAlerts(makeAccountData({ arcade: { maxBalls: 50, ballsToClaim: 49 } }))
+            expect(evaluateAlerts(makeAccountData({ players: [w2Player()], arcade: { maxBalls: 50, ballsToClaim: 49 } }))
                 .generalAlerts.filter(a => a.ruleId === 'global.arcade.balls-capped')).toHaveLength(0);
         });
 
         it('global.construction.buildings-finished counts finished buildings', () => {
             const result = evaluateAlerts(makeAccountData({
+                players: [w3Player()],
                 construction: { buildings: [[{ finishedUpgrade: true }, { finishedUpgrade: false }]] },
             }));
             expect(result.generalAlerts.filter(a => a.ruleId === 'global.construction.buildings-finished')).toHaveLength(1);
@@ -367,32 +428,43 @@ describe('Modular Alerts rule registry', () => {
             expect(evaluateAlerts(progressed).generalAlerts.filter(a => a.ruleId === 'global.equinox.bar-full')).toHaveLength(1);
         });
 
-        it('global.farming.crops-ready respects minReadyCount and reports OG plots', () => {
-            const data = makeAccountData({
+        it('global.farming.crops-ready is wasting before Overgrowth and ready with minOgLevel threshold once Overgrowth unlocks', () => {
+            const preOg = makeAccountData({
                 farming: {
+                    canOvergrow: false,
                     farmPlots: [
-                        { readyToCollect: true, OGlevel: 2 },
-                        { readyToCollect: true, OGlevel: 0 },
+                        { seed: { index: 0 }, readyToCollect: true, OGlevel: 0 },
+                        { seed: { index: 0 }, readyToCollect: true, OGlevel: 0 },
                     ],
                 },
             });
-            const result = evaluateAlerts(data);
-            const cropAlerts = result.generalAlerts.filter(a => a.ruleId === 'global.farming.crops-ready');
-            expect(cropAlerts).toHaveLength(1);
-            expect(cropAlerts[0].title).toContain('1 with OG level');
+            const preOgResult = evaluateAlerts(preOg);
+            const preOgAlerts = preOgResult.wastingAlerts.filter(a => a.ruleId === 'global.farming.crops-ready');
+            expect(preOgAlerts).toHaveLength(1);
+            expect(preOgAlerts[0].tier).toBe('wasting');
+            expect(preOgAlerts[0].count).toBe(2);
 
-            expect(evaluateAlerts(data, makePrefs({ thresholds: { 'global.farming.crops-ready': 3 } }))
-                .generalAlerts.filter(a => a.ruleId === 'global.farming.crops-ready')).toHaveLength(0);
-        });
-
-        it('global.crafting.luckier-lad requires Equinox challenge 16 and >= threshold Lucky Lads', () => {
-            const data = makeAccountData({
-                equinox: { bar: { current: 0, max: 100 }, upgrades: [], challenges: [{ index: 16, complete: true }] },
-                storage: { amountInStorage: (item: string) => (item === 'Trophy2' ? 75 : 0) },
+            const postOg = makeAccountData({
+                farming: {
+                    canOvergrow: true,
+                    farmPlots: [
+                        { seed: { index: 0 }, readyToCollect: true, OGlevel: 2 },
+                        { seed: { index: 0 }, readyToCollect: true, OGlevel: 0 },
+                    ],
+                },
             });
-            expect(evaluateAlerts(data).generalAlerts.filter(a => a.ruleId === 'global.crafting.luckier-lad')).toHaveLength(1);
-            expect(evaluateAlerts(data, makePrefs({ thresholds: { 'global.crafting.luckier-lad': 80 } }))
-                .generalAlerts.filter(a => a.ruleId === 'global.crafting.luckier-lad')).toHaveLength(0);
+            const defaultPostOg = evaluateAlerts(postOg).readyAlerts.filter(a => a.ruleId === 'global.farming.crops-ready');
+            expect(defaultPostOg).toHaveLength(1);
+            expect(defaultPostOg[0].tier).toBe('ready');
+            expect(defaultPostOg[0].count).toBe(1);
+
+            // Legacy plot-count key 'global.farming.crops-ready' must NOT silence post-OG plots
+            expect(evaluateAlerts(postOg, makePrefs({ thresholds: { 'global.farming.crops-ready': 20 } }))
+                .readyAlerts.filter(a => a.ruleId === 'global.farming.crops-ready')).toHaveLength(1);
+
+            // New storageKey 'global.farming.crops-ready:minOgLevel' controls the OG threshold
+            expect(evaluateAlerts(postOg, makePrefs({ thresholds: { 'global.farming.crops-ready:minOgLevel': 3 } }))
+                .readyAlerts.filter(a => a.ruleId === 'global.farming.crops-ready')).toHaveLength(0);
         });
 
         it('global.summoning.familiar-affordable triggers on exact cost equality (<=) and stops when maxed', () => {
@@ -431,8 +503,8 @@ describe('Modular Alerts rule registry', () => {
         it('supports rule mutes, dedupeKey mutes, player exclusions, hideInfoTier, and severity ordering', () => {
             const data = makeAccountData({
                 players: [
-                    makePlayer({ playerID: 0, activity: Activity.Unknown }), // critical
-                    makePlayer({ playerID: 1, cardSetBonusIds: [] }), // warning
+                    makePlayer({ playerID: 0, activity: Activity.Unknown, skillsEntries: [[SkillsIndex.Alchemy, { level: 5 }]] }), // critical
+                    makePlayer({ playerID: 1, cardSetBonusIds: [], skillsEntries: [[SkillsIndex.Alchemy, { level: 5 }]] }), // warning
                 ],
                 obols: {
                     playerObols: [

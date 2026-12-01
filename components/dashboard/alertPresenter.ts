@@ -34,6 +34,8 @@ export interface LedgerEntry {
     targetRoute?: string;
     muteKey?: string;
     muteRuleId?: string;
+    /** Canonical rule name used when rendering "Hide all <label> alerts" (distinct from a single item headline). */
+    muteRuleLabel?: string;
     items: LedgerSubItem[];
 }
 
@@ -85,15 +87,34 @@ function formatSaltRate(rawDetail?: string): string | undefined {
     return `${sign}${notateNumber(Math.abs(rate), 'Small')}/hr`;
 }
 
-function extractAnvilProduct(text: string): string {
-    const match = text.match(/^(.+?)\s+production is at capacity/i);
-    return match ? match[1].trim() : stripPeriod(text);
+function extractAnvilInfo(text: string): { product: string; atCap: boolean; timeRemaining?: string } {
+    const capMatch = text.match(/^(.+?)\s+production is at capacity/i);
+    if (capMatch) {
+        return { product: capMatch[1].trim(), atCap: true };
+    }
+    const warningMatch = text.match(/^(.+?)\s+production hits capacity in\s+(.+)$/i);
+    if (warningMatch) {
+        return {
+            product: warningMatch[1].trim(),
+            atCap: false,
+            timeRemaining: stripPeriod(warningMatch[2]),
+        };
+    }
+    return { product: stripPeriod(text), atCap: true };
 }
 
 function shortenPlayerAlert(alert: AlertInstance): { label: string; detail?: string } {
     switch (alert.ruleId) {
-        case 'player.anvil.capacity':
-            return { label: 'Anvil full', detail: extractAnvilProduct(alert.text) };
+        case 'player.anvil.capacity': {
+            const info = extractAnvilInfo(alert.text);
+            if (info.atCap) {
+                return { label: 'Anvil full', detail: info.product };
+            }
+            return {
+                label: 'Anvil nearing cap',
+                detail: info.timeRemaining ? `${info.product} (${info.timeRemaining})` : info.product,
+            };
+        }
         case 'player.anvil.unused-hammer':
             return { label: 'Unused anvil hammer' };
         case 'player.cards.passive-equipped':
@@ -102,8 +123,6 @@ function shortenPlayerAlert(alert: AlertInstance): { label: string; detail?: str
             const setText = alert.text.replace(/\s+isn't optimal.*$/i, '').trim();
             return { label: 'Suboptimal card set', detail: setText || undefined };
         }
-        case 'player.divinity.arctis-in-lab':
-            return { label: 'Arctis linked in Lab' };
         case 'player.divinity.meditation-style': {
             const styleMatch = alert.text.match(/use\s+([A-Za-z]+)\s+style/i);
             return {
@@ -115,6 +134,8 @@ function shortenPlayerAlert(alert: AlertInstance): { label: string; detail?: str
             return { label: 'Idle' };
         case 'player.obols.empty-slots':
             return { label: 'Empty obol slots', detail: alert.count ? `${alert.count} empty` : stripPeriod(alert.text) };
+        case 'player.traps.missing':
+            return { label: 'Missing traps', detail: alert.count ? `${alert.count} empty` : stripPeriod(alert.text) };
         case 'player.worship.charge-full':
             return { label: alert.title === 'Worship is Full' ? 'Worship full' : alert.title };
         case 'player.talent.cooldown-ready':
@@ -157,11 +178,20 @@ function formatGroupedPlayerRule(ruleId: string, alerts: readonly AlertInstance[
 
     switch (ruleId) {
         case 'player.anvil.capacity': {
-            headline = 'Anvil full';
-            const products = alerts.map(item => extractAnvilProduct(item.text));
+            const infos = alerts.map(item => extractAnvilInfo(item.text));
+            const allAtCap = infos.every(info => info.atCap);
+            const noneAtCap = infos.every(info => !info.atCap);
+            headline = allAtCap
+                ? 'Anvil full'
+                : noneAtCap
+                    ? 'Anvil nearing cap'
+                    : 'Anvil full / nearing cap';
+            const productLabels = infos.map(info => (
+                !info.atCap && info.timeRemaining ? `${info.product} (${info.timeRemaining})` : info.product
+            ));
             detail = single
-                ? products[0]
-                : summarizeList(products, 3);
+                ? productLabels[0]
+                : summarizeList(productLabels, 3);
             metric = single ? charNames[0] : `${uniqueCharCount} chars`;
             break;
         }
@@ -187,13 +217,6 @@ function formatGroupedPlayerRule(ruleId: string, alerts: readonly AlertInstance[
                 metric = charNames[0];
             }
             break;
-        case 'player.divinity.arctis-in-lab':
-            headline = 'Arctis linked in Lab';
-            if (single) {
-                detail = undefined;
-                metric = charNames[0];
-            }
-            break;
         case 'player.divinity.meditation-style':
             headline = 'Meditation style';
             if (single) {
@@ -215,6 +238,17 @@ function formatGroupedPlayerRule(ruleId: string, alerts: readonly AlertInstance[
             if (single) {
                 detail = charNames[0];
                 metric = totalEmpty > 0 ? `${totalEmpty} empty` : undefined;
+            } else {
+                metric = charCountMetric;
+            }
+            break;
+        }
+        case 'player.traps.missing': {
+            headline = 'Missing traps';
+            const totalMissing = alerts.reduce((sum, item) => sum + (item.count ?? 0), 0);
+            if (single) {
+                detail = charNames[0];
+                metric = totalMissing > 0 ? `${totalMissing} empty` : undefined;
             } else {
                 metric = charCountMetric;
             }
@@ -252,6 +286,20 @@ function formatGroupedPlayerRule(ruleId: string, alerts: readonly AlertInstance[
             : undefined
     );
 
+    const ruleLabels: Readonly<Record<string, string>> = {
+        'player.anvil.capacity': 'Anvil capacity',
+        'player.anvil.unused-hammer': 'Unused anvil hammer',
+        'player.cards.passive-equipped': 'Passive cards equipped',
+        'player.card-set.suboptimal': 'Suboptimal card set',
+        'player.divinity.meditation-style': 'Meditation style',
+        'player.activity.idle': 'Idle character',
+        'player.obols.empty-slots': 'Empty obol slots',
+        'player.traps.missing': 'Missing traps',
+        'player.worship.charge-full': 'Worship charge',
+        'player.talent.cooldown-ready': 'Talent cooldowns',
+        'player.prayer.unending-energy-overcap': 'Unending Energy overcap',
+    };
+
     return {
         key: single ? first.dedupeKey : `group:${ruleId}`,
         ruleId,
@@ -265,7 +313,8 @@ function formatGroupedPlayerRule(ruleId: string, alerts: readonly AlertInstance[
         fallbackIconType: first.type,
         targetRoute: first.targetRoute,
         muteKey: single ? first.dedupeKey : undefined,
-        muteRuleId: single ? undefined : ruleId,
+        muteRuleId: ruleId,
+        muteRuleLabel: ruleLabels[ruleId] ?? headline,
         items: single ? [] : items,
     };
 }
@@ -292,7 +341,8 @@ function formatGroupedRefineryRankUp(alerts: readonly AlertInstance[]): LedgerEn
         fallbackIconType: first.type,
         targetRoute: first.targetRoute,
         muteKey: single ? first.dedupeKey : undefined,
-        muteRuleId: single ? undefined : 'global.refinery.salt-rank-up',
+        muteRuleId: 'global.refinery.salt-rank-up',
+        muteRuleLabel: 'Refinery rank-ups',
         items: single
             ? []
             : salts.map(({ alert, displayName }) => ({
@@ -338,6 +388,53 @@ function formatGlobalAlert(alert: AlertInstance): LedgerEntry {
                 ? breakdownItems[0].detail
                 : `${alert.count ?? breakdownItems.length} salts`;
             if (breakdownItems.length <= 1) items = [];
+            break;
+        case 'global.refinery.missing-materials':
+            headline = 'Refinery out of materials';
+            detail = summarizeList(breakdownItems.map(item => item.label), 3);
+            metric = `${alert.count ?? breakdownItems.length} stalled`;
+            if (breakdownItems.length <= 1) items = [];
+            break;
+        case 'global.islands.crystal-cliff':
+            headline = alert.severity === 'critical' ? 'Crystal Island past peak' : 'Crystal Island at 13d peak';
+            detail = alert.text ? stripPeriod(alert.text) : undefined;
+            metric = alert.count !== undefined ? `${alert.count}d` : 'Claim';
+            items = [];
+            break;
+        case 'global.islands.trash-cap':
+            headline = 'Trash Island capped';
+            detail = alert.text ? stripPeriod(alert.text) : undefined;
+            metric = alert.count !== undefined ? `${alert.count}d` : 'Capped';
+            items = [];
+            break;
+        case 'global.stamps.gilded-atom-ready':
+            headline = 'Gilded Stamp + 90% Atom';
+            detail = alert.text ? stripPeriod(alert.text) : undefined;
+            metric = alert.count !== undefined ? `${commaNotation(alert.count)} gilded` : 'Ready';
+            items = [];
+            break;
+        case 'global.alchemy.sigils-ready':
+            headline = 'Alchemy Sigils ready';
+            detail = summarizeList(breakdownItems.map(item => item.label), 3);
+            metric = `${alert.count ?? breakdownItems.length} ready`;
+            break;
+        case 'global.cooking.ribbons-shelf-full':
+            headline = 'Cooking Ribbon shelf full';
+            detail = alert.text ? stripPeriod(alert.text) : undefined;
+            metric = alert.count !== undefined ? `${alert.count}/28` : 'Full';
+            items = [];
+            break;
+        case 'global.cooking.mastery-points':
+            headline = 'Cooking Mastery points';
+            detail = summarizeList(breakdownItems.map(item => `${item.label} (${item.detail ?? ''})`.trim()), 2);
+            metric = `${commaNotation(alert.count ?? 0)} unspent`;
+            items = [];
+            break;
+        case 'global.breeding.eggs-full':
+            headline = 'Breeding egg nest full';
+            detail = alert.text ? stripPeriod(alert.text) : undefined;
+            metric = 'Full';
+            items = [];
             break;
         case 'global.players.maestro-right-hand':
             headline = 'Maestro Right Hand';
@@ -408,17 +505,24 @@ function formatGlobalAlert(alert: AlertInstance): LedgerEntry {
             metric = `${alert.count ?? breakdownItems.length} ready`;
             break;
         case 'global.farming.crops-ready': {
-            headline = 'Farming crops grown';
+            if (alert.tier === 'wasting') {
+                headline = 'Farming crops grown';
+                detail = 'Harvest (Overgrowth not unlocked yet)';
+                metric = alert.count !== undefined ? `${alert.count} plots` : 'Ready';
+                items = [];
+                break;
+            }
+            headline = alert.title.includes('OG ') ? 'Farming Overgrowth ready' : 'Farming crops grown';
             const ogItem = breakdownItems.find(item => item.label.toLowerCase().includes('overgrowth'));
-            detail = ogItem?.detail ? `${ogItem.detail} with Overgrowth` : undefined;
+            detail = ogItem?.detail ? `Up to ${ogItem.detail}` : undefined;
             metric = alert.count !== undefined ? `${alert.count} plots` : 'Ready';
             items = [];
             break;
         }
-        case 'global.crafting.luckier-lad':
-            headline = 'Luckier Lad craftable';
+        case 'global.farming.empty-plots':
+            headline = 'Empty Farming plots';
             detail = alert.text ? stripPeriod(alert.text) : undefined;
-            metric = alert.count !== undefined ? `${commaNotation(alert.count)} craftable` : 'Ready';
+            metric = alert.count !== undefined ? `${alert.count} empty` : 'Empty';
             items = [];
             break;
         case 'global.summoning.familiar-affordable':
@@ -432,10 +536,27 @@ function formatGlobalAlert(alert: AlertInstance): LedgerEntry {
             detail = summarizeList(breakdownItems.map(item => item.label), 2);
             metric = `${alert.count ?? 1} available`;
             break;
+        case 'global.hat-rack.pending-deposits':
+            headline = 'Hat Rack deposits';
+            detail = summarizeList(breakdownItems.map(item => item.label), 3);
+            metric = `${alert.count ?? breakdownItems.length} hats`;
+            break;
         case 'global.hole.well-full':
             headline = 'Hole well full';
             detail = summarizeList(breakdownItems.map(item => item.label), 3);
             metric = `${alert.count ?? breakdownItems.length} full`;
+            break;
+        case 'global.hole.jars-full':
+            headline = 'Hole Jars board full';
+            detail = alert.text ? stripPeriod(alert.text) : undefined;
+            metric = alert.count !== undefined ? `${alert.count}/120` : 'Full';
+            items = [];
+            break;
+        case 'global.hole.harp-ready':
+            headline = 'Hole Harp charged';
+            detail = alert.text ? stripPeriod(alert.text) : undefined;
+            metric = alert.count !== undefined ? `${notateNumber(alert.count, 'Small')}%` : 'Ready';
+            items = [];
             break;
         case 'global.hole.studies-ready':
             headline = 'Hole studies ready';
@@ -448,9 +569,11 @@ function formatGlobalAlert(alert: AlertInstance): LedgerEntry {
             metric = `${alert.count ?? breakdownItems.length} ready`;
             break;
         case 'global.hole.monuments-ready':
-            headline = 'Hole monuments ready';
+            headline = alert.tier === 'wasting' ? 'Hole monuments past cap' : 'Hole monuments ready';
             detail = summarizeList(breakdownItems.map(item => item.label), 3);
-            metric = `${alert.count ?? breakdownItems.length} ready`;
+            metric = alert.tier === 'wasting'
+                ? `${alert.count ?? breakdownItems.length} capped`
+                : `${alert.count ?? breakdownItems.length} ready`;
             break;
         case 'global.hole.bell-ready':
             headline = 'Hole bell ready';
@@ -462,22 +585,66 @@ function formatGlobalAlert(alert: AlertInstance): LedgerEntry {
             detail = summarizeList(breakdownItems.map(item => `${item.label} ${item.detail ?? ''}`.trim()), 3);
             metric = `${commaNotation(alert.count ?? 0)} unspent`;
             break;
+        case 'global.gaming.garden-full':
+            headline = 'Gaming garden full';
+            detail = alert.text ? stripPeriod(alert.text) : undefined;
+            metric = alert.count !== undefined ? `${alert.count} sprouts` : 'Full';
+            items = [];
+            break;
         case 'global.gaming.logbook-ready':
             headline = 'Gaming Logbook';
             detail = alert.text ? stripPeriod(alert.text) : undefined;
             metric = 'Ready';
             items = [];
             break;
-        case 'global.sneaking.ninja-knocked-out':
-            headline = 'Ninja knocked out';
-            detail = summarizeList(breakdownItems.map(item => item.label), 3);
-            metric = `${alert.count ?? breakdownItems.length} ${(alert.count ?? breakdownItems.length) === 1 ? 'char' : 'chars'}`;
-            break;
         case 'global.emperor.attempts-capped':
-            headline = 'Emperor showdowns';
+            headline = alert.severity === 'critical' ? 'Emperor attempts capped' : 'Emperor overflow warning';
             detail = alert.text ? stripPeriod(alert.text) : undefined;
             metric = alert.count !== undefined ? `${commaNotation(alert.count)} ready` : 'Capped';
             items = [];
+            break;
+        case 'global.sneaking.beanstalk-ready':
+            headline = 'Beanstalk golden food';
+            detail = summarizeList(breakdownItems.map(item => item.label), 3);
+            metric = `${alert.count ?? breakdownItems.length} ready`;
+            break;
+        case 'global.royal-armory.ready':
+            headline = 'Outpost node depleted';
+            detail = summarizeList(breakdownItems.map(item => item.label), 3);
+            metric = `${alert.count ?? breakdownItems.length} ${(alert.count ?? breakdownItems.length) === 1 ? 'outpost' : 'outposts'}`;
+            break;
+        case 'global.sushi.fuel-full':
+            headline = 'Sushi fuel full';
+            detail = alert.text ? stripPeriod(alert.text) : undefined;
+            metric = 'Full';
+            items = [];
+            break;
+        case 'global.gallery.pending-deposits':
+            headline = 'Gallery deposits';
+            detail = summarizeList(breakdownItems.map(item => item.label), 3);
+            metric = `${alert.count ?? breakdownItems.length} items`;
+            break;
+        case 'global.sushi.knowledge-ready': {
+            headline = 'Sushi Knowledge ready';
+            const readyNames = summarizeList(breakdownItems.map(item => item.label), 3);
+            detail = readyNames ? `Open Bonus tab · ${readyNames}` : 'Open Sushi Station Bonus tab';
+            metric = `${alert.count ?? breakdownItems.length} ready`;
+            break;
+        }
+        case 'global.menagerie.missions-ready':
+            headline = 'Menagerie missions';
+            detail = summarizeList(breakdownItems.map(item => item.label), 2);
+            metric = `${alert.count ?? breakdownItems.length} ready`;
+            break;
+        case 'global.menagerie.unplaced-resources':
+            headline = 'Menagerie resources';
+            detail = summarizeList(breakdownItems.map(item => `${item.label} (${item.detail ?? ''})`.trim()), 3);
+            metric = `${commaNotation(alert.count ?? 0)} unplaced`;
+            break;
+        case 'global.clamworks.ready':
+            headline = 'Clamworks ready';
+            detail = summarizeList(breakdownItems.map(item => `${item.label}: ${item.detail ?? ''}`.trim()), 2);
+            metric = 'Ready';
             break;
         case 'global.farming.land-rank-points':
             headline = 'Farming Land Rank points';
@@ -554,6 +721,8 @@ function formatGlobalAlert(alert: AlertInstance): LedgerEntry {
         fallbackIconType: alert.type,
         targetRoute: alert.targetRoute,
         muteKey: alert.dedupeKey,
+        muteRuleId: alert.dedupeKey !== alert.ruleId ? alert.ruleId : undefined,
+        muteRuleLabel: alert.ruleId === 'global.hole.monuments-ready' ? 'Hole monuments' : undefined,
         items,
     };
 }

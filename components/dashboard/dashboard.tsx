@@ -10,6 +10,7 @@ import { Account, Key } from '../../data/domain/account';
 import {
     cloneDefaultAlertPreferences,
     DEFAULT_ALERT_PREFERENCES,
+    deriveAccountProgression,
     deriveResetLedger,
     evaluateAlerts,
     formatResetCountdown,
@@ -175,7 +176,6 @@ function Dashboard() {
         setAlertThreshold,
         setAlertPlayerExcluded,
         setAlertKeyMuted,
-        setHideInfoTier,
         resetAlertPreferences,
     } = useUserPreferencesStore(useShallow(state => ({
         storedAlertPrefs: accountScope ? state.byAccount[accountScope]?.alerts : undefined,
@@ -183,7 +183,6 @@ function Dashboard() {
         setAlertThreshold: state.setAlertThreshold,
         setAlertPlayerExcluded: state.setAlertPlayerExcluded,
         setAlertKeyMuted: state.setAlertKeyMuted,
-        setHideInfoTier: state.setHideInfoTier,
         resetAlertPreferences: state.resetAlertPreferences,
     })));
 
@@ -256,14 +255,6 @@ function Dashboard() {
         }));
     };
 
-    const handleToggleHideInfoTier = (hide: boolean) => {
-        if (canPersistPreferences) {
-            setHideInfoTier(accountScope, hide);
-            return;
-        }
-        setEphemeralAlertPrefs(prev => ({ ...prev, hideInfoTier: hide }));
-    };
-
     const handleResetDefaults = () => {
         if (canPersistPreferences) {
             resetAlertPreferences(accountScope);
@@ -276,10 +267,16 @@ function Dashboard() {
     const accountData = theData.get('account') as Account | undefined;
     const arcadeData = theData.get('arcade') as Arcade | undefined;
     const players = useMemo(() => (theData.get('players') as Player[] | undefined) ?? [], [theData, lastUpdated]);
+    const progression = useMemo(() => deriveAccountProgression(theData), [theData, lastUpdated]);
+
+    const effectiveAlertPrefs = useMemo<AlertPreferences>(
+        () => ({ ...activeAlertPrefs, hideInfoTier: false }),
+        [activeAlertPrefs],
+    );
 
     const evaluatedAlerts = useMemo(
-        () => evaluateAlerts(theData, activeAlertPrefs),
-        [theData, lastUpdated, activeAlertPrefs],
+        () => evaluateAlerts(theData, effectiveAlertPrefs),
+        [theData, lastUpdated, effectiveAlertPrefs],
     );
 
     const groupedWastingCount = useMemo(
@@ -334,8 +331,7 @@ function Dashboard() {
         activeAlertPrefs.mutedRuleIds.length
         + activeAlertPrefs.mutedAlertKeys.length
         + activeAlertPrefs.excludedPlayerIds.length
-        + Object.keys(activeAlertPrefs.thresholds).length
-        + (activeAlertPrefs.hideInfoTier ? 1 : 0);
+        + Object.keys(activeAlertPrefs.thresholds).length;
 
     if (!accountData) {
         return null;
@@ -370,6 +366,10 @@ function Dashboard() {
     const includedCharacters = players.filter(player => !excludedPlayerSet.has(player.playerID)).length;
     const activeActivities = Object.entries(accountData.activity).filter(([, count]) => count > 0);
     const isNarrow = size === 'small';
+
+    const showLibraryMetric = progression.hasLibrary;
+    const showArcadeMetric = progression.highestUnlockedWorld >= 2 && arcadeData !== undefined;
+    const showCapacityColumn = showLibraryMetric || showArcadeMetric;
 
     return (
         <Box
@@ -409,7 +409,9 @@ function Dashboard() {
                 columns={
                     isNarrow
                         ? ['minmax(0, 1fr)']
-                        : ['minmax(0, 1fr)', 'minmax(0, 1fr)', 'minmax(0, 1.15fr)', 'minmax(0, 1.15fr)']
+                        : showCapacityColumn
+                            ? ['minmax(0, 1fr)', 'minmax(0, 1fr)', 'minmax(0, 1.15fr)', 'minmax(0, 1.15fr)']
+                            : ['minmax(0, 1fr)', 'minmax(0, 1fr)', 'minmax(0, 1.2fr)']
                 }
                 gap={isNarrow ? 'medium' : 'none'}
             >
@@ -481,55 +483,59 @@ function Dashboard() {
                 </Box>
 
                 {/* 3. Library & Arcade */}
-                <Box
-                    direction="row"
-                    align="end"
-                    gap="large"
-                    pad={isNarrow ? undefined : { horizontal: 'medium' }}
-                    border={isNarrow ? undefined : { side: 'left', color: 'grey-1' }}
-                    wrap
-                >
-                    <Box style={{ minWidth: 0 }}>
-                        <Box direction="row" align="baseline" gap="xsmall">
-                            <Text
-                                size="xxlarge"
-                                weight="normal"
-                                style={{ fontVariantNumeric: 'tabular-nums', lineHeight: '38px' }}
-                            >
-                                {commaNotation(accountData.library.currentBooks)}
-                            </Text>
-                            {accountData.library.currentBooks < 20 && (
-                                <Text size="xsmall" color="accent-2" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                                    +1 in {formatResetCountdown(libraryNextBookRemaining)}
-                                </Text>
-                            )}
-                        </Box>
-                        <Text size="xsmall" color="accent-2">
-                            Library books
-                            {accountData.library.currentBooks < 20
-                                ? ` · 20 in ${formatResetCountdown(libraryMaxRemaining)}`
-                                : ''}
-                        </Text>
-                    </Box>
-
-                    {arcadeData && (
-                        <Link href="/world-2/arcade" style={{ textDecoration: 'none', color: 'inherit' }}>
-                            <Box>
-                                <Text
-                                    size="xxlarge"
-                                    weight="normal"
-                                    color={arcadeCapped ? 'accent-1' : undefined}
-                                    style={{ fontVariantNumeric: 'tabular-nums', lineHeight: '38px' }}
-                                >
-                                    {arcadeData.ballsToClaim}/{arcadeData.maxBalls}
-                                </Text>
+                {showCapacityColumn && (
+                    <Box
+                        direction="row"
+                        align="end"
+                        gap="large"
+                        pad={isNarrow ? undefined : { horizontal: 'medium' }}
+                        border={isNarrow ? undefined : { side: 'left', color: 'grey-1' }}
+                        wrap
+                    >
+                        {showLibraryMetric && (
+                            <Box style={{ minWidth: 0 }}>
+                                <Box direction="row" align="baseline" gap="xsmall">
+                                    <Text
+                                        size="xxlarge"
+                                        weight="normal"
+                                        style={{ fontVariantNumeric: 'tabular-nums', lineHeight: '38px' }}
+                                    >
+                                        {commaNotation(accountData.library.currentBooks)}
+                                    </Text>
+                                    {accountData.library.currentBooks < 20 && (
+                                        <Text size="xsmall" color="accent-2" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                                            +1 in {formatResetCountdown(libraryNextBookRemaining)}
+                                        </Text>
+                                    )}
+                                </Box>
                                 <Text size="xsmall" color="accent-2">
-                                    Arcade balls
+                                    Library books
+                                    {accountData.library.currentBooks < 20
+                                        ? ` · 20 in ${formatResetCountdown(libraryMaxRemaining)}`
+                                        : ''}
                                 </Text>
                             </Box>
-                        </Link>
-                    )}
-                </Box>
+                        )}
+
+                        {showArcadeMetric && (
+                            <Link href="/world-2/arcade" style={{ textDecoration: 'none', color: 'inherit' }}>
+                                <Box>
+                                    <Text
+                                        size="xxlarge"
+                                        weight="normal"
+                                        color={arcadeCapped ? 'accent-1' : undefined}
+                                        style={{ fontVariantNumeric: 'tabular-nums', lineHeight: '38px' }}
+                                    >
+                                        {arcadeData.ballsToClaim}/{arcadeData.maxBalls}
+                                    </Text>
+                                    <Text size="xsmall" color="accent-2">
+                                        Arcade balls
+                                    </Text>
+                                </Box>
+                            </Link>
+                        )}
+                    </Box>
+                )}
 
                 {/* 4. Treasury & Crew */}
                 <Box
@@ -664,11 +670,10 @@ function Dashboard() {
                     players={players}
                     preferences={activeAlertPrefs}
                     canPersist={canPersistPreferences}
-                    onToggleRuleMuted={handleToggleRuleMuted}
                     onSetThreshold={handleSetThreshold}
                     onTogglePlayerExcluded={handleTogglePlayerExcluded}
+                    onRestoreRule={ruleId => handleToggleRuleMuted(ruleId, false)}
                     onUnmuteKey={handleUnmuteKey}
-                    onToggleHideInfoTier={handleToggleHideInfoTier}
                     onResetDefaults={handleResetDefaults}
                     onClose={() => setConfigOpen(false)}
                 />

@@ -11,7 +11,6 @@ import {
     type AlertPreferences,
     type AlertRule,
     type AlertRuleContext,
-    type AlertWorld,
 } from '../../data/domain/alerts';
 import type { Player } from '../../data/domain/player';
 import ContentTabs from '../base/ContentTabs';
@@ -35,25 +34,6 @@ const ScrollableBody = styled(Box)`
     &::-webkit-scrollbar-thumb {
         background: #6B747F;
         border-radius: 4px;
-    }
-`;
-
-const WorldChip = styled.button<{ $active: boolean }>`
-    padding: 4px 10px;
-    border-radius: 4px;
-    font-size: 12px;
-    font-weight: 500;
-    line-height: 1.4;
-    cursor: pointer;
-    border: 1px solid ${props => (props.$active ? '#0376E3' : 'transparent')};
-    background: ${props => (props.$active ? 'rgba(3, 118, 227, 0.2)' : 'transparent')};
-    color: ${props => (props.$active ? '#efefef' : '#9FA5B2')};
-    font-family: inherit;
-    transition: color 120ms ease, background-color 120ms ease;
-
-    &:hover {
-        color: #efefef;
-        background: ${props => (props.$active ? 'rgba(3, 118, 227, 0.24)' : '#232730')};
     }
 `;
 
@@ -82,7 +62,7 @@ const SwitchTrack = styled.button<{ $checked: boolean }>`
     }
 `;
 
-const RuleRow = styled(Box)`
+const SettingRow = styled(Box)`
     border-top: 1px solid rgba(48, 51, 58, 0.65);
 
     &:first-child {
@@ -131,30 +111,25 @@ const PrimaryAction = styled.button`
     }
 `;
 
-const WORLD_FILTERS: readonly ('All' | AlertWorld)[] = [
-    'All',
-    'Account',
-    'W1',
-    'W2',
-    'W3',
-    'W4',
-    'W5',
-    'W6',
-    'W7',
-];
+const SectionLabel = styled(Text)`
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #8A93A2;
+`;
 
-type ModalTab = 'rules' | 'characters' | 'muted';
+type ModalTab = 'thresholds' | 'characters' | 'hidden';
 
 interface AlertConfigModalProps {
     accountData: Map<string, any>;
     players: readonly Player[];
     preferences: AlertPreferences;
     canPersist: boolean;
-    onToggleRuleMuted: (ruleId: string, muted: boolean) => void;
     onSetThreshold: (ruleId: string, value: number | undefined) => void;
     onTogglePlayerExcluded: (playerId: number, excluded: boolean) => void;
+    onRestoreRule: (ruleId: string) => void;
     onUnmuteKey: (dedupeKey: string) => void;
-    onToggleHideInfoTier: (hide: boolean) => void;
     onResetDefaults: () => void;
     onClose: () => void;
 }
@@ -164,20 +139,16 @@ export default function AlertConfigModal({
     players,
     preferences,
     canPersist,
-    onToggleRuleMuted,
     onSetThreshold,
     onTogglePlayerExcluded,
+    onRestoreRule,
     onUnmuteKey,
-    onToggleHideInfoTier,
     onResetDefaults,
     onClose,
 }: AlertConfigModalProps) {
-    const [tab, setTab] = useState<ModalTab>('rules');
-    const [worldFilter, setWorldFilter] = useState<'All' | AlertWorld>('All');
-    const [search, setSearch] = useState('');
+    const [tab, setTab] = useState<ModalTab>('thresholds');
     const [thresholdDrafts, setThresholdDrafts] = useState<Record<string, string>>({});
 
-    const mutedRuleSet = useMemo(() => new Set(preferences.mutedRuleIds), [preferences.mutedRuleIds]);
     const excludedPlayerSet = useMemo(() => new Set(preferences.excludedPlayerIds), [preferences.excludedPlayerIds]);
 
     const progression = useMemo(() => deriveAccountProgression(accountData), [accountData]);
@@ -192,47 +163,65 @@ export default function AlertConfigModal({
         isPlayerExcluded: (playerId) => excludedPlayerSet.has(playerId),
     }), [accountData, progression, preferences, excludedPlayerSet]);
 
-    const filteredRules = useMemo(() => {
-        const query = search.trim().toLowerCase();
-        return DEFAULT_ALERT_RULES.filter((rule: AlertRule) => {
-            if (worldFilter !== 'All' && rule.world !== worldFilter) return false;
-            if (query) {
-                const haystack = `${rule.name} ${rule.description ?? ''} ${rule.world}`.toLowerCase();
-                if (!haystack.includes(query)) return false;
-            }
-            return true;
-        });
-    }, [worldFilter, search]);
-
-    const describeMutedKey = (dedupeKey: string): { primary: string; secondary?: string } => (
-        describeMutedAlertKey(dedupeKey, accountData, players)
+    const rulesById = useMemo(
+        () => new Map(DEFAULT_ALERT_RULES.map(rule => [rule.id, rule])),
+        [],
     );
 
-    const customizationCount =
-        preferences.mutedRuleIds.length
-        + preferences.mutedAlertKeys.length
-        + preferences.excludedPlayerIds.length
-        + Object.keys(preferences.thresholds).length
-        + (preferences.hideInfoTier ? 1 : 0);
+    const thresholdRules = useMemo(() => {
+        const withThresholds = DEFAULT_ALERT_RULES.filter(rule => rule.threshold !== undefined);
+        return [...withThresholds].sort((left, right) => {
+            const leftRelevant = !left.isRelevant || left.isRelevant(relevanceCtx);
+            const rightRelevant = !right.isRelevant || right.isRelevant(relevanceCtx);
+            if (leftRelevant !== rightRelevant) return leftRelevant ? -1 : 1;
+            return 0;
+        });
+    }, [relevanceCtx]);
 
-    const handleThresholdDraftChange = (ruleId: string, raw: string) => {
-        setThresholdDrafts(prev => ({ ...prev, [ruleId]: raw }));
+    const hiddenRuleEntries = useMemo(() => (
+        preferences.mutedRuleIds.map(ruleId => {
+            const rule = rulesById.get(ruleId);
+            return {
+                id: ruleId,
+                primary: rule?.name ?? ruleId,
+                secondary: rule ? `All alerts · ${rule.world}` : 'All alerts',
+            };
+        })
+    ), [preferences.mutedRuleIds, rulesById]);
+
+    const hiddenItemEntries = useMemo(() => (
+        preferences.mutedAlertKeys.map(key => ({
+            key,
+            ...describeMutedAlertKey(key, accountData, players),
+        }))
+    ), [preferences.mutedAlertKeys, accountData, players]);
+
+    const hiddenCount = hiddenRuleEntries.length + hiddenItemEntries.length;
+
+    const customizationCount =
+        hiddenCount
+        + preferences.excludedPlayerIds.length
+        + Object.keys(preferences.thresholds).length;
+
+    const handleThresholdDraftChange = (thresholdKey: string, raw: string) => {
+        setThresholdDrafts(prev => ({ ...prev, [thresholdKey]: raw }));
     };
 
     const commitThresholdDraft = (rule: AlertRule) => {
         if (!rule.threshold) return;
-        const raw = thresholdDrafts[rule.id];
+        const thresholdKey = rule.threshold.storageKey ?? rule.id;
+        const raw = thresholdDrafts[thresholdKey];
         if (raw === undefined) return;
 
         setThresholdDrafts(prev => {
             const next = { ...prev };
-            delete next[rule.id];
+            delete next[thresholdKey];
             return next;
         });
 
         const trimmed = raw.trim();
         if (trimmed === '') {
-            onSetThreshold(rule.id, undefined);
+            onSetThreshold(thresholdKey, undefined);
             return;
         }
         const parsed = Number(trimmed);
@@ -242,7 +231,7 @@ export default function AlertConfigModal({
         let clamped = parsed;
         if (rule.threshold.min !== undefined) clamped = Math.max(rule.threshold.min, clamped);
         if (rule.threshold.max !== undefined) clamped = Math.min(rule.threshold.max, clamped);
-        onSetThreshold(rule.id, clamped === rule.threshold.defaultValue ? undefined : clamped);
+        onSetThreshold(thresholdKey, clamped === rule.threshold.defaultValue ? undefined : clamped);
     };
 
     const handleResetClick = () => {
@@ -260,8 +249,8 @@ export default function AlertConfigModal({
             style={{ border: '1px solid #30333A', borderRadius: '8px', overflow: 'hidden' }}
         >
             <Box
-                width={{ width: '700px', max: '94vw' }}
-                height={{ max: '84vh' }}
+                width={{ width: '640px', max: '94vw' }}
+                height={{ max: '82vh' }}
                 background="dark-1"
                 style={{ display: 'flex', flexDirection: 'column' }}
             >
@@ -302,87 +291,38 @@ export default function AlertConfigModal({
                 <Box flex={false} pad={{ horizontal: 'medium' }} border={{ side: 'bottom', color: 'grey-1' }}>
                     <ContentTabs<ModalTab>
                         options={[
-                            { value: 'rules', label: `Rules (${DEFAULT_ALERT_RULES.length})` },
+                            { value: 'thresholds', label: `Thresholds (${thresholdRules.length})` },
                             { value: 'characters', label: `Characters (${players.length})` },
-                            { value: 'muted', label: `Muted (${preferences.mutedAlertKeys.length})` },
+                            { value: 'hidden', label: `Hidden (${hiddenCount})` },
                         ]}
                         value={tab}
                         onChange={setTab}
                     />
                 </Box>
 
-                {/* Filter bar for Rules tab */}
-                {tab === 'rules' && (
-                    <Box
-                        flex={false}
-                        pad={{ horizontal: 'medium', vertical: 'small' }}
-                        gap="small"
-                        border={{ side: 'bottom', color: 'grey-1' }}
-                    >
-                        <Box direction="row" align="center" justify="between" wrap gap="small">
-                            <Box direction="row" align="center" gap="small">
-                                <SwitchTrack
-                                    type="button"
-                                    role="switch"
-                                    aria-checked={preferences.hideInfoTier}
-                                    aria-label="Hide low-priority (info) alerts"
-                                    $checked={preferences.hideInfoTier}
-                                    onClick={() => onToggleHideInfoTier(!preferences.hideInfoTier)}
-                                />
-                                <Text size="xsmall" color="accent-2">
-                                    Hide low-priority alerts
-                                </Text>
-                            </Box>
-                            <Box width={{ min: '180px', max: '240px' }}>
-                                <TextInput
-                                    size="xsmall"
-                                    placeholder="Search rules..."
-                                    value={search}
-                                    onChange={event => setSearch(event.target.value)}
-                                />
-                            </Box>
-                        </Box>
-
-                        <Box direction="row" gap="xxsmall" wrap>
-                            {WORLD_FILTERS.map(world => (
-                                <WorldChip
-                                    key={world}
-                                    type="button"
-                                    $active={worldFilter === world}
-                                    onClick={() => setWorldFilter(world)}
-                                >
-                                    {world}
-                                </WorldChip>
-                            ))}
-                        </Box>
-                    </Box>
-                )}
-
                 {/* Scrollable Body */}
                 <ScrollableBody pad={{ horizontal: 'medium', vertical: 'xsmall' }}>
-                    {tab === 'rules' && (
+                    {tab === 'thresholds' && (
                         <Box>
-                            {filteredRules.map(rule => {
-                                const enabled = !mutedRuleSet.has(rule.id);
+                            <Box flex={false} pad={{ top: '10px', bottom: '8px' }}>
+                                <Text size="xsmall" color="accent-2" style={{ lineHeight: '18px' }}>
+                                    Alerts automatically adapt to your account progression. Tune numeric thresholds below, or click × on any dashboard row to hide it.
+                                </Text>
+                            </Box>
+                            {thresholdRules.map(rule => {
+                                if (!rule.threshold) return null;
+                                const thresholdKey = rule.threshold.storageKey ?? rule.id;
                                 const relevant = !rule.isRelevant || rule.isRelevant(relevanceCtx);
-                                const currentThreshold =
-                                    rule.threshold !== undefined
-                                        ? (preferences.thresholds[rule.id] ?? rule.threshold.defaultValue)
-                                        : undefined;
-                                const draftValue =
-                                    thresholdDrafts[rule.id]
-                                    ?? (currentThreshold !== undefined ? String(currentThreshold) : '');
+                                const currentThreshold = preferences.thresholds[thresholdKey] ?? rule.threshold.defaultValue;
+                                const draftValue = thresholdDrafts[thresholdKey] ?? String(currentThreshold);
 
-                                const metaParts = [
-                                    rule.world,
-                                    rule.tier === 'wasting' ? 'Wasting' : 'Ready',
-                                ];
+                                const metaParts: string[] = [rule.world];
                                 if (!relevant) {
-                                    metaParts.push('Auto-hidden by progression');
+                                    metaParts.push('Unlocks later');
                                 }
 
                                 return (
-                                    <RuleRow
+                                    <SettingRow
                                         key={rule.id}
                                         flex={false}
                                         direction="row"
@@ -392,69 +332,43 @@ export default function AlertConfigModal({
                                         pad={{ vertical: '10px' }}
                                         style={{ opacity: relevant ? 1 : 0.6 }}
                                     >
-                                        <Box direction="row" align="start" gap="small" flex style={{ minWidth: 0 }}>
-                                            <Box pad={{ top: '2px' }} flex={false}>
-                                                <SwitchTrack
-                                                    type="button"
-                                                    role="switch"
-                                                    aria-checked={enabled}
-                                                    aria-label={`Toggle ${rule.name}`}
-                                                    $checked={enabled}
-                                                    onClick={() => onToggleRuleMuted(rule.id, enabled)}
-                                                />
-                                            </Box>
-                                            <Box flex style={{ minWidth: 0 }}>
-                                                <Text
-                                                    size="small"
-                                                    weight={500}
-                                                    color={enabled ? undefined : 'accent-3'}
-                                                    style={{ lineHeight: '20px' }}
-                                                >
-                                                    {rule.name}
-                                                </Text>
-                                                <Text size="xsmall" color="accent-2" style={{ fontSize: '11px', opacity: 0.78 }}>
-                                                    {metaParts.join(' · ')}
-                                                </Text>
-                                            </Box>
+                                        <Box flex style={{ minWidth: 0 }}>
+                                            <Text
+                                                size="small"
+                                                weight={500}
+                                                style={{ lineHeight: '20px', color: '#ECEEF2' }}
+                                            >
+                                                {rule.name}
+                                            </Text>
+                                            <Text size="xsmall" color="accent-2" style={{ fontSize: '11px', opacity: 0.78 }}>
+                                                {rule.threshold.label} · {metaParts.join(' · ')}
+                                            </Text>
                                         </Box>
 
-                                        {rule.threshold && currentThreshold !== undefined && (
-                                            <Box direction="row" align="center" gap="xsmall" flex={false}>
-                                                <Text size="xsmall" color="accent-2" style={{ whiteSpace: 'nowrap' }}>
-                                                    {rule.threshold.label}
+                                        <Box direction="row" align="center" gap="xsmall" flex={false}>
+                                            <ThresholdInput
+                                                aria-label={`${rule.name} ${rule.threshold.label}`}
+                                                type="number"
+                                                min={rule.threshold.min}
+                                                max={rule.threshold.max}
+                                                value={draftValue}
+                                                onChange={event => handleThresholdDraftChange(thresholdKey, event.target.value)}
+                                                onBlur={() => commitThresholdDraft(rule)}
+                                                onKeyDown={event => {
+                                                    if (event.key === 'Enter') {
+                                                        commitThresholdDraft(rule);
+                                                    }
+                                                }}
+                                            />
+                                            {rule.threshold.unit && (
+                                                <Text size="xsmall" color="accent-2" style={{ minWidth: '34px' }}>
+                                                    {rule.threshold.unit}
                                                 </Text>
-                                                <ThresholdInput
-                                                    aria-label={`${rule.name} ${rule.threshold.label}`}
-                                                    type="number"
-                                                    min={rule.threshold.min}
-                                                    max={rule.threshold.max}
-                                                    value={draftValue}
-                                                    onChange={event => handleThresholdDraftChange(rule.id, event.target.value)}
-                                                    onBlur={() => commitThresholdDraft(rule)}
-                                                    onKeyDown={event => {
-                                                        if (event.key === 'Enter') {
-                                                            commitThresholdDraft(rule);
-                                                        }
-                                                    }}
-                                                />
-                                                {rule.threshold.unit && (
-                                                    <Text size="xsmall" color="accent-2" style={{ minWidth: '28px' }}>
-                                                        {rule.threshold.unit}
-                                                    </Text>
-                                                )}
-                                            </Box>
-                                        )}
-                                    </RuleRow>
+                                            )}
+                                        </Box>
+                                    </SettingRow>
                                 );
                             })}
-
-                            {filteredRules.length === 0 && (
-                                <Box pad="medium" align="center">
-                                    <Text size="small" color="accent-2">
-                                        No alert rules match this filter.
-                                    </Text>
-                                </Box>
-                            )}
                         </Box>
                     )}
 
@@ -465,7 +379,7 @@ export default function AlertConfigModal({
                                 const classImg = player.getClassImageData();
                                 const scale = Math.min(0.75, 24 / Math.max(classImg.width || 24, classImg.height || 24));
                                 return (
-                                    <RuleRow
+                                    <SettingRow
                                         key={player.playerID}
                                         flex={false}
                                         direction="row"
@@ -492,49 +406,86 @@ export default function AlertConfigModal({
                                         <Text size="xsmall" color="accent-2">
                                             {included ? 'Active' : 'Ignored'}
                                         </Text>
-                                    </RuleRow>
+                                    </SettingRow>
                                 );
                             })}
                         </Box>
                     )}
 
-                    {tab === 'muted' && (
+                    {tab === 'hidden' && (
                         <Box>
-                            {preferences.mutedAlertKeys.length === 0 ? (
+                            {hiddenCount === 0 ? (
                                 <Box pad="large" align="center">
-                                    <Text size="small" color="accent-2">
-                                        No individually muted items.
+                                    <Text size="small" color="accent-2" textAlign="center">
+                                        Nothing hidden yet. Click × on any alert in the dashboard to hide it, and restore it here anytime.
                                     </Text>
                                 </Box>
                             ) : (
-                                preferences.mutedAlertKeys.map(key => {
-                                    const description = describeMutedKey(key);
-                                    return (
-                                        <RuleRow
-                                            key={key}
-                                            flex={false}
-                                            direction="row"
-                                            align="center"
-                                            justify="between"
-                                            gap="small"
-                                            pad={{ vertical: '10px' }}
-                                        >
-                                            <Box style={{ minWidth: 0 }}>
-                                                <Text size="small" weight={500} truncate>
-                                                    {description.primary}
-                                                </Text>
-                                                {description.secondary && (
-                                                    <Text size="xsmall" color="accent-2" truncate>
-                                                        {description.secondary}
-                                                    </Text>
-                                                )}
+                                <Box gap="small" pad={{ vertical: 'xsmall' }}>
+                                    {hiddenRuleEntries.length > 0 && (
+                                        <Box>
+                                            <Box pad={{ bottom: '4px' }}>
+                                                <SectionLabel>Hidden alert types</SectionLabel>
                                             </Box>
-                                            <SecondaryAction type="button" onClick={() => onUnmuteKey(key)}>
-                                                Restore
-                                            </SecondaryAction>
-                                        </RuleRow>
-                                    );
-                                })
+                                            {hiddenRuleEntries.map(entry => (
+                                                <SettingRow
+                                                    key={`rule:${entry.id}`}
+                                                    flex={false}
+                                                    direction="row"
+                                                    align="center"
+                                                    justify="between"
+                                                    gap="small"
+                                                    pad={{ vertical: '10px' }}
+                                                >
+                                                    <Box style={{ minWidth: 0 }}>
+                                                        <Text size="small" weight={500} truncate>
+                                                            {entry.primary}
+                                                        </Text>
+                                                        <Text size="xsmall" color="accent-2" truncate>
+                                                            {entry.secondary}
+                                                        </Text>
+                                                    </Box>
+                                                    <SecondaryAction type="button" onClick={() => onRestoreRule(entry.id)}>
+                                                        Restore
+                                                    </SecondaryAction>
+                                                </SettingRow>
+                                            ))}
+                                        </Box>
+                                    )}
+
+                                    {hiddenItemEntries.length > 0 && (
+                                        <Box>
+                                            <Box pad={{ bottom: '4px' }}>
+                                                <SectionLabel>Hidden items</SectionLabel>
+                                            </Box>
+                                            {hiddenItemEntries.map(entry => (
+                                                <SettingRow
+                                                    key={`item:${entry.key}`}
+                                                    flex={false}
+                                                    direction="row"
+                                                    align="center"
+                                                    justify="between"
+                                                    gap="small"
+                                                    pad={{ vertical: '10px' }}
+                                                >
+                                                    <Box style={{ minWidth: 0 }}>
+                                                        <Text size="small" weight={500} truncate>
+                                                            {entry.primary}
+                                                        </Text>
+                                                        {entry.secondary && (
+                                                            <Text size="xsmall" color="accent-2" truncate>
+                                                                {entry.secondary}
+                                                            </Text>
+                                                        )}
+                                                    </Box>
+                                                    <SecondaryAction type="button" onClick={() => onUnmuteKey(entry.key)}>
+                                                        Restore
+                                                    </SecondaryAction>
+                                                </SettingRow>
+                                            ))}
+                                        </Box>
+                                    )}
+                                </Box>
                             )}
                         </Box>
                     )}

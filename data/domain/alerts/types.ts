@@ -54,6 +54,28 @@ export enum AlertType {
     MineheadDoublers = "Unplaced Minehead Doublers",
     ButtonTaskReady = "The Button Task Ready",
     GlimboTradesAffordable = "Glimbo Trades Affordable",
+    TrapsMissing = "Traps Missing",
+    RefineryMissingMaterials = "Refinery Missing Materials",
+    CookingRibbonsFull = "Cooking Ribbons Full",
+    CookingMasteryPoints = "Unspent Cooking Mastery Points",
+    BreedingEggsFull = "Breeding Eggs Full",
+    GamingGardenFull = "Gaming Garden Full",
+    HoleJarsFull = "Hole Jars Full",
+    HoleHarpReady = "Hole Harp Ready",
+    FarmingEmptyPlots = "Empty Farming Plots",
+    IslandsCrystalCliff = "Crystal Island Cliff",
+    IslandsTrashCap = "Trash Island Cap",
+    SushiFuelFull = "Sushi Fuel Full",
+    SushiKnowledgeReady = "Sushi Knowledge Ready",
+    GalleryPendingDeposits = "Gallery Pending Deposits",
+    HatRackPendingDeposits = "Hat Rack Pending Deposits",
+    SneakingBeanstalkReady = "Beanstalk Golden Food Ready",
+    StampsGildedAtomReady = "Gilded Stamp Discount Ready",
+    AlchemySigilReady = "Alchemy Sigil Ready",
+    MenagerieMissionsReady = "Menagerie Missions Ready",
+    MenagerieUnplacedResources = "Unplaced Menagerie Resources",
+    ClamworksReady = "Clamworks Ready",
+    RoyalArmoryReady = "Royal Armory Ready",
 }
 
 export type AlertSeverity = 'critical' | 'warning' | 'info';
@@ -79,6 +101,8 @@ export interface AlertBreakdownItem {
 
 export interface AlertThresholdSpec {
     readonly key: string;
+    /** Optional persisted key in `preferences.thresholds` when migrating threshold semantics. */
+    readonly storageKey?: string;
     readonly label: string;
     readonly unit: string;
     readonly defaultValue: number;
@@ -113,9 +137,13 @@ export interface AlertInstance {
 
 export interface AccountProgressionContext {
     readonly highestUnlockedWorld: number;
+    readonly highestClassLevel: number;
     readonly dootOwned: boolean;
     readonly hasPermanentArctis: boolean;
+    readonly hasLibrary: boolean;
     readonly hasEquinox: boolean;
+    readonly hasCooking: boolean;
+    readonly hasBreeding: boolean;
     readonly hasSailing: boolean;
     readonly hasDivinity: boolean;
     readonly hasGaming: boolean;
@@ -124,6 +152,7 @@ export interface AccountProgressionContext {
     readonly hasFarming: boolean;
     readonly hasSneaking: boolean;
     readonly hasEmperor: boolean;
+    readonly hasRoyalArmory: boolean;
     readonly hasW7: boolean;
     readonly hasSpelunking: boolean;
     readonly hasOverstim: boolean;
@@ -138,6 +167,9 @@ export interface AccountProgressionContext {
     readonly hasButton: boolean;
     readonly hasMeritocracyVote: boolean;
     readonly hasGlimbo: boolean;
+    readonly hasMenagerie: boolean;
+    readonly hasJellyOperator: boolean;
+    readonly hasClamworks: boolean;
 }
 
 export interface AlertRuleContext {

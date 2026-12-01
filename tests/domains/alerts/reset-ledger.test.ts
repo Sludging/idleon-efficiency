@@ -5,10 +5,11 @@ import {
 import { SkillsIndex } from '../../../data/domain/SkillsIndex';
 import { loadGameDataFromSave } from '../../utils/cloudsave-loader';
 
-function makePlayerWithSkills(entries: [SkillsIndex, { level: number }][]) {
+function makePlayerWithSkills(entries: [SkillsIndex, { level: number }][], level: number = 100) {
     return {
         playerID: 0,
         playerName: 'Hero',
+        level,
         skills: new Map(entries),
     };
 }
@@ -170,10 +171,79 @@ describe('Reset Ledger derivations', () => {
         });
     });
 
-    it('gates resets off on early W1 accounts and derives cleanly on the latest fixture save', () => {
+    it('gates resets off on early W1/under-60 W2 accounts, adds Boron/Sneaking/Jelly daily resets, and excludes W7 resets on pre-W7 saves', () => {
         const early = new Map<string, any>();
-        early.set('players', [makePlayerWithSkills([])]);
+        early.set('players', [makePlayerWithSkills([], 15)]);
         expect(deriveResetLedger(early, 1_750_000_000)).toEqual([]);
+
+        // W2 account under class level 60 should NOT see Weekly Bosses
+        const under60 = new Map<string, any>();
+        under60.set('players', [makePlayerWithSkills([[SkillsIndex.Alchemy, { level: 5 }]], 59)]);
+        under60.set('account', {
+            weeklyBoss: {
+                savedBattleWeekNumber: 0,
+                currentWeekNumber: 1,
+                defeatedDifficultiesThisWeek: 0,
+                getWeek: () => ({ endsAtSeconds: 1_800_000_000 }),
+            },
+        });
+        expect(deriveResetLedger(under60, 1_750_000_000).some(i => i.id === 'reset.weekly.weekly-boss')).toBe(false);
+
+        // Boron atom clicks, Sneaking charm rolls, and Jelly Operator daily resets
+        const nowSeconds = 1_750_000_000;
+        const expanded = new Map<string, any>();
+        expanded.set('timeAway', { GlobalTime: nowSeconds - 1000, ShopRestock: 7200 });
+        const optLacc: number[] = [];
+        optLacc[135] = 8;
+        expanded.set('OptLacc', optLacc);
+        expanded.set('players', [makePlayerWithSkills([
+            [SkillsIndex.Construction, { level: 40 }],
+            [SkillsIndex.Sneaking, { level: 30 }],
+            [SkillsIndex.Spelunking, { level: 10 }],
+        ], 200)]);
+        expanded.set('collider', {
+            atoms: [
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                { level: 10, getBonus: () => 20, getImageData: () => ({ location: 'Atom4', width: 32, height: 32 }) },
+            ],
+        });
+        expanded.set('sneaking', {
+            players: [{ level: 30 }],
+            pristineCharms: [{ unlocked: true }],
+            dailyCharmRolls: {
+                pristineRollLimit: 120,
+                symbolRollLimit: 75,
+                used: 20,
+                pristineRemaining: 100,
+                symbolRemaining: 55,
+                symbolsUnlocked: true,
+            },
+        });
+        expanded.set('jellyOperator', {
+            successfulOperations: 4,
+            dailyAllowance: 3,
+            attemptsRemaining: 2,
+        });
+        const expandedItems = new Map(deriveResetLedger(expanded, nowSeconds).map(item => [item.id, item]));
+        expect(expandedItems.get('reset.daily.atom-clicks')).toMatchObject({
+            cadence: 'daily',
+            status: 'pending',
+            statusLabel: '8 / 20 clicks',
+        });
+        expect(expandedItems.get('reset.daily.sneaking-charms')).toMatchObject({
+            cadence: 'daily',
+            status: 'pending',
+            statusLabel: '100 / 120 rolls',
+            detail: 'Pristine 100/120 · Symbol 55/75',
+        });
+        expect(expandedItems.get('reset.daily.jelly-operator')).toMatchObject({
+            cadence: 'daily',
+            status: 'pending',
+            statusLabel: '2 / 3 ops',
+        });
 
         const saveData = loadGameDataFromSave('latest');
         const ledger = deriveResetLedger(saveData);
@@ -182,5 +252,24 @@ describe('Reset Ledger derivations', () => {
             expect(['daily', 'weekly']).toContain(item.cadence);
             expect(['pending', 'capped', 'done', 'stale']).toContain(item.status);
         }
+
+        // Real parsed save with canonical W7 portal/option locked must emit ZERO W7 resets
+        const rawData = { ...(saveData.get('rawData') as Record<string, any>) };
+        for (const key of Object.keys(rawData)) {
+            if (!key.startsWith('KLA_')) continue;
+            const parsed = typeof rawData[key] === 'string' ? JSON.parse(rawData[key]) : rawData[key];
+            if (Array.isArray(parsed) && Array.isArray(parsed[250])) {
+                const cloned = parsed.map((row: any) => (Array.isArray(row) ? [...row] : row));
+                cloned[250][0] = 50000;
+                rawData[key] = JSON.stringify(cloned);
+            }
+        }
+        const optLaccCopy = [...((saveData.get('OptLacc') as number[]) ?? [])];
+        optLaccCopy[408] = 0;
+        const preW7View = new Map(saveData);
+        preW7View.set('rawData', rawData);
+        preW7View.set('OptLacc', optLaccCopy);
+        preW7View.set('meritocraty', { ...saveData.get('meritocraty'), haveReachedW7: false, canVote: false });
+        expect(deriveResetLedger(preW7View).filter(item => item.world === 'W7')).toEqual([]);
     });
 });

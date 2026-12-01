@@ -7,14 +7,20 @@ import { Skilling } from '../../skilling';
 import { SkillsIndex } from '../../SkillsIndex';
 import type { Storage } from '../../storage';
 import { ClassIndex, RIGHT_HAND_OF_ACTION_SKILLS, type RightHandOfActionTalent } from '../../talents';
+import type { Stamp } from '../../world-1/stamps';
 import { StatusType, type PlayerStatues } from '../../world-1/statues';
 import type { Alchemy } from '../../world-2/alchemy/alchemy';
+import type { Sigils } from '../../world-2/alchemy/sigils';
 import { Arcade } from '../../world-2/arcade';
+import type { IslandExpeditions } from '../../world-2/islandExpedition';
+import type { AtomCollider, HydrogenAtom } from '../../world-3/construction/atomCollider';
 import type { Construction } from '../../world-3/construction/construction';
 import type { Refinery } from '../../world-3/construction/refinery';
 import { Equinox, type FoodLust } from '../../world-3/equinox';
 import type { Traps } from '../../world-3/traps';
 import type { Worship } from '../../world-3/worship';
+import type { Breeding } from '../../world-4/breeding';
+import type { Cooking } from '../../world-4/cooking';
 import type { Sailing } from '../../world-5/sailing/sailing';
 import { customHandCraftedListOfUnobtainableItems, type Slab } from '../../world-5/slab';
 import type { Farming } from '../../world-6/farming';
@@ -31,6 +37,9 @@ function globalIcon(icon: ImageData, size: number = 36): ImageData {
 }
 
 const ONYX_STATUE_COST = 20_000;
+const CRYSTAL_ISLAND_PEAK_DAYS = 13;
+const TRASH_ISLAND_CAP_DAYS = 100;
+const HYDROGEN_MAX_DISCOUNT = 90;
 
 const RIGHT_HAND_SKILL_LABELS: Readonly<Partial<Record<SkillsIndex, string>>> = {
     [SkillsIndex.Mining]: 'Mining',
@@ -131,9 +140,14 @@ export const GLOBAL_ALERT_RULES: readonly AlertRule[] = [
         defaultSeverity: 'critical',
         group: 'capacity',
         targetRoute: '/world-3/worship',
+        isRelevant: (ctx) => ctx.progression.highestUnlockedWorld >= 3,
         evaluate: (ctx) => {
             const worship = ctx.accountData.get('worship') as Worship | undefined;
-            if (!worship || worship.totalData.maxCharge <= 0 || worship.totalData.overFlowTime > 0) {
+            if (!worship || worship.totalData.maxCharge <= 0) return [];
+            if (typeof worship.totalData.chargeRate === 'number' && worship.totalData.chargeRate <= 0) {
+                return [];
+            }
+            if (!Number.isFinite(worship.totalData.overFlowTime) || worship.totalData.overFlowTime > 0) {
                 return [];
             }
             return [{
@@ -163,6 +177,7 @@ export const GLOBAL_ALERT_RULES: readonly AlertRule[] = [
         defaultSeverity: 'critical',
         group: 'capacity',
         targetRoute: '/world-3/construction',
+        isRelevant: (ctx) => ctx.progression.highestUnlockedWorld >= 3,
         evaluate: (ctx) => {
             const refinery = ctx.accountData.get('refinery') as Refinery | undefined;
             if (!refinery?.salts) return [];
@@ -193,6 +208,51 @@ export const GLOBAL_ALERT_RULES: readonly AlertRule[] = [
                 breakdown,
                 icon: globalIcon(Item.getImageData(starvingSalts[0][0])),
                 dedupeKey: 'global.refinery.salt-starvation',
+                targetRoute: '/world-3/construction',
+            }];
+        },
+    },
+    {
+        id: 'global.refinery.missing-materials',
+        name: 'Refinery salt out of materials',
+        description: 'Alert when an active Refinery salt does not have enough raw materials in storage to run.',
+        scope: 'global',
+        tier: 'wasting',
+        world: 'W3',
+        defaultSeverity: 'critical',
+        group: 'capacity',
+        targetRoute: '/world-3/construction',
+        isRelevant: (ctx) => ctx.progression.highestUnlockedWorld >= 3,
+        evaluate: (ctx) => {
+            const refinery = ctx.accountData.get('refinery') as Refinery | undefined;
+            if (!refinery?.salts) return [];
+
+            const stalledSalts = Object.entries(refinery.salts).filter(
+                ([, saltInfo]) => saltInfo.unlocked && saltInfo.active && saltInfo.nextCycleFuelInsufficient,
+            );
+            if (stalledSalts.length === 0) return [];
+
+            const breakdown: AlertBreakdownItem[] = stalledSalts.map(([saltName]) => ({
+                label: SALT_DISPLAY_NAMES[saltName] ?? saltName,
+                detail: 'Missing input materials',
+                icon: globalIcon(Item.getImageData(saltName), 24),
+            }));
+
+            return [{
+                id: 'global.refinery.missing-materials',
+                ruleId: 'global.refinery.missing-materials',
+                type: AlertType.RefineryMissingMaterials,
+                scope: 'global',
+                tier: 'wasting',
+                severity: 'critical',
+                group: 'capacity',
+                world: 'W3',
+                title: `${stalledSalts.length} active Refinery salt${stalledSalts.length === 1 ? '' : 's'} out of materials`,
+                text: 'Restock missing input materials or pause the stalled salt.',
+                count: stalledSalts.length,
+                breakdown,
+                icon: globalIcon(Item.getImageData(stalledSalts[0][0])),
+                dedupeKey: 'global.refinery.missing-materials',
                 targetRoute: '/world-3/construction',
             }];
         },
@@ -283,6 +343,7 @@ export const GLOBAL_ALERT_RULES: readonly AlertRule[] = [
         defaultSeverity: 'warning',
         group: 'capacity',
         targetRoute: '/world-2/alchemy',
+        isRelevant: (ctx) => ctx.progression.highestUnlockedWorld >= 2,
         threshold: {
             key: 'percentFull',
             label: 'Liquid fill threshold',
@@ -332,6 +393,82 @@ export const GLOBAL_ALERT_RULES: readonly AlertRule[] = [
         },
     },
     {
+        id: 'global.islands.crystal-cliff',
+        name: 'Crystal Island at 13-day spawn peak',
+        description: 'Warn when Crystal Island reaches 13+ unclaimed days (spawns drop sharply on day 14).',
+        scope: 'global',
+        tier: 'wasting',
+        world: 'W2',
+        defaultSeverity: 'warning',
+        group: 'capacity',
+        targetRoute: '/world-2/island-expeditions',
+        isRelevant: (ctx) => ctx.progression.highestUnlockedWorld >= 2,
+        evaluate: (ctx) => {
+            const islands = ctx.accountData.get('islandExpeditions') as IslandExpeditions | undefined;
+            if (!islands?.access?.isIslandUnlocked(2)) return [];
+            const days = islands.crystal.unclaimedDays;
+            if (days < CRYSTAL_ISLAND_PEAK_DAYS) return [];
+
+            const mobs = islands.crystal.mobsWaiting;
+            const pastPeak = days >= islands.crystal.dayCap;
+            return [{
+                id: 'global.islands.crystal-cliff',
+                ruleId: 'global.islands.crystal-cliff',
+                type: AlertType.IslandsCrystalCliff,
+                scope: 'global',
+                tier: 'wasting',
+                severity: pastPeak ? 'critical' : 'warning',
+                group: 'capacity',
+                world: 'W2',
+                title: pastPeak
+                    ? `Crystal Island past 13-day peak (${days}d)`
+                    : 'Crystal Island at 13-day spawn peak',
+                text: pastPeak
+                    ? `${mobs} crystal mobs waiting — day 14+ applies harsh diminishing returns.`
+                    : `${mobs} crystal mobs waiting — clear today before day 14 cuts spawn count.`,
+                count: days,
+                icon: globalIcon(Item.getImageData('Quest70')),
+                dedupeKey: 'global.islands.crystal-cliff',
+                targetRoute: '/world-2/island-expeditions',
+            }];
+        },
+    },
+    {
+        id: 'global.islands.trash-cap',
+        name: 'Trash Island at 100-day cap',
+        description: 'Warn when Trash Island reaches the 100-day accumulation cap.',
+        scope: 'global',
+        tier: 'wasting',
+        world: 'W2',
+        defaultSeverity: 'warning',
+        group: 'capacity',
+        targetRoute: '/world-2/island-expeditions',
+        isRelevant: (ctx) => ctx.progression.highestUnlockedWorld >= 2,
+        evaluate: (ctx) => {
+            const islands = ctx.accountData.get('islandExpeditions') as IslandExpeditions | undefined;
+            if (!islands?.access?.isIslandUnlocked(0)) return [];
+            const days = islands.trash.unclaimedDays;
+            if (days < TRASH_ISLAND_CAP_DAYS) return [];
+
+            return [{
+                id: 'global.islands.trash-cap',
+                ruleId: 'global.islands.trash-cap',
+                type: AlertType.IslandsTrashCap,
+                scope: 'global',
+                tier: 'wasting',
+                severity: 'warning',
+                group: 'capacity',
+                world: 'W2',
+                title: `Trash Island at ${days}-day cap`,
+                text: 'Collect Trash Island garbage before daily accumulation caps out.',
+                count: days,
+                icon: globalIcon(Item.getImageData('Trash')),
+                dedupeKey: 'global.islands.trash-cap',
+                targetRoute: '/world-2/island-expeditions',
+            }];
+        },
+    },
+    {
         id: 'global.refinery.salt-rank-up',
         name: 'Refinery salt ready to rank up',
         description: 'Show Refinery salts that reached their power cap and are ready to rank up.',
@@ -341,6 +478,7 @@ export const GLOBAL_ALERT_RULES: readonly AlertRule[] = [
         defaultSeverity: 'warning',
         group: 'capacity',
         targetRoute: '/world-3/construction',
+        isRelevant: (ctx) => ctx.progression.highestUnlockedWorld >= 3,
         evaluate: (ctx) => {
             const refinery = ctx.accountData.get('refinery') as Refinery | undefined;
             if (!refinery) return [];
@@ -378,6 +516,7 @@ export const GLOBAL_ALERT_RULES: readonly AlertRule[] = [
         defaultSeverity: 'warning',
         group: 'daily-reset',
         targetRoute: '/world-3/trapping',
+        isRelevant: (ctx) => ctx.progression.highestUnlockedWorld >= 3,
         threshold: {
             key: 'minReadyCount',
             label: 'Minimum ready traps',
@@ -439,6 +578,7 @@ export const GLOBAL_ALERT_RULES: readonly AlertRule[] = [
         defaultSeverity: 'critical',
         group: 'capacity',
         targetRoute: '/world-2/arcade',
+        isRelevant: (ctx) => ctx.progression.highestUnlockedWorld >= 2,
         evaluate: (ctx) => {
             const arcade = ctx.accountData.get('arcade') as Arcade | undefined;
             if (!arcade || arcade.maxBalls <= 0 || arcade.maxBalls > arcade.ballsToClaim) {
@@ -472,6 +612,7 @@ export const GLOBAL_ALERT_RULES: readonly AlertRule[] = [
         defaultSeverity: 'warning',
         group: 'progression',
         targetRoute: '/world-3/construction',
+        isRelevant: (ctx) => ctx.progression.highestUnlockedWorld >= 3,
         evaluate: (ctx) => {
             const construction = ctx.accountData.get('construction') as Construction | undefined;
             if (!construction) return [];
@@ -516,6 +657,8 @@ export const GLOBAL_ALERT_RULES: readonly AlertRule[] = [
         world: 'W3',
         defaultSeverity: 'warning',
         group: 'capacity',
+        targetRoute: '/world-3/construction',
+        isRelevant: (ctx) => ctx.progression.hasLibrary,
         threshold: {
             key: 'minBooks',
             label: 'Minimum books',
@@ -548,6 +691,225 @@ export const GLOBAL_ALERT_RULES: readonly AlertRule[] = [
                 count: library.currentBooks,
                 icon: typeof library.getImageData === 'function' ? globalIcon(library.getImageData()) : undefined,
                 dedupeKey: 'global.account.library-books-ready',
+                targetRoute: '/world-3/construction',
+            }];
+        },
+    },
+    {
+        id: 'global.stamps.gilded-atom-ready',
+        name: 'Gilded Stamp + 90% Hydrogen ready',
+        description: 'Show when Hydrogen Atom has reached its 90% stamp discount cap and a Gilded Stamp is ready to spend.',
+        scope: 'global',
+        tier: 'ready',
+        world: 'W3',
+        defaultSeverity: 'warning',
+        group: 'progression',
+        targetRoute: '/world-1/stamps',
+        isRelevant: (ctx) => ctx.progression.highestUnlockedWorld >= 3,
+        evaluate: (ctx) => {
+            const collider = ctx.accountData.get('collider') as AtomCollider | undefined;
+            const stamps = ctx.accountData.get('stamps') as Stamp[][] | undefined;
+            const hydrogen = collider?.atoms?.[0] as HydrogenAtom | undefined;
+            if (!hydrogen || hydrogen.level <= 0 || hydrogen.getBonus() < HYDROGEN_MAX_DISCOUNT) return [];
+
+            const sampleStamp = stamps?.flat().find(stamp => stamp?.gildedAvailable && stamp.gildedCount > 0);
+            if (!sampleStamp) return [];
+
+            const gildedCount = sampleStamp.gildedCount;
+            return [{
+                id: 'global.stamps.gilded-atom-ready',
+                ruleId: 'global.stamps.gilded-atom-ready',
+                type: AlertType.StampsGildedAtomReady,
+                scope: 'global',
+                tier: 'ready',
+                severity: 'warning',
+                group: 'progression',
+                world: 'W3',
+                title: 'Gilded Stamp + 90% Hydrogen discount ready',
+                text: `${gildedCount} Gilded Stamp${gildedCount === 1 ? '' : 's'} available at maximum Hydrogen discount.`,
+                count: gildedCount,
+                icon: typeof hydrogen.getImageData === 'function' ? globalIcon(hydrogen.getImageData()) : undefined,
+                dedupeKey: 'global.stamps.gilded-atom-ready',
+                targetRoute: '/world-1/stamps',
+            }];
+        },
+    },
+    {
+        id: 'global.alchemy.sigils-ready',
+        name: 'Alchemy Sigils ready to level',
+        description: 'Show Alchemy Sigils that have enough charge to unlock, boost, or ionize.',
+        scope: 'global',
+        tier: 'ready',
+        world: 'W4',
+        defaultSeverity: 'warning',
+        group: 'progression',
+        targetRoute: '/world-2/alchemy',
+        isRelevant: (ctx) => ctx.progression.highestUnlockedWorld >= 4,
+        evaluate: (ctx) => {
+            const sigils = ctx.accountData.get('sigils') as Sigils | undefined;
+            if (!sigils?.sigils?.length) return [];
+
+            const readySigils = sigils.sigils.filter(sigil => {
+                const reqLimit = (sigil.boostLevel === 1 && sigil.canBeIonized)
+                    ? (sigil.data.x1 ?? 0)
+                    : sigil.boostLevel === 0
+                        ? sigil.data.boostCost
+                        : sigil.boostLevel === -1
+                            ? sigil.data.unlockCost
+                            : 0;
+                return reqLimit > 0 && sigil.progress >= reqLimit;
+            });
+            if (readySigils.length === 0) return [];
+
+            const tierLabel = (boostLevel: number) => {
+                if (boostLevel === -1) return 'Ready to unlock';
+                if (boostLevel === 0) return 'Ready to boost';
+                return 'Ready to ionize';
+            };
+
+            const breakdown: AlertBreakdownItem[] = readySigils.map(sigil => ({
+                label: sigil.data.name,
+                detail: sigil.activePlayers > 0
+                    ? `${tierLabel(sigil.boostLevel)} (${sigil.activePlayers} active)`
+                    : tierLabel(sigil.boostLevel),
+                icon: typeof sigil.getImageData === 'function' ? globalIcon(sigil.getImageData(), 24) : undefined,
+            }));
+
+            return [{
+                id: 'global.alchemy.sigils-ready',
+                ruleId: 'global.alchemy.sigils-ready',
+                type: AlertType.AlchemySigilReady,
+                scope: 'global',
+                tier: 'ready',
+                severity: 'warning',
+                group: 'progression',
+                world: 'W4',
+                title: `${readySigils.length} Alchemy Sigil${readySigils.length === 1 ? '' : 's'} ready to level`,
+                text: 'Click completed Sigils in Alchemy to claim their tier upgrade.',
+                count: readySigils.length,
+                breakdown,
+                icon: typeof readySigils[0].getImageData === 'function' ? globalIcon(readySigils[0].getImageData()) : undefined,
+                dedupeKey: 'global.alchemy.sigils-ready',
+                targetRoute: '/world-2/alchemy',
+            }];
+        },
+    },
+    {
+        id: 'global.cooking.ribbons-shelf-full',
+        name: 'Cooking Ribbon shelf full',
+        description: 'Warn when all 28 Cooking Ribbon shelf slots are occupied so new daily ribbons are not lost.',
+        scope: 'global',
+        tier: 'wasting',
+        world: 'W4',
+        defaultSeverity: 'warning',
+        group: 'capacity',
+        targetRoute: '/world-4/cooking',
+        isRelevant: (ctx) => ctx.progression.hasCooking,
+        evaluate: (ctx) => {
+            const cooking = ctx.accountData.get('cooking') as Cooking | undefined;
+            const ribbons = cooking?.ribbons;
+            if (!ribbons?.unlocked || !ribbons.shelf?.length) return [];
+
+            const filled = ribbons.shelf.filter(slot => slot.rank !== null).length;
+            if (filled < ribbons.shelf.length) return [];
+
+            return [{
+                id: 'global.cooking.ribbons-shelf-full',
+                ruleId: 'global.cooking.ribbons-shelf-full',
+                type: AlertType.CookingRibbonsFull,
+                scope: 'global',
+                tier: 'wasting',
+                severity: 'warning',
+                group: 'capacity',
+                world: 'W4',
+                title: `Cooking Ribbon shelf full (${filled} / ${ribbons.shelf.length})`,
+                text: 'Merge or place ribbons on meals before daily drops overflow.',
+                count: filled,
+                icon: typeof ribbons.getImageData === 'function'
+                    ? globalIcon(ribbons.getImageData(1))
+                    : globalIcon(Skilling.getSkillImageData(SkillsIndex.Cooking)),
+                dedupeKey: 'global.cooking.ribbons-shelf-full',
+                targetRoute: '/world-4/cooking',
+            }];
+        },
+    },
+    {
+        id: 'global.cooking.mastery-points',
+        name: 'Unspent Cooking Mastery points',
+        description: 'Show unspent Yellow or Purple Cooking Mastery points.',
+        scope: 'global',
+        tier: 'ready',
+        world: 'W4',
+        defaultSeverity: 'warning',
+        group: 'progression',
+        targetRoute: '/world-4/cooking',
+        isRelevant: (ctx) => ctx.progression.hasCooking,
+        evaluate: (ctx) => {
+            const cooking = ctx.accountData.get('cooking') as Cooking | undefined;
+            const mastery = cooking?.mastery;
+            if (!mastery?.unlocked) return [];
+
+            const yellow = mastery.yellowPoints?.available ?? 0;
+            const purple = mastery.purplePoints?.available ?? 0;
+            const total = yellow + purple;
+            if (total <= 0) return [];
+
+            const breakdown: AlertBreakdownItem[] = [];
+            if (yellow > 0) breakdown.push({ label: 'Yellow points', detail: `${yellow} unspent` });
+            if (purple > 0) breakdown.push({ label: 'Purple points', detail: `${purple} unspent` });
+
+            return [{
+                id: 'global.cooking.mastery-points',
+                ruleId: 'global.cooking.mastery-points',
+                type: AlertType.CookingMasteryPoints,
+                scope: 'global',
+                tier: 'ready',
+                severity: 'warning',
+                group: 'progression',
+                world: 'W4',
+                title: `${total} unspent Cooking Mastery point${total === 1 ? '' : 's'}`,
+                text: 'Spend Mastery points on meals and upgrades in World 4 Cooking.',
+                count: total,
+                breakdown,
+                icon: globalIcon(Skilling.getSkillImageData(SkillsIndex.Cooking)),
+                dedupeKey: 'global.cooking.mastery-points',
+                targetRoute: '/world-4/cooking',
+            }];
+        },
+    },
+    {
+        id: 'global.breeding.eggs-full',
+        name: 'Breeding egg nest full',
+        description: 'Warn when the Breeding egg nest reaches capacity and stops generating eggs.',
+        scope: 'global',
+        tier: 'wasting',
+        world: 'W4',
+        defaultSeverity: 'warning',
+        group: 'capacity',
+        targetRoute: '/world-4/breeding',
+        isRelevant: (ctx) => ctx.progression.hasBreeding,
+        evaluate: (ctx) => {
+            const breeding = ctx.accountData.get('breeding') as Breeding | undefined;
+            if (!breeding || breeding.eggCapacity <= 0) return [];
+
+            const occupied = breeding.eggs.filter(egg => egg.rarity > 0).length;
+            if (occupied < breeding.eggCapacity) return [];
+
+            return [{
+                id: 'global.breeding.eggs-full',
+                ruleId: 'global.breeding.eggs-full',
+                type: AlertType.BreedingEggsFull,
+                scope: 'global',
+                tier: 'wasting',
+                severity: 'warning',
+                group: 'capacity',
+                world: 'W4',
+                title: `Breeding nest full (${occupied} / ${breeding.eggCapacity} eggs)`,
+                text: 'Hatch or trash eggs to resume egg generation.',
+                count: occupied,
+                icon: globalIcon(Skilling.getSkillImageData(SkillsIndex.Breeding)),
+                dedupeKey: 'global.breeding.eggs-full',
+                targetRoute: '/world-4/breeding',
             }];
         },
     },
@@ -770,8 +1132,8 @@ export const GLOBAL_ALERT_RULES: readonly AlertRule[] = [
     },
     {
         id: 'global.farming.crops-ready',
-        name: 'Farming crops ready to collect',
-        description: 'Show fully grown Farming plots ready to harvest.',
+        name: 'Farming crops ready to harvest',
+        description: 'Urgent before Overgrowth is unlocked; once Overgrowth is unlocked, alerts when plots hit your target OG tier.',
         scope: 'global',
         tier: 'ready',
         world: 'W6',
@@ -780,24 +1142,49 @@ export const GLOBAL_ALERT_RULES: readonly AlertRule[] = [
         targetRoute: '/world-6/farming',
         isRelevant: (ctx) => ctx.progression.hasFarming,
         threshold: {
-            key: 'minReadyCount',
-            label: 'Minimum ready plots',
-            unit: 'plots',
+            key: 'minOgLevel',
+            storageKey: 'global.farming.crops-ready:minOgLevel',
+            label: 'Min Overgrowth tier (post-OG)',
+            unit: 'OG',
             defaultValue: 1,
-            min: 1,
+            min: 0,
+            max: 10,
         },
         evaluate: (ctx) => {
             const farming = ctx.accountData.get('farming') as Farming | undefined;
-            if (!farming) return [];
+            if (!farming?.farmPlots?.length) return [];
 
-            const readyCount = farming.farmPlots.filter(plot => plot.readyToCollect).length;
-            const minReadyCount = ctx.getThreshold('global.farming.crops-ready', 1);
-            if (readyCount < minReadyCount) return [];
+            const readyPlots = farming.farmPlots.filter(plot => plot.readyToCollect);
+            if (readyPlots.length === 0) return [];
 
-            const ogCount = farming.farmPlots.filter(plot => plot.readyToCollect && plot.OGlevel > 0).length;
+            if (!farming.canOvergrow) {
+                return [{
+                    id: 'global.farming.crops-ready',
+                    ruleId: 'global.farming.crops-ready',
+                    type: AlertType.Farming,
+                    scope: 'global',
+                    tier: 'wasting',
+                    severity: 'warning',
+                    group: 'daily-reset',
+                    world: 'W6',
+                    title: `${readyPlots.length} Farming plot${readyPlots.length === 1 ? '' : 's'} finished growing`,
+                    text: 'Overgrowth is not unlocked yet — harvest now so plots stop sitting idle.',
+                    count: readyPlots.length,
+                    breakdown: [{ label: 'Ready to harvest', detail: `${readyPlots.length} plots` }],
+                    icon: globalIcon(Skilling.getSkillImageData(SkillsIndex.Farming)),
+                    dedupeKey: 'global.farming.crops-ready',
+                    targetRoute: '/world-6/farming',
+                }];
+            }
+
+            const minOgLevel = ctx.getThreshold('global.farming.crops-ready:minOgLevel', 1);
+            const qualifyingPlots = readyPlots.filter(plot => (plot.OGlevel ?? 0) >= minOgLevel);
+            if (qualifyingPlots.length === 0) return [];
+
+            const maxOg = qualifyingPlots.reduce((best, plot) => Math.max(best, plot.OGlevel ?? 0), 0);
             const breakdown: AlertBreakdownItem[] = [
-                { label: 'Ready plots', detail: `${readyCount}` },
-                ...(ogCount > 0 ? [{ label: 'With Overgrowth', detail: `${ogCount}` }] : []),
+                { label: minOgLevel > 0 ? `Plots at OG ${minOgLevel}+` : 'Ready plots', detail: `${qualifyingPlots.length}` },
+                ...(maxOg > 0 ? [{ label: 'Highest Overgrowth', detail: `OG ${maxOg}` }] : []),
             ];
 
             return [{
@@ -806,63 +1193,18 @@ export const GLOBAL_ALERT_RULES: readonly AlertRule[] = [
                 type: AlertType.Farming,
                 scope: 'global',
                 tier: 'ready',
-                severity: 'warning',
+                severity: 'info',
                 group: 'daily-reset',
                 world: 'W6',
-                title: `${readyCount} farming plots fully grown${ogCount > 0 ? ` (${ogCount} with OG level)` : ''}, go collect.`,
-                text: '',
-                count: readyCount,
+                title: minOgLevel > 0
+                    ? `${qualifyingPlots.length} Farming plot${qualifyingPlots.length === 1 ? '' : 's'} at OG ${minOgLevel}+`
+                    : `${qualifyingPlots.length} Farming plot${qualifyingPlots.length === 1 ? '' : 's'} ready to harvest`,
+                text: 'Overgrowth is active; harvest when plots reach your target multiplier.',
+                count: qualifyingPlots.length,
                 breakdown,
                 icon: globalIcon(Skilling.getSkillImageData(SkillsIndex.Farming)),
                 dedupeKey: 'global.farming.crops-ready',
                 targetRoute: '/world-6/farming',
-            }];
-        },
-    },
-    {
-        id: 'global.crafting.luckier-lad',
-        name: 'Can craft Luckier Lad',
-        description: 'Show when enough Lucky Lad trophies are stored to craft Luckier Lad.',
-        scope: 'global',
-        tier: 'ready',
-        world: 'Account',
-        defaultSeverity: 'info',
-        group: 'economy',
-        targetRoute: '/account/storage',
-        threshold: {
-            key: 'minLuckyLads',
-            label: 'Lucky Lads required',
-            unit: 'trophies',
-            defaultValue: 75,
-            min: 1,
-        },
-        evaluate: (ctx) => {
-            const equinox = ctx.accountData.get('equinox') as Equinox | undefined;
-            const storage = ctx.accountData.get('storage') as Storage | undefined;
-            if (!equinox || !storage) return [];
-
-            const recipeUnlocked = equinox.challenges.find(challenge => challenge.index === 16)?.complete ?? false;
-            const required = ctx.getThreshold('global.crafting.luckier-lad', 75);
-            const owned = storage.amountInStorage('Trophy2');
-            if (!recipeUnlocked || owned < required) {
-                return [];
-            }
-
-            return [{
-                id: 'global.crafting.luckier-lad',
-                ruleId: 'global.crafting.luckier-lad',
-                type: AlertType.CanCraftLuckierLad,
-                scope: 'global',
-                tier: 'ready',
-                severity: 'info',
-                group: 'economy',
-                world: 'Account',
-                title: 'You have enough Lucky Lads across your account to craft a Luckier Lad',
-                text: `${owned} / ${required} Lucky Lads in storage.`,
-                count: Math.floor(owned / required),
-                icon: globalIcon(Item.getImageData('Trophy20')),
-                dedupeKey: 'global.crafting.luckier-lad',
-                targetRoute: '/account/storage',
             }];
         },
     },

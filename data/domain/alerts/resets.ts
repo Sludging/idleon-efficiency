@@ -6,7 +6,10 @@ import { Skilling } from '../skilling';
 import { SkillsIndex } from '../SkillsIndex';
 import type { KillRoy } from '../world-2/killroy';
 import type { Votes } from '../world-2/votes';
+import type { AtomCollider } from '../world-3/construction/atomCollider';
 import type { Emperor } from '../world-6/emperor';
+import type { Sneaking } from '../world-6/sneaking';
+import type { JellyOperator } from '../world-7/jellyOperator';
 import type { Meritocraty } from '../world-7/meritocraty';
 import type { Minehead } from '../world-7/minehead';
 import type { ResearchGrid } from '../world-7/research';
@@ -92,6 +95,9 @@ function applySaveAnchoredStaleness(
     };
 }
 
+const SECONDS_PER_WEEK = 604800;
+const WEEKLY_BOSS_MIN_CLASS_LEVEL = 60;
+
 /**
  * Derives daily and weekly reset ledger items strictly from verified save state.
  * Pass live `nowSeconds` (from `useCurrentTime`) in UI components for accurate live
@@ -104,10 +110,9 @@ export function deriveResetLedger(
     const progression = deriveAccountProgression(accountData);
     const referenceSeconds = getReferenceUnixSeconds(accountData, nowSeconds);
     const dailyResetAtSeconds = getDailyResetDeadlineSeconds(accountData);
+    const optLacc = (accountData.get('OptLacc') as number[] | undefined) ?? [];
 
     const items: ResetLedgerItem[] = [];
-
-const SECONDS_PER_WEEK = 604800;
 
     // --- Weekly Resets ---
 
@@ -138,7 +143,12 @@ const SECONDS_PER_WEEK = 604800;
 
     const account = accountData.get('account') as Account | undefined;
     const weeklyBoss = account?.weeklyBoss;
-    if (weeklyBoss && progression.highestUnlockedWorld >= 2 && typeof weeklyBoss.getWeek === 'function') {
+    if (
+        weeklyBoss
+        && progression.highestUnlockedWorld >= 2
+        && progression.highestClassLevel >= WEEKLY_BOSS_MIN_CLASS_LEVEL
+        && typeof weeklyBoss.getWeek === 'function'
+    ) {
         const liveWeekNumber = referenceSeconds > 0
             ? Math.floor(referenceSeconds / SECONDS_PER_WEEK)
             : weeklyBoss.currentWeekNumber;
@@ -213,6 +223,29 @@ const SECONDS_PER_WEEK = 604800;
 
     // --- Daily Resets ---
 
+    const collider = accountData.get('collider') as AtomCollider | undefined;
+    const boron = collider?.atoms?.[4];
+    if (boron && boron.level > 0 && progression.highestUnlockedWorld >= 3) {
+        const dailyCap = Math.max(0, Math.round(boron.getBonus()));
+        if (dailyCap > 0) {
+            const remaining = Math.max(0, Math.min(dailyCap, Math.floor(Number(optLacc[135] ?? 0))));
+            items.push({
+                id: 'reset.daily.atom-clicks',
+                name: 'Atom Bubble Clicks',
+                cadence: 'daily',
+                world: 'W3',
+                status: remaining > 0 ? 'pending' : 'done',
+                statusLabel: remaining > 0 ? `${remaining} / ${dailyCap} clicks` : 'All clicks used',
+                remaining,
+                total: dailyCap,
+                resetAtSeconds: dailyResetAtSeconds,
+                isGlobalSchedule: false,
+                icon: typeof boron.getImageData === 'function' ? iconSized(boron.getImageData()) : undefined,
+                targetRoute: '/world-3/construction',
+            });
+        }
+    }
+
     const emperor = accountData.get('emperor') as Emperor | undefined;
     if (emperor && progression.hasEmperor && typeof emperor.getAttemptsLeft === 'function') {
         const left = Math.max(0, emperor.getAttemptsLeft());
@@ -237,6 +270,39 @@ const SECONDS_PER_WEEK = 604800;
             isGlobalSchedule: false,
             icon: emperorEnemy ? iconSized(emperorEnemy.getImageData()) : undefined,
             targetRoute: '/world-6/emperor',
+        });
+    }
+
+    const sneaking = accountData.get('sneaking') as Sneaking | undefined;
+    const charmRolls = sneaking?.dailyCharmRolls;
+    if (
+        sneaking
+        && charmRolls
+        && progression.hasSneaking
+        && (charmRolls.used > 0 || charmRolls.symbolsUnlocked || sneaking.pristineCharms?.some(charm => charm.unlocked))
+    ) {
+        const remaining = charmRolls.symbolsUnlocked
+            ? Math.max(charmRolls.pristineRemaining, charmRolls.symbolRemaining)
+            : charmRolls.pristineRemaining;
+        const detail = charmRolls.symbolsUnlocked
+            ? `Pristine ${charmRolls.pristineRemaining}/${charmRolls.pristineRollLimit} · Symbol ${charmRolls.symbolRemaining}/${charmRolls.symbolRollLimit}`
+            : undefined;
+        items.push({
+            id: 'reset.daily.sneaking-charms',
+            name: 'Sneaking Charm Rolls',
+            cadence: 'daily',
+            world: 'W6',
+            status: remaining > 0 ? 'pending' : 'done',
+            statusLabel: remaining > 0
+                ? `${charmRolls.pristineRemaining} / ${charmRolls.pristineRollLimit} rolls`
+                : 'Daily rolls used',
+            detail,
+            remaining,
+            total: charmRolls.pristineRollLimit,
+            resetAtSeconds: dailyResetAtSeconds,
+            isGlobalSchedule: false,
+            icon: iconSized(Skilling.getSkillImageData(SkillsIndex.Sneaking)),
+            targetRoute: '/world-6/sneaking',
         });
     }
 
@@ -323,6 +389,26 @@ const SECONDS_PER_WEEK = 604800;
             isGlobalSchedule: false,
             icon: iconSized({ location: 'Sushi0', width: 47, height: 47 }),
             targetRoute: '/world-7/sushi',
+        });
+    }
+
+    const jellyOperator = accountData.get('jellyOperator') as JellyOperator | undefined;
+    if (jellyOperator && progression.hasJellyOperator && jellyOperator.dailyAllowance > 0) {
+        const remaining = Math.max(0, jellyOperator.attemptsRemaining);
+        const total = jellyOperator.dailyAllowance;
+        items.push({
+            id: 'reset.daily.jelly-operator',
+            name: 'Jelly Operations',
+            cadence: 'daily',
+            world: 'W7',
+            status: remaining > 0 ? 'pending' : 'done',
+            statusLabel: remaining > 0 ? `${remaining} / ${total} ops` : 'All ops used',
+            remaining,
+            total,
+            resetAtSeconds: dailyResetAtSeconds,
+            isGlobalSchedule: false,
+            icon: iconSized({ location: 'JellyOp0', width: 50, height: 50 }),
+            targetRoute: '/world-7/jelly-operator',
         });
     }
 

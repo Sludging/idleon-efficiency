@@ -1,11 +1,14 @@
+import type { Card } from '../../cards';
 import type { ImageData } from '../../imageData';
 import { Item } from '../../items';
 import { Activity, type Player } from '../../player';
 import { Skilling } from '../../skilling';
 import { SkillsIndex } from '../../SkillsIndex';
 import type { AnvilWrapper } from '../../world-1/anvil';
+import type { Alchemy } from '../../world-2/alchemy/alchemy';
 import type { ObolsData } from '../../world-2/obols';
 import type { Prayer } from '../../world-3/prayers';
+import { Trap, type Traps } from '../../world-3/traps';
 import type { Worship } from '../../world-3/worship';
 import type { Divinity } from '../../world-5/divinity';
 import {
@@ -37,8 +40,17 @@ export const PLAYER_ALERT_RULES: readonly AlertRule[] = [
         group: 'character-setup',
         targetRoute: '/players',
         evaluate: (ctx) => {
+            const cards = ctx.accountData.get('cards') as Card[] | undefined;
+            const players = getPlayers(ctx);
+            // Suppress for brand-new accounts that have not unlocked any card set yet.
+            const hasAnyCardSetEquipped = players.some(p => (p.cardInfo?.cardSet?.id ?? -1) >= 0);
+            const hasAnyCardsCollected = cards ? cards.some(card => card.count > 0) : true;
+            if (!hasAnyCardSetEquipped && !hasAnyCardsCollected) {
+                return [];
+            }
+
             const alerts: AlertInstance[] = [];
-            for (const player of getPlayers(ctx)) {
+            for (const player of players) {
                 const activity = player.getActivityType();
                 let warningSuffix: string | undefined;
                 if (activity === Activity.Fighting) {
@@ -50,12 +62,13 @@ export const PLAYER_ALERT_RULES: readonly AlertRule[] = [
                         warningSuffix = "isn't optimal lab";
                     }
                 } else if (activity === Activity.Skilling) {
-                    if (![1, 2, 3, 7].some(id => (player.cardInfo?.getBonusForId(id) ?? 0) > 0)) {
+                    if (![2, 3, 7].some(id => (player.cardInfo?.getBonusForId(id) ?? 0) > 0)) {
                         warningSuffix = "isn't optimal skilling";
                     }
                 }
 
                 if (warningSuffix) {
+                    const cardSetIcon = player.cardInfo?.getCardSetIcon() ?? '';
                     alerts.push({
                         id: `player.card-set.suboptimal:${player.playerID}`,
                         ruleId: 'player.card-set.suboptimal',
@@ -66,12 +79,8 @@ export const PLAYER_ALERT_RULES: readonly AlertRule[] = [
                         group: 'character-setup',
                         world: 'Account',
                         title: 'Bad card set',
-                        text: `${player.cardInfo?.getCardSetText()} ${warningSuffix}`,
-                        icon: {
-                            location: player.cardInfo?.getCardSetIcon() ?? 'CardSet26',
-                            width: 36,
-                            height: 36,
-                        },
+                        text: `${player.cardInfo?.getCardSetText() ?? 'Card set'} ${warningSuffix}`,
+                        icon: cardSetIcon !== '' ? { location: cardSetIcon, width: 36, height: 36 } : undefined,
                         playerId: player.playerID,
                         player,
                         dedupeKey: `player.card-set.suboptimal:${player.playerID}`,
@@ -83,51 +92,9 @@ export const PLAYER_ALERT_RULES: readonly AlertRule[] = [
         },
     },
     {
-        id: 'player.divinity.arctis-in-lab',
-        name: 'Arctis linked while in Lab',
-        description: 'Warn when a character in Lab links Arctis without King Doot or Research Divine Design.',
-        scope: 'player',
-        tier: 'wasting',
-        world: 'W5',
-        defaultSeverity: 'warning',
-        group: 'character-setup',
-        targetRoute: '/world-5/divinity',
-        isRelevant: (ctx) => ctx.progression.hasDivinity && !ctx.progression.dootOwned && !ctx.progression.hasPermanentArctis,
-        evaluate: (ctx) => {
-            const divinity = ctx.accountData.get('divinity') as Divinity | undefined;
-            if (!divinity) return [];
-
-            const alerts: AlertInstance[] = [];
-            for (const player of getPlayers(ctx)) {
-                if (player.getActivityType() !== Activity.Lab) continue;
-                const playerDivinity = divinity.playerInfo[player.playerID];
-                if (playerDivinity?.gods.some(god => god.data.name === 'Arctis')) {
-                    alerts.push({
-                        id: `player.divinity.arctis-in-lab:${player.playerID}`,
-                        ruleId: 'player.divinity.arctis-in-lab',
-                        type: AlertType.DivinityGodBad,
-                        scope: 'player',
-                        tier: 'wasting',
-                        severity: 'warning',
-                        group: 'character-setup',
-                        world: 'W5',
-                        title: 'Change linked God',
-                        text: "Arctis god is useless while you're in lab",
-                        icon: sizedIcon(Skilling.getSkillImageData(SkillsIndex.Divinity)),
-                        playerId: player.playerID,
-                        player,
-                        dedupeKey: `player.divinity.arctis-in-lab:${player.playerID}`,
-                        targetRoute: '/world-5/divinity',
-                    });
-                }
-            }
-            return alerts;
-        },
-    },
-    {
         id: 'player.activity.idle',
         name: 'Character doing nothing',
-        description: 'Alert when a character has no active fighting, skilling, or lab task.',
+        description: 'Alert when a character has no active AFK task.',
         scope: 'player',
         tier: 'wasting',
         world: 'Account',
@@ -239,7 +206,7 @@ export const PLAYER_ALERT_RULES: readonly AlertRule[] = [
     {
         id: 'player.cards.passive-equipped',
         name: 'Passive card equipped',
-        description: 'Warn when an always-active passive card occupies an equipped card slot.',
+        description: 'Warn when passive cards are occupying active card slots.',
         scope: 'player',
         tier: 'wasting',
         world: 'Account',
@@ -249,7 +216,8 @@ export const PLAYER_ALERT_RULES: readonly AlertRule[] = [
         evaluate: (ctx) => {
             const alerts: AlertInstance[] = [];
             for (const player of getPlayers(ctx)) {
-                if (player.cardInfo?.equippedCards.some(card => card.passive)) {
+                const hasPassiveCardEquipped = player.cardInfo?.equippedCards.some(card => card.passive) ?? false;
+                if (hasPassiveCardEquipped) {
                     alerts.push({
                         id: `player.cards.passive-equipped:${player.playerID}`,
                         ruleId: 'player.cards.passive-equipped',
@@ -261,7 +229,7 @@ export const PLAYER_ALERT_RULES: readonly AlertRule[] = [
                         world: 'Account',
                         title: "Some passive cards are equipped (you always get their bonus so you shouldn't equip them)",
                         text: '',
-                        icon: { location: 'ClassIconsQmark', width: 36, height: 36 },
+                        icon: { location: 'Card_0', width: 36, height: 36 },
                         playerId: player.playerID,
                         player,
                         dedupeKey: `player.cards.passive-equipped:${player.playerID}`,
@@ -275,7 +243,7 @@ export const PLAYER_ALERT_RULES: readonly AlertRule[] = [
     {
         id: 'player.anvil.capacity',
         name: 'Anvil production at capacity',
-        description: 'Warn when Anvil production reaches or nears cap.',
+        description: 'Warn when Anvil production is at capacity or within the configured time window.',
         scope: 'player',
         tier: 'wasting',
         world: 'W1',
@@ -283,7 +251,7 @@ export const PLAYER_ALERT_RULES: readonly AlertRule[] = [
         group: 'capacity',
         targetRoute: '/world-1/anvil',
         threshold: {
-            key: 'minutesRemaining',
+            key: 'minutesBeforeCap',
             label: 'Warn within remaining time',
             unit: 'minutes',
             defaultValue: 0,
@@ -300,7 +268,16 @@ export const PLAYER_ALERT_RULES: readonly AlertRule[] = [
                 if (!playerAnvil) continue;
 
                 for (const product of playerAnvil.production) {
-                    if (product.timeTillCap <= thresholdSeconds) {
+                    const isCapped =
+                        (Number.isFinite(product.timeTillCap) && product.timeTillCap <= 0)
+                        || (playerAnvil.productCapacity > 0 && product.currentAmount >= playerAnvil.productCapacity);
+                    const withinWarningWindow =
+                        isCapped
+                        || (Number.isFinite(product.timeTillCap) && product.timeTillCap <= thresholdSeconds);
+                    if (withinWarningWindow) {
+                        const minsLeft = Number.isFinite(product.timeTillCap) && product.timeTillCap > 0
+                            ? Math.max(1, Math.ceil(product.timeTillCap / 60))
+                            : 0;
                         alerts.push({
                             id: `player.anvil.capacity:${player.playerID}:${product.data.item}`,
                             ruleId: 'player.anvil.capacity',
@@ -310,8 +287,10 @@ export const PLAYER_ALERT_RULES: readonly AlertRule[] = [
                             severity: 'warning',
                             group: 'capacity',
                             world: 'W1',
-                            title: 'Anvil issues',
-                            text: `${product.displayName} production is at capacity, go collect!`,
+                            title: isCapped ? 'Anvil full' : 'Anvil nearing capacity',
+                            text: isCapped
+                                ? `${product.displayName} production is at capacity, go collect!`
+                                : `${product.displayName} production hits capacity in ${minsLeft}m`,
                             icon: Item.getImageData(product.data.item),
                             playerId: player.playerID,
                             player,
@@ -374,6 +353,7 @@ export const PLAYER_ALERT_RULES: readonly AlertRule[] = [
         defaultSeverity: 'info',
         group: 'character-setup',
         targetRoute: '/account/obols',
+        isRelevant: (ctx) => ctx.progression.highestUnlockedWorld >= 2,
         threshold: {
             key: 'minEmptySlots',
             label: 'Minimum empty slots',
@@ -417,6 +397,60 @@ export const PLAYER_ALERT_RULES: readonly AlertRule[] = [
         },
     },
     {
+        id: 'player.traps.missing',
+        name: 'Missing traps',
+        description: 'Warn when a character with a Trap Box equipped has unused trap slots.',
+        scope: 'player',
+        tier: 'wasting',
+        world: 'W3',
+        defaultSeverity: 'warning',
+        group: 'capacity',
+        targetRoute: '/world-3/trapping',
+        isRelevant: (ctx) => ctx.progression.highestUnlockedWorld >= 3,
+        evaluate: (ctx) => {
+            const traps = ctx.accountData.get('traps') as Traps | undefined;
+            if (!traps?.playerTraps?.length) return [];
+
+            const alchemy = ctx.accountData.get('alchemy') as Alchemy | undefined;
+            const callMeAshLevel = alchemy?.cauldrons?.[1]?.bubbles?.[11]?.level ?? 0;
+            const hasExtraTrapBubble = callMeAshLevel > 0;
+
+            const alerts: AlertInstance[] = [];
+            for (const player of getPlayers(ctx)) {
+                const trapBox = player.gear?.tools?.find(
+                    tool => tool && tool.internalName !== 'Blank'
+                        && (tool.type === 'Trap Box Set' || tool.internalName?.startsWith('TrapBoxSet')),
+                );
+                if (!trapBox) continue;
+
+                const maxTraps = Trap.getMaxTraps(trapBox, hasExtraTrapBubble);
+                const placedCount = (traps.playerTraps[player.playerID] ?? []).filter(t => t?.placed).length;
+                const missing = maxTraps - placedCount;
+                if (missing > 0) {
+                    alerts.push({
+                        id: `player.traps.missing:${player.playerID}`,
+                        ruleId: 'player.traps.missing',
+                        type: AlertType.TrapsMissing,
+                        scope: 'player',
+                        tier: 'wasting',
+                        severity: 'warning',
+                        group: 'capacity',
+                        world: 'W3',
+                        title: 'Missing traps',
+                        text: `${placedCount} / ${maxTraps} traps placed`,
+                        count: missing,
+                        icon: sizedIcon(Skilling.getSkillImageData(SkillsIndex.Trapping)),
+                        playerId: player.playerID,
+                        player,
+                        dedupeKey: `player.traps.missing:${player.playerID}`,
+                        targetRoute: '/world-3/trapping',
+                    });
+                }
+            }
+            return alerts;
+        },
+    },
+    {
         id: 'player.worship.charge-full',
         name: 'Worship charge full',
         description: 'Warn when a character reaches the configured Worship charge percentage.',
@@ -426,6 +460,7 @@ export const PLAYER_ALERT_RULES: readonly AlertRule[] = [
         defaultSeverity: 'warning',
         group: 'capacity',
         targetRoute: '/world-3/worship',
+        isRelevant: (ctx) => ctx.progression.highestUnlockedWorld >= 3,
         threshold: {
             key: 'percentFull',
             label: 'Charge threshold',
@@ -520,18 +555,18 @@ export const PLAYER_ALERT_RULES: readonly AlertRule[] = [
         targetRoute: '/world-3/worship',
         threshold: {
             key: 'maxAfkHours',
-            label: 'Maximum AFK hours',
+            label: 'Max AFK hours',
             unit: 'hours',
             defaultValue: 10,
             min: 1,
         },
         evaluate: (ctx) => {
             const prayers = ctx.accountData.get('prayers') as Prayer[] | undefined;
-            const unendingEnergy = prayers?.[2];
-            if (!unendingEnergy) return [];
+            const unendingEnergyPrayer = prayers?.[2];
+            if (!unendingEnergyPrayer) return [];
 
             const maxAfkHours = ctx.getThreshold('player.prayer.unending-energy-overcap', 10);
-            const maxAfkSeconds = maxAfkHours * 60 * 60;
+            const maxAfkSeconds = maxAfkHours * 3600;
             const alerts: AlertInstance[] = [];
             for (const player of getPlayers(ctx)) {
                 if (player.activePrayers.includes(2) && player.afkFor > maxAfkSeconds) {
@@ -546,7 +581,7 @@ export const PLAYER_ALERT_RULES: readonly AlertRule[] = [
                         world: 'W3',
                         title: `AFK for too long (>${maxAfkHours} hours) with Unending Energy Prayer`,
                         text: '',
-                        icon: sizedIcon(unendingEnergy.getImageData()),
+                        icon: unendingEnergyPrayer.getImageData(),
                         playerId: player.playerID,
                         player,
                         dedupeKey: `player.prayer.unending-energy-overcap:${player.playerID}`,

@@ -314,7 +314,7 @@ function LedgerRow({
     onMuteKey: (dedupeKey: string) => void;
     onMuteRule: (ruleId: string) => void;
 }) {
-    const hasDetails = entry.items.length > 0;
+    const hasDetails = entry.items.length > 0 || Boolean(entry.muteRuleId);
     const accent = getRowAccent(entry.tier, entry.severity);
     const metricTone = getMetricTone(entry.tier, entry.severity);
 
@@ -373,8 +373,8 @@ function LedgerRow({
                     <QuietMuteButton
                         className="ledger-mute-btn"
                         plain
-                        title={`Mute ${entry.headline}`}
-                        aria-label={`Mute ${entry.headline}`}
+                        title={`Hide ${entry.headline}`}
+                        aria-label={`Hide ${entry.headline}`}
                         onClick={() => onMuteKey(entry.muteKey!)}
                         icon={<Close size="12px" />}
                     />
@@ -399,8 +399,8 @@ function LedgerRow({
                         );
 
                         const subMuteLabel = sub.detail
-                            ? `Mute ${sub.detail} for ${sub.label}`
-                            : `Mute ${entry.headline} for ${sub.label}`;
+                            ? `Hide ${sub.detail} for ${sub.label}`
+                            : `Hide ${entry.headline} for ${sub.label}`;
 
                         return (
                             <SubRow
@@ -444,12 +444,26 @@ function LedgerRow({
                     })}
 
                     {entry.muteRuleId && (
-                        <Box direction="row" justify="end" pad={{ top: 'xxsmall' }}>
+                        <Box
+                            direction="row"
+                            justify={entry.items.length === 0 && entry.muteKey ? 'between' : 'end'}
+                            align="center"
+                            gap="small"
+                            pad={{ top: 'xxsmall' }}
+                        >
+                            {entry.items.length === 0 && entry.muteKey && (
+                                <HideRuleLink
+                                    type="button"
+                                    onClick={() => onMuteKey(entry.muteKey!)}
+                                >
+                                    Hide this item only
+                                </HideRuleLink>
+                            )}
                             <HideRuleLink
                                 type="button"
                                 onClick={() => onMuteRule(entry.muteRuleId!)}
                             >
-                                Disable “{entry.headline}” rule
+                                Hide all “{entry.muteRuleLabel ?? entry.headline}” alerts
                             </HideRuleLink>
                         </Box>
                     )}
@@ -540,8 +554,8 @@ function CharacterLedgerView({
                                 <QuietMuteButton
                                     className="char-mute-btn"
                                     plain
-                                    title={`Mute ${item.label} for ${group.playerName}`}
-                                    aria-label={`Mute ${item.label} for ${group.playerName}`}
+                                    title={`Hide ${item.label} for ${group.playerName}`}
+                                    aria-label={`Hide ${item.label} for ${group.playerName}`}
                                     onClick={() => onMuteKey(item.dedupeKey)}
                                     icon={<Close size="11px" />}
                                 />

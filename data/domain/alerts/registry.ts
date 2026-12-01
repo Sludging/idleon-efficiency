@@ -101,6 +101,8 @@ export function describeMutedAlertKey(
     let resolvedSuffix: string | undefined = rawSuffix || undefined;
     if (rawSuffix && rule.id === 'global.refinery.salt-rank-up') {
         resolvedSuffix = SALT_DISPLAY_NAMES[rawSuffix] ?? getItemDisplayName(rawSuffix, accountData) ?? rawSuffix;
+    } else if (rawSuffix === 'wasting' && rule.id === 'global.hole.monuments-ready') {
+        resolvedSuffix = 'Past linear multi cap';
     }
 
     return {
