@@ -2,10 +2,13 @@ import { Box, Button, Grid, Layer, Text, TextInput } from "grommet";
 import { useState } from "react";
 import IconImage from "../../base/IconImage";
 import { nFormatter, parseFormattedNumber, FORMATTED_NUMBER_PATTERN } from "../../../data/utility";
-import { EfficiencyDomain } from "../../../lib/efficiencyEngine/efficiencyEngine";
+import { EfficiencyDomain, ResourceKey } from "../../../lib/efficiencyEngine/efficiencyEngine";
 
 // Resource Weight Modal Component
-function ResourceWeightModal<T extends EfficiencyDomain>({ 
+function ResourceWeightModal<
+    T extends EfficiencyDomain<R>,
+    R extends ResourceKey = number,
+>({ 
     isOpen, 
     onClose, 
     onRecalculate,
@@ -14,37 +17,35 @@ function ResourceWeightModal<T extends EfficiencyDomain>({
 }: { 
     isOpen: boolean; 
     onClose: () => void; 
-    onRecalculate: (weights: Record<number, number>) => void; 
-    currentWeights: Record<number, number>;
+    onRecalculate: (weights: Record<R, number>) => void; 
+    currentWeights: Record<R, number>;
     domain: T;
 }) {
-    const [weights, setWeights] = useState<Record<number, number>>(currentWeights);
-    const [inputValues, setInputValues] = useState<Record<number, string>>(() => {
-        // Initialize input values from current weights
-        const initial: Record<number, string> = {};
+    const [weights, setWeights] = useState<Record<R, number>>(currentWeights);
+    const [inputValues, setInputValues] = useState<Record<string, string>>(() => {
+        const initial: Record<string, string> = {};
         Object.entries(currentWeights).forEach(([id, weight]) => {
-            initial[Number(id)] = weight.toString();
+            initial[id] = String(weight);
         });
         return initial;
     });
 
-    const [errors, setErrors] = useState<Record<number, string>>({});
+    const [errors, setErrors] = useState<Record<string, string>>({});
 
-    const resourceTypes = Object.entries(domain.getResourceTypes()).map(([name, id]) => ({
-        id: id,
-        name: name,
+    const resourceTypes = (Object.entries(domain.getResourceTypes()) as [string, R][]).map(([name, id]) => ({
+        id,
+        name,
         color: "accent-1",
     }));
 
     const resourceName = domain.getResourceGeneralName();
 
-    // Remove parseResourceRate, use parseFormattedNumber instead
-
-    const handleInputChange = (boneTypeId: number, value: string) => {       
+    const handleInputChange = (resourceId: R, value: string) => {
+        const key = String(resourceId);
         // Always update the input value to reflect what user typed
         setInputValues({
             ...inputValues,
-            [boneTypeId]: value
+            [key]: value
         });
         
         // Validate the input in real-time using parseFormattedNumber
@@ -68,20 +69,20 @@ function ResourceWeightModal<T extends EfficiencyDomain>({
         if (error) {
             setErrors({
                 ...errors,
-                [boneTypeId]: error
+                [key]: error
             });
             // Don't update weights when there's an error
         } else {
             // Clear error if input is now valid
-            if (errors[boneTypeId]) {
+            if (errors[key]) {
                 const newErrors = { ...errors };
-                delete newErrors[boneTypeId];
+                delete newErrors[key];
                 setErrors(newErrors);
             }
             // Only update weights when there's no error
             setWeights({
                 ...weights,
-                [boneTypeId]: parsedValue
+                [resourceId]: parsedValue
             });
         }
     };
@@ -113,28 +114,31 @@ function ResourceWeightModal<T extends EfficiencyDomain>({
                     </Text>
                     
                     <Grid columns={['1fr', '1fr']} gap="small">
-                        {resourceTypes.map(resourceType => (
-                            <Box key={resourceType.id} gap="xsmall">
-                                <Box direction="row" gap="small" align="center">
-                                    <IconImage data={domain.getResourceImageData(resourceType.id)} scale={0.8} />
-                                    <Text size="small" weight="bold">{resourceType.name}</Text>
-                                </Box>
-                                <TextInput
-                                    size="small"
-                                    value={inputValues[resourceType.id] || ""}
-                                    onChange={(event) => handleInputChange(resourceType.id, event.target.value)}
-                                    placeholder="1.0"
-                                />
-                                <Text size="xsmall" color="dark-4">
-                                    Current weight: {nFormatter(currentWeights[resourceType.id] !== undefined ? currentWeights[resourceType.id] : 1.0, "Smaller")}
-                                </Text>
-                                {errors[resourceType.id] && (
-                                    <Text size="xsmall" color="status-error">
-                                        {errors[resourceType.id]}
+                        {resourceTypes.map(resourceType => {
+                            const key = String(resourceType.id);
+                            return (
+                                <Box key={key} gap="xsmall">
+                                    <Box direction="row" gap="small" align="center">
+                                        <IconImage data={domain.getResourceImageData(resourceType.id)} scale={0.8} />
+                                        <Text size="small" weight="bold">{resourceType.name}</Text>
+                                    </Box>
+                                    <TextInput
+                                        size="small"
+                                        value={inputValues[key] || ""}
+                                        onChange={(event) => handleInputChange(resourceType.id, event.target.value)}
+                                        placeholder="1.0"
+                                    />
+                                    <Text size="xsmall" color="dark-4">
+                                        Current weight: {nFormatter(currentWeights[resourceType.id] !== undefined ? currentWeights[resourceType.id] : 1.0, "Smaller")}
                                     </Text>
-                                )}
-                            </Box>
-                        ))}
+                                    {errors[key] && (
+                                        <Text size="xsmall" color="status-error">
+                                            {errors[key]}
+                                        </Text>
+                                    )}
+                                </Box>
+                            );
+                        })}
                     </Grid>
                 </Box>
                 

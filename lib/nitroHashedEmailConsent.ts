@@ -1,3 +1,5 @@
+// Storage boundary: Nitro ad-consent keys and custom Window events follow an external
+// ad-script integration contract, so they intentionally stay outside userPreferencesStore.
 export const NITRO_HASHED_EMAIL_OPT_OUT_KEY = 'nitro_hashed_email_opt_out';
 
 export const NITRO_HASHED_EMAIL_HASH_KEY = 'nitro_hashed_email_sha256';

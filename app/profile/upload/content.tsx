@@ -20,6 +20,7 @@ import { ComponentAndLabel } from '../../../components/base/TextAndLabel';
 import { TimeDown } from '../../../components/base/TimeDisplay';
 import { useAuthStore } from '../../../lib/providers/authStoreProvider';
 import { useAppDataStore } from '../../../lib/providers/appDataStoreProvider';
+import { useActiveAccountScope, useUserPreferencesStore } from '../../../lib/providers/userPreferencesStoreProvider';
 import { useShallow } from 'zustand/react/shallow';
 
 
@@ -33,6 +34,13 @@ function UploadProfile() {
             data: state.data,
             lastUpdated: state.lastUpdated,
         })));
+    const accountScope = useActiveAccountScope();
+    const { lastUploadIso, setLastProfileUploadIso } = useUserPreferencesStore(
+        useShallow((state) => ({
+            lastUploadIso: state.getLastProfileUploadIso(accountScope),
+            setLastProfileUploadIso: state.setLastProfileUploadIso,
+        }))
+    );
 
     const [uploading, setUploading] = useState<boolean>(false);
     const [showToast, setShowToast] = useState<boolean>(false);
@@ -61,9 +69,8 @@ function UploadProfile() {
     }
 
     let lastUpload: Date | undefined = undefined;
-    const localDate = localStorage.getItem(`${user.uid}/last_profile_upload`);
-    if (localDate) {
-        lastUpload = new Date(localDate);
+    if (lastUploadIso) {
+        lastUpload = new Date(lastUploadIso);
     }
 
     
@@ -77,7 +84,7 @@ function UploadProfile() {
             const uploadRes = await uploader.uploadProfile(data, user, true);
             let message = "";
             if (uploadRes.success) {
-                localStorage.setItem(`${user.uid}/last_profile_upload`, new Date().toISOString());
+                setLastProfileUploadIso(accountScope ?? user.uid, new Date().toISOString());
                 message = `Successfully uploaded the profile`;
                 setToastStatus('normal');
             }

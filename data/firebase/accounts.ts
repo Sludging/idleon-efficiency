@@ -1,6 +1,8 @@
 import { deleteApp, FirebaseApp, getApps, initializeApp } from 'firebase/app';
 import defaultApp, { firebaseConfig } from './config';
 
+// Storage boundary: Firebase account-slot registry and companion cache run synchronously
+// before React/Zustand mount, so they intentionally stay outside userPreferencesStore.
 export const DEFAULT_FIREBASE_APP_NAME = '[DEFAULT]';
 export const ACCOUNTS_STORAGE_KEY = 'idleon_efficiency_accounts';
 export const ACTIVE_ACCOUNT_STORAGE_KEY = 'idleon_efficiency_active_account';

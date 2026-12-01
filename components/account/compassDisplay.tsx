@@ -9,6 +9,8 @@ import { useMemo, useState } from "react";
 import ShadowBox from "../base/ShadowBox";
 import TextAndLabel, { ComponentAndLabel } from "../base/TextAndLabel";
 import { useAppDataStore } from "../../lib/providers/appDataStoreProvider";
+import { useActiveAccountScope, useUserPreferencesStore } from "../../lib/providers/userPreferencesStoreProvider";
+import { resolveNumericWeights, toStringKeyWeights } from "../../lib/stores/userPreferencesStore";
 import { useShallow } from "zustand/react/shallow";
 import IconImage from "../base/IconImage";
 import { Compass, CompassUpgrade, DustType } from "../../data/domain/compass";
@@ -177,12 +179,19 @@ function PathUpgradesSection({ onOpenWeightModal }: { onOpenWeightModal: () => v
 }
 
 // Efficiency Section with consolidated component
-function EfficiencySection() {
+function EfficiencySection({ weights }: { weights: Record<number, number> }) {
     const { theData, lastUpdated } = useAppDataStore(useShallow(
         (state) => ({ theData: state.data.getData(), lastUpdated: state.lastUpdated })
     ));
 
     const compass = theData.get("compass") as Compass;
+
+    const efficiencyResults = useMemo(() => {
+        if (!compass || compass.currentTempestDamage === 0) {
+            return new Map();
+        }
+        return compass.computeEfficiencyResults(weights);
+    }, [compass, lastUpdated, weights]);
 
     // Early return if no compass data
     if (!compass || compass.currentTempestDamage === 0) {
@@ -263,7 +272,7 @@ function EfficiencySection() {
 
     return (
         <EfficiencyAnalysis
-            efficiencyResults={compass.efficiencyResults}
+            efficiencyResults={efficiencyResults}
             optimizationTypes={optimizationTypes}
             getResourceImageData={(resourceType) => compass.getDustImageData(resourceType as DustType)}
             canAffordResource={(resourceType, cost) => compass.availableDust[resourceType as DustType] >= cost}
@@ -277,9 +286,20 @@ function CompassDisplay() {
     const { theData, lastUpdated } = useAppDataStore(useShallow(
         (state) => ({ theData: state.data.getData(), lastUpdated: state.lastUpdated })
     ));
+    const accountScope = useActiveAccountScope();
+    const { savedWeights, setEfficiencyWeights } = useUserPreferencesStore(useShallow((state) => ({
+        savedWeights: accountScope ? state.byAccount[accountScope]?.efficiencyWeights.compass : undefined,
+        setEfficiencyWeights: state.setEfficiencyWeights,
+    })));
 
     const compass = theData.get("compass") as Compass;
     const [isWeightModalOpen, setIsWeightModalOpen] = useState(false);
+    const [ephemeralWeights, setEphemeralWeights] = useState<Record<number, number> | undefined>(undefined);
+
+    const currentWeights = useMemo(
+        () => ephemeralWeights ?? resolveNumericWeights(savedWeights, compass.getDefaultResourceWeights()),
+        [ephemeralWeights, savedWeights, compass],
+    );
 
     // Prepare data for filtering
     const upgradeData = useMemo(() => {
@@ -329,7 +349,7 @@ function CompassDisplay() {
     return (
         <Box gap="medium">
             <PathUpgradesSection onOpenWeightModal={() => setIsWeightModalOpen(true)} />
-            <EfficiencySection />
+            <EfficiencySection weights={currentWeights} />
             <EfficiencyUpgradeTable
                 upgradeData={upgradeData}
                 resourceFilterLabel={compass.getResourceGeneralName()}
@@ -348,16 +368,22 @@ function CompassDisplay() {
                 tooltipHeading="Exact Dust Count"
             />
 
-            <ResourceWeightModal
-                isOpen={isWeightModalOpen}
-                onClose={() => setIsWeightModalOpen(false)}
-                onRecalculate={(weights) => {
-                    compass.saveResourceWeights(weights);
-                    compass.calculateAllEfficiencies();
-                }}
-                currentWeights={compass?.loadResourceWeights() || { 0: 1.0, 1: 1.0, 2: 1.0, 3: 1.0, 4: 1.0 }}
-                domain={compass}
-            />
+            {isWeightModalOpen && (
+                <ResourceWeightModal
+                    isOpen={isWeightModalOpen}
+                    onClose={() => setIsWeightModalOpen(false)}
+                    onRecalculate={(weights) => {
+                        if (accountScope) {
+                            setEphemeralWeights(undefined);
+                            setEfficiencyWeights(accountScope, 'compass', toStringKeyWeights(weights));
+                        } else {
+                            setEphemeralWeights(weights);
+                        }
+                    }}
+                    currentWeights={currentWeights}
+                    domain={compass}
+                />
+            )}
         </Box>
     );
 }

@@ -1,7 +1,7 @@
 import { Anchor, Box, Footer, Text } from "grommet"
 import Image from "next/image"
 import IconLink from "../base/IconLink"
-import Icon from "../leaderboards/icon"
+import PrivacyIcon from "./privacyIcon"
 import Discord from "../../lib/discord"
 import "./footer.css"
 
@@ -21,7 +21,7 @@ export const FooterComponent = () => {
                     <Box align="center" pad="small">
                         <Text size="12px" color="grey-2">|</Text>
                     </Box>
-                    <IconLink icon={Icon} href="https://www.idleonefficiency.com/privacy-policy" text="Privacy Policy" target="_self" />
+                    <IconLink icon={PrivacyIcon} href="https://www.idleonefficiency.com/privacy-policy" text="Privacy Policy" target="_self" />
                     <Box align="center" pad="small">
                         <Text size="12px" color="grey-2">|</Text>
                     </Box>

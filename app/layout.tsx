@@ -9,6 +9,7 @@ import ContentWrapper from '../components/contentWrapper';
 import { FooterComponent } from '../components/footer/footer';
 import { AuthStoreProvider } from '../lib/providers/authStoreProvider';
 import { AppDataStoreProvider } from '../lib/providers/appDataStoreProvider';
+import { UserPreferencesStoreProvider } from '../lib/providers/userPreferencesStoreProvider';
 import { WebVitals } from '../components/web-vitals';
 import { RouterTracker } from '../components/routerTracker';
 import { Suspense } from 'react';
@@ -78,23 +79,25 @@ export default function RootLayout({
                 <StyledComponentsRegistry>
                     <Grommet theme={customTheme} full>
                         <AuthStoreProvider>
-                            <AppDataStoreProvider>
-                                <Box 
-                                    flex 
-                                    margin={{ horizontal: "auto" }} 
-                                    height={{ min: "100%" }}
-                                    style={{ paddingBottom: 'var(--nitro-ad-height, 0px)' }}
-                                >
-                                    <HeaderComponent />
-                                    <Navigation />
-                                    <Main>
-                                        <ContentWrapper>
-                                            {children}
-                                        </ContentWrapper>
-                                    </Main>
-                                    <FooterComponent />
-                                </Box>
-                            </AppDataStoreProvider>
+                            <UserPreferencesStoreProvider>
+                                <AppDataStoreProvider>
+                                    <Box 
+                                        flex 
+                                        margin={{ horizontal: "auto" }} 
+                                        height={{ min: "100%" }}
+                                        style={{ paddingBottom: 'var(--nitro-ad-height, 0px)' }}
+                                    >
+                                        <HeaderComponent />
+                                        <Navigation />
+                                        <Main>
+                                            <ContentWrapper>
+                                                {children}
+                                            </ContentWrapper>
+                                        </Main>
+                                        <FooterComponent />
+                                    </Box>
+                                </AppDataStoreProvider>
+                            </UserPreferencesStoreProvider>
                         </AuthStoreProvider>
                     </Grommet>
                 </StyledComponentsRegistry>

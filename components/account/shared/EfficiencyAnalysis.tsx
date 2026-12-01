@@ -1,17 +1,17 @@
-import { useState, useMemo } from 'react';
+import { useState } from 'react';
 import { Box, Text } from 'grommet';
 import { EfficiencyControls, OptimizationType } from './EfficiencyControls';
 import { EfficiencyDisplay } from './EfficiencyDisplay';
-import { EfficiencyPathInfo } from '../../../lib/efficiencyEngine/efficiencyEngine';
+import { EfficiencyPathInfo, ResourceKey } from '../../../lib/efficiencyEngine/efficiencyEngine';
 import { ImageData } from '../../../data/domain/imageData';
 import ShadowBox from '../../base/ShadowBox';
 import { ComponentAndLabel } from '../../base/TextAndLabel';
 
-interface EfficiencyAnalysisProps {
-    efficiencyResults: Map<string, EfficiencyPathInfo>;
+interface EfficiencyAnalysisProps<R extends ResourceKey = number> {
+    efficiencyResults: Map<string, EfficiencyPathInfo<R>>;
     optimizationTypes: OptimizationType[];
-    getResourceImageData: (resourceType: number) => ImageData;
-    canAffordResource: (resourceType: number, cost: number) => boolean;
+    getResourceImageData: (resourceType: R) => ImageData;
+    canAffordResource: (resourceType: R, cost: number) => boolean;
     valueConfigs: Record<string, {
         valueHeader: string;
         valueColor: string;
@@ -21,14 +21,14 @@ interface EfficiencyAnalysisProps {
     title?: string;
 }
 
-export function EfficiencyAnalysis({
+export function EfficiencyAnalysis<R extends ResourceKey = number>({
     efficiencyResults,
     optimizationTypes,
     getResourceImageData,
     canAffordResource,
     valueConfigs,
     title = "Upgrade Efficiency Analysis"
-}: EfficiencyAnalysisProps) {
+}: EfficiencyAnalysisProps<R>) {
     const [selectedOptimization, setSelectedOptimization] = useState(optimizationTypes[0].id);
     const [upgradeCount, setUpgradeCount] = useState(50);
     const [consolidateUpgrades, setConsolidateUpgrades] = useState(true);
@@ -36,10 +36,7 @@ export function EfficiencyAnalysis({
     const currentEfficiencyData = efficiencyResults.get(selectedOptimization);
     const currentValueConfig = valueConfigs[selectedOptimization];
     const currentOptimization = optimizationTypes.find(opt => opt.id === selectedOptimization);
-    
-    const sortByResource = useMemo(() => {
-        return selectedOptimization === "Unlock Path";
-    }, [selectedOptimization]);
+    const sortByResource = Boolean(currentOptimization?.sortByResource);
 
     // Early return if no efficiency data
     if (!currentEfficiencyData || !currentValueConfig) {

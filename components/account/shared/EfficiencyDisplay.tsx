@@ -1,48 +1,20 @@
 import React from 'react';
 import { Box, Text, DataTable } from 'grommet';
-import { nFormatter } from '../../../data/utility';
 import IconImage from '../../base/IconImage';
 import TipDisplay, { TipDirection } from '../../base/TipDisplay';
-import { EfficiencyPathInfo, EfficiencyUpgrade } from '../../../lib/efficiencyEngine/efficiencyEngine';
+import {
+    compareResourceKeys,
+    EfficiencyPathInfo,
+    EfficiencyUpgrade,
+    ResourceKey,
+} from '../../../lib/efficiencyEngine/efficiencyEngine';
 import { ImageData } from '../../../data/domain/imageData';
+import { ResourceDisplay } from './ResourceDisplay';
 
-// Simple resource display component
-function ResourceDisplay({ 
-    cost, 
-    canAfford, 
-    resourceImageData, 
-    textSize = "xsmall", 
-    showTooltip = false 
-}: {
-    cost: number,
-    canAfford?: boolean,
-    resourceImageData: ImageData,
-    textSize?: string,
-    showTooltip?: boolean
-}) {
-    return (
-        <Box direction="row" gap="small" align="end">
-            <IconImage data={resourceImageData} scale={0.7} />
-            <TipDisplay
-                heading="Exact Resource Count"
-                body={
-                    <Text size="small">{cost.toLocaleString(undefined, { maximumFractionDigits: 0 })}</Text>
-                }
-                direction={TipDirection.Down}
-                visibility={showTooltip ? undefined : 'none'}
-            >
-                <Text size={textSize} color={canAfford ? "green-1" : undefined}>
-                    {nFormatter(cost)}
-                </Text>
-            </TipDisplay>
-        </Box>
-    );
-}
-
-interface EfficiencyDisplayProps {
-    efficiencyData: EfficiencyPathInfo;
-    getResourceImageData: (resourceType: number) => ImageData;
-    canAffordResource: (resourceType: number, cost: number) => boolean;
+interface EfficiencyDisplayProps<R extends ResourceKey = number> {
+    efficiencyData: EfficiencyPathInfo<R>;
+    getResourceImageData: (resourceType: R) => ImageData;
+    canAffordResource: (resourceType: R, cost: number) => boolean;
     valueHeader: string;
     valueColor: string;
     formatValue: (value: number) => string;
@@ -51,8 +23,8 @@ interface EfficiencyDisplayProps {
     sortByResource: boolean;
 }
 
-interface DataTableUpgradeData {
-    upgrade: EfficiencyUpgrade;
+interface DataTableUpgradeData<R extends ResourceKey = number> {
+    upgrade: EfficiencyUpgrade<R>;
     currentLevel: number;
     targetLevel: number;
     totalValueIncrease: number;
@@ -66,7 +38,7 @@ interface DataTableUpgradeData {
     efficiency?: number;
 }
 
-export function EfficiencyDisplay({
+export function EfficiencyDisplay<R extends ResourceKey = number>({
     efficiencyData,
     getResourceImageData,
     canAffordResource,
@@ -76,7 +48,7 @@ export function EfficiencyDisplay({
     noResultsText,
     consolidateUpgrades = true,
     sortByResource = false
-}: EfficiencyDisplayProps) {
+}: EfficiencyDisplayProps<R>) {
     // Process the efficiency data based on consolidation setting
     const processedData = React.useMemo(() => {
         if (!consolidateUpgrades) {
@@ -98,7 +70,7 @@ export function EfficiencyDisplay({
         }
 
         // Combine duplicate upgrades into single entries with target levels
-        const combinedUpgrades = new Map<number, DataTableUpgradeData>();
+        const combinedUpgrades = new Map<number, DataTableUpgradeData<R>>();
 
         efficiencyData.pathUpgrades.forEach(effUpgrade => {
             const upgradeId = effUpgrade.upgrade.getId();
@@ -137,12 +109,14 @@ export function EfficiencyDisplay({
         // Calculate average efficiency for each consolidated upgrade and sort
         const consolidatedArray = Array.from(combinedUpgrades.values()).map(combined => ({
             ...combined,
-            efficiency: combined.totalValueIncrease / combined.totalResourceCost
+            efficiency: combined.totalResourceCost === 0
+                ? Number.POSITIVE_INFINITY
+                : combined.totalValueIncrease / combined.totalResourceCost,
         }));
 
         // Sort by resource type or efficiency
         if (sortByResource) {
-            consolidatedArray.sort((a, b) => a.upgrade.getCostType() - b.upgrade.getCostType());
+            consolidatedArray.sort((a, b) => compareResourceKeys(a.upgrade.getCostType(), b.upgrade.getCostType()));
         } else {
             consolidatedArray.sort((a, b) => b.efficiency - a.efficiency);
         }
@@ -150,16 +124,16 @@ export function EfficiencyDisplay({
         return consolidatedArray;
     }, [efficiencyData, consolidateUpgrades, sortByResource]);
 
-    // Calculate total resource costs for all combined upgrades
+    // Calculate total resource costs for all combined upgrades without coercing ResourceKey through strings
     const totalResourceCosts = React.useMemo(() => {
-        const costs: Record<number, number> = {};
+        const costs = new Map<R, number>();
 
         processedData.forEach(combinedUpgrade => {
             const resourceType = combinedUpgrade.upgrade.getCostType();
-            costs[resourceType] = (costs[resourceType] || 0) + combinedUpgrade.totalResourceCost;
+            costs.set(resourceType, (costs.get(resourceType) ?? 0) + combinedUpgrade.totalResourceCost);
         });
 
-        return costs;
+        return Array.from(costs.entries()).sort(([left], [right]) => compareResourceKeys(left, right));
     }, [processedData]);
 
     if (processedData.length === 0) {
@@ -270,13 +244,12 @@ export function EfficiencyDisplay({
                 <Box direction="row" gap="medium" align="center" justify="end" fill>
                     <Text size="small" weight="bold">Total Cost:</Text>
                     <Box direction="row" gap="small">
-                        {Object.entries(totalResourceCosts).map(([resourceType, cost]) => {
+                        {totalResourceCosts.map(([resourceTypeKey, cost]) => {
                             if (cost === 0) return null;
-                            const resourceTypeKey = parseInt(resourceType);
                             const canAffordThis = canAffordResource(resourceTypeKey, cost);
                             return (
                                 <ResourceDisplay
-                                    key={resourceType}
+                                    key={String(resourceTypeKey)}
                                     cost={cost}
                                     canAfford={canAffordThis}
                                     resourceImageData={getResourceImageData(resourceTypeKey)}

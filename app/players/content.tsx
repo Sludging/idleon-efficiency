@@ -43,13 +43,13 @@ import TextAndLabel, { ComponentAndLabel } from '../../components/base/TextAndLa
 import { Skilling } from '../../data/domain/skilling';
 import { MapInfo } from '../../data/domain/maps';
 import { EnemyInfo } from '../../data/domain/enemies';
-import Stat from '../../components/base/Stat';
+import BreakdownDisplay from '../../components/base/BreakdownDisplay';
 import IconImage from '../../components/base/IconImage';
 import { SourcesModel } from '../../data/domain/model/sourcesModel';
 import { Chip } from '../../data/domain/world-4/lab';
 import { AnvilWrapper } from '../../data/domain/world-1/anvil';
 import { AnvilProductProgress } from '../world-1/anvil/anvilDetails';
-import { Alerts, CardSetAlert } from '../../data/domain/alerts';
+import { Alerts, AlertType } from '../../data/domain/alerts';
 import { POExtra } from '../../data/domain/world-2/postoffice';
 import TalentDisplay from '../../components/players/TalentDisplay';
 
@@ -213,7 +213,7 @@ function MiscStats({ player, activeBubbles }: { player: Player, activeBubbles: B
     }, [theData, player]);
 
     const cardSetAlert = useMemo(() => {
-        return alerts.getPlayerAlertsOfType(player.playerID, "CardSet").pop() as CardSetAlert;
+        return alerts.getPlayerAlertsOfType(player.playerID, AlertType.CardSet).pop();
     }, [alerts, player]);
 
     const activePrayers = useMemo(() => {
@@ -326,11 +326,7 @@ function MiscStats({ player, activeBubbles }: { player: Player, activeBubbles: B
                                 textSize="small"
                             />
                             <TextAndLabel label="Weapon power" text={notateNumber(player.stats.weaponPower)} textSize="small" />
-                            <TextAndLabel
-                                label="Drop rate"
-                                text={`${notateNumber(player.stats.dropRateMultiplier, "MultiplierInfo").replace("#", "")}x`}
-                                textSize="small"
-                            />
+                            <BreakdownDisplay breakdown={player.stats.dropRateBreakdown} textSize="small" />
                             <TextAndLabel
                                 label="Class EXP"
                                 text={`${notateNumber(getClassExperienceMultiplier(theData, player), "MultiplierInfo").replace("#", "")}x`}
@@ -339,10 +335,10 @@ function MiscStats({ player, activeBubbles }: { player: Player, activeBubbles: B
                             <TextAndLabel label="Maximum damage" text={notateNumber(getMaximumDamage(theData, player))} textSize="small" />
                         </Grid>
                     </Box>
-                    <Stat stat={player.crystalChance} />
-                    <Stat stat={player.doubleClaimChance} />
-                    <Stat stat={player.monsterCash} />
-                    <Stat stat={player.buildSpeed} />
+                    <BreakdownDisplay breakdown={player.crystalChance} />
+                    <BreakdownDisplay breakdown={player.doubleClaimChance} />
+                    <BreakdownDisplay breakdown={player.monsterCash} />
+                    <BreakdownDisplay breakdown={player.buildSpeed} />
                     {playerWorshipInfo.maxCharge > 0 &&
                         <Box>
                             <Text size="small">Charge Rate = {Math.round(playerWorshipInfo.chargeRate * 24)}% / day</Text>

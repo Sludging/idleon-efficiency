@@ -8,6 +8,8 @@ export interface OptimizationType {
     label: string;
     showCountSelector: boolean;
     showConsolidation: boolean;
+    /** Sort consolidated results by resource key instead of average efficiency. */
+    sortByResource?: boolean;
     currentValues?: {
         label: string;
         value: React.ReactNode;
