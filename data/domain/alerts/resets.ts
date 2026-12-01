@@ -90,8 +90,8 @@ function applySaveAnchoredStaleness(
     return {
         ...item,
         status: 'stale',
-        statusLabel: 'Resync needed',
-        detail: 'Reset passed since last save',
+        statusLabel: 'Reset passed',
+        detail: 'Log into IdleOn and refresh to update',
     };
 }
 

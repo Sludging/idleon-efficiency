@@ -124,7 +124,7 @@ function ResetRow({
             ? 'stale'
             : item.status;
 
-    const statusLabel = effectiveStatus === 'stale' ? 'Resync' : item.statusLabel;
+    const statusLabel = effectiveStatus === 'stale' ? 'Reset passed' : item.statusLabel;
     const dimmed = effectiveStatus === 'done' || effectiveStatus === 'stale';
 
     const inner = (
@@ -212,7 +212,7 @@ export default function ResetLedgerSection({
                 </Text>
                 <Text
                     size="xsmall"
-                    color={activePendingCount > 0 ? 'accent-2' : 'status-ok'}
+                    color={activePendingCount > 0 || staleCount > 0 ? 'accent-2' : 'status-ok'}
                     style={{ fontVariantNumeric: 'tabular-nums' }}
                 >
                     {items.length === 0
@@ -220,7 +220,7 @@ export default function ResetLedgerSection({
                         : activePendingCount > 0
                             ? `${activePendingCount} pending`
                             : staleCount > 0
-                                ? 'Needs resync'
+                                ? 'Save outdated'
                                 : 'All done'}
                 </Text>
             </Box>
@@ -232,7 +232,7 @@ export default function ResetLedgerSection({
                     border={{ side: 'top', color: 'grey-1' }}
                 >
                     <Text size="xsmall" color="accent-2" style={{ fontSize: '11px', opacity: 0.85 }}>
-                        Save predates latest reset — resync for updated daily &amp; Killroy counts.
+                        A reset happened since this save. Log into IdleOn and refresh to update counts.
                     </Text>
                 </Box>
             )}

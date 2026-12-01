@@ -113,7 +113,7 @@ describe('Reset Ledger derivations', () => {
         });
 
         // After weekly rotation (live time advances into next week), last week's clear flips to pending with updated deadline,
-        // and save-anchored daily/Killroy rows past their reset deadline flip to stale ('Resync needed').
+        // and save-anchored daily/Killroy rows past their reset deadline flip to stale ('Reset passed').
         const nextWeekItems = deriveResetLedger(data, nowSeconds + 604800);
         const nextWeekBoss = nextWeekItems.find(item => item.id === 'reset.weekly.weekly-boss');
         expect(nextWeekBoss).toMatchObject({
@@ -123,11 +123,11 @@ describe('Reset Ledger derivations', () => {
         });
         expect(nextWeekItems.find(item => item.id === 'reset.weekly.killroy')).toMatchObject({
             status: 'stale',
-            statusLabel: 'Resync needed',
+            statusLabel: 'Reset passed',
         });
         expect(nextWeekItems.find(item => item.id === 'reset.daily.emperor')).toMatchObject({
             status: 'stale',
-            statusLabel: 'Resync needed',
+            statusLabel: 'Reset passed',
         });
 
         expect(byId.get('reset.weekly.vote-ballot')).toMatchObject({
