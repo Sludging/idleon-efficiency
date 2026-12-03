@@ -2,7 +2,10 @@ import {
     baseContributor,
     createStatBreakdown,
     multiplierContributor,
+    multiplyContributors,
     percentContributor,
+    sumContributors,
+    type BreakdownContributor,
     type ContributionPool,
     type StatBreakdown,
 } from "../../base/statBreakdown";
@@ -32,6 +35,8 @@ export interface VillagerCharacterRate {
     statueBonus: number;
     statueFactor: number;
     breakdown: StatBreakdown;
+    sharedBreakdown: StatBreakdown;
+    villagerSummaryBreakdown: StatBreakdown;
     inputs: VillagerGrowthInputs;
 }
 
@@ -190,10 +195,21 @@ export class Villager {
         }
 
         const enthusiasm = Math.floor(this.opals / 10) * inputs.enthusiasmPerTen;
-        const MULTI_GROUP = { id: "multipliers", label: "Multipliers" } as const;
-        const ADDITIVE_GROUP = { id: "additive", label: "Additive Bonuses" } as const;
+        const MULTI_GROUP = { id: "multipliers" } as const;
+        const ADDITIVE_GROUP = { id: "additive" } as const;
 
         this.characterRates = contexts.map(context => {
+            const accountMultiplierContributors: BreakdownContributor[] = [
+                multiplierContributor("villager.compass", "Compass — Villager EXP", 1 + inputs.compassPercent / 100, { sourceDomain: "compass" }),
+                multiplierContributor("villager.legend", "Legend Talent — Villager EXP", 1 + inputs.legendPercent / 100, { sourceDomain: "legendTalents" }),
+                multiplierContributor("villager.pristine", "Sneaking Pristine Charm — Villager EXP", 1 + inputs.pristinePercent / 100, { sourceDomain: "sneaking" }),
+                multiplierContributor("villager.companion", "Companion — Villager EXP", 1 + 2 * inputs.companionBonus, { sourceDomain: "companions" }),
+                multiplierContributor("villager.statue", "Statue — Villager EXP", 1 + context.statueBonus / 100, { sourceDomain: "statues" }),
+                multiplierContributor("villager.jar", "Jar Collectibles — Villager EXP", 1 + inputs.jarPercent / 100, { sourceDomain: "hole" }),
+                multiplierContributor("villager.eventShop", "Event Shop — Villager EXP", 1 + 25 * Number(inputs.eventShopOwned) / 100, { sourceDomain: "eventShop" }),
+                multiplierContributor("villager.tomeEpilogue", "Tome Epilogue — Villager EXP", 1 + inputs.lorePercent / 100, { sourceDomain: "tome" }),
+                multiplierContributor("villager.bundle", "Gem Shop — Villager Bundle", 1 + 50 * inputs.bundleBonus / 100, { sourceDomain: "bundles" }),
+            ];
             const accountMultiplierSubPools: ContributionPool[] = [
                 {
                     id: "villager.accMulti.base",
@@ -206,20 +222,70 @@ export class Villager {
                     label: "Account Multipliers",
                     displayGroup: MULTI_GROUP,
                     kind: "multiply",
-                    contributors: [
-                        multiplierContributor("villager.compass", "Compass — Villager EXP", 1 + inputs.compassPercent / 100, { sourceDomain: "compass" }),
-                        multiplierContributor("villager.legend", "Legend Talent — Villager EXP", 1 + inputs.legendPercent / 100, { sourceDomain: "legendTalents" }),
-                        multiplierContributor("villager.pristine", "Sneaking Pristine Charm — Villager EXP", 1 + inputs.pristinePercent / 100, { sourceDomain: "sneaking" }),
-                        multiplierContributor("villager.companion", "Companion — Villager EXP", 1 + 2 * inputs.companionBonus, { sourceDomain: "companions" }),
-                        multiplierContributor("villager.statue", "Statue — Villager EXP", 1 + context.statueBonus / 100, { sourceDomain: "statues" }),
-                        multiplierContributor("villager.jar", "Hole Jar Collectibles — Villager EXP", 1 + inputs.jarPercent / 100, { sourceDomain: "hole" }),
-                        multiplierContributor("villager.eventShop", "Event Shop — Villager EXP", 1 + 25 * Number(inputs.eventShopOwned) / 100, { sourceDomain: "eventShop" }),
-                        multiplierContributor("villager.tomeEpilogue", "Tome Epilogue — Villager EXP", 1 + inputs.lorePercent / 100, { sourceDomain: "tome" }),
-                        multiplierContributor("villager.bundle", "Gem Shop — Villager Bundle", 1 + 50 * inputs.bundleBonus / 100, { sourceDomain: "bundles" }),
-                    ],
+                    contributors: accountMultiplierContributors,
                 },
                 { id: "villager.accMulti.floor", label: "Floor", kind: "clamp", min: 1, contributors: [] },
             ];
+            const sharedLateMultipliers: BreakdownContributor[] = [
+                multiplierContributor("villager.exotic", "Farming Exotic Market — Villager EXP", 1 + inputs.exoticPercent / 100, { sourceDomain: "farming" }),
+                multiplierContributor("villager.arcade", "Arcade — Villager EXP", 1 + inputs.arcadePercent / 100, { sourceDomain: "arcade" }),
+                multiplierContributor("villager.grimoire", "Grimoire — Villager EXP", 1 + inputs.grimoirePercent / 100, { sourceDomain: "grimoire" }),
+                multiplierContributor("villager.tesseract", "Tesseract — Villager EXP", 1 + inputs.arcanePercent / 100, { sourceDomain: "tesseract" }),
+                multiplierContributor("villager.equalSpread", "Majik — Equal Spread", 1 + inputs.equalSpreadPercent / 100, { sourceDomain: "hole" }),
+            ];
+            const sharedAdditiveContributors: BreakdownContributor[] = [
+                percentContributor("villager.bravery", "Bravery Monument", inputs.bravery, { sourceDomain: "hole" }),
+                percentContributor("villager.justice", "Justice Monument", inputs.justice, { sourceDomain: "hole" }),
+                percentContributor("villager.wisdom", "Wisdom Monument", inputs.wisdom, { sourceDomain: "hole" }),
+                percentContributor("villager.slabMeasurement", "Measurement — Slab Items", inputs.slabItemsMeasurement, { sourceDomain: "hole" }),
+                percentContributor("villager.contentedCreator", "Majik — Contented Creator", inputs.contentedCreator, { sourceDomain: "hole" }),
+                percentContributor("villager.enhancedMajik", "Majik — Cosmo, Enhance!", inputs.enhancedMajik, { sourceDomain: "hole" }),
+                percentContributor("villager.gloomieSchematic", "Schematic — Gloomie Colony", inputs.gloomieSchematic, { sourceDomain: "hole" }),
+                percentContributor("villager.gloomieCard", "Card — Gloomie", inputs.gloomieCardPercent, { sourceDomain: "cards" }),
+                percentContributor("villager.bell", "The Bell", inputs.bell, { sourceDomain: "hole" }),
+                percentContributor("villager.tomeMeasurement", "Measurement — Tome Score", inputs.tomeMeasurement, { sourceDomain: "hole" }),
+                percentContributor("villager.summoning", "Summoning — Villager EXP", inputs.summoningPercent, { sourceDomain: "summoning" }),
+                percentContributor("villager.vault", "Upgrade Vault — Villager EXP", inputs.vaultPercent, { sourceDomain: "upgradeVault" }),
+            ];
+            const sharedBreakdown = createStatBreakdown({
+                id: `hole.villager.shared.player.${context.playerId}.expPerOpal`,
+                name: "Shared Villager EXP Bonuses",
+                format: "ratePerHour",
+                suffix: " / Opal / hr",
+                pools: [
+                    {
+                        id: "villager.shared.opalExp",
+                        label: "Base",
+                        kind: "base",
+                        contributors: [
+                            baseContributor("villager.shared.opalExpPerHour", "EXP per Invested Opal", inputs.opalExp, { sourceDomain: "hole" }),
+                        ],
+                    },
+                    {
+                        id: "villager.shared.accountMulti",
+                        label: "Account Multipliers",
+                        kind: "multiply",
+                        subPools: accountMultiplierSubPools,
+                        contributors: [],
+                    },
+                    {
+                        id: "villager.shared.lateMulti",
+                        label: "Multipliers",
+                        displayGroup: MULTI_GROUP,
+                        kind: "multiply",
+                        contributors: sharedLateMultipliers,
+                    },
+                    {
+                        id: "villager.shared.additive",
+                        label: "Additive Bonuses",
+                        displayGroup: ADDITIVE_GROUP,
+                        kind: "addPercent",
+                        percentMode: "factor",
+                        contributors: sharedAdditiveContributors,
+                    },
+                ],
+            });
+
             const breakdown = createStatBreakdown({
                 id: `hole.villager.${this.index}.player.${context.playerId}.expPerHour`,
                 name: `${this.name} EXP Rate`,
@@ -256,11 +322,7 @@ export class Villager {
                         contributors: [
                             multiplierContributor("villager.investedOpals", "Invested Opals", this.opals, { sourceDomain: "hole", note: `${this.opals} Opals` }),
                             multiplierContributor("villager.gemUpgrade", "Gem Shop — Villager EXP", 1 + this.purchasedExpUpgrade, { sourceDomain: "gemShop" }),
-                            multiplierContributor("villager.exotic", "Farming Exotic Market — Villager EXP", 1 + inputs.exoticPercent / 100, { sourceDomain: "farming" }),
-                            multiplierContributor("villager.arcade", "Arcade — Villager EXP", 1 + inputs.arcadePercent / 100, { sourceDomain: "arcade" }),
-                            multiplierContributor("villager.grimoire", "Grimoire — Villager EXP", 1 + inputs.grimoirePercent / 100, { sourceDomain: "grimoire" }),
-                            multiplierContributor("villager.tesseract", "Tesseract — Villager EXP", 1 + inputs.arcanePercent / 100, { sourceDomain: "tesseract" }),
-                            multiplierContributor("villager.equalSpread", "Hole Majik — Equal Spread", 1 + inputs.equalSpreadPercent / 100, { sourceDomain: "hole" }),
+                            ...sharedLateMultipliers,
                         ],
                     },
                     {
@@ -270,19 +332,51 @@ export class Villager {
                         kind: "addPercent",
                         percentMode: "factor",
                         contributors: [
-                            percentContributor("villager.bravery", "Hole — Bravery Monument", inputs.bravery, { sourceDomain: "hole" }),
-                            percentContributor("villager.justice", "Hole — Justice Monument", inputs.justice, { sourceDomain: "hole" }),
-                            percentContributor("villager.wisdom", "Hole — Wisdom Monument", inputs.wisdom, { sourceDomain: "hole" }),
-                            percentContributor("villager.slabMeasurement", "Hole Measurement — Slab Items", inputs.slabItemsMeasurement, { sourceDomain: "hole" }),
-                            percentContributor("villager.enthusiasm", "Hole Majik — Opal Enthusiasm", enthusiasm, { sourceDomain: "hole" }),
-                            percentContributor("villager.contentedCreator", "Hole Majik — Contented Creator", inputs.contentedCreator, { sourceDomain: "hole" }),
-                            percentContributor("villager.enhancedMajik", "Hole Majik — Cosmo, Enhance!", inputs.enhancedMajik, { sourceDomain: "hole" }),
-                            percentContributor("villager.gloomieSchematic", "Hole Schematic — Gloomie Colony", inputs.gloomieSchematic, { sourceDomain: "hole" }),
-                            percentContributor("villager.gloomieCard", "Card — Gloomie", inputs.gloomieCardPercent, { sourceDomain: "cards" }),
-                            percentContributor("villager.bell", "Hole — The Bell", inputs.bell, { sourceDomain: "hole" }),
-                            percentContributor("villager.tomeMeasurement", "Hole Measurement — Tome Score", inputs.tomeMeasurement, { sourceDomain: "hole" }),
-                            percentContributor("villager.summoning", "Summoning — Villager EXP", inputs.summoningPercent, { sourceDomain: "summoning" }),
-                            percentContributor("villager.vault", "Upgrade Vault — Villager EXP", inputs.vaultPercent, { sourceDomain: "upgradeVault" }),
+                            ...sharedAdditiveContributors.slice(0, 4),
+                            percentContributor("villager.enthusiasm", "Majik — Opal Enthusiasm", enthusiasm, { sourceDomain: "hole" }),
+                            ...sharedAdditiveContributors.slice(4),
+                        ],
+                    },
+                ],
+            });
+            const sharedAccountFactor = Math.max(1, multiplyContributors(accountMultiplierContributors))
+                * multiplyContributors(sharedLateMultipliers);
+            const sharedAdditiveTotal = sumContributors(sharedAdditiveContributors);
+            const villagerSummaryBreakdown = createStatBreakdown({
+                id: `hole.villager.${this.index}.player.${context.playerId}.summary`,
+                name: `${this.name} EXP Rate`,
+                format: "ratePerHour",
+                suffix: " / hr",
+                pools: [
+                    {
+                        id: "villager.summary.base",
+                        label: "Base",
+                        kind: "base",
+                        contributors: [
+                            baseContributor("villager.summary.opalExp", "EXP per Invested Opal", inputs.opalExp, { sourceDomain: "hole" }),
+                        ],
+                    },
+                    {
+                        id: "villager.summary.multipliers",
+                        label: "Multipliers",
+                        displayGroup: MULTI_GROUP,
+                        kind: "multiply",
+                        contributors: [
+                            multiplierContributor("villager.summary.investedOpals", "Invested Opals", this.opals, { sourceDomain: "hole", note: `${this.opals} Opals` }),
+                            multiplierContributor("villager.summary.roleMultiplier", "Role / Fountain Bonus", Math.max(1, roleMultiplier), { sourceDomain: "hole" }),
+                            multiplierContributor("villager.summary.gemUpgrade", "Gem Shop — Villager EXP", 1 + this.purchasedExpUpgrade, { sourceDomain: "gemShop" }),
+                            multiplierContributor("villager.summary.sharedMulti", "Shared Villager Multipliers", sharedAccountFactor, { sourceDomain: "hole" }),
+                        ],
+                    },
+                    {
+                        id: "villager.summary.additive",
+                        label: "Additive Bonuses",
+                        displayGroup: ADDITIVE_GROUP,
+                        kind: "addPercent",
+                        percentMode: "factor",
+                        contributors: [
+                            percentContributor("villager.summary.enthusiasm", "Majik — Opal Enthusiasm", enthusiasm, { sourceDomain: "hole" }),
+                            percentContributor("villager.summary.sharedAdditive", "Shared Additive Bonuses", sharedAdditiveTotal, { sourceDomain: "hole" }),
                         ],
                     },
                 ],
@@ -307,6 +401,8 @@ export class Villager {
                 expPerHour: breakdown.value,
                 statueFactor: 1 + context.statueBonus / 100,
                 breakdown,
+                sharedBreakdown,
+                villagerSummaryBreakdown,
             };
         });
     }

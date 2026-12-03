@@ -24,7 +24,12 @@ import type { Gaming } from '../../../data/domain/world-5/gaming';
 import type { KingRatImport } from '../../../data/domain/world-5/gaming/imports';
 import type { Hole } from '../../../data/domain/world-5/hole/hole';
 import { Well } from '../../../data/domain/world-5/hole/well';
-import { buildBoatArtifactFindBreakdown } from '../../../data/domain/world-5/sailing/artifactChance';
+import {
+  buildAccountArtifactFindBreakdown,
+  buildBoatArtifactFindBreakdown,
+  buildBoatArtifactFindSummaryBreakdown,
+  selectBestArtifactFindPlayer,
+} from '../../../data/domain/world-5/sailing/artifactChance';
 import type { Sailing } from '../../../data/domain/world-5/sailing/sailing';
 import type { Farming } from '../../../data/domain/world-6/farming';
 import type { Sneaking } from '../../../data/domain/world-6/sneaking';
@@ -370,6 +375,44 @@ describe('World 1 to World 7 stat breakdowns', () => {
     for (const sediment of unassignedWell.sediments) {
       expect(sediment.bucketRate).toBeNull();
       expect(sediment.bucketRateBreakdown).toBeNull();
+    }
+  });
+
+  it('keeps shared and entity-specific summary breakdowns mathematically equal across Divinity, Hole Villagers, Sailing, and Breeding', () => {
+    const divinity = gameData.get('divinity') as Divinity;
+    const hole = gameData.get('hole') as Hole;
+    const breeding = gameData.get('breeding') as Breeding;
+    const players = gameData.get('players') as Player[];
+
+    expect(flattenBreakdownContributors(divinity.sharedExpMultiplierBreakdown).length).toBeGreaterThan(10);
+    expect(flattenBreakdownContributors(divinity.sharedPointsMultiplierBreakdown).length).toBeGreaterThan(10);
+    for (const info of divinity.playerInfo) {
+      expect(info.expPerHourSummaryBreakdown.value).toMatchLiveGame(info.expPerHourBreakdown.value);
+      expect(info.pointsPerHourSummaryBreakdown.value).toMatchLiveGame(info.pointsPerHourBreakdown.value);
+      expect(flattenBreakdownContributors(info.pointsPerHourSummaryBreakdown).length).toBeLessThan(6);
+    }
+
+    for (const villager of hole.villagers) {
+      for (const rate of villager.characterRates) {
+        expect(rate.villagerSummaryBreakdown.value).toMatchLiveGame(rate.breakdown.value);
+        expect(flattenBreakdownContributors(rate.villagerSummaryBreakdown).length).toBeLessThan(8);
+        expect(flattenBreakdownContributors(rate.sharedBreakdown).length).toBeGreaterThan(15);
+      }
+    }
+
+    const bestArtifactPlayer = selectBestArtifactFindPlayer(players)!;
+    const accountArtifactFind = buildAccountArtifactFindBreakdown(gameData, bestArtifactPlayer);
+    const boat0Summary = buildBoatArtifactFindSummaryBreakdown(gameData, 0, bestArtifactPlayer);
+    const boat0Full = buildBoatArtifactFindBreakdown(gameData, 0, bestArtifactPlayer);
+    expect(flattenBreakdownContributors(accountArtifactFind).length).toBeGreaterThan(20);
+    expect(flattenBreakdownContributors(boat0Summary).length).toBeLessThan(6);
+    expect(boat0Summary.value).toMatchLiveGame(boat0Full.value);
+
+    for (const [starSign, silkrode] of [[true, false], [true, true], [false, false]] as const) {
+      expect(breeding.getShinySpeedBreakdown(starSign, silkrode).value)
+        .toBe(breeding.getShinySpeed(starSign, silkrode));
+      expect(breeding.getBreedingSpeedBreakdown(starSign, silkrode).value)
+        .toBe(breeding.getBreedingSpeed(starSign, silkrode));
     }
   });
 });

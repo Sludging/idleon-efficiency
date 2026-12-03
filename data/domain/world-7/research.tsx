@@ -7,6 +7,7 @@ import {
  multiplierContributor,
  percentContributor,
  type BreakdownContributor,
+ type SourceDomainKey,
  type StatBreakdown,
 } from "../base/statBreakdown";
 import { initResearchGridBonusRepo, ResearchGridBonusBase } from "../data/ResearchGridBonusRepo";
@@ -896,7 +897,7 @@ interface ResearchDisplayInputs {
 const sumContributors = (contributors: ResearchContributor[]): number =>
  contributors.reduce((total, contributor) => total + contributor.value, 0);
 
-const inferResearchSourceDomain = (source: string): string | undefined => {
+const inferResearchSourceDomain = (source: string): SourceDomainKey | undefined => {
  if (source.startsWith("Research Grid:") || source.startsWith("Research level") || source.startsWith("Posty Notes:")) return "research";
  if (source.startsWith("Farming") || source.startsWith("Crop Scientist:")) return "farming";
  if (source.startsWith("Cooking")) return "cooking";

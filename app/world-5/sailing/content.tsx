@@ -6,7 +6,6 @@ import {
     Grid,
     Heading,
     ResponsiveContext,
-    Select,
     Text,
 } from 'grommet'
 import { CircleInformation, FormNext, Lock } from 'grommet-icons';
@@ -20,7 +19,11 @@ import TextAndLabel, { ComponentAndLabel } from '../../../components/base/TextAn
 import { TimeDisplaySize, TimeDown } from '../../../components/base/TimeDisplay';
 import TipDisplay, { TipDirection } from '../../../components/base/TipDisplay';
 import { BoatUpgradeType, CaptainTrait, IslandStatus, Sailing as SailingDomain } from '../../../data/domain/world-5/sailing/sailing';
-import { buildBoatArtifactFindBreakdown } from '../../../data/domain/world-5/sailing/artifactChance';
+import {
+    buildAccountArtifactFindBreakdown,
+    buildBoatArtifactFindSummaryBreakdown,
+    selectBestArtifactFindPlayer,
+} from '../../../data/domain/world-5/sailing/artifactChance';
 import type { Player } from '../../../data/domain/player';
 import { ArtifactStatus } from '../../../data/domain/world-5/sailing/artifacts';
 import { nFormatter, range } from '../../../data/utility';
@@ -347,35 +350,16 @@ function OverviewDisplay({ silkRodeChip, starSignEquipped }: { silkRodeChip: boo
 
     const sailing = theData.get("sailing") as SailingDomain;
     const players = (theData.get("players") as Player[]) ?? [];
-    const [selectedPlayerId, setSelectedPlayerId] = useState<number>(0);
 
     if (!sailing) {
         return null;
     }
 
-    const selectedPlayer = players.find(player => player.playerID === selectedPlayerId) ?? players[0];
+    const bestPlayer = selectBestArtifactFindPlayer(players);
 
     return (
         <Box pad="small">
-            <Box direction="row" justify="between" align="center" wrap gap="small" margin={{ bottom: 'xsmall' }}>
-                <Text size="xsmall">* Boat Loot and Speed values exclude captain traits so boats can be compared independently. Artifact Find includes the assigned captain.</Text>
-                {players.length > 0 && selectedPlayer && (
-                    <Box direction="row" align="center" gap="xsmall">
-                        <Text size="xsmall" color="accent-2">Artifact Find Character (Artifosho):</Text>
-                        <Box width="180px">
-                            <Select
-                                size="xsmall"
-                                a11yTitle="Artifact Find Character (Artifosho)"
-                                options={players}
-                                labelKey="playerName"
-                                valueKey={{ key: 'playerID', reduce: false }}
-                                value={selectedPlayer}
-                                onChange={({ option }) => setSelectedPlayerId(option.playerID)}
-                            />
-                        </Box>
-                    </Box>
-                )}
-            </Box>
+            <Text size="xsmall" margin={{ bottom: 'xsmall' }}>* Boat Loot and Speed values exclude captain traits so boats can be compared independently. Artifact Find includes the assigned captain and uses your best Artifosho character.</Text>
             {
                 sailing.boats.map((boat, index) => {
                     const speedBreakdown = boat.getSpeedBreakdown({
@@ -383,8 +367,8 @@ function OverviewDisplay({ silkRodeChip, starSignEquipped }: { silkRodeChip: boo
                         silkRodeEquipped: silkRodeChip,
                         includeCaptain: false,
                     });
-                    const artifactFind = selectedPlayer
-                        ? buildBoatArtifactFindBreakdown(theData, boat.index, selectedPlayer)
+                    const artifactFind = bestPlayer
+                        ? buildBoatArtifactFindSummaryBreakdown(theData, boat.index, bestPlayer)
                         : undefined;
                     return (
                     <ShadowBox key={index} background="dark-1" pad="small" margin={{ bottom: 'small' }} wrap>
@@ -434,9 +418,9 @@ function OverviewDisplay({ silkRodeChip, starSignEquipped }: { silkRodeChip: boo
                                 }
                             </Box>
                             <Box border={{ side: 'right', color: 'grey-3', size: '1px' }} pad={{ horizontal: 'small' }} fill align="center" justify='center'>
-                                {artifactFind && selectedPlayer ? (
+                                {artifactFind ? (
                                     <ComponentAndLabel
-                                        label={`Artifact Find (${selectedPlayer.playerName})`}
+                                        label="Artifact Find"
                                         labelSize="xsmall"
                                         component={
                                             <BreakdownDisplay
@@ -576,6 +560,11 @@ function Sailing() {
         (state) => ({ theData: state.data.getData(), lastUpdated: state.lastUpdated })
     ));
     const sailing = theData.get("sailing") as SailingDomain;
+    const players = (theData.get("players") as Player[]) ?? [];
+    const bestArtifactPlayer = selectBestArtifactFindPlayer(players);
+    const accountArtifactFind = sailing && bestArtifactPlayer
+        ? buildAccountArtifactFindBreakdown(theData, bestArtifactPlayer)
+        : undefined;
 
     const starSignUnlocked = sailing?.starSignUnlocked ?? false;
     const starSignInfinity = sailing?.starSignInfinity ?? false;
@@ -588,7 +577,7 @@ function Sailing() {
         <Box>
             <Heading level="2" size="medium" style={{ fontWeight: 'normal' }}>Sailing</Heading>
             <Text size="xsmall">* This is a work in progress, there could some bugs and minor inaccuracies. THE UI ISN&apos;T FINAL!</Text>
-            <Box direction="row" margin={{ top: 'small', bottom: 'small' }}>
+            <Box direction="row" gap="small" wrap margin={{ top: 'small', bottom: 'small' }}>
                 <ShadowBox>
                     <TextAndLabel
                         label="Boats"
@@ -614,6 +603,9 @@ function Sailing() {
                     margin={{ right: 'small' }}
                 />
                 <BreakdownDisplay breakdown={sailing.captainExpMultiplierBreakdown} textSize="small" />
+                {accountArtifactFind && (
+                    <BreakdownDisplay breakdown={accountArtifactFind} textSize="small" />
+                )}
             </Box>
             <Box margin={{ bottom: 'medium' }} gap="small">
                 <Text>Loot pile</Text>

@@ -15,6 +15,7 @@ import { Equinox as EquinoxDomain, isFoodLust } from '../../../data/domain/world
 import { TimeDown } from "../../../components/base/TimeDisplay";
 import BreakdownDisplay from '../../../components/base/BreakdownDisplay';
 import TextAndLabel, { ComponentAndLabel } from '../../../components/base/TextAndLabel';
+import { notateNumber } from '../../../data/utility';
 import { useAppDataStore } from '../../../lib/providers/appDataStoreProvider';
 import useHydrated from '../../../lib/hooks/useHydrated';
 import { useShallow } from 'zustand/react/shallow';
@@ -72,7 +73,7 @@ function Equinox() {
                                 breakdown={equinox.bar.rateBreakdown}
                                 trigger={
                                     <Text size="small" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px' }}>
-                                        {`${equinox.bar.rate}/hr`}
+                                        {`${notateNumber(equinox.bar.rate, "Smaller")}/hr`}
                                     </Text>
                                 }
                             />

@@ -126,18 +126,9 @@ function ShowSkills(props: SkillProps) {
         return props.player.talents.find(talent => talent.skillIndex == 41)?.getBonus() ?? 0
     }, [props])
 
-    const allSkillEfficiencyBreakdown = skilling.getAllEfficienciesBreakdown(props.player);
-
     return (
         <Box pad={{ left: "large", top: "medium" }} gap="medium">
-            <Box direction="row" justify="between" align="center" wrap gap="small">
-                <Text size='medium'>Skills</Text>
-                <BreakdownDisplay
-                    breakdown={allSkillEfficiencyBreakdown}
-                    labelSize="xsmall"
-                    textSize="small"
-                />
-            </Box>
+            <Text size='medium'>Skills</Text>
             <Grid
                 columns={['minmax(0, 1fr)', 'minmax(0, 1fr)', 'minmax(0, 1fr)', 'minmax(0, 1fr)']}
                 gap={{ column: 'small', row: 'medium' }}

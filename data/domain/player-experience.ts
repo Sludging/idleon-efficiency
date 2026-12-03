@@ -447,11 +447,11 @@ export const buildClassExperienceBreakdown = (data: Map<string, any>, player: Pl
         },
         {
             id: 'luck-class-exp',
-            label: 'LUK Scaling',
+            label: 'LUK Bonus',
             kind: 'addFlat',
-            displayGroup: { id: 'luck-scaling', label: 'LUK Scaling' },
+            displayGroup: { id: 'flat' },
             contributors: [
-                flatContributor('luck-class-exp-bonus', 'LUK Class EXP Bonus', luckExpContribution, { sourceDomain: 'playerStats' }),
+                flatContributor('luck-class-exp-bonus', 'LUK Bonus', luckExpContribution, { sourceDomain: 'playerStats' }),
             ],
         },
         {

@@ -151,7 +151,7 @@ export class PlayerHealth {
                 ),
                 flatContributor(
                     'player.maxHP.strengthScaling',
-                    'STR Health Scaling',
+                    'STR Bonus',
                     Math.pow(player.stats.strength * (1 + talents.strengthPercent / 100), 1.05),
                     { sourceDomain: 'playerStats' },
                 ),

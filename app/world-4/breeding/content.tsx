@@ -81,8 +81,6 @@ function EggDisplay() {
                         <IconImage data={{ location: 'PetDeadCell', height: 25, width: 25 }} />
                     </Box>
                 } />
-                <BreakdownDisplay breakdown={breeding.shinySpeedBreakdown} textSize="small" />
-                <BreakdownDisplay breakdown={breeding.breedabilitySpeedBreakdown} textSize="small" />
                 <BreakdownDisplay breakdown={breeding.petDamageBreakdown} textSize="small" />
 
             </Box>

@@ -58,6 +58,7 @@ import {
     createStatBreakdown,
     evaluateStatBreakdown,
     flatContributor,
+    flattenTransparentContributors,
     multiplierContributor,
     percentContributor,
     sumContributors,
@@ -631,13 +632,13 @@ export class PlayerStats {
         const recipientSnehebatuMinor = divinity.gods[0].getMinorLinkBonus(player);
 
         // Only gear receives this inner percentage. Floor the additive base before later multipliers.
-        const DEF_BASE_GROUP = { id: 'base', label: 'Base Defence' } as const;
-        const DEF_MULTI_GROUP = { id: 'multipliers', label: 'Multipliers' } as const;
-        const DEF_FLAT_GROUP = { id: 'flat', label: 'Post-Multiplier Flat' } as const;
+        const DEF_BASE_GROUP = { id: 'base' } as const;
+        const DEF_MULTI_GROUP = { id: 'multipliers' } as const;
+        const DEF_FLAT_GROUP = { id: 'flat' } as const;
         const statue7Obj = statues[player.playerID].statues.find(statue => statue.index === 7)!;
         const scaledGearDefence = compositeContributor(
             'defence.gearScaled',
-            'Equipment Defence (Scaled)',
+            'Equipment — Total Defence',
             'addFlat',
             [
                 flatContributor('defence.gear', 'Equipment — Base Defence', player.gear.getProperty('Defence'), { sourceDomain: 'equipment' }),
@@ -921,17 +922,17 @@ export class PlayerStats {
             },
             {
                 id: 'movementAgility',
-                label: 'AGI Scaling',
-                displayGroup: { id: 'base', label: 'Base & AGI' },
+                label: 'AGI Speed',
+                displayGroup: { id: 'base' },
                 kind: 'addFlat',
                 contributors: [
-                    flatContributor('movement.agility', 'Player Stat — AGI Speed', agilitySpeed / 2.2, { sourceDomain: 'playerStats' }),
+                    flatContributor('movement.agility', 'AGI Bonus', agilitySpeed / 2.2, { sourceDomain: 'playerStats' }),
                 ],
             },
             {
                 id: 'movementBaseOne',
                 label: 'Base',
-                displayGroup: { id: 'base', label: 'Base & AGI' },
+                displayGroup: { id: 'base' },
                 kind: 'addFlat',
                 contributors: [
                     flatContributor('movement.base', 'Base Movement Speed', 1, { maxed: true }),
@@ -1056,6 +1057,7 @@ export class PlayerStats {
             },
         ];
         const accuracyStat = evaluateStatBreakdown(accuracyStatPools);
+        const accuracyStatSources = accuracyStatPools.flatMap(pool => pool.contributors);
         const cardSetAccuracy = player.cardInfo!.getBonusForId(4);
         const prayer6 = player.activePrayers.includes(6) ? prayers.find(prayer => prayer.index === 6)!.getBonus() : 0;
         const prayer15 = player.activePrayers.includes(15) ? prayers.find(prayer => prayer.index === 15)!.getCurse() : 0;
@@ -1063,7 +1065,29 @@ export class PlayerStats {
         const accuracyPrayerFactor = Math.max(0.1, 1 + (prayer6 - prayer15 - prayer16) / 100);
         const accuracyChip = player.getChipBonus('acc');
         const accuracyMeal = cooking.getMealBonusForKey('TotAcc');
-        const ACC_MULTI_GROUP = { id: 'multipliers', label: 'Multipliers' } as const;
+        const ACC_MULTI_GROUP = { id: 'multipliers' } as const;
+        const accuracyBaseComponents = flattenTransparentContributors(this.preparedBaseAccuracyBreakdown.pools[0].contributors);
+        const accuracyStatBonus = compositeContributor(
+            'accuracy.statBonus',
+            `${selectedClassStatLabel} Bonus`,
+            'base',
+            accuracyStatSources,
+            () => Math.pow(accuracyStat / 4, 1.4) + accuracyStat,
+            { sourceDomain: 'playerStats' },
+        );
+        const accuracyBaseSummary = compositeContributor(
+            'accuracy.baseAccuracy',
+            'Base Accuracy',
+            'addFlat',
+            accuracyBaseComponents,
+            () => this.preparedBaseAccuracy,
+            { sourceDomain: 'playerStats' },
+        );
+        const accuracyStatAndCardSetComponents = cardSetAccuracy > 0
+            ? [
+                percentContributor('accuracy.cardSet', 'Card Set — Accuracy', cardSetAccuracy, { sourceDomain: 'cards' }),
+            ]
+            : undefined;
         this.preparedAccuracyBreakdown = createStatBreakdown({
             id: `player.${player.playerID}.accuracy`,
             name: 'Accuracy',
@@ -1071,24 +1095,12 @@ export class PlayerStats {
             pools: [
                 {
                     id: 'accuracyBase',
-                    label: 'Base & Stat Scaling',
+                    label: 'Base',
+                    displayGroup: { id: 'base' },
                     kind: 'base',
                     contributors: [
-                        baseContributor('accuracy.statCurve', `${selectedClassStatLabel} Power Curve`, Math.pow(accuracyStat / 4, 1.4), {
-                            sourceDomain: 'playerStats',
-                            note: `Scaled ${selectedClassStatLabel}: ${Math.round(accuracyStat).toLocaleString()}`,
-                        }),
-                        compositeContributor(
-                            'accuracy.statAndBase',
-                            'Scaled Stat & Base Accuracy',
-                            'addFlat',
-                            [
-                                flatContributor('accuracy.statLinear', `Scaled ${selectedClassStatLabel}`, accuracyStat, { sourceDomain: 'playerStats' }),
-                                flatContributor('accuracy.baseAccuracy', 'Base Accuracy', this.preparedBaseAccuracy, { sourceDomain: 'playerStats' }),
-                            ],
-                            sumLeft,
-                            { transparent: true },
-                        ),
+                        accuracyStatBonus,
+                        accuracyBaseSummary,
                     ],
                 },
                 {
@@ -1097,7 +1109,15 @@ export class PlayerStats {
                     displayGroup: ACC_MULTI_GROUP,
                     kind: 'multiply',
                     contributors: [
-                        multiplierContributor('accuracy.statAndCardSet', 'Stat & Card Set Multiplier', 1 + (accuracyStat + 2 * cardSetAccuracy) / 200, { sourceDomain: 'cards' }),
+                        multiplierContributor(
+                            'accuracy.statAndCardSet',
+                            cardSetAccuracy > 0 ? `${selectedClassStatLabel} & Card Set Bonus` : `${selectedClassStatLabel} Bonus`,
+                            1 + (accuracyStat + 2 * cardSetAccuracy) / 200,
+                            {
+                                sourceDomain: cardSetAccuracy > 0 ? 'cards' : 'playerStats',
+                                components: accuracyStatAndCardSetComponents,
+                            },
+                        ),
                         multiplierContributor('accuracy.prayers', 'Prayers — Accuracy', accuracyPrayerFactor, { sourceDomain: 'prayers' }),
                     ],
                 },
@@ -1777,14 +1797,14 @@ export class PlayerStats {
                         {
                             id: `${key}.flat`,
                             label: `Flat ${name}`,
-                            displayGroup: { id: 'flat', label: `Flat ${name}` },
+                            displayGroup: { id: 'base' },
                             kind: 'base',
                             contributors: flatContributors,
                         },
                         {
                             id: `${key}.percent`,
                             label: `% ${name}`,
-                            displayGroup: { id: 'percent', label: `% ${name} Multipliers` },
+                            displayGroup: { id: 'additive' },
                             kind: 'addPercent',
                             percentMode: 'factor',
                             contributors: pctContributors,
@@ -1795,7 +1815,7 @@ export class PlayerStats {
                 {
                     id: `${key}.postMultiFlat`,
                     label: `Unscaled ${name}`,
-                    displayGroup: { id: 'postFlat', label: 'Post-Multiplier Flat' },
+                    displayGroup: { id: 'flat' },
                     kind: 'addFlat',
                     contributors: [buildPostMultiFlat(key, totalBubbleKey, totalBubbleLabel)],
                 },

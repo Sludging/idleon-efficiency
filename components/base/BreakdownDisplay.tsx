@@ -8,14 +8,16 @@ import {
     countContributorTree,
     filterContributorTree,
     flattenTransparentContributors,
+    formatContributorDisplayLabel,
     groupBreakdownForDisplay,
     partitionContributorsForDisplay,
-    resolveContributorFeatureTag,
+    resolveBreakdownOwningDomain,
     stripRedundantSystemPrefix,
     summarizeBreakdownSources,
     type BreakdownContributor,
     type BreakdownSourceFilterMode,
     type DisplayBreakdownGroup,
+    type SourceDomainKey,
     type StatBreakdown,
 } from "../../data/domain/base/statBreakdown";
 import { commaNotation, notateNumber } from "../../data/utility";
@@ -50,6 +52,30 @@ export interface BreakdownDisplayProps {
 type SourceFilterMode = BreakdownSourceFilterMode;
 
 const COMPACT_TOOLTIP_MAX_ROWS = 12;
+
+const DialogTriggerWrapper = styled.span`
+    display: inline-flex;
+    align-items: center;
+    cursor: pointer;
+    border-radius: 2px;
+    transition: color 120ms ease;
+
+    &:hover,
+    &:focus-visible {
+        color: #63B3ED;
+    }
+
+    &:hover *,
+    &:focus-visible * {
+        text-decoration-style: solid !important;
+    }
+`;
+
+const HelpTriggerWrapper = styled.span`
+    display: inline-flex;
+    align-items: center;
+    cursor: help;
+`;
 
 const ScrollableLedgerBody = styled(Box)`
     flex: 1 1 auto;
@@ -129,6 +155,7 @@ function ContributorRow({
     depth = 0,
     layout = 'compact',
     breakdownFormat,
+    owningDomain,
     labelOverride,
     suppressSystemLabel = false,
 }: {
@@ -136,6 +163,7 @@ function ContributorRow({
     depth?: number;
     layout?: 'compact' | 'ledger';
     breakdownFormat?: StatBreakdown['format'];
+    owningDomain?: SourceDomainKey;
     labelOverride?: string;
     suppressSystemLabel?: boolean;
 }) {
@@ -148,13 +176,9 @@ function ContributorRow({
             ? `Up to ${formatCapValue(contributor.operation, contributor.cap!)}`
             : formatContributorAmount(contributor.operation, contributor.currentValue, breakdownFormat);
 
-    const displayLabel = labelOverride ?? contributor.label;
-    const featureTag = resolveContributorFeatureTag(contributor, displayLabel, suppressSystemLabel);
+    const displayLabel = labelOverride ?? formatContributorDisplayLabel(contributor, owningDomain, suppressSystemLabel);
 
     const metaParts: string[] = [];
-    if (featureTag) {
-        metaParts.push(featureTag);
-    }
     if (contributor.note) {
         metaParts.push(contributor.note);
     }
@@ -210,6 +234,7 @@ function ContributorRow({
                                 depth={depth + 1}
                                 layout="ledger"
                                 breakdownFormat={breakdownFormat}
+                                owningDomain={owningDomain}
                             />
                         ))}
                     </Box>
@@ -236,6 +261,7 @@ function ContributorRow({
                             depth={depth + 1}
                             layout="compact"
                             breakdownFormat={breakdownFormat}
+                            owningDomain={owningDomain}
                         />
                     ))}
                 </Box>
@@ -248,11 +274,13 @@ function ContributorList({
     contributors,
     preserveOrder,
     breakdownFormat,
+    owningDomain,
     layout,
 }: {
     contributors: readonly BreakdownContributor[];
     preserveOrder: boolean;
     breakdownFormat: StatBreakdown['format'];
+    owningDomain?: SourceDomainKey;
     layout: 'compact' | 'ledger';
 }) {
     if (preserveOrder) {
@@ -264,6 +292,7 @@ function ContributorList({
                         contributor={contributor}
                         layout={layout}
                         breakdownFormat={breakdownFormat}
+                        owningDomain={owningDomain}
                     />
                 ))}
             </>
@@ -281,6 +310,7 @@ function ContributorList({
                         contributor={contributor}
                         layout="compact"
                         breakdownFormat={breakdownFormat}
+                        owningDomain={owningDomain}
                     />
                 ))}
                 {partitioned.inactive.map(contributor => (
@@ -289,6 +319,7 @@ function ContributorList({
                         contributor={contributor}
                         layout="compact"
                         breakdownFormat={breakdownFormat}
+                        owningDomain={owningDomain}
                     />
                 ))}
             </>
@@ -303,6 +334,7 @@ function ContributorList({
                     contributor={contributor}
                     layout="ledger"
                     breakdownFormat={breakdownFormat}
+                    owningDomain={owningDomain}
                 />
             ))}
             {partitioned.inactive.length > 0 && (
@@ -329,6 +361,7 @@ function ContributorList({
                                     contributor={single}
                                     layout="ledger"
                                     breakdownFormat={breakdownFormat}
+                                    owningDomain={owningDomain}
                                 />
                             );
                         }
@@ -356,6 +389,7 @@ function ContributorList({
                                             contributor={contributor}
                                             layout="ledger"
                                             breakdownFormat={breakdownFormat}
+                                            owningDomain={owningDomain}
                                             labelOverride={stripRedundantSystemPrefix(contributor.label, systemGroup.systemLabel)}
                                             suppressSystemLabel
                                         />
@@ -374,6 +408,7 @@ function BreakdownSections({
     groups,
     extraSections,
     breakdownFormat,
+    owningDomain,
     filterMode,
     searchQuery,
     layout,
@@ -381,6 +416,7 @@ function BreakdownSections({
     groups: readonly DisplayBreakdownGroup[];
     extraSections?: readonly BreakdownExtraSection[];
     breakdownFormat: StatBreakdown['format'];
+    owningDomain?: SourceDomainKey;
     filterMode: SourceFilterMode;
     searchQuery: string;
     layout: 'compact' | 'ledger';
@@ -455,6 +491,7 @@ function BreakdownSections({
                         contributors={group.visibleContributors}
                         preserveOrder={group.preserveOrder}
                         breakdownFormat={breakdownFormat}
+                        owningDomain={owningDomain}
                         layout={layout}
                     />
                 </Box>
@@ -473,6 +510,7 @@ function BreakdownSections({
                         contributors={section.visibleContributors}
                         preserveOrder={section.preserveOrder ?? false}
                         breakdownFormat={breakdownFormat}
+                        owningDomain={owningDomain}
                         layout={layout}
                     />
                 </Box>
@@ -564,6 +602,7 @@ export default function BreakdownDisplay({
     const dialogTitleId = useId();
     const triggerRef = useRef<HTMLElement | null>(null);
     const closeButtonRef = useRef<HTMLElement | null>(null);
+    const owningDomain = useMemo(() => resolveBreakdownOwningDomain(breakdown), [breakdown]);
     const displayGroups = useMemo(() => groupBreakdownForDisplay(breakdown), [breakdown]);
     const counts = useMemo(() => summarizeBreakdownSources(displayGroups, extraSections), [displayGroups, extraSections]);
 
@@ -634,6 +673,7 @@ export default function BreakdownDisplay({
                 groups={displayGroups}
                 extraSections={extraSections}
                 breakdownFormat={breakdown.format}
+                owningDomain={owningDomain}
                 filterMode={defaultFilterMode}
                 searchQuery=""
                 layout="ledger"
@@ -676,53 +716,43 @@ export default function BreakdownDisplay({
         closeButtonRef.current = element;
     };
 
-    const triggerContent = trigger ? (
-        useDialog ? (
-            <Box
-                ref={setTriggerElement}
-                as="span"
-                role="button"
-                tabIndex={0}
-                onClick={openDialog}
-                onKeyDown={onTriggerKeyDown}
-                data-breakdown-trigger={breakdown.id}
-                style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
-            >
-                {trigger}
-            </Box>
-        ) : (
-            <Box
-                ref={setTriggerElement}
-                as="span"
-                tabIndex={0}
-                data-breakdown-trigger={breakdown.id}
-                style={{ cursor: 'help', display: 'inline-flex', alignItems: 'center' }}
-            >
-                {trigger}
-            </Box>
-        )
-    ) : (
+    const defaultTriggerText = (
         <Text
-            ref={setTriggerElement}
-            tabIndex={0}
-            role={useDialog ? 'button' : undefined}
-            onClick={useDialog ? openDialog : undefined}
-            onKeyDown={onTriggerKeyDown}
             size={textSize}
-            data-breakdown-trigger={breakdown.id}
             style={{
                 textDecoration: "underline dotted",
                 textUnderlineOffset: "4px",
-                cursor: useDialog ? "pointer" : "help",
             }}
         >
             {displayValue}
         </Text>
     );
 
+    const triggerContent = useDialog ? (
+        <DialogTriggerWrapper
+            ref={setTriggerElement}
+            role="button"
+            tabIndex={0}
+            onClick={openDialog}
+            onKeyDown={onTriggerKeyDown}
+            data-breakdown-trigger={breakdown.id}
+        >
+            {trigger ?? defaultTriggerText}
+        </DialogTriggerWrapper>
+    ) : (
+        <HelpTriggerWrapper
+            ref={setTriggerElement}
+            tabIndex={0}
+            data-breakdown-trigger={breakdown.id}
+        >
+            {trigger ?? defaultTriggerText}
+        </HelpTriggerWrapper>
+    );
+
     const tooltip = (
         <>
             <TipDisplay
+                inline
                 heading={heading}
                 direction={direction}
                 size="small"
@@ -742,6 +772,7 @@ export default function BreakdownDisplay({
                                 groups={displayGroups}
                                 extraSections={extraSections}
                                 breakdownFormat={breakdown.format}
+                                owningDomain={owningDomain}
                                 filterMode={defaultFilterMode}
                                 searchQuery=""
                                 layout="compact"
@@ -837,6 +868,7 @@ export default function BreakdownDisplay({
                                 groups={displayGroups}
                                 extraSections={extraSections}
                                 breakdownFormat={breakdown.format}
+                                owningDomain={owningDomain}
                                 filterMode={filterMode}
                                 searchQuery={searchQuery}
                                 layout="ledger"

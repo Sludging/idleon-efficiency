@@ -480,6 +480,20 @@ export class Breeding extends Domain {
         suffix: 'x',
         pools: [],
     });
+    breedabilitySpeedWithSilkrodeBreakdown: StatBreakdown = createStatBreakdown({
+        id: 'breeding.breedabilitySpeedWithSilkrode',
+        name: 'Breedability Speed (Silkrode)',
+        format: 'multiplier',
+        suffix: 'x',
+        pools: [],
+    });
+    breedabilitySpeedWithoutStarSignBreakdown: StatBreakdown = createStatBreakdown({
+        id: 'breeding.breedabilitySpeedWithoutStarSign',
+        name: 'Breedability Speed (No Star Sign)',
+        format: 'multiplier',
+        suffix: 'x',
+        pools: [],
+    });
     eggIncubationSpeedBreakdown: StatBreakdown = createStatBreakdown({
         id: 'breeding.eggIncubationSpeed',
         name: 'Egg Incubation Speed',
@@ -605,8 +619,20 @@ export class Breeding extends Domain {
         return starSignEquipped ? (silkrodeEquipped ? this.shinySpeedMultiWithSilkrode : this.shinySpeedMulti) : this.shinySpeedMultiWithoutStarSign;
     }
 
+    getShinySpeedBreakdown = (starSignEquipped: boolean, silkrodeEquipped: boolean): StatBreakdown => {
+        return starSignEquipped
+            ? (silkrodeEquipped ? this.shinySpeedWithSilkrodeBreakdown : this.shinySpeedBreakdown)
+            : this.shinySpeedWithoutStarSignBreakdown;
+    }
+
     getBreedingSpeed = (starSignEquipped: boolean, silkrodeEquipped: boolean) => {
         return starSignEquipped ? (silkrodeEquipped ? this.breedingSpeedMultiWithSilkrode : this.breedingSpeedMulti) : this.breedingSpeedMultiWithoutStarSign;
+    }
+
+    getBreedingSpeedBreakdown = (starSignEquipped: boolean, silkrodeEquipped: boolean): StatBreakdown => {
+        return starSignEquipped
+            ? (silkrodeEquipped ? this.breedabilitySpeedWithSilkrodeBreakdown : this.breedabilitySpeedBreakdown)
+            : this.breedabilitySpeedWithoutStarSignBreakdown;
     }
 
     getStatRange = () => {
@@ -1139,7 +1165,7 @@ export const updateBreedingDisplayData = (data: Map<string, any>) => {
                 kind: 'addPercent',
                 percentMode: 'factor',
                 contributors: [
-                    percentContributor(`${id}.lampBonus`, 'Lamp Wish: Shiny Speed', lampBonus, { sourceDomain: 'hole' }),
+                    percentContributor(`${id}.lampBonus`, 'Hole Lamp — Shiny Speed', lampBonus, { sourceDomain: 'hole' }),
                 ],
             },
         ],
@@ -1217,9 +1243,11 @@ export const updateBreedingDisplayData = (data: Map<string, any>) => {
         ],
     });
     breeding.breedabilitySpeedBreakdown = buildBreedabilitySpeedBreakdown('breeding.breedabilitySpeed', 'Breedability Speed', starsign57a);
+    breeding.breedabilitySpeedWithSilkrodeBreakdown = buildBreedabilitySpeedBreakdown('breeding.breedabilitySpeedWithSilkrode', 'Breedability Speed (Silkrode)', starsign57a * 2);
+    breeding.breedabilitySpeedWithoutStarSignBreakdown = buildBreedabilitySpeedBreakdown('breeding.breedabilitySpeedWithoutStarSign', 'Breedability Speed (No Star Sign)', 0);
     breeding.breedingSpeedMulti = breeding.breedabilitySpeedBreakdown.value;
-    breeding.breedingSpeedMultiWithSilkrode = buildBreedabilitySpeedBreakdown('breeding.breedabilitySpeedWithSilkrode', 'Breedability Speed (Silkrode)', starsign57a * 2).value;
-    breeding.breedingSpeedMultiWithoutStarSign = buildBreedabilitySpeedBreakdown('breeding.breedabilitySpeedWithoutStarSign', 'Breedability Speed (No Star Sign)', 0).value;
+    breeding.breedingSpeedMultiWithSilkrode = breeding.breedabilitySpeedWithSilkrodeBreakdown.value;
+    breeding.breedingSpeedMultiWithoutStarSign = breeding.breedabilitySpeedWithoutStarSignBreakdown.value;
 
     // Refresh Egg Incubation Time now that Weekly Ballot (votes) is settled.
     const skillMastery = rift.bonuses.find(bonus => bonus.name == "Skill Mastery") as SkillMastery;

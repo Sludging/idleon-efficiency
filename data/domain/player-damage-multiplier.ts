@@ -216,7 +216,7 @@ export const buildPlayerDamageMultiplierPools = (data: Map<string, any>, player:
             id: 'damage.multi.base',
             label: 'Total Damage Multipliers',
             kind: 'base',
-            displayGroup: { id: 'damage.preSoftcap', label: 'Damage Multipliers' },
+            displayGroup: { id: 'multipliers' },
             contributors: [
                 baseContributor('damage.multi.baseOne', 'Base Multiplier', 1, { sourceDomain: 'playerStats' }),
             ],
@@ -225,7 +225,7 @@ export const buildPlayerDamageMultiplierPools = (data: Map<string, any>, player:
             id: 'damage.multi.early',
             label: 'Early Multipliers',
             kind: 'multiply',
-            displayGroup: { id: 'damage.preSoftcap', label: 'Damage Multipliers' },
+            displayGroup: { id: 'multipliers' },
             contributors: [
                 multiplierContributor('damage.multi.wormhole', 'Wormhole Emperor Talent', wormholeMulti, { sourceDomain: 'talents' }),
                 multiplierContributor('damage.multi.wraith', 'Wraith Overlord Talent', wraithMulti, { sourceDomain: 'talents' }),
@@ -233,7 +233,7 @@ export const buildPlayerDamageMultiplierPools = (data: Map<string, any>, player:
                 multiplierContributor('damage.multi.eclipseSkulls', 'Death Note Eclipse Skulls', 1 + deathnote.getEclipseSkullsDamageBonus() / 100, { sourceDomain: 'deathnote' }),
                 multiplierContributor('damage.multi.palette34', 'Gaming Palette Damage', 1 + gaming.getPaletteBonus(34) / 100, { sourceDomain: 'gaming' }),
                 multiplierContributor('damage.multi.equinox4', 'Equinox Damage', 1 + equinox.upgrades.find(upgrade => upgrade.index === 4)!.level / 10, { sourceDomain: 'equinox' }),
-                multiplierContributor('damage.multi.pristine0', 'Pristine Charm: Damage', totalDamageCharm.unlocked ? totalDamageCharm.getBonus() : 1, { sourceDomain: 'sneaking' }),
+                multiplierContributor('damage.multi.pristine0', 'Sneaking Pristine Charm — Damage', totalDamageCharm.unlocked ? totalDamageCharm.getBonus() : 1, { sourceDomain: 'sneaking' }),
                 multiplierContributor('damage.multi.summoning79', 'Summoning Damage Upgrade', 1 + summoning.getUpgradeBonusFromIndex(79) / 100, { sourceDomain: 'summoning' }),
                 multiplierContributor('damage.multi.cavernDamage', 'Hole Cavern Damage', 1 + account.cavernDamageUpgradeLevel * Number(randoList2[13].data.elements[19]) / 100, { sourceDomain: 'hole' }),
             ],
@@ -243,7 +243,7 @@ export const buildPlayerDamageMultiplierPools = (data: Map<string, any>, player:
             label: 'Star Signs, Friends & Talents',
             kind: 'addPercent',
             percentMode: 'factor',
-            displayGroup: { id: 'damage.preSoftcap', label: 'Damage Multipliers' },
+            displayGroup: { id: 'multipliers' },
             contributors: [
                 percentContributor('damage.multi.buff108', 'No Pain No Gain', player.activeBuffs.find(buff => buff.skillIndex === 108)?.getBonus() ?? 0, { sourceDomain: 'talents' }),
                 percentContributor('damage.multi.friends0', 'Friend Bonus', friends.getFriendBonus(0), { sourceDomain: 'friends' }),
@@ -257,7 +257,7 @@ export const buildPlayerDamageMultiplierPools = (data: Map<string, any>, player:
             label: 'Shrine, Monuments, Sailing & Totalizer',
             kind: 'addPercent',
             percentMode: 'factor',
-            displayGroup: { id: 'damage.preSoftcap', label: 'Damage Multipliers' },
+            displayGroup: { id: 'multipliers' },
             contributors: [
                 percentContributor('damage.multi.grimoire35', 'Grimoire Damage', grimoire.getUpgradeBonus(35), { sourceDomain: 'grimoire' }),
                 percentContributor('damage.multi.lustreSet', 'Lustre Equipment Set', equipmentSets.getSetBonus('LUSTRE_SET'), { sourceDomain: 'equipmentSets' }),
@@ -281,7 +281,7 @@ export const buildPlayerDamageMultiplierPools = (data: Map<string, any>, player:
             label: 'Alchemy Bubbles, Tome & Mastery',
             kind: 'addPercent',
             percentMode: 'factor',
-            displayGroup: { id: 'damage.preSoftcap', label: 'Damage Multipliers' },
+            displayGroup: { id: 'multipliers' },
             contributors: [
                 percentContributor('damage.multi.skillMastery4', 'Skill Mastery Damage', skillMastery.getTotalBonusByIndex(4), { sourceDomain: 'rift' }),
                 percentContributor('damage.multi.pctDmg1', 'Damage Bubble I', alchemy.getBubbleBonusForKey('pctDmg1', player), { sourceDomain: 'alchemy' }),
@@ -304,7 +304,7 @@ export const buildPlayerDamageMultiplierPools = (data: Map<string, any>, player:
             label: 'Equipment, Lab, Sailing & Arcade',
             kind: 'addPercent',
             percentMode: 'factor',
-            displayGroup: { id: 'damage.preSoftcap', label: 'Damage Multipliers' },
+            displayGroup: { id: 'multipliers' },
             contributors: [
                 percentContributor('damage.multi.talent6', 'Sharpened Axe / Talent Damage', player.getTalentBonusAtInputs(6, talentInputs), { sourceDomain: 'talents' }),
                 percentContributor('damage.multi.saltLick9', 'Salt Lick Damage', saltLick.getBonus(9), { sourceDomain: 'saltLick' }),
@@ -325,7 +325,7 @@ export const buildPlayerDamageMultiplierPools = (data: Map<string, any>, player:
             label: 'Companions & Cards',
             kind: 'addPercent',
             percentMode: 'factor',
-            displayGroup: { id: 'damage.preSoftcap', label: 'Damage Multipliers' },
+            displayGroup: { id: 'multipliers' },
             contributors: [
                 percentContributor('damage.multi.companion10', `Companion — ${companion10.name}`, getCompanionActiveBonus(companions, 10), { sourceDomain: 'companions' }),
                 percentContributor('damage.multi.companion156', `Companion — ${companion156.name}`, getCompanionActiveBonus(companions, 156), { sourceDomain: 'companions' }),
@@ -338,7 +338,7 @@ export const buildPlayerDamageMultiplierPools = (data: Map<string, any>, player:
             label: 'Arena, Meals, Achievements & Divinity',
             kind: 'addPercent',
             percentMode: 'factor',
-            displayGroup: { id: 'damage.preSoftcap', label: 'Damage Multipliers' },
+            displayGroup: { id: 'multipliers' },
             contributors: [
                 percentContributor('damage.multi.arena', 'Pet Arena Bonuses', arenaBonuses, { sourceDomain: 'breeding' }),
                 percentContributor('damage.multi.chipDmg', 'Lab Damage Chip', player.getChipBonus('dmg'), { sourceDomain: 'lab' }),
@@ -352,7 +352,7 @@ export const buildPlayerDamageMultiplierPools = (data: Map<string, any>, player:
             id: 'damage.multi.preSoftcapLate',
             label: 'Late Pre-Softcap Multipliers',
             kind: 'multiply',
-            displayGroup: { id: 'damage.preSoftcap', label: 'Damage Multipliers' },
+            displayGroup: { id: 'multipliers' },
             contributors: preSoftcapLateMultipliers,
         },
         {
@@ -361,14 +361,14 @@ export const buildPlayerDamageMultiplierPools = (data: Map<string, any>, player:
             kind: 'softcap',
             stages: MULTIPLIER_DAMAGE_SOFTCAP_STAGES,
             transformLabel: 'Damage Multiplier Softcap',
-            displayGroup: { id: 'damage.preSoftcap', label: 'Damage Multipliers' },
+            displayGroup: { id: 'multipliers' },
             contributors: [],
         },
         {
             id: 'damage.multi.postSoftcap',
             label: 'Post-Softcap Multipliers',
             kind: 'multiply',
-            displayGroup: { id: 'damage.postSoftcap', label: 'Post-Softcap Multipliers' },
+            displayGroup: { id: 'postSoftcap' },
             contributors: [
                 multiplierContributor('damage.multi.gearMulti', 'Equipment Damage Multi', 1 + player.gear.getBonus(EquipmentBonus.DamageMulti) / 100, { sourceDomain: 'equipment' }),
                 multiplierContributor('damage.multi.gearBonus', 'Equipment Damage Bonus', 1 + player.gear.getBonus(EquipmentBonus.DamageBonus) / 100, { sourceDomain: 'equipment' }),
@@ -401,7 +401,7 @@ export const buildPlayerDamageMultiplierPools = (data: Map<string, any>, player:
             kind: 'power',
             exponent: 4 / (5 + account.damageExponentInput),
             transformLabel: 'Reliquarium',
-            displayGroup: { id: 'damage.postSoftcap', label: 'Post-Softcap Multipliers' },
+            displayGroup: { id: 'postSoftcap' },
             contributors: [],
         });
     }

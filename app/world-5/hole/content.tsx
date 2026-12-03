@@ -168,7 +168,12 @@ export default function HoleContent() {
         const first = rows[0];
         return rows.length === characters.length && first !== undefined && rows.every(rate => equalRate(first, rate));
     });
-    const sampleRateBreakdown = rates[0]?.[0]?.breakdown;
+    const selectedSharedRate = equal
+        ? rates[0]?.[0]
+        : characterId === null
+            ? rates[0]?.[0]
+            : rates[0]?.find(rate => rate.playerId === characterId) ?? rates[0]?.[0];
+    const sharedVillagerExpBreakdown = selectedSharedRate?.sharedBreakdown;
     const ledger = hole.opalLedger;
     const usefulLocations = hole.lanterns.locations.filter(location => location.quantity !== 0);
     const usefulOpalSources = ledger.sources.filter(source => source.opals === null || source.opals !== 0);
@@ -238,16 +243,13 @@ export default function HoleContent() {
             <Box><ContentTabs<Tab> options={[{ value: "Villagers", label: "Villagers" }, { value: "Upgrades", label: "Upgrades" }, { value: "Caverns", label: "Caverns" }]} value={tab} onChange={value => preserveScroll(() => setTab(value))} /></Box>
             {tab === "Villagers" && <Box gap="small">
                 <Box direction="row" gap="medium" align="center" wrap>
-                    {sampleRateBreakdown && (
+                    {sharedVillagerExpBreakdown && (
                         <BreakdownDisplay
-                            breakdown={sampleRateBreakdown}
+                            breakdown={sharedVillagerExpBreakdown}
                             trigger={
-                                <Box direction="row" gap="xsmall" align="center">
-                                    <Text size="small" style={{ textDecoration: "underline dotted", textUnderlineOffset: "4px" }}>
-                                        Villager EXP bonuses
-                                    </Text>
-                                    <CircleInformation size="12px" />
-                                </Box>
+                                <Text size="small" style={{ textDecoration: "underline dotted", textUnderlineOffset: "4px" }}>
+                                    Shared Villager EXP bonuses
+                                </Text>
                             }
                         />
                     )}
@@ -277,7 +279,7 @@ export default function HoleContent() {
                                         label="EXP/hour"
                                         component={
                                             <BreakdownDisplay
-                                                breakdown={matched.breakdown}
+                                                breakdown={matched.villagerSummaryBreakdown}
                                                 trigger={
                                                     <Text size="small" style={{ textDecoration: "underline dotted", textUnderlineOffset: "4px" }}>
                                                         {rateText}

@@ -139,6 +139,7 @@ export class Anvil {
                 {
                     id: 'anvil.speed.base',
                     label: 'Base',
+                    displayGroup: { id: 'base' },
                     kind: 'base',
                     contributors: [
                         baseContributor('anvil.speed.baseRate', 'Base Production Rate', 3600, { sourceDomain: 'anvil' }),
@@ -147,50 +148,55 @@ export class Anvil {
                 {
                     id: 'anvil.speed.stampAndPoints',
                     label: 'Stamp & Anvil Points',
+                    displayGroup: { id: 'multipliers' },
                     kind: 'addPercent',
                     percentMode: 'factor',
                     contributors: [
-                        percentContributor('anvil.speed.stamp', 'Anvil Zoomer Stamp', stampBonus, { sourceDomain: 'stamps' }),
-                        percentContributor('anvil.speed.points', 'Anvil Speed Points', 2 * this.speedPoints, { sourceDomain: 'anvil' }),
+                        percentContributor('anvil.speed.stamp', 'Stamps — Anvil Zoomer', stampBonus, { sourceDomain: 'stamps' }),
+                        percentContributor('anvil.speed.points', 'Speed Points', 2 * this.speedPoints, { sourceDomain: 'anvil' }),
                     ],
                 },
                 {
                     id: 'anvil.speed.boxStatueVault',
                     label: 'Post Office, Statue & Vault',
+                    displayGroup: { id: 'multipliers' },
                     kind: 'addPercent',
                     percentMode: 'factor',
                     reductionOrder: 'right',
                     contributors: [
-                        percentContributor('anvil.speed.postOffice', 'Blacksmith Box', poBoxBonus, { sourceDomain: 'postOffice' }),
-                        percentContributor('anvil.speed.statue', 'Anvil Statue', statueBonus, { sourceDomain: 'statues' }),
-                        percentContributor('anvil.speed.vault', 'Upgrade Vault', vaultBonus, { sourceDomain: 'upgradeVault' }),
+                        percentContributor('anvil.speed.postOffice', 'Post Office — Blacksmith Box', poBoxBonus, { sourceDomain: 'postOffice' }),
+                        percentContributor('anvil.speed.statue', 'Statues — Anvil Statue', statueBonus, { sourceDomain: 'statues' }),
+                        percentContributor('anvil.speed.vault', 'Upgrade Vault — Anvil Speed', vaultBonus, { sourceDomain: 'upgradeVault' }),
                     ],
                 },
                 {
                     id: 'anvil.speed.bubble',
                     label: 'Alchemy Bubble',
+                    displayGroup: { id: 'multipliers' },
                     kind: 'addPercent',
                     percentMode: 'factor',
                     contributors: [
-                        percentContributor('anvil.speed.hammerHammer', 'Hammer Hammer', hammerHammerBonus, { sourceDomain: 'alchemy' }),
+                        percentContributor('anvil.speed.hammerHammer', 'Alchemy — Hammer Hammer', hammerHammerBonus, { sourceDomain: 'alchemy' }),
                     ],
                 },
                 {
                     id: 'anvil.speed.agility',
                     label: 'Agility Multiplier',
+                    displayGroup: { id: 'multipliers' },
                     kind: 'multiply',
                     contributors: [
-                        multiplierContributor('anvil.speed.agilityMulti', 'Agility Speed Bonus', agilityBonus, { sourceDomain: 'playerStats' }),
+                        multiplierContributor('anvil.speed.agilityMulti', 'Player Stats — AGI', agilityBonus, { sourceDomain: 'playerStats' }),
                     ],
                 },
                 {
                     id: 'anvil.speed.townSpeed',
                     label: 'Town Skill Speed',
+                    displayGroup: { id: 'multipliers' },
                     kind: 'addPercent',
                     percentMode: 'factor',
                     contributors: [
-                        percentContributor('anvil.speed.starSign', 'Bob Build Guy Star Sign', starSignTownSpeed, { sourceDomain: 'starSigns' }),
-                        percentContributor('anvil.speed.talent269', 'Broken Time Talent', talentTownSpeed, { sourceDomain: 'talents' }),
+                        percentContributor('anvil.speed.starSign', 'Star Signs — Bob Build Guy', starSignTownSpeed, { sourceDomain: 'starSigns' }),
+                        percentContributor('anvil.speed.talent269', 'Talents — Broken Time', talentTownSpeed, { sourceDomain: 'talents' }),
                     ],
                 },
             ],

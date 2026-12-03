@@ -8,13 +8,14 @@ import {
     flatContributor,
     flattenBreakdownContributors,
     flattenTransparentContributors,
+    formatContributorDisplayLabel,
     getContributorSystemLabel,
     groupBreakdownForDisplay,
     multiplierContributor,
     multiplyContributors,
     partitionContributorsForDisplay,
     percentContributor,
-    resolveContributorFeatureTag,
+    resolveBreakdownOwningDomain,
     SOURCE_SYSTEM_LABELS,
     stripRedundantSystemPrefix,
     summarizeBreakdownSources,
@@ -203,7 +204,7 @@ describe('StatBreakdown primitive', () => {
 
         expect(breakdown.value).toBe(12); // 2 * 1.5 * (1 + 100/100) * 2
         const groups = groupBreakdownForDisplay(breakdown);
-        expect(groups.map(g => g.label)).toEqual(['Base', 'Multipliers', 'Additive bonuses']);
+        expect(groups.map(g => g.label)).toEqual(['Base', 'Multipliers', 'Additive Bonuses']);
         const multGroup = groups.find(g => g.id === 'multipliers')!;
         expect(multGroup.contributors.map(c => c.id)).toEqual(['m1', 'm2', 'm3']);
         expect(multGroup.activeCount).toBe(2);
@@ -275,8 +276,8 @@ describe('StatBreakdown primitive', () => {
     });
 
     it('evaluates softcap stages, power transforms, and subPools while tracking per-stage softcap metadata', () => {
-        const BASE_GROUP = { id: 'base', label: 'Base damage' } as const;
-        const MULT_GROUP = { id: 'mult', label: 'Multipliers' } as const;
+        const BASE_GROUP = { id: 'base' } as const;
+        const MULT_GROUP = { id: 'multipliers' } as const;
 
         const breakdown = createStatBreakdown({
             id: 'test.softcap',
@@ -352,7 +353,7 @@ describe('StatBreakdown primitive', () => {
         expect(baseGroup.preSoftcapValue).toBe(10_000);
         expect(baseGroup.postSoftcapValue).toBe(expectedBase);
 
-        const multGroup = groups.find(g => g.id === 'mult')!;
+        const multGroup = groups.find(g => g.id === 'multipliers')!;
         expect(multGroup.softcapApplied).toBe(true);
         expect(multGroup.preSoftcapValue).toBe(400);
         expect(multGroup.postSoftcapValue).toBe(expectedMult);
@@ -388,8 +389,8 @@ describe('StatBreakdown primitive', () => {
     });
 
     it('evaluates multiplicative display groups with their true product and omits subtotals for unlike-unit groups', () => {
-        const MULTI = { id: 'multipliers', label: 'Multipliers' } as const;
-        const MIXED = { id: 'mixed', label: 'Mixed Stage' } as const;
+        const MULTI = { id: 'multipliers' } as const;
+        const MIXED = { id: 'base' } as const;
 
         const multiplicativeBreakdown = createStatBreakdown({
             id: 'test.mixedMulti',
@@ -483,35 +484,58 @@ describe('StatBreakdown primitive', () => {
         expect(cappedGroups[0].combinedValue).toBe(5);
     });
 
-    it('sorts base groups by contribution by default and resolves feature tags when labels omit their system', () => {
+    it('sorts base groups by contribution by default and normalizes cross-domain vs same-domain labels', () => {
         const breakdown = createStatBreakdown({
-            id: 'test.baseSort',
-            name: 'Base Sort',
-            format: 'number',
+            id: 'anvil.speed',
+            name: 'Anvil Production Speed',
+            format: 'ratePerHour',
             pools: [
                 {
                     id: 'base',
-                    label: 'Base',
+                    label: 'Random Internal Label Should Not Leak',
                     kind: 'base',
                     contributors: [
-                        baseContributor('small', 'Base Start', 20, { sourceDomain: 'playerStats' }),
-                        flatContributor('huge', 'Weapon Power', 29_600_000, { sourceDomain: 'equipment' }),
+                        baseContributor('small', 'Base Production Rate', 3600, { sourceDomain: 'anvil' }),
+                        flatContributor('huge', 'Blacksmith Box', 29_600_000, { sourceDomain: 'postOffice' }),
                     ],
+                },
+                {
+                    id: 'p1',
+                    label: 'Random Group One',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [percentContributor('stamp', 'Anvil Zoomer Stamp', 350, { sourceDomain: 'stamps' })],
+                },
+                {
+                    id: 'p2',
+                    label: 'Random Group Two',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [percentContributor('bubble', 'Hammer Hammer', 36100, { sourceDomain: 'alchemy' })],
                 },
             ],
         });
 
         const groups = groupBreakdownForDisplay(breakdown);
+        // Never leaks arbitrary pool.label; multiple factor percent pools group under canonical Multipliers.
+        expect(groups.map(g => g.label)).toEqual(['Base', 'Multipliers']);
         expect(groups[0].preserveOrder).toBe(false);
         const partitioned = partitionContributorsForDisplay(groups[0].contributors, groups[0].preserveOrder);
         expect(partitioned.active.map(c => c.id)).toEqual(['huge', 'small']);
 
-        expect(resolveContributorFeatureTag(groups[0].contributors[1], 'Weapon Power')).toBe('Equipment');
-        expect(resolveContributorFeatureTag(
+        const owningDomain = resolveBreakdownOwningDomain(breakdown);
+        expect(owningDomain).toBe('anvil');
+        // Same-domain contributor stays clean without redundant "Anvil" prefix or suffix.
+        expect(formatContributorDisplayLabel(groups[0].contributors[0], owningDomain)).toBe('Base Production Rate');
+        // Cross-domain contributors normalize consistently to "<Domain> — <Name>".
+        expect(formatContributorDisplayLabel(groups[0].contributors[1], owningDomain)).toBe('Post Office — Blacksmith Box');
+        expect(formatContributorDisplayLabel(groups[1].contributors[0], owningDomain)).toBe('Stamps — Anvil Zoomer');
+        expect(formatContributorDisplayLabel(groups[1].contributors[1], owningDomain)).toBe('Alchemy — Hammer Hammer');
+        expect(formatContributorDisplayLabel(
             percentContributor('stamp1', 'Stamp — Sword Stamp', 10, { sourceDomain: 'stamps' }),
-            'Stamp — Sword Stamp',
-        )).toBeUndefined();
-        expect(resolveContributorFeatureTag(groups[0].contributors[1], 'Weapon Power', true)).toBeUndefined();
+            owningDomain,
+        )).toBe('Stamp — Sword Stamp');
+        expect(formatContributorDisplayLabel(groups[0].contributors[1], owningDomain, true)).toBe('Blacksmith Box');
     });
 
     it('applies search and filter together across nested contributors and counts inspectable sources consistently', () => {

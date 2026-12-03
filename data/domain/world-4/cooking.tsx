@@ -38,6 +38,7 @@ import {
     multiplierContributor,
     percentContributor,
     type BreakdownContributor,
+    type SourceDomainKey,
     type StatBreakdown,
 } from "../base/statBreakdown";
 import type { Rift } from "./rift";
@@ -674,18 +675,18 @@ export class CookingMastery {
 
         const factorMeta: Record<
             CookingMasteryExperienceBreakdown['factors'][number]['source'],
-            { label: string; sourceDomain: string; note?: string }
+            { label: string; sourceDomain: SourceDomainKey; note?: string }
         > = {
-            salty: { label: 'Cooking Mastery: Salty', sourceDomain: 'cooking', note: `Lv ${this.upgrades[0].level} (${commaNotation(this.totalLadles)} ladles)` },
-            spicy: { label: 'Cooking Mastery: Spicy', sourceDomain: 'cooking', note: `Lv ${this.upgrades[1].level} (${commaNotation(Math.max(0, inputs.totalCookingLevels - 1000))} levels over 1,000)` },
-            sweet: { label: 'Cooking Mastery: Sweet', sourceDomain: 'cooking', note: `Lv ${this.upgrades[2].level} (Divorce Cake Lv ${inputs.divorceCakeLevel})` },
-            menagerie: { label: 'Menagerie: Cooking Mastery EXP', sourceDomain: 'menagerie' },
-            sour: { label: 'Cooking Mastery: Sour', sourceDomain: 'cooking', note: `Lv ${this.upgrades[4].level} (${commaNotation(inputs.totalRibbonRanks)} ribbon ranks)` },
-            research: { label: 'Research: Masterius Cookerius', sourceDomain: 'research' },
-            superbit: { label: 'Gaming Superbit: Cooking Master', sourceDomain: 'gaming' },
-            savory: { label: 'Cooking Mastery: Savory', sourceDomain: 'cooking', note: `Lv ${this.upgrades[5].level} (Rank ${this.getNativeRank()})` },
-            companion: { label: 'Companion: Rift Spooker', sourceDomain: 'companions' },
-            fountain: { label: 'The Hole Fountain: Cook Maxxing', sourceDomain: 'hole' },
+            salty: { label: 'Cooking Mastery — Salty', sourceDomain: 'cooking', note: `Lv ${this.upgrades[0].level} (${commaNotation(this.totalLadles)} ladles)` },
+            spicy: { label: 'Cooking Mastery — Spicy', sourceDomain: 'cooking', note: `Lv ${this.upgrades[1].level} (${commaNotation(Math.max(0, inputs.totalCookingLevels - 1000))} levels over 1,000)` },
+            sweet: { label: 'Cooking Mastery — Sweet', sourceDomain: 'cooking', note: `Lv ${this.upgrades[2].level} (Divorce Cake Lv ${inputs.divorceCakeLevel})` },
+            menagerie: { label: 'Menagerie — Cooking Mastery EXP', sourceDomain: 'menagerie' },
+            sour: { label: 'Cooking Mastery — Sour', sourceDomain: 'cooking', note: `Lv ${this.upgrades[4].level} (${commaNotation(inputs.totalRibbonRanks)} ribbon ranks)` },
+            research: { label: 'Research Grid — Masterius Cookerius', sourceDomain: 'research' },
+            superbit: { label: 'Gaming Superbit — Cooking Master', sourceDomain: 'gaming' },
+            savory: { label: 'Cooking Mastery — Savory', sourceDomain: 'cooking', note: `Lv ${this.upgrades[5].level} (Rank ${this.getNativeRank()})` },
+            companion: { label: 'Companion — Rift Spooker', sourceDomain: 'companions' },
+            fountain: { label: 'Hole Fountain — Cook Maxxing', sourceDomain: 'hole' },
         };
         const factorInputs: Pick<CookingMasteryExperienceBreakdown['factors'][number], 'source' | 'percent'>[] = [
             { source: 'salty', percent: this.upgrades[0].getContextualBonus() },

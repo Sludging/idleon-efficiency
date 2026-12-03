@@ -3,15 +3,11 @@ import {
     CheckBox,
     Grid,
     ResponsiveContext,
-    Select,
     Text,
     TextInput,
 } from 'grommet'
-import { useContext, useMemo, useState } from 'react';
+import { useContext, useState } from 'react';
 import { ComponentAndLabel } from '../../../components/base/TextAndLabel';
-import { Player } from '../../../data/domain/player';
-import { Skilling } from '../../../data/domain/skilling';
-import { SkillsIndex } from '../../../data/domain/SkillsIndex';
 import { Worship as WorshipDomain } from '../../../data/domain/world-3/worship';
 import ShadowBox from "../../base/ShadowBox";
 import BreakdownDisplay from "../../base/BreakdownDisplay";
@@ -22,6 +18,7 @@ import TipDisplay from '../../base/TipDisplay';
 import { CircleInformation } from 'grommet-icons';
 
 export function TotemDisplay() {
+    const [efficiency, setEfficiency] = useState<number>(0);
     const [effFoodBonus, setEffFoodBonus] = useState<number>(0);
     const [soooulsTalentBonus, setTalentBonus] = useState<number>(0);
     const { theData } = useAppDataStore(useShallow(
@@ -30,29 +27,6 @@ export function TotemDisplay() {
     const size = useContext(ResponsiveContext);
 
     const worship = theData.get("worship") as WorshipDomain;
-    const players = useMemo(() => (theData.get("players") as Player[]) ?? [], [theData]);
-    const skilling = theData.get("skilling") as Skilling;
-
-    const defaultPlayerId = useMemo(() => {
-        if (players.length === 0) {
-            return 0;
-        }
-        return players.reduce((best, candidate) => {
-            const bestEff = skilling.getSkillEfficiencyBreakdown(best.playerID, SkillsIndex.Worship).value;
-            const candidateEff = skilling.getSkillEfficiencyBreakdown(candidate.playerID, SkillsIndex.Worship).value;
-            return candidateEff > bestEff ? candidate : best;
-        }, players[0]).playerID;
-    }, [players, skilling]);
-
-    const [selectedPlayerId, setSelectedPlayerId] = useState<number>(defaultPlayerId);
-    const selectedPlayer = players.find(player => player.playerID === selectedPlayerId) ?? players[0];
-    const worshipEfficiencyBreakdown = selectedPlayer
-        ? skilling.getSkillEfficiencyBreakdown(selectedPlayer.playerID, SkillsIndex.Worship)
-        : undefined;
-    const calculatedEfficiency = worshipEfficiencyBreakdown ? Math.round(worshipEfficiencyBreakdown.value) : 0;
-
-    const [efficiencyOverride, setEfficiencyOverride] = useState<number | null>(null);
-    const efficiency = efficiencyOverride ?? calculatedEfficiency;
 
     const [useDementiaSet, setUseDementiaSet] = useState(worship.dementiaSetAlwaysActive);
 
@@ -75,40 +49,12 @@ export function TotemDisplay() {
                     </Grid>
                 </Box>
             }
-            <Box width="auto" gap="medium" direction="row" wrap align="end">
-                {players.length > 0 && selectedPlayer && (
-                    <Box gap="xxsmall">
-                        <Text size="xsmall" color="accent-2">Character</Text>
-                        <Box width="180px">
-                            <Select
-                                size="small"
-                                a11yTitle="Character"
-                                options={players}
-                                labelKey="playerName"
-                                valueKey={{ key: 'playerID', reduce: false }}
-                                value={selectedPlayer}
-                                onChange={({ option }) => {
-                                    setSelectedPlayerId(option.playerID);
-                                    setEfficiencyOverride(null);
-                                }}
-                            />
-                        </Box>
-                    </Box>
-                )}
-                {worshipEfficiencyBreakdown && selectedPlayer && (
-                    <ShadowBox background="dark-1" pad={{ horizontal: 'small', vertical: 'xsmall' }}>
-                        <BreakdownDisplay
-                            breakdown={worshipEfficiencyBreakdown}
-                            labelSize="xsmall"
-                            textSize="small"
-                        />
-                    </ShadowBox>
-                )}
+            <Box width="auto" gap="medium" direction="row">
                 <ComponentAndLabel
-                    label="Worship Efficiency (override)"
+                    label="Worship Efficiency"
                     component={<Box direction="row" align="center" gap="large"><TextInput
                         value={efficiency}
-                        onChange={event => setEfficiencyOverride(Number(event.target.value))}
+                        onChange={event => setEfficiency(Number(event.target.value))}
                         type="number"
                     /></Box>}
                 />

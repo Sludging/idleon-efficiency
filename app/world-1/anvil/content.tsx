@@ -101,6 +101,7 @@ function AnvilProductionDisplay({ anvilWrapper, players }: { anvilWrapper: Anvil
             {
                 id: 'anvil.totalSpeed.characters',
                 label: 'Contributing Characters',
+                displayGroup: { id: 'entities', label: 'Contributing Characters' },
                 kind: 'base',
                 contributors: anvils.map(anvil => baseContributor(
                     `anvil.totalSpeed.player.${anvil.playerID}`,

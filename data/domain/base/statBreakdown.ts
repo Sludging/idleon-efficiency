@@ -2,13 +2,15 @@ export type ContributorOperation = 'base' | 'addFlat' | 'addPercent' | 'multiply
 
 export type StatFormatKind = 'number' | 'percent' | 'multiplier' | 'inverse' | 'ratePerHour';
 
+export type SourceDomainKey = keyof typeof SOURCE_SYSTEM_LABELS;
+
 export interface BreakdownContributor {
     /** Stable machine identifier for testing, diffing, and bonus indexing. */
     readonly id: string;
     /** Player-facing label using game vocabulary. */
     readonly label: string;
-    /** Optional canonical domain key (e.g. 'alchemy', 'stamps', 'cards', 'companions', 'talents'). */
-    readonly sourceDomain?: string;
+    /** Canonical domain key (e.g. 'alchemy', 'stamps', 'cards', 'companions', 'talents'). */
+    readonly sourceDomain?: SourceDomainKey;
     readonly operation: ContributorOperation;
     /**
      * Effective numeric value fed into the formula (0 for inactive add/addPercent, 1 for inactive multiply).
@@ -72,9 +74,36 @@ export type PoolKind =
     | 'softcap'
     | 'power';
 
+/**
+ * Closed set of canonical UI display groups. Internal formula pools never leak their
+ * implementation labels as UI headings.
+ */
+export type CanonicalDisplayGroupId =
+    | 'base'
+    | 'flat'
+    | 'additive'
+    | 'multipliers'
+    | 'postSoftcap'
+    | 'capped'
+    | 'entities';
+
+export const CANONICAL_DISPLAY_GROUP_LABELS: Readonly<Record<CanonicalDisplayGroupId, string>> = {
+    base: 'Base',
+    flat: 'Flat Bonuses',
+    additive: 'Additive Bonuses',
+    multipliers: 'Multipliers',
+    postSoftcap: 'After Diminishing Returns',
+    capped: 'Capped Bonuses',
+    entities: 'Breakdown',
+};
+
 export interface PoolDisplayGroup {
-    readonly id: string;
-    readonly label: string;
+    readonly id: CanonicalDisplayGroupId;
+    /**
+     * Ignored for mathematical groups (which always use `CANONICAL_DISPLAY_GROUP_LABELS`).
+     * Only honored when `id === 'entities'` (e.g. "Contributing Characters", "Contributing Slots").
+     */
+    readonly label?: string;
     /** When true, UI preserves natural/index order instead of sorting by largest contribution. */
     readonly preserveOrder?: boolean;
 }
@@ -91,9 +120,8 @@ export interface ContributionPool {
      */
     readonly subPools?: readonly ContributionPool[];
     /**
-     * Optional UI display group allowing mathematically ordered pools (e.g. IEEE-754 ordering
-     * steps) to merge under one player-facing mathematical role (Base, Additive, Flat, Multipliers)
-     * without changing formula evaluation order.
+     * Canonical UI display group for this pool. When omitted, `groupBreakdownForDisplay`
+     * assigns a canonical mathematical group from `kind` and never falls back to `pool.label`.
      */
     readonly displayGroup?: PoolDisplayGroup;
     /**
@@ -129,6 +157,11 @@ export interface StatBreakdown {
     readonly prefix?: string;
     readonly suffix?: string;
     readonly max?: number;
+    /**
+     * Owning domain of this breakdown (inferred from `id` when omitted).
+     * Contributors from this same domain stay concise without a redundant domain prefix.
+     */
+    readonly owningDomain?: SourceDomainKey;
     readonly pools: readonly ContributionPool[];
 }
 
@@ -409,10 +442,74 @@ export interface DisplayBreakdownGroup {
     readonly transformLabel?: string;
 }
 
+function countFactorPercentPools(pools: readonly ContributionPool[]): number {
+    let count = 0;
+    for (const pool of pools) {
+        if (pool.subPools) {
+            count += countFactorPercentPools(pool.subPools);
+        }
+        if (pool.kind === 'addPercent' && (pool.percentMode ?? 'factor') === 'factor' && pool.contributors.length > 0) {
+            count += 1;
+        }
+    }
+    return count;
+}
+
+function isUnitIdentitySubPoolBase(
+    pool: ContributionPool,
+    flattened: readonly BreakdownContributor[],
+    inMultiplySubPool: boolean,
+): boolean {
+    if (!inMultiplySubPool || pool.kind !== 'base' || pool.displayGroup !== undefined) {
+        return false;
+    }
+    if (flattened.length !== 1) {
+        return false;
+    }
+    const only = flattened[0];
+    return only.operation === 'base'
+        && only.currentValue === 1
+        && only.sourceDomain === undefined
+        && (only.label === 'Base' || only.label === 'One');
+}
+
+function resolveCanonicalPoolGroup(
+    pool: ContributionPool,
+    factorPercentPoolCount: number,
+): { readonly id: CanonicalDisplayGroupId; readonly label: string } {
+    if (pool.displayGroup) {
+        const id = pool.displayGroup.id;
+        const label = id === 'entities' && pool.displayGroup.label
+            ? pool.displayGroup.label
+            : CANONICAL_DISPLAY_GROUP_LABELS[id];
+        return { id, label };
+    }
+
+    switch (pool.kind) {
+        case 'base':
+            return { id: 'base', label: CANONICAL_DISPLAY_GROUP_LABELS.base };
+        case 'addFlat':
+        case 'cappedAddFlat':
+            return { id: 'flat', label: CANONICAL_DISPLAY_GROUP_LABELS.flat };
+        case 'multiply':
+            return { id: 'multipliers', label: CANONICAL_DISPLAY_GROUP_LABELS.multipliers };
+        case 'addPercent': {
+            const mode = pool.percentMode ?? 'factor';
+            if (mode === 'direct' || mode === 'raw' || factorPercentPoolCount <= 1) {
+                return { id: 'additive', label: CANONICAL_DISPLAY_GROUP_LABELS.additive };
+            }
+            return { id: 'multipliers', label: CANONICAL_DISPLAY_GROUP_LABELS.multipliers };
+        }
+        default:
+            return { id: 'base', label: CANONICAL_DISPLAY_GROUP_LABELS.base };
+    }
+}
+
 /**
- * Merges formula pools into logical player-facing display groups (e.g. Base, Additive bonuses,
- * Flat bonuses, Multipliers) while keeping `evaluateStatBreakdown` strictly bound to exact
- * evaluation order. Tracks per-stage softcap/power reductions when applied.
+ * Merges formula pools into canonical player-facing display groups (Base, Flat Bonuses,
+ * Additive Bonuses, Multipliers, After Diminishing Returns, Capped Bonuses, or entity lists)
+ * while keeping `evaluateStatBreakdown` strictly bound to exact evaluation order.
+ * Internal pool labels never leak into UI headings.
  */
 export function groupBreakdownForDisplay(
     breakdown: StatBreakdown,
@@ -423,8 +520,9 @@ export function groupBreakdownForDisplay(
         readonly delta: number;
     }
 
+    const factorPercentPoolCount = countFactorPercentPools(breakdown.pools);
     const groupsById = new Map<string, {
-        id: string;
+        id: CanonicalDisplayGroupId;
         label: string;
         contributors: BreakdownContributor[];
         entries: GroupPoolEntry[];
@@ -435,14 +533,14 @@ export function groupBreakdownForDisplay(
         transformLabel?: string;
     }>();
 
-    const visitPools = (pools: readonly ContributionPool[]): number => {
+    const visitPools = (pools: readonly ContributionPool[], inMultiplySubPool = false): number => {
         let accumulator = 0;
-        let lastGroupId: string | undefined;
+        let lastGroupId: CanonicalDisplayGroupId | undefined;
 
         for (const pool of pools) {
             const before = accumulator;
             if (pool.subPools) {
-                const subResult = visitPools(pool.subPools);
+                const subResult = visitPools(pool.subPools, pool.kind === 'multiply' || inMultiplySubPool);
                 accumulator = pool.kind === 'base' ? subResult : accumulator * subResult;
                 if (pool.kind === 'multiply' && pool.contributors.length > 0) {
                     for (const contributor of pool.contributors) {
@@ -472,11 +570,12 @@ export function groupBreakdownForDisplay(
             }
 
             const flattened = flattenTransparentContributors(pool.contributors);
-            if (flattened.length === 0) {
+            if (flattened.length === 0 || isUnitIdentitySubPoolBase(pool, flattened, inMultiplySubPool)) {
                 continue;
             }
-            const groupId = pool.displayGroup?.id ?? pool.id;
-            const groupLabel = pool.displayGroup?.label ?? pool.label;
+            const resolved = resolveCanonicalPoolGroup(pool, factorPercentPoolCount);
+            const groupId = resolved.id;
+            const groupLabel = resolved.label;
             const poolPreserveOrder = pool.displayGroup?.preserveOrder ?? false;
             let bucket = groupsById.get(groupId);
             if (!bucket) {
@@ -585,7 +684,7 @@ export function groupBreakdownForDisplay(
     return result;
 }
 
-export const SOURCE_SYSTEM_LABELS: Readonly<Record<string, string>> = {
+export const SOURCE_SYSTEM_LABELS = {
     account: 'Account',
     achievements: 'Achievements',
     alchemy: 'Alchemy',
@@ -671,7 +770,7 @@ export const SOURCE_SYSTEM_LABELS: Readonly<Record<string, string>> = {
     weeklyBoss: 'Weekly Boss',
     worship: 'Worship',
     zenithMarket: 'Zenith Market',
-};
+} as const;
 
 const STRIPPABLE_SYSTEM_PREFIXES: Readonly<Record<string, readonly string[]>> = {
     Achievements: ['Achievements — ', 'Achievement — '],
@@ -847,26 +946,140 @@ export function labelMentionsSystem(label: string, systemLabel: string): boolean
     return false;
 }
 
-/**
- * Resolves the player-facing game feature name to display beside a row when the row's
- * label does not already name its source domain.
- */
-export function resolveContributorFeatureTag(
-    contributor: BreakdownContributor,
-    displayLabel: string,
-    suppressSystemLabel = false,
-): string | undefined {
-    if (suppressSystemLabel || !contributor.sourceDomain) {
-        return undefined;
+const BREAKDOWN_ID_PREFIX_TO_DOMAIN: Readonly<Record<string, SourceDomainKey>> = {
+    player: 'playerStats',
+    skilling: 'playerStats',
+    goldenFood: 'goldenFood',
+    capacity: 'playerStats',
+    anvil: 'anvil',
+    orion: 'orion',
+    statues: 'statues',
+    alchemy: 'alchemy',
+    arcade: 'arcade',
+    poppy: 'poppy',
+    votes: 'votes',
+    bubba: 'bubba',
+    construction: 'construction',
+    printer: 'printer',
+    refinery: 'refinery',
+    equinox: 'equinox',
+    worship: 'worship',
+    breeding: 'breeding',
+    cooking: 'cooking',
+    lab: 'lab',
+    divinity: 'divinity',
+    gaming: 'gaming',
+    hole: 'hole',
+    sailing: 'sailing',
+    farming: 'farming',
+    sneaking: 'sneaking',
+    summoning: 'summoning',
+    coralReef: 'coralReef',
+    gallery: 'gallery',
+    jellyOperator: 'jellyOperator',
+    minehead: 'minehead',
+    research: 'research',
+    spelunking: 'spelunking',
+    sushi: 'sushi',
+};
+
+/** Resolves the breakdown's own domain so same-domain rows do not repeat obvious context. */
+export function resolveBreakdownOwningDomain(breakdown: StatBreakdown): SourceDomainKey | undefined {
+    if (breakdown.owningDomain) {
+        return breakdown.owningDomain;
     }
+    const prefix = breakdown.id.split('.')[0];
+    if (prefix in BREAKDOWN_ID_PREFIX_TO_DOMAIN) {
+        return BREAKDOWN_ID_PREFIX_TO_DOMAIN[prefix];
+    }
+    if (prefix in SOURCE_SYSTEM_LABELS) {
+        return prefix as SourceDomainKey;
+    }
+    return undefined;
+}
+
+const GENERIC_REMAINDERS = new Set(['base', 'bonus', 'bonuses', 'total', 'speed', 'rate', 'multiplier', 'multipliers']);
+
+function stripTrailingSystemWord(label: string, systemLabel: string): string {
+    const candidates = [systemLabel];
+    if (systemLabel.endsWith('s') && systemLabel.length > 3) {
+        candidates.push(systemLabel.slice(0, -1));
+    }
+    for (const candidate of candidates) {
+        const suffixPattern = new RegExp(`\\s+${escapeRegExp(candidate)}$`, 'i');
+        if (suffixPattern.test(label)) {
+            const trimmed = label.replace(suffixPattern, '').trim();
+            if (trimmed.length >= 2 && !GENERIC_REMAINDERS.has(trimmed.toLowerCase())) {
+                return trimmed;
+            }
+        }
+    }
+    return label;
+}
+
+/**
+ * Formats a contributor's player-facing label consistently across all breakdowns:
+ * - Inside a grouped system block (`suppressSystemLabel`): strips redundant prefix -> `<Name>`.
+ * - Same-domain contributor (`sourceDomain === owningDomain`): keeps clean `<Name>` without
+ *   redundant owning-domain noise.
+ * - Cross-domain contributor: normalizes to `<Domain> — <Name>` (never trailing `· <Domain>`).
+ */
+export function formatContributorDisplayLabel(
+    contributor: BreakdownContributor,
+    owningDomain?: SourceDomainKey,
+    suppressSystemLabel = false,
+): string {
+    const rawLabel = contributor.label;
+    if (suppressSystemLabel) {
+        const systemLabel = getContributorSystemLabel(contributor);
+        return stripRedundantSystemPrefix(rawLabel, systemLabel);
+    }
+
+    if (!contributor.sourceDomain) {
+        return rawLabel;
+    }
+
+    if (owningDomain && contributor.sourceDomain === owningDomain) {
+        return rawLabel;
+    }
+
     const systemLabel = SOURCE_SYSTEM_LABELS[contributor.sourceDomain];
     if (!systemLabel) {
-        return undefined;
+        return rawLabel;
     }
-    if (labelMentionsSystem(displayLabel, systemLabel)) {
-        return undefined;
+
+    // Already uses canonical "<System> — <Name>" formatting.
+    if (rawLabel.includes(' — ')) {
+        return rawLabel;
     }
-    return systemLabel;
+
+    // Exact match to system name (e.g. "Upgrade Vault") should not duplicate itself.
+    if (rawLabel.toLowerCase() === systemLabel.toLowerCase()) {
+        return systemLabel;
+    }
+
+    // Leading "<System> <Name>" (e.g. "Arcade Base Damage") -> "Arcade — Base Damage".
+    const leadingPrefix = `${systemLabel} `;
+    if (rawLabel.toLowerCase().startsWith(leadingPrefix.toLowerCase())) {
+        const remainder = rawLabel.slice(leadingPrefix.length).trim();
+        if (remainder.length > 0) {
+            return `${systemLabel} — ${remainder}`;
+        }
+    }
+
+    // Singular leading "<Singular> <Name>" (e.g. "Companion Multipliers" -> "Companions — Multipliers").
+    if (systemLabel.endsWith('s') && systemLabel.length > 3) {
+        const singularPrefix = `${systemLabel.slice(0, -1)} `;
+        if (rawLabel.toLowerCase().startsWith(singularPrefix.toLowerCase())) {
+            const remainder = rawLabel.slice(singularPrefix.length).trim();
+            if (remainder.length > 0) {
+                return `${systemLabel} — ${remainder}`;
+            }
+        }
+    }
+
+    const cleaned = stripTrailingSystemWord(rawLabel, systemLabel);
+    return `${systemLabel} — ${cleaned}`;
 }
 
 function contributorPassesOwnFilter(

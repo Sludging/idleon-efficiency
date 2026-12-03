@@ -19,6 +19,7 @@ import {
     percentContributor,
     sumContributors,
     type BreakdownContributor,
+    type ContributionPool,
     type StatBreakdown,
 } from "../../base/statBreakdown";
 
@@ -195,18 +196,18 @@ export class LiquidCauldron {
                 break;
         }
 
-        const capMultiSubPools = [
+        const capMultiSubPools: ContributionPool[] = [
             {
                 id: "liquid.cap.multiBase",
                 label: "Base",
-                kind: "base" as const,
+                kind: "base",
                 contributors: [baseContributor("liquid.cap.multiBase1", "Base", 1)],
             },
             {
                 id: "liquid.cap.purchaseAndMealRift",
                 label: "Cauldron & Account Multipliers",
-                displayGroup: { id: "multipliers", label: "Multipliers" },
-                kind: "addFlat" as const,
+                displayGroup: { id: "multipliers" },
+                kind: "addFlat",
                 contributors: [
                     compositeContributor(
                         "liquid.cap.purchaseMealRift",
