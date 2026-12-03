@@ -1,4 +1,13 @@
 import { lavaFunc, lavaLog, nFormatter, number2letter, range, round } from '../../../utility'
+import {
+    baseContributor,
+    compositeContributor,
+    createStatBreakdown,
+    multiplierContributor,
+    percentContributor,
+    sumContributors,
+    type StatBreakdown,
+} from '../../base/statBreakdown';
 import { Cooking } from '../../world-4/cooking';
 import { CauldronBase, initBubbleRepo } from '../../data/BubbleRepo';
 import { ImageData } from '../../imageData';
@@ -28,7 +37,7 @@ import type { Grimoire } from '../../grimoire';
 import { UpgradeVault } from '../../upgradeVault';
 import { Tesseract } from '../../tesseract';
 import { Arcade } from '../arcade';
-import { LegendTalent, LegendTalents } from '../../world-7/legendTalents';
+import { LegendTalents } from '../../world-7/legendTalents';
 import { Sigils } from './sigils';
 import type { Farming } from '../../world-6/farming';
 import { getCompanionActiveBonus, type Companion } from '../../companions';
@@ -961,6 +970,14 @@ export class Alchemy extends Domain {
     prismaticBaseMultiplier = 2;
     prismaticMaximumMultiplier = 5;
     prismaticMultiplier = this.prismaticBaseMultiplier;
+    prismaticMultiplierBreakdown: StatBreakdown = createStatBreakdown({
+        id: "alchemy.prismaticMultiplier",
+        name: "Prismatic Bubble Multiplier",
+        format: "multiplier",
+        suffix: "x",
+        max: 10,
+        pools: [{ id: "base", label: "Base", kind: "base", contributors: [baseContributor("base", "Base", 2)] }],
+    });
     prismaticMultiplierSources = {
         tesseractPercent: 0,
         arcadePercent: 0,
@@ -986,6 +1003,13 @@ export class Alchemy extends Domain {
         companionPercent: { active: false, potentialValue: 0, basis: "whenUnlocked" },
     };
     vialBonusMultiplier = 1;
+    vialBonusMultiplierBreakdown: StatBreakdown = createStatBreakdown({
+        id: "alchemy.vialBonusMultiplier",
+        name: "Vial Bonus Multiplier",
+        format: "multiplier",
+        suffix: "x",
+        pools: [{ id: "base", label: "Base", kind: "base", contributors: [baseContributor("base", "Base", 1)] }],
+    });
     vialMultiplierSources = {
         labFactor: 1,
         vialMasteryPercent: 0,
@@ -1651,12 +1675,12 @@ export function updateAlchemy(data: Map<string, any>) {
 
     const vaultBonus42 = vault.getBonusForId(42);
     const labBonusActive = lab.bonuses.find(bonus => bonus.name == "My 1st Chemistry Set")?.active ?? false;
-    const riftVialMastery = rift.bonuses.find(bonus => bonus.name == "Vial Mastery");
+    const riftVialMasteryActive = rift.bonuses.find(bonus => bonus.name == "Vial Mastery")?.active ?? false;
     const maxVials = alchemy.vials.reduce((sum, vial) => sum += vial.level == 13 ? 1 : 0, 0);
     const meritocracy = data.get("meritocraty") as Meritocraty;
     const meritocracyBonus = meritocracy.getCurrentBonus(20);
     const labMultiplier = labBonusActive ? 2 : 1;
-    const masteryMaxedVials = riftVialMastery?.active ? maxVials : 0;
+    const masteryMaxedVials = riftVialMasteryActive ? maxVials : 0;
     alchemy.vialMultiplierSources = {
         labFactor: labMultiplier,
         vialMasteryPercent: 2 * masteryMaxedVials,
@@ -1667,7 +1691,7 @@ export function updateAlchemy(data: Map<string, any>) {
     alchemy.vialMultiplierSourceRewards = {
         labFactor: { active: labBonusActive, potentialValue: 2, basis: "whenUnlocked" },
         vialMasteryPercent: {
-            active: riftVialMastery?.active ?? false,
+            active: riftVialMasteryActive,
             potentialValue: maxVials > 0 ? 2 * maxVials : 2,
             basis: maxVials > 0 ? "whenUnlocked" : "perMaxedVial",
         },
@@ -1680,7 +1704,56 @@ export function updateAlchemy(data: Map<string, any>) {
             basis: meritocracy.haveReachedW7 ? "whenWinning" : "afterWorld7Winning",
         },
     };
-    alchemy.vialBonusMultiplier = Vial.calculateBonusMultiplier(labMultiplier, masteryMaxedVials, vaultBonus42, meritocracyBonus);
+    alchemy.vialBonusMultiplierBreakdown = createStatBreakdown({
+        id: "alchemy.vialBonusMultiplier",
+        name: "Vial Bonus Multiplier",
+        format: "multiplier",
+        suffix: "x",
+        pools: [
+            {
+                id: "alchemy.vial.labBase",
+                label: "Lab Mainframe",
+                kind: "base",
+                contributors: [
+                    baseContributor("alchemy.vial.lab", "Lab — My 1st Chemistry Set", labMultiplier, {
+                        sourceDomain: "lab",
+                        potentialValue: labBonusActive ? undefined : 2,
+                        note: labBonusActive ? "Active in Lab" : "2x when active in Lab",
+                    }),
+                ],
+            },
+            {
+                id: "alchemy.vial.additive",
+                label: "Additive Bonuses",
+                kind: "addPercent",
+                percentMode: "factor",
+                contributors: [
+                    percentContributor("alchemy.vial.mastery", "Rift — Vial Mastery", 2 * masteryMaxedVials, {
+                        sourceDomain: "rift",
+                        potentialValue: !riftVialMasteryActive ? (maxVials > 0 ? 2 * maxVials : 2) : undefined,
+                        note: `+2% per Level 13 vial (${maxVials} maxed)`,
+                    }),
+                    percentContributor("alchemy.vial.vault42", `Upgrade Vault — ${vaultUpgrade42.data.name}`, vaultBonus42, {
+                        sourceDomain: "upgradeVault",
+                        potentialValue: vaultUpgrade42.level === 0 ? vaultUpgrade42.data.value : undefined,
+                        note: `+${vaultUpgrade42.data.value}% per level`,
+                    }),
+                ],
+            },
+            {
+                id: "alchemy.vial.meritocracy",
+                label: "Multipliers",
+                kind: "multiply",
+                contributors: [
+                    multiplierContributor("alchemy.vial.meritocracy", "Meritocracy — Vial Bonus", 1 + meritocracyBonus / 100, {
+                        sourceDomain: "meritocraty",
+                        note: meritocracy.haveReachedW7 ? "Active when winning ballot" : "Unlocks in World 7",
+                    }),
+                ],
+            },
+        ],
+    });
+    alchemy.vialBonusMultiplier = alchemy.vialBonusMultiplierBreakdown.value;
 
     alchemy.vials.forEach(vial => {
         vial.bonusMulitplier = labMultiplier;
@@ -1766,7 +1839,126 @@ export function updateAlchemy(data: Map<string, any>) {
         },
     };
     const sources = alchemy.prismaticMultiplierSources;
-    const prismaBonus = Math.min(alchemy.prismaticMaximumMultiplier, alchemy.prismaticBaseMultiplier + (sources.tesseractPercent + (sources.arcadePercent + (sources.sushiPercent + sources.jellyOperatorPercent) + (sources.world6TrophyPercent + (sources.palettePercent + (sources.purpleSigilsPercent + sources.exoticMarketPercent)))) + (sources.legendTalentPercent + sources.companionPercent)) / 100);
+    const sushiAndJellyComp = compositeContributor(
+        "alchemy.prisma.sushiJelly",
+        "Sushi & Jelly Operator",
+        "addPercent",
+        [
+            percentContributor("alchemy.prisma.sushi23", `Sushi Station — ${sushi23.data.name}`, sources.sushiPercent, {
+                sourceDomain: "sushi",
+                potentialValue: !sushi23.unlocked ? sushi23.getBaseBonus() : undefined,
+                note: "When unlocked",
+            }),
+            percentContributor("alchemy.prisma.jelly36", `Jelly Operator — ${jellyObstruction36.data.name}`, sources.jellyOperatorPercent, {
+                sourceDomain: "jellyOperator",
+                potentialValue: !jellyObstruction36.completed ? jellyOperator.getObstructionBonus(36, true) : undefined,
+                note: "When completed",
+            }),
+        ],
+        sumContributors,
+        { transparent: true },
+    );
+    const trophyPaletteSigilsExoticComp = compositeContributor(
+        "alchemy.prisma.trophyPaletteGroup",
+        "Trophy, Palette, Sigils & Exotic",
+        "addPercent",
+        [
+            percentContributor("alchemy.prisma.w6Trophy", "Slab — World 6 Trophy", sources.world6TrophyPercent, {
+                sourceDomain: "slab",
+                potentialValue: !(world6Trophy?.obtained ?? false) ? world6TrophyReward : undefined,
+                note: "+10% when obtained",
+            }),
+            percentContributor("alchemy.prisma.palette28", `Gaming Palette — ${paletteColor28.name}`, sources.palettePercent, {
+                sourceDomain: "gaming",
+                potentialValue: !paletteColor28.unlocked ? paletteColor28.getBonusAtLevel(1) : undefined,
+                note: "From Palette color",
+            }),
+            compositeContributor(
+                "alchemy.prisma.sigilsExotic",
+                "Ethereal Sigils & Exotic Market",
+                "addPercent",
+                [
+                    percentContributor("alchemy.prisma.purpleSigils", "Alchemy — Ethereal Sigils", sources.purpleSigilsPercent, {
+                        sourceDomain: "sigils",
+                        note: `+0.2% per Ethereal Sigil (${purpleSigilsBonus} owned)`,
+                    }),
+                    percentContributor("alchemy.prisma.exotic48", `Farming Exotic Market — ${exoticMarketUpgrade48.data.name}`, sources.exoticMarketPercent, {
+                        sourceDomain: "farming",
+                        potentialValue: exoticMarketUpgrade48.level === 0 ? exoticMarketUpgrade48.getBonus(1) : undefined,
+                    }),
+                ],
+                sumContributors,
+                { transparent: true },
+            ),
+        ],
+        items => items[0].currentValue + (items[1].currentValue + items[2].currentValue),
+        { transparent: true },
+    );
+    const middlePrismaComp = compositeContributor(
+        "alchemy.prisma.middleGroup",
+        "Arcade, Sushi, Jelly & Account Sources",
+        "addPercent",
+        [
+            percentContributor("alchemy.prisma.arcade54", "Arcade — Prismatic Multiplier", sources.arcadePercent, {
+                sourceDomain: "arcade",
+                potentialValue: arcade.bonuses[54].level === 0 ? arcade.bonuses[54].getBonus(false, 1) : undefined,
+            }),
+            sushiAndJellyComp,
+            trophyPaletteSigilsExoticComp,
+        ],
+        sumContributors,
+        { transparent: true },
+    );
+    const legendAndCompanionComp = compositeContributor(
+        "alchemy.prisma.legendCompanion",
+        "Legend Talent & Companion",
+        "addPercent",
+        [
+            percentContributor("alchemy.prisma.legend36", `Legend Talent — ${legendTalent36.data.name}`, sources.legendTalentPercent, {
+                sourceDomain: "legendTalents",
+                potentialValue: legendTalent36.level === 0 ? legendTalent36.data.bonusValue : undefined,
+                note: `+${legendTalent36.data.bonusValue}% per level`,
+            }),
+            percentContributor("alchemy.prisma.companion88", `Companion — ${companion88.name}`, sources.companionPercent, {
+                sourceDomain: "companions",
+                potentialValue: !(companion88.owned || companion88.bonusTokenActive) ? 50 * companion88.data.bonus : undefined,
+            }),
+        ],
+        sumContributors,
+        { transparent: true },
+    );
+    alchemy.prismaticMultiplierBreakdown = createStatBreakdown({
+        id: "alchemy.prismaticMultiplier",
+        name: "Prismatic Bubble Multiplier",
+        format: "multiplier",
+        suffix: "x",
+        max: alchemy.prismaticMaximumMultiplier,
+        pools: [
+            {
+                id: "alchemy.prisma.base",
+                label: "Base",
+                kind: "base",
+                contributors: [baseContributor("alchemy.prisma.base2", "Base Prismatic Multiplier", alchemy.prismaticBaseMultiplier, { maxed: true })],
+            },
+            {
+                id: "alchemy.prisma.additive",
+                label: "Additive Bonuses",
+                kind: "addPercent",
+                percentMode: "direct",
+                contributors: [
+                    percentContributor("alchemy.prisma.tesseract45", `Tesseract — ${tesseractUpgrade45.data.name}`, sources.tesseractPercent, {
+                        sourceDomain: "tesseract",
+                        potentialValue: tesseractUpgrade45.level === 0 ? tesseractUpgrade45.data.value : undefined,
+                        note: `+${tesseractUpgrade45.data.value}% per level`,
+                    }),
+                    middlePrismaComp,
+                    legendAndCompanionComp,
+                ],
+            },
+            { id: "alchemy.prisma.cap", label: "Cap", kind: "clamp", max: alchemy.prismaticMaximumMultiplier, contributors: [] },
+        ],
+    });
+    const prismaBonus = alchemy.prismaticMultiplierBreakdown.value;
     alchemy.prismaticMultiplier = prismaBonus;
 
     alchemy.cauldrons.flatMap(cauldron => cauldron.bubbles).forEach(bubble => {

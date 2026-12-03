@@ -8,6 +8,7 @@ import {
 } from 'grommet'
 import { useState } from 'react';
 import IconImage from '../../../components/base/IconImage';
+import BreakdownDisplay from '../../../components/base/BreakdownDisplay';
 import ShadowBox from '../../../components/base/ShadowBox';
 import ContentTabs from '../../../components/base/ContentTabs';
 import TipDisplay, { TipDirection } from '../../../components/base/TipDisplay';
@@ -49,7 +50,14 @@ function MainframeDisplay() {
                                             <Text size="small" truncate={true}>{player.skills.get(SkillsIndex.Intellect)?.level}</Text>
                                         </Box>
                                         <Box>
-                                            <Text size="small" truncate={true}>{player.labInfo.lineWidth.toString()}px</Text>
+                                            <BreakdownDisplay
+                                                breakdown={lab.getPlayerLineWidthBreakdown(player.playerID)}
+                                                trigger={
+                                                    <Text size="small" truncate={true} style={{ textDecoration: 'underline dotted', textUnderlineOffset: '3px' }}>
+                                                        {player.labInfo.lineWidth.toString()}px
+                                                    </Text>
+                                                }
+                                            />
                                         </Box>
                                     </Box>
                                 </CharacterBox>

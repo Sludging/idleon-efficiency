@@ -23,6 +23,16 @@ import { Rift, SkillMastery } from "../../world-4/rift";
 import { SkillsIndex } from "../../SkillsIndex";
 import { Worship, TotalizerBonus } from "../../world-3/worship";
 import { Domain, RawData } from "../../base/domain";
+import {
+    baseContributor,
+    compositeContributor,
+    createStatBreakdown,
+    multiplierContributor,
+    percentContributor,
+    sumContributors,
+    type ContributionPool,
+    type StatBreakdown,
+} from "../../base/statBreakdown";
 import { Item } from "../../items";
 import { StarSigns } from "../../starsigns";
 import { Sneaking } from "../../world-6/sneaking";
@@ -149,6 +159,27 @@ export class Boat {
     speedBaseMath = 0;
     speedBaseMathWithoutStarSign = 0;
     speedBaseMathWithSilkrode = 0;
+    speedMultiplierBreakdown: StatBreakdown = createStatBreakdown({
+        id: "sailing.boatSpeedMultiplier",
+        name: "Boat Speed Multiplier",
+        format: "multiplier",
+        suffix: "x",
+        pools: [],
+    });
+    speedMultiplierBreakdownWithoutStarSign: StatBreakdown = createStatBreakdown({
+        id: "sailing.boatSpeedMultiplier",
+        name: "Boat Speed Multiplier",
+        format: "multiplier",
+        suffix: "x",
+        pools: [],
+    });
+    speedMultiplierBreakdownWithSilkrode: StatBreakdown = createStatBreakdown({
+        id: "sailing.boatSpeedMultiplier",
+        name: "Boat Speed Multiplier",
+        format: "multiplier",
+        suffix: "x",
+        pools: [],
+    });
     minTravelTime = 120;
 
     constructor(public index: number, public assignIsland: Island | undefined, public distanceTravelled: number, public lootUpgrades: number, public speedUpgrades: number, public captain: Captain | undefined, public routeState: number = 0) { }
@@ -219,23 +250,78 @@ export class Boat {
         return baseLoot * (1 + captainBonus / 100) * this.daveyJonesBonus * lootMultiplier;
     }
 
+    getSpeedBreakdown = (
+        { starSignEquipped, silkRodeEquipped, speedUpgrades = this.speedUpgrades, includeCaptain = true, islandBound = false }
+            : { starSignEquipped: boolean, silkRodeEquipped: boolean, speedUpgrades?: number, includeCaptain?: boolean, islandBound?: boolean } = { starSignEquipped: false, silkRodeEquipped: false, speedUpgrades: this.speedUpgrades, includeCaptain: true, islandBound: false }
+    ): StatBreakdown => {
+        const captainBonus = includeCaptain ?
+            this.captain?.traits.filter(trait => trait.bonus.bonus.includes("Boat Speed")).reduce((sum, trait) => sum += trait.currentBonus, 0) ?? 0
+            : 0;
+        const firstMath = (10 + (5 + Math.pow(Math.floor(speedUpgrades / 7), 2)) * speedUpgrades);
+        const multiplierBreakdown = starSignEquipped
+            ? (silkRodeEquipped ? this.speedMultiplierBreakdownWithSilkrode : this.speedMultiplierBreakdown)
+            : this.speedMultiplierBreakdownWithoutStarSign;
+
+        const pools: ContributionPool[] = [
+            {
+                id: `sailing.boat.${this.index}.speed.base`,
+                label: "Boat Base Speed",
+                kind: "base",
+                contributors: [
+                    baseContributor(
+                        `sailing.boat.${this.index}.speed.level`,
+                        `Boat #${this.index + 1} Speed Upgrades`,
+                        firstMath,
+                        { sourceDomain: "sailing", note: `Lv ${speedUpgrades}` },
+                    ),
+                ],
+            },
+        ];
+
+        if (includeCaptain) {
+            pools.push({
+                id: `sailing.boat.${this.index}.speed.captain`,
+                label: "Captain",
+                kind: "multiply",
+                contributors: [
+                    multiplierContributor(
+                        `sailing.boat.${this.index}.speed.captainTraits`,
+                        "Captain Boat Speed Traits",
+                        1 + captainBonus / 100,
+                        { sourceDomain: "sailing" },
+                    ),
+                ],
+            });
+        }
+
+        if (multiplierBreakdown.pools.length > 1) {
+            pools.push(...multiplierBreakdown.pools.slice(1));
+        }
+
+        if (islandBound && this.assignIsland && this.routeState == 0) {
+            pools.push({
+                id: `sailing.boat.${this.index}.speed.islandCap`,
+                label: "Minimum Travel Time Cap",
+                kind: "clamp",
+                max: (this.assignIsland.data.distance * 60) / this.minTravelTime,
+                transformLabel: "Minimum Travel Time Cap",
+                contributors: [],
+            });
+        }
+
+        return createStatBreakdown({
+            id: `sailing.boat.${this.index}.speed`,
+            name: `Boat #${this.index + 1} Speed`,
+            format: "number",
+            pools,
+        });
+    }
+
     getSpeedValue = (
         { starSignEquipped, silkRodeEquipped, speedUpgrades = this.speedUpgrades, includeCaptain = true, islandBound = false }
             : { starSignEquipped: boolean, silkRodeEquipped: boolean, speedUpgrades?: number, includeCaptain?: boolean, islandBound?: boolean } = { starSignEquipped: false, silkRodeEquipped: false, speedUpgrades: this.speedUpgrades, includeCaptain: true, islandBound: false }
     ) => {
-        // Check if captain is boosting the value.
-        const captainBonus = includeCaptain ?
-            this.captain?.traits.filter(trait => trait.bonus.bonus.includes("Boat Speed")).reduce((sum, trait) => sum += trait.currentBonus, 0) ?? 0
-            : 0;
-
-        const firstMath = (10 + (5 + Math.pow(Math.floor(speedUpgrades / 7), 2)) * speedUpgrades);
-        const boatSpeed = firstMath * (1 + captainBonus / 100) * (starSignEquipped ? (silkRodeEquipped ? this.speedBaseMathWithSilkrode : this.speedBaseMath) : this.speedBaseMathWithoutStarSign);
-        // The game only applies the island cap while the boat is in route state 0.
-        if (islandBound && this.assignIsland && this.routeState == 0) {
-            return Math.min(boatSpeed, (this.assignIsland.data.distance * 60) / this.minTravelTime);
-        }
-
-        return boatSpeed;
+        return this.getSpeedBreakdown({ starSignEquipped, silkRodeEquipped, speedUpgrades, includeCaptain, islandBound }).value;
     }
 }
 
@@ -304,6 +390,13 @@ export class Sailing extends Domain {
     shinyMinSpeedBonus: number = 0;
 
     starSignInfinity: boolean = false;
+    captainExpMultiplierBreakdown: StatBreakdown = createStatBreakdown({
+        id: "sailing.captainExpMultiplier",
+        name: "Captain EXP Multiplier",
+        format: "multiplier",
+        suffix: "x",
+        pools: [],
+    });
     starSignUnlocked: boolean = false;
     highestSailingPlayerName: string = '';
     highestSailingLevel: number = 0;
@@ -624,30 +717,43 @@ export const updateMinTravelTimeAndSpeed = (data: Map<string, any>) => {
     const vaultUpgradeBonus = upgradeVault.getBonusForId(62);
 
     // Each boat applies its own prepared Davey Jones multiplier before the shared speed factors.
-    const firstMath = 1 + (divinityMinorBonus + (cardBonus + alchemy.getBubbleBonusForKey("Y1"))) / 125;
+    const firstMathContributor = compositeContributor(
+        "sailing.speed.firstGroup",
+        "Divinity, Cards & Alchemy Speed",
+        "multiply",
+        [
+            percentContributor("sailing.speed.divinityMinor", "Divinity — Minor Link Sailing Speed", divinityMinorBonus, { sourceDomain: "divinity" }),
+            percentContributor("sailing.speed.cards", "Cards — Sailing Speed (Passive)", cardBonus, { sourceDomain: "cards" }),
+            percentContributor("sailing.speed.bubbleY1", "Alchemy Bubble — Sailing Speed", alchemy.getBubbleBonusForKey("Y1"), { sourceDomain: "alchemy" }),
+        ],
+        items => 1 + sumContributors(items, "right") / 125,
+        { sourceDomain: "sailing" },
+    );
     const divinityBlessing4Multiplier = 1 + divinity.gods[4].getBlessingBonus() / 100;
     const divinityBlessing6Multiplier = 1 + divinity.gods[6].getBlessingBonus() / 100;
     const voteMultiplier = 1 + votes.getCurrentBonus(24) / 100;
-    const secondMath = (starsignValue: number) => 1 + (
-        divinity.gods[9].getBlessingBonus() + (
-            (sailing.artifacts[10] as SlabInfluencedArtifact).getBonus() + (
-                stampBonus + (
-                    statues[0].statues[24].getBonus() + (
-                        mealBonus + (
-                            alchemy.getVialBonusForKey("SailSpd") + (
-                                skillMasteryBonus + (
-                                    worshipBonus + (starsignValue + vaultUpgradeBonus)
-                                )
-                            )
-                        )
-                    )
-                )
-            )
-        )
-    ) / 125;
-    const speedBonusMultiplier = secondMath(starsignBonus);
-    const silkrodeSpeedBonusMultiplier = secondMath(starsignBonus * 2);
-    const speedBonusWithoutStarSignMultiplier = secondMath(0);
+    const buildSecondMathContributor = (starsignValue: number) => compositeContributor(
+        "sailing.speed.secondGroup",
+        "Account Sailing Speed Bonuses",
+        "multiply",
+        [
+            percentContributor("sailing.speed.god9", `Divinity Blessing — ${divinity.gods[9].data.name}`, divinity.gods[9].getBlessingBonus(), { sourceDomain: "divinity" }),
+            percentContributor("sailing.speed.artifact10", `Sailing Artifact — ${sailing.artifacts[10].data.name}`, (sailing.artifacts[10] as SlabInfluencedArtifact).getBonus(), { sourceDomain: "sailing" }),
+            percentContributor("sailing.speed.stamps", "Stamps — Sailing Speed", stampBonus, { sourceDomain: "stamps" }),
+            percentContributor("sailing.speed.statue24", `Statue — ${statues[0].statues[24].displayName}`, statues[0].statues[24].getBonus(), { sourceDomain: "statues" }),
+            percentContributor("sailing.speed.meal", "Cooking Meal — Sailing Speed", mealBonus, { sourceDomain: "cooking" }),
+            percentContributor("sailing.speed.vial", "Alchemy Vial — Sailing Speed", alchemy.getVialBonusForKey("SailSpd"), { sourceDomain: "alchemy" }),
+            percentContributor("sailing.speed.mastery", "Rift — Skill Mastery Sailing", skillMasteryBonus, { sourceDomain: "rift" }),
+            percentContributor("sailing.speed.totalizer", "Worship Totalizer — Boat Speed", worshipBonus, { sourceDomain: "worship" }),
+            percentContributor("sailing.speed.starSign", "Star Sign — C. Shanti Minor", starsignValue, { sourceDomain: "starSigns" }),
+            percentContributor("sailing.speed.vault62", "Upgrade Vault — Sailing Speed", vaultUpgradeBonus, { sourceDomain: "upgradeVault" }),
+        ],
+        items => 1 + sumContributors(items, "right") / 125,
+        { sourceDomain: "sailing" },
+    );
+    const secondMathWithSign = buildSecondMathContributor(starsignBonus);
+    const secondMathSilkrode = buildSecondMathContributor(starsignBonus * 2);
+    const secondMathNoSign = buildSecondMathContributor(0);
 
     // Minimum travel time
     const siegeBonus = family.classBonus.get(ClassIndex.Siege_Breaker)?.getBonus() ?? 0;
@@ -659,11 +765,42 @@ export const updateMinTravelTimeAndSpeed = (data: Map<string, any>) => {
     // Update boat impacts
     sailing.boats.forEach(boat => {
         boat.minTravelTime = minTravelTime;
-        const boatSpeedMultiplier = firstMath * boat.daveyJonesBonus
-            * divinityBlessing4Multiplier * divinityBlessing6Multiplier * voteMultiplier;
-        boat.speedBaseMath = boatSpeedMultiplier * speedBonusMultiplier;
-        boat.speedBaseMathWithoutStarSign = boatSpeedMultiplier * speedBonusWithoutStarSignMultiplier;
-        boat.speedBaseMathWithSilkrode = boatSpeedMultiplier * silkrodeSpeedBonusMultiplier;
+        const buildSpeedBreakdown = (secondContrib: ReturnType<typeof buildSecondMathContributor>) => createStatBreakdown({
+            id: `sailing.boat.${boat.index}.speedMultiplier`,
+            name: "Boat Speed Multiplier",
+            format: "multiplier",
+            suffix: "x",
+            pools: [
+                {
+                    id: "sailing.speed.base",
+                    label: "Base",
+                    kind: "base",
+                    contributors: [baseContributor("sailing.speed.base1", "Base", 1, { maxed: true })],
+                },
+                {
+                    id: "sailing.speed.multipliers",
+                    label: "Multipliers",
+                    kind: "multiply",
+                    contributors: [
+                        firstMathContributor,
+                        multiplierContributor("sailing.speed.daveyJones", "Sailing — Davey Jones & Legend Talent", boat.daveyJonesBonus, { sourceDomain: "sailing" }),
+                        multiplierContributor("sailing.speed.god4", `Divinity Blessing — ${divinity.gods[4].data.name}`, divinityBlessing4Multiplier, { sourceDomain: "divinity" }),
+                        multiplierContributor("sailing.speed.god6", `Divinity Blessing — ${divinity.gods[6].data.name}`, divinityBlessing6Multiplier, { sourceDomain: "divinity" }),
+                        multiplierContributor("sailing.speed.votes24", "Weekly Ballot — Sailing Speed", voteMultiplier, { sourceDomain: "votes" }),
+                        secondContrib,
+                    ],
+                },
+            ],
+        });
+        const withSignBreakdown = buildSpeedBreakdown(secondMathWithSign);
+        const withoutSignBreakdown = buildSpeedBreakdown(secondMathNoSign);
+        const withSilkrodeBreakdown = buildSpeedBreakdown(secondMathSilkrode);
+        boat.speedMultiplierBreakdown = withSignBreakdown;
+        boat.speedMultiplierBreakdownWithoutStarSign = withoutSignBreakdown;
+        boat.speedMultiplierBreakdownWithSilkrode = withSilkrodeBreakdown;
+        boat.speedBaseMath = withSignBreakdown.value;
+        boat.speedBaseMathWithoutStarSign = withoutSignBreakdown.value;
+        boat.speedBaseMathWithSilkrode = withSilkrodeBreakdown.value;
     });
 
     return sailing;
@@ -690,17 +827,50 @@ export const updateSailingCaptainExperience = (data: Map<string, any>) => {
     sailing.boats.forEach(boat => {
         boat.unendingSearchBonus = unendingSearchBonus;
     });
-    const shinyCaptainExpBonus = breeding.shinyBonuses.find(bonus => bonus.data.index === 17)?.getBonus() ?? 0;
-    const additiveCaptainExpBonus = captainExpTalentBonus + (20 * Number(achievements[301].completed)
-        + (3 * Number(achievements[310].completed) + (shinyCaptainExpBonus + upgradeVault.getBonusForId(75))));
+    const shinyCaptainExpBonus = breeding.shinyBonuses.find(bonus => bonus.data.index === 17)!.getBonus();
+    const companion56 = companions.find(c => c.id === 56)!;
     // Trip EXP uses boat 0's bonus, regardless of which boat visits the island.
     // Votes and character talent contexts are ready in this late calculation step.
-    const captainExpMultiplier = (sailing.boats[0]?.daveyJonesBonus ?? 1)
-        * (1 + votes.getCurrentBonus(24) / 100)
-        * Math.max(1, 4 * getCompanionActiveBonus(companions, 56))
-        * (1 + sushi.getBonusFromIndex(45) / 100)
-        * sailing.getNightmarinerCaptainExpMultiplier()
-        * (1 + additiveCaptainExpBonus / 100);
+    sailing.captainExpMultiplierBreakdown = createStatBreakdown({
+        id: "sailing.captainExpMultiplier",
+        name: "Captain EXP Multiplier",
+        format: "multiplier",
+        suffix: "x",
+        pools: [
+            {
+                id: "sailing.capExp.base",
+                label: "Base",
+                kind: "base",
+                contributors: [baseContributor("sailing.capExp.daveyJones", "Sailing — Boat 1 Davey Jones", sailing.boats[0]?.daveyJonesBonus ?? 1, { sourceDomain: "sailing" })],
+            },
+            {
+                id: "sailing.capExp.multipliers",
+                label: "Multipliers",
+                kind: "multiply",
+                contributors: [
+                    multiplierContributor("sailing.capExp.votes24", "Weekly Ballot — Captain EXP", 1 + votes.getCurrentBonus(24) / 100, { sourceDomain: "votes" }),
+                    multiplierContributor("sailing.capExp.companion56", `Companion — ${companion56.name}`, Math.max(1, 4 * getCompanionActiveBonus(companions, 56)), { sourceDomain: "companions" }),
+                    multiplierContributor("sailing.capExp.sushi45", "Sushi Station — Captain EXP", 1 + sushi.getBonusFromIndex(45) / 100, { sourceDomain: "sushi" }),
+                    multiplierContributor("sailing.capExp.nightmariner", "Menagerie — Nightmariner Captain EXP", sailing.getNightmarinerCaptainExpMultiplier(), { sourceDomain: "menagerie" }),
+                ],
+            },
+            {
+                id: "sailing.capExp.additive",
+                label: "Additive Bonuses",
+                kind: "addPercent",
+                percentMode: "factor",
+                reductionOrder: "right",
+                contributors: [
+                    percentContributor("sailing.capExp.talent327", "Talent — Captain EXP", captainExpTalentBonus, { sourceDomain: "talents" }),
+                    percentContributor("sailing.capExp.ach301", `Achievement — ${achievements[301].data.name}`, 20 * Number(achievements[301].completed), { sourceDomain: "achievements" }),
+                    percentContributor("sailing.capExp.ach310", `Achievement — ${achievements[310].data.name}`, 3 * Number(achievements[310].completed), { sourceDomain: "achievements" }),
+                    percentContributor("sailing.capExp.shiny17", "Breeding Shiny Pet — Captain EXP", shinyCaptainExpBonus, { sourceDomain: "breeding" }),
+                    percentContributor("sailing.capExp.vault75", "Upgrade Vault — Captain EXP", upgradeVault.getBonusForId(75), { sourceDomain: "upgradeVault" }),
+                ],
+            },
+        ],
+    });
+    const captainExpMultiplier = sailing.captainExpMultiplierBreakdown.value;
     sailing.islands.forEach(island => {
         island.captainExpMultiplier = captainExpMultiplier;
     });

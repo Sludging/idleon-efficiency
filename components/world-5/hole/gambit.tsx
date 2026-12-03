@@ -5,6 +5,7 @@ import type { Hole } from "../../../data/domain/world-5/hole/hole";
 import type { Summoning } from "../../../data/domain/world-6/summoning";
 import { commaNotation, notateNumber, toTime } from "../../../data/utility";
 import ContentTabs from "../../base/ContentTabs";
+import BreakdownDisplay from "../../base/BreakdownDisplay";
 import IconImage from "../../base/IconImage";
 import RoundedShadowBox from "../../base/RoundedShadowBox";
 import TextAndLabel from "../../base/TextAndLabel";
@@ -68,7 +69,19 @@ export default function GambitView({ hole, summoning, onOpenStudies }: GambitVie
     return <Box gap="medium">
         <CavernMetricStrip metrics={[
             { label: "Points", value: commaNotation(totalScore) },
-            { label: "Points multiplier", value: `${notateNumber(gambit.gambitPointsMulti, "MultiplierInfo").replace("#", "")}×` },
+            {
+                label: "Points multiplier",
+                value: (
+                    <BreakdownDisplay
+                        breakdown={gambit.gambitPointsMultiBreakdown}
+                        trigger={
+                            <Text size="small" style={{ textDecoration: "underline dotted", textUnderlineOffset: "4px" }}>
+                                {`${notateNumber(gambit.gambitPointsMulti, "MultiplierInfo").replace("#", "")}×`}
+                            </Text>
+                        }
+                    />
+                ),
+            },
             { label: "Total time", value: toTime(gambit.getGambitTotalTime(), true) },
             {
                 label: "Summoning Doublers",

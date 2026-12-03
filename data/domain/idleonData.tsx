@@ -11,6 +11,7 @@ import { updatePlayerTalentPresentation } from './talentSources';
 import { updateEquipmentProperties } from './equipment';
 import { GoldenFood, updateGoldenFood } from './golden-food';
 import { updatePlayerDropRates, updatePlayerPowers, updatePlayerSecondaryStats, updatePlayerSkillStatsDN, updatePlayerStats } from './player-stats';
+import { updatePlayerCombatBreakdowns } from './player-combat-breakdowns';
 import { updateButtonTaskProgress } from './world-7/buttonTaskProgress';
 import { Bribes } from './world-1/bribes';
 import { GemStore } from './gemPurchases';
@@ -34,7 +35,7 @@ import { Family, calculateFamily } from './family';
 import { Dungeons } from './dungeons';
 import { Forge, updateForge } from './world-1/forge';
 import { Cooking, updateCooking, updateCookingRibbons } from './world-4/cooking';
-import { Lab, updateLab } from './world-4/lab';
+import { Lab, updateLab, updateLabLineWidths } from './world-4/lab';
 import { Breeding, updateAllShinyEffects, updateBeastMasterImpact, updateBreeding, updateBreedingDisplayData, prepareBreedingCrucibleLevel, prepareBreedingShinyLevels } from './world-4/breeding';
 import { notUndefined } from '../utility';
 import { Sigils, updateSigils, updateSigilsChargeSpeed } from './world-2/alchemy/sigils';
@@ -58,7 +59,7 @@ import { Guild } from './guild';
 import { Rift } from "./world-4/rift";
 import { Equinox, updateEquinoxBar } from './world-3/equinox';
 import { POExtra } from './world-2/postoffice';
-import { Sneaking, updateSneaking, updateSneakingGemstones, updateSneakingNinjas, updateSneakingOmnijade, updateSneakingProgression } from './world-6/sneaking';
+import { Sneaking, updateSneaking, updateSneakingGemstones, updateSneakingNinjas, updateSneakingOmnijade, updateSneakingProgression, updateSneakingRates } from './world-6/sneaking';
 import { Summoning, updateSummoningUpgrades, updateSummoningWinnerBonusBoost, updateSummoningWinnerImpact } from './world-6/summoning';
 import { Farming, updateFarmingCropScientistBonuses, updateFarmingDisplayData, updateFarmingLandRankBonuses, updateFarmingLevel, updateFarmingStickerBonuses } from './world-6/farming';
 import { SushiStation, updateSushiStation } from './world-7/sushi';
@@ -400,6 +401,25 @@ const postProcessingMap: Record<string, Function> = {
     "capacity": (doc: Cloudsave, accountData: Map<string, any>) => updateCapacity(accountData),
     "votes": (doc: Cloudsave, accountData: Map<string, any>) => updateVotesBonus(accountData),
     "playerTalentContexts": (_doc: Cloudsave, accountData: Map<string, any>) => updatePlayerTalentContexts(accountData),
+    // Settle Lab line widths and connections after Cooking meals and final talent contexts are ready.
+    "labLineWidths": (_doc: Cloudsave, accountData: Map<string, any>) => {
+        if (updateLabLineWidths(accountData)) {
+            // Recompute early Lab consumers (including Stamp-dependent Well and Capacity) when active connections change.
+            updateSailingArtifactSlabBoost(accountData);
+            updateAlchemy(accountData);
+            updateTomeScores(accountData);
+            updateAlchemyTomeBubbles(accountData);
+            updateTomeBonuses(accountData);
+            updateStamps(accountData);
+            updateHoleWell(accountData);
+            updateCooking(accountData);
+            updateSailing(accountData);
+            updateBreeding(accountData);
+            updateShrines(accountData);
+            updateCapacity(accountData);
+            updateLabLineWidths(accountData);
+        }
+    },
     "speedrunBonuses": (_doc: Cloudsave, accountData: Map<string, any>) => updateSpeedrunBonuses(accountData),
     // Refresh only Voidwalker's fourth-tab total after One Step Ahead receives its final talent inputs.
     "speedrunTalentPoints": (_doc: Cloudsave, accountData: Map<string, any>) => updateSpeedrunTalentPoints(accountData),
@@ -443,6 +463,7 @@ const postProcessingMap: Record<string, Function> = {
     "spelunkingAccountMetrics": (_doc: Cloudsave, accountData: Map<string, any>) => updateSpelunkingAccountMetrics(accountData),
     // Calculate Meritocracy and Star Sign bonuses before character-specific Construction rates.
     "meritocratyLate": (_doc: Cloudsave, accountData: Map<string, any>) => updateMeritocratyLate(accountData),
+    "allSkillExperienceMultiplier": (_doc: Cloudsave, accountData: Map<string, unknown>) => updateAllSkillExperienceMultiplier(accountData),
     // Daily ribbons use the highest Ribbon Winning bonus across characters and the final Meritocracy bonus.
     "cookingRibbons": (_doc: Cloudsave, accountData: Map<string, any>) => updateCookingRibbons(accountData),
     "starSignMeritocracyBonus": (_doc: Cloudsave, accountData: Map<string, any>) => updateStarSignMeritocracyBonus(accountData),
@@ -500,7 +521,6 @@ const postPostProcessingMap: Record<string, Function> = {
     "menagerieMissions": (_doc: Cloudsave, accountData: Map<string, any>) => updateMenagerieMissions(accountData),
     // Button task progress uses settled account and character results.
     "buttonTaskProgress": (_doc: Cloudsave, accountData: Map<string, any>) => updateButtonTaskProgress(accountData),
-    "allSkillExperienceMultiplier": (_doc: Cloudsave, accountData: Map<string, unknown>) => updateAllSkillExperienceMultiplier(accountData),
     // Library eligibility uses settled account bonuses and each character's class.
     "libraryBookLevels": (_doc: Cloudsave, accountData: Map<string, any>) => updateLibraryBookLevels(accountData),
     // Talent presentation needs final character inputs, account sources, and prepared Library eligibility.
@@ -521,6 +541,10 @@ const postPostProcessingMap: Record<string, Function> = {
         updateAlchemyBrewing(accountData);
         return updateAlchemyLiquids(accountData);
     },
+    // Late character combat and AFK breakdowns consume every settled account and character domain.
+    "playerCombatBreakdowns": (_doc: Cloudsave, accountData: Map<string, any>) => updatePlayerCombatBreakdowns(accountData),
+    // Sneaking ninja rate breakdowns consume final talent contexts and account multipliers.
+    "sneakingRates": (_doc: Cloudsave, accountData: Map<string, any>) => updateSneakingRates(accountData),
     // Alerts evaluate after all late display and calculation updaters finish.
     "alerts": (_doc: Cloudsave, accountData: Map<string, any>) => updateAlerts(accountData),
 }

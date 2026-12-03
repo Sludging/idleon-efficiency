@@ -2,15 +2,19 @@
 
 import { Box, Button, Layer, Text, TextInput } from "grommet";
 import { Close } from "grommet-icons";
-import { useCallback, useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import styled from "styled-components";
 import {
+    countContributorTree,
+    filterContributorTree,
     flattenTransparentContributors,
-    getContributorSystemLabel,
     groupBreakdownForDisplay,
     partitionContributorsForDisplay,
+    resolveContributorFeatureTag,
     stripRedundantSystemPrefix,
+    summarizeBreakdownSources,
     type BreakdownContributor,
+    type BreakdownSourceFilterMode,
     type DisplayBreakdownGroup,
     type StatBreakdown,
 } from "../../data/domain/base/statBreakdown";
@@ -43,7 +47,7 @@ export interface BreakdownDisplayProps {
     extraSections?: readonly BreakdownExtraSection[];
 }
 
-type SourceFilterMode = 'active' | 'unlockable' | 'all';
+type SourceFilterMode = BreakdownSourceFilterMode;
 
 const COMPACT_TOOLTIP_MAX_ROWS = 12;
 
@@ -75,7 +79,7 @@ export function formatBreakdownValue(breakdown: StatBreakdown): string {
 
     switch (breakdown.format) {
         case 'multiplier':
-            return `${prefix}${notateNumber(breakdown.value, "MultiplierInfo").replace("#", "")}${suffix || 'x'}`;
+            return `${prefix}${notateNumber(breakdown.value, Math.abs(breakdown.value) >= 1e6 ? "Big" : "MultiplierInfo").replace("#", "")}${suffix || 'x'}`;
         case 'percent':
             return `${prefix}${notateNumber(breakdown.value, "Smaller")}${suffix || '%'}`;
         case 'inverse':
@@ -120,99 +124,20 @@ function formatCapValue(operation: BreakdownContributor['operation'], cap: numbe
     return notateNumber(cap, "Smaller");
 }
 
-function hasActionableInactiveValue(contributor: BreakdownContributor): boolean {
-    if (contributor.potentialValue !== undefined || contributor.cap !== undefined) {
-        return true;
-    }
-    if (contributor.components && contributor.components.length > 0) {
-        return flattenTransparentContributors(contributor.components).some(
-            child => child.active || hasActionableInactiveValue(child),
-        );
-    }
-    return false;
-}
-
-function contributorCategoryRank(contributor: BreakdownContributor): 0 | 1 | 2 {
-    if (contributor.active) return 0;
-    if (hasActionableInactiveValue(contributor)) return 1;
-    return 2;
-}
-
-function filterContributors(
-    contributors: readonly BreakdownContributor[],
-    filterMode: SourceFilterMode,
-    searchQuery: string,
-): BreakdownContributor[] {
-    const normalizedQuery = searchQuery.trim().toLowerCase();
-
-    const matchesSearch = (contributor: BreakdownContributor): boolean => {
-        if (!normalizedQuery) return true;
-        if (contributor.label.toLowerCase().includes(normalizedQuery)) return true;
-        if (getContributorSystemLabel(contributor).toLowerCase().includes(normalizedQuery)) return true;
-        if (contributor.gate?.toLowerCase().includes(normalizedQuery)) return true;
-        if (contributor.components && contributor.components.length > 0) {
-            return flattenTransparentContributors(contributor.components).some(matchesSearch);
-        }
-        return false;
-    };
-
-    return contributors.filter(contributor => {
-        if (!matchesSearch(contributor)) return false;
-        const rank = contributorCategoryRank(contributor);
-        if (filterMode === 'active') return rank === 0;
-        if (filterMode === 'unlockable') return rank <= 1;
-        return true;
-    });
-}
-
-function summarizeSourceCounts(
-    groups: readonly DisplayBreakdownGroup[],
-    extraSections?: readonly BreakdownExtraSection[],
-): { activeCount: number; unlockableCount: number; zeroCount: number; totalCount: number } {
-    let activeCount = 0;
-    let unlockableCount = 0;
-    let zeroCount = 0;
-
-    const tally = (list: readonly BreakdownContributor[]) => {
-        for (const contributor of list) {
-            const rank = contributorCategoryRank(contributor);
-            if (rank === 0) activeCount += 1;
-            else if (rank === 1) unlockableCount += 1;
-            else zeroCount += 1;
-        }
-    };
-
-    for (const group of groups) {
-        tally(group.contributors);
-    }
-    if (extraSections) {
-        for (const section of extraSections) {
-            tally(flattenTransparentContributors(section.contributors));
-        }
-    }
-
-    return {
-        activeCount,
-        unlockableCount,
-        zeroCount,
-        totalCount: activeCount + unlockableCount + zeroCount,
-    };
-}
-
 function ContributorRow({
     contributor,
     depth = 0,
     layout = 'compact',
     breakdownFormat,
-    filterMode = 'unlockable',
     labelOverride,
+    suppressSystemLabel = false,
 }: {
     contributor: BreakdownContributor;
     depth?: number;
     layout?: 'compact' | 'ledger';
     breakdownFormat?: StatBreakdown['format'];
-    filterMode?: SourceFilterMode;
     labelOverride?: string;
+    suppressSystemLabel?: boolean;
 }) {
     const isInactive = !contributor.active;
     const showingCapAsValue = isInactive && contributor.potentialValue === undefined && contributor.cap !== undefined;
@@ -223,7 +148,16 @@ function ContributorRow({
             ? `Up to ${formatCapValue(contributor.operation, contributor.cap!)}`
             : formatContributorAmount(contributor.operation, contributor.currentValue, breakdownFormat);
 
+    const displayLabel = labelOverride ?? contributor.label;
+    const featureTag = resolveContributorFeatureTag(contributor, displayLabel, suppressSystemLabel);
+
     const metaParts: string[] = [];
+    if (featureTag) {
+        metaParts.push(featureTag);
+    }
+    if (contributor.note) {
+        metaParts.push(contributor.note);
+    }
     if (contributor.cap !== undefined && !showingCapAsValue) {
         metaParts.push(`Cap: ${formatCapValue(contributor.operation, contributor.cap)}`);
     }
@@ -231,16 +165,15 @@ function ContributorRow({
         metaParts.push(contributor.gate);
     }
     const metaSuffix = metaParts.length > 0 ? ` · ${metaParts.join(' · ')}` : '';
-    const displayLabel = labelOverride ?? contributor.label;
 
+    // Children are already pruned by `filterContributorTree` before rendering.
     const visibleChildren = useMemo(() => {
         if (!contributor.components || contributor.components.length === 0) {
             return [];
         }
-        const filtered = filterContributors(flattenTransparentContributors(contributor.components), filterMode, '');
-        const partitioned = partitionContributorsForDisplay(filtered, false);
+        const partitioned = partitionContributorsForDisplay(contributor.components, false);
         return [...partitioned.active, ...partitioned.inactive];
-    }, [contributor.components, filterMode]);
+    }, [contributor.components]);
 
     if (layout === 'ledger') {
         return (
@@ -277,7 +210,6 @@ function ContributorRow({
                                 depth={depth + 1}
                                 layout="ledger"
                                 breakdownFormat={breakdownFormat}
-                                filterMode={filterMode}
                             />
                         ))}
                     </Box>
@@ -304,7 +236,6 @@ function ContributorRow({
                             depth={depth + 1}
                             layout="compact"
                             breakdownFormat={breakdownFormat}
-                            filterMode={filterMode}
                         />
                     ))}
                 </Box>
@@ -317,13 +248,11 @@ function ContributorList({
     contributors,
     preserveOrder,
     breakdownFormat,
-    filterMode,
     layout,
 }: {
     contributors: readonly BreakdownContributor[];
     preserveOrder: boolean;
     breakdownFormat: StatBreakdown['format'];
-    filterMode: SourceFilterMode;
     layout: 'compact' | 'ledger';
 }) {
     if (preserveOrder) {
@@ -335,7 +264,6 @@ function ContributorList({
                         contributor={contributor}
                         layout={layout}
                         breakdownFormat={breakdownFormat}
-                        filterMode={filterMode}
                     />
                 ))}
             </>
@@ -353,7 +281,6 @@ function ContributorList({
                         contributor={contributor}
                         layout="compact"
                         breakdownFormat={breakdownFormat}
-                        filterMode={filterMode}
                     />
                 ))}
                 {partitioned.inactive.map(contributor => (
@@ -362,7 +289,6 @@ function ContributorList({
                         contributor={contributor}
                         layout="compact"
                         breakdownFormat={breakdownFormat}
-                        filterMode={filterMode}
                     />
                 ))}
             </>
@@ -377,7 +303,6 @@ function ContributorList({
                     contributor={contributor}
                     layout="ledger"
                     breakdownFormat={breakdownFormat}
-                    filterMode={filterMode}
                 />
             ))}
             {partitioned.inactive.length > 0 && (
@@ -404,7 +329,6 @@ function ContributorList({
                                     contributor={single}
                                     layout="ledger"
                                     breakdownFormat={breakdownFormat}
-                                    filterMode={filterMode}
                                 />
                             );
                         }
@@ -432,8 +356,8 @@ function ContributorList({
                                             contributor={contributor}
                                             layout="ledger"
                                             breakdownFormat={breakdownFormat}
-                                            filterMode={filterMode}
                                             labelOverride={stripRedundantSystemPrefix(contributor.label, systemGroup.systemLabel)}
+                                            suppressSystemLabel
                                         />
                                     ))}
                                 </Box>
@@ -464,15 +388,15 @@ function BreakdownSections({
     const visibleGroups = groups
         .map(group => ({
             ...group,
-            visibleContributors: filterContributors(group.contributors, filterMode, searchQuery),
+            visibleContributors: filterContributorTree(group.contributors, filterMode, searchQuery),
         }))
         .filter(group => group.visibleContributors.length > 0);
 
     const visibleExtraSections = (extraSections ?? [])
         .map(section => ({
             ...section,
-            visibleContributors: filterContributors(
-                flattenTransparentContributors(section.contributors),
+            visibleContributors: filterContributorTree(
+                section.contributors,
                 filterMode,
                 searchQuery,
             ),
@@ -485,7 +409,23 @@ function BreakdownSections({
 
     return (
         <Box flex={false} gap={layout === 'ledger' ? 'small' : 'xsmall'}>
-            {visibleGroups.map(group => (
+            {visibleGroups.map(group => {
+                const softcapLine = group.softcapApplied
+                    && group.preSoftcapValue !== undefined
+                    && group.postSoftcapValue !== undefined
+                    ? (
+                        <Text
+                            size="xsmall"
+                            color="accent-2"
+                            data-breakdown-softcap={group.id}
+                            style={{ fontVariantNumeric: 'tabular-nums' }}
+                        >
+                            {group.transformLabel ?? 'Diminishing returns'} · Before limit: {notateNumber(group.preSoftcapValue, "Smaller")} · After limit: {notateNumber(group.postSoftcapValue, "Smaller")}
+                        </Text>
+                    )
+                    : null;
+
+                return (
                 <Box
                     key={group.id}
                     flex={false}
@@ -494,24 +434,32 @@ function BreakdownSections({
                     border={layout === 'ledger' ? { side: 'bottom', color: 'grey-1' } : undefined}
                 >
                     {layout === 'ledger' ? (
-                        <Box direction="row" justify="between" align="baseline" margin={{ bottom: '2px' }}>
-                            <Text size="small" weight="bold">{group.label}</Text>
-                            <Text size="xsmall" color="accent-2" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                                {formatContributorAmount(group.operation, group.combinedValue, breakdownFormat)}
-                            </Text>
+                        <Box flex={false} gap="xxsmall" margin={{ bottom: '2px' }}>
+                            <Box direction="row" justify="between" align="baseline" gap="small">
+                                <Text size="small" weight="bold">{group.label}</Text>
+                                {group.combinedValue !== undefined && (
+                                    <Text size="xsmall" color="accent-2" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                                        {formatContributorAmount(group.operation, group.combinedValue, breakdownFormat)}
+                                    </Text>
+                                )}
+                            </Box>
+                            {softcapLine}
                         </Box>
                     ) : (
-                        <Text size="xsmall" weight="bold">{group.label}</Text>
+                        <Box flex={false} gap="xxsmall">
+                            <Text size="xsmall" weight="bold">{group.label}</Text>
+                            {softcapLine}
+                        </Box>
                     )}
                     <ContributorList
                         contributors={group.visibleContributors}
                         preserveOrder={group.preserveOrder}
                         breakdownFormat={breakdownFormat}
-                        filterMode={filterMode}
                         layout={layout}
                     />
                 </Box>
-            ))}
+                );
+            })}
             {visibleExtraSections.map(section => (
                 <Box
                     key={section.heading}
@@ -525,7 +473,6 @@ function BreakdownSections({
                         contributors={section.visibleContributors}
                         preserveOrder={section.preserveOrder ?? false}
                         breakdownFormat={breakdownFormat}
-                        filterMode={filterMode}
                         layout={layout}
                     />
                 </Box>
@@ -538,18 +485,24 @@ function SummaryTooltipBody({
     groups,
     extraSections,
     breakdownFormat,
-    visibleDefaultCount,
+    totalCount,
 }: {
     groups: readonly DisplayBreakdownGroup[];
     extraSections?: readonly BreakdownExtraSection[];
     breakdownFormat: StatBreakdown['format'];
-    visibleDefaultCount: number;
+    totalCount: number;
 }) {
     return (
         <Box flex={false} gap="xxsmall">
             {groups.map(group => (
                 <Text key={group.id} size="xsmall">
-                    <strong>{group.label}</strong> ({group.activeCount} active): {formatContributorAmount(group.operation, group.combinedValue, breakdownFormat)}
+                    <strong>{group.label}</strong> ({group.activeCount} active)
+                    {group.combinedValue !== undefined && (
+                        `: ${formatContributorAmount(group.operation, group.combinedValue, breakdownFormat)}`
+                    )}
+                    {group.softcapApplied && group.preSoftcapValue !== undefined && group.postSoftcapValue !== undefined && (
+                        ` · ${group.transformLabel ?? 'Limit'}: ${notateNumber(group.preSoftcapValue, "Smaller")} → ${notateNumber(group.postSoftcapValue, "Smaller")}`
+                    )}
                 </Text>
             ))}
             {extraSections?.map(section => {
@@ -562,7 +515,7 @@ function SummaryTooltipBody({
                 );
             })}
             <Text size="xsmall" style={{ opacity: 0.7, marginTop: '4px' }}>
-                Click to inspect all {visibleDefaultCount} sources
+                Click to inspect all {totalCount} sources
             </Text>
         </Box>
     );
@@ -580,6 +533,7 @@ function FilterPill({
     return (
         <Button
             plain
+            aria-pressed={active}
             onClick={onClick}
             style={{
                 padding: '4px 10px',
@@ -607,32 +561,27 @@ export default function BreakdownDisplay({
     formatDisplayValue,
     extraSections,
 }: BreakdownDisplayProps) {
+    const dialogTitleId = useId();
+    const triggerRef = useRef<HTMLElement | null>(null);
+    const closeButtonRef = useRef<HTMLElement | null>(null);
     const displayGroups = useMemo(() => groupBreakdownForDisplay(breakdown), [breakdown]);
-    const counts = useMemo(() => summarizeSourceCounts(displayGroups, extraSections), [displayGroups, extraSections]);
+    const counts = useMemo(() => summarizeBreakdownSources(displayGroups, extraSections), [displayGroups, extraSections]);
 
-    const defaultFilterMode: SourceFilterMode = showInactive && counts.unlockableCount > 0 ? 'unlockable' : 'active';
+    const defaultFilterMode: SourceFilterMode = showInactive && counts.hasUnlockableOnly ? 'unlockable' : 'active';
     const [dialogOpen, setDialogOpen] = useState(false);
     const [filterMode, setFilterMode] = useState<SourceFilterMode>(defaultFilterMode);
     const [searchQuery, setSearchQuery] = useState('');
     const [canScrollDown, setCanScrollDown] = useState(false);
     const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
 
-    const visibleDefaultCount = defaultFilterMode === 'unlockable'
-        ? counts.activeCount + counts.unlockableCount
-        : counts.activeCount;
-
     const visibleDialogRowCount = useMemo(() => {
         let count = 0;
         for (const group of displayGroups) {
-            count += filterContributors(group.contributors, filterMode, searchQuery).length;
+            count += countContributorTree(filterContributorTree(group.contributors, filterMode, searchQuery));
         }
         if (extraSections) {
             for (const section of extraSections) {
-                count += filterContributors(
-                    flattenTransparentContributors(section.contributors),
-                    filterMode,
-                    searchQuery,
-                ).length;
+                count += countContributorTree(filterContributorTree(section.contributors, filterMode, searchQuery));
             }
         }
         return count;
@@ -662,6 +611,23 @@ export default function BreakdownDisplay({
         };
     }, [dialogOpen, scrollEl, filterMode, searchQuery, visibleDialogRowCount, updateScrollCue]);
 
+    useEffect(() => {
+        if (!dialogOpen) {
+            return;
+        }
+        const frame = requestAnimationFrame(() => {
+            closeButtonRef.current?.focus();
+        });
+        return () => cancelAnimationFrame(frame);
+    }, [dialogOpen]);
+
+    const closeDialog = useCallback(() => {
+        setDialogOpen(false);
+        requestAnimationFrame(() => {
+            triggerRef.current?.focus();
+        });
+    }, []);
+
     if (mode === 'inline') {
         return (
             <BreakdownSections
@@ -675,7 +641,7 @@ export default function BreakdownDisplay({
         );
     }
 
-    const useDialog = mode === 'dialog' || (mode === 'auto' && visibleDefaultCount > COMPACT_TOOLTIP_MAX_ROWS);
+    const useDialog = mode === 'dialog' || (mode === 'auto' && counts.totalCount > COMPACT_TOOLTIP_MAX_ROWS);
     const heading = `${breakdown.name}${breakdown.max !== undefined ? ` (Max: ${breakdown.max}${breakdown.suffix ?? ''})` : ''}`;
     const displayValue = formatDisplayValue ? formatDisplayValue(breakdown) : formatBreakdownValue(breakdown);
 
@@ -693,11 +659,27 @@ export default function BreakdownDisplay({
         }
     };
 
-    const hasFilterChoices = counts.unlockableCount > 0 || counts.zeroCount > 0;
+    const hasLimitApplied = displayGroups.some(group => group.softcapApplied) || breakdown.max !== undefined;
+    const hasPreservedOrder = displayGroups.some(group => group.preserveOrder)
+        || (extraSections?.some(section => section.preserveOrder) ?? false);
+    const orderFootnote = hasPreservedOrder
+        ? 'Ordered by section'
+        : filterMode === 'active'
+            ? 'Sorted by contribution'
+            : 'Active by contribution, inactive by system';
+
+    const setTriggerElement = (element: HTMLElement | null) => {
+        triggerRef.current = element;
+    };
+
+    const setCloseButtonElement = (element: HTMLElement | null) => {
+        closeButtonRef.current = element;
+    };
 
     const triggerContent = trigger ? (
         useDialog ? (
             <Box
+                ref={setTriggerElement}
                 as="span"
                 role="button"
                 tabIndex={0}
@@ -709,10 +691,19 @@ export default function BreakdownDisplay({
                 {trigger}
             </Box>
         ) : (
-            trigger
+            <Box
+                ref={setTriggerElement}
+                as="span"
+                tabIndex={0}
+                data-breakdown-trigger={breakdown.id}
+                style={{ cursor: 'help', display: 'inline-flex', alignItems: 'center' }}
+            >
+                {trigger}
+            </Box>
         )
     ) : (
         <Text
+            ref={setTriggerElement}
             tabIndex={0}
             role={useDialog ? 'button' : undefined}
             onClick={useDialog ? openDialog : undefined}
@@ -744,7 +735,7 @@ export default function BreakdownDisplay({
                                 groups={displayGroups}
                                 extraSections={extraSections}
                                 breakdownFormat={breakdown.format}
-                                visibleDefaultCount={visibleDefaultCount}
+                                totalCount={counts.totalCount}
                             />
                         ) : (
                             <BreakdownSections
@@ -763,11 +754,15 @@ export default function BreakdownDisplay({
             </TipDisplay>
             {useDialog && dialogOpen && (
                 <Layer
-                    onEsc={() => setDialogOpen(false)}
-                    onClickOutside={() => setDialogOpen(false)}
+                    modal
+                    onEsc={closeDialog}
+                    onClickOutside={closeDialog}
                     background="dark-1"
                 >
                     <Box
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby={dialogTitleId}
                         data-breakdown-dialog={breakdown.id}
                         background="dark-1"
                         border={{ color: 'grey-1' }}
@@ -780,65 +775,57 @@ export default function BreakdownDisplay({
                     >
                         <Box direction="row" justify="between" align="center" gap="small" flex={false}>
                             <Box gap="xxsmall">
-                                <Text size="small" color="accent-2">{heading}</Text>
+                                <Text id={dialogTitleId} size="small" color="accent-2">{heading}</Text>
                                 <Text size="large" weight="bold" style={{ fontVariantNumeric: 'tabular-nums' }}>
                                     {displayValue}
                                 </Text>
                             </Box>
                             <Button
+                                ref={setCloseButtonElement}
                                 plain
                                 icon={<Close size="small" />}
                                 a11yTitle={`Close ${breakdown.name} breakdown`}
-                                onClick={() => setDialogOpen(false)}
+                                onClick={closeDialog}
                             />
                         </Box>
 
-                        {(hasFilterChoices || counts.totalCount > 15) && (
-                            <Box
-                                direction="row"
-                                wrap
-                                align="center"
-                                justify="between"
-                                gap="small"
-                                pad={{ vertical: 'xsmall' }}
-                                border={{ side: 'horizontal', color: 'grey-1' }}
-                                flex={false}
-                            >
-                                <Box direction="row" wrap align="center" gap="xsmall">
-                                    {hasFilterChoices && (
-                                        <FilterPill
-                                            label={`Active (${counts.activeCount})`}
-                                            active={filterMode === 'active'}
-                                            onClick={() => setFilterMode('active')}
-                                        />
-                                    )}
-                                    {counts.unlockableCount > 0 && (
-                                        <FilterPill
-                                            label={`+ Unlockable (${counts.activeCount + counts.unlockableCount})`}
-                                            active={filterMode === 'unlockable'}
-                                            onClick={() => setFilterMode('unlockable')}
-                                        />
-                                    )}
-                                    {counts.zeroCount > 0 && (
-                                        <FilterPill
-                                            label={`All (${counts.totalCount})`}
-                                            active={filterMode === 'all'}
-                                            onClick={() => setFilterMode('all')}
-                                        />
-                                    )}
-                                </Box>
-                                {counts.totalCount > 15 && (
-                                    <Box width={{ min: '180px', max: '240px' }}>
-                                        <TextInput
-                                            size="xsmall"
-                                            placeholder="Filter sources…"
-                                            value={searchQuery}
-                                            onChange={(e) => setSearchQuery(e.target.value)}
-                                        />
-                                    </Box>
-                                )}
+                        <Box
+                            direction="row"
+                            wrap
+                            align="center"
+                            justify="between"
+                            gap="small"
+                            pad={{ vertical: 'xsmall' }}
+                            border={{ side: 'horizontal', color: 'grey-1' }}
+                            flex={false}
+                        >
+                            <Box direction="row" wrap align="center" gap="xsmall">
+                                <FilterPill
+                                    label={`Active (${counts.activeCount})`}
+                                    active={filterMode === 'active'}
+                                    onClick={() => setFilterMode('active')}
+                                />
+                                <FilterPill
+                                    label={`Active & unlockable (${counts.unlockableIncludedCount})`}
+                                    active={filterMode === 'unlockable'}
+                                    onClick={() => setFilterMode('unlockable')}
+                                />
+                                <FilterPill
+                                    label={`All (${counts.totalCount})`}
+                                    active={filterMode === 'all'}
+                                    onClick={() => setFilterMode('all')}
+                                />
                             </Box>
-                        )}
+                            <Box width={{ min: '180px', max: '240px' }}>
+                                <TextInput
+                                    size="xsmall"
+                                    aria-label={`Filter ${breakdown.name} sources`}
+                                    placeholder="Filter sources…"
+                                    value={searchQuery}
+                                    onChange={(e) => setSearchQuery(e.target.value)}
+                                />
+                            </Box>
+                        </Box>
 
                         <ScrollableLedgerBody
                             ref={setScrollEl}
@@ -857,21 +844,26 @@ export default function BreakdownDisplay({
                         </ScrollableLedgerBody>
 
                         <Box
-                            direction="row"
-                            justify="between"
-                            align="center"
+                            flex={false}
+                            gap="xxsmall"
                             pad={{ top: 'xsmall' }}
                             border={{ side: 'top', color: 'grey-1' }}
-                            flex={false}
                         >
-                            <Text size="xsmall" color="accent-2">
-                                Showing {visibleDialogRowCount} of {counts.totalCount} sources · {filterMode === 'active' ? 'Sorted by contribution' : 'Active by contribution, inactive by system'}
-                            </Text>
-                            {canScrollDown && (
-                                <Text size="xsmall" color="brand" data-breakdown-scroll-cue>
-                                    Scroll for more ↓
+                            {hasLimitApplied && (
+                                <Text size="xsmall" color="accent-2" data-breakdown-limit-footnote>
+                                    Game limits reduce one or more stages before the final total.
                                 </Text>
                             )}
+                            <Box direction="row" justify="between" align="center" gap="small">
+                                <Text size="xsmall" color="accent-2">
+                                    Showing {visibleDialogRowCount} of {counts.totalCount} sources · {orderFootnote}
+                                </Text>
+                                {canScrollDown && (
+                                    <Text size="xsmall" color="brand" data-breakdown-scroll-cue>
+                                        Scroll for more ↓
+                                    </Text>
+                                )}
+                            </Box>
                         </Box>
                     </Box>
                 </Layer>

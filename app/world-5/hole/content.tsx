@@ -5,11 +5,12 @@ import { Box, CheckBox, Grid, Heading, Text, TextInput } from "grommet";
 import { CircleInformation } from "grommet-icons";
 import { useShallow } from "zustand/react/shallow";
 import ContentTabs from "../../../components/base/ContentTabs";
+import BreakdownDisplay from "../../../components/base/BreakdownDisplay";
 import IconImage from "../../../components/base/IconImage";
 import LeftNavButton from "../../../components/base/LeftNavButton";
 import ShadowBox from "../../../components/base/ShadowBox";
 import SmallButton from "../../../components/base/SmallButton";
-import TextAndLabel from "../../../components/base/TextAndLabel";
+import TextAndLabel, { ComponentAndLabel } from "../../../components/base/TextAndLabel";
 import TipDisplay from "../../../components/base/TipDisplay";
 import Majik from "../../../components/world-5/hole/majik";
 import ResourceCharactersTooltip from "../../../components/world-5/hole/ResourceCharactersTooltip";
@@ -106,8 +107,7 @@ function equalRate(left: VillagerCharacterRate, right: VillagerCharacterRate): b
         && left.inputs.arcadeBonus === right.inputs.arcadeBonus && left.inputs.grimoireBonus === right.inputs.grimoireBonus
         && left.inputs.arcaneBonus === right.inputs.arcaneBonus && left.inputs.equalSpreadBonus === right.inputs.equalSpreadBonus
         && left.inputs.additiveBonus === right.inputs.additiveBonus
-        && left.contributors.length === right.contributors.length
-        && left.contributors.every((row, index) => row.value === right.contributors[index].value);
+        && left.breakdown.value === right.breakdown.value;
 }
 
 
@@ -168,15 +168,7 @@ export default function HoleContent() {
         const first = rows[0];
         return rows.length === characters.length && first !== undefined && rows.every(rate => equalRate(first, rate));
     });
-    const sharedGrowth = (rates[0]?.[0]?.contributors ?? []).filter(row =>
-        !["EXP per invested Opal", "Invested Opals", "Role multiplier", "Purchased EXP multiplier", "Opal Enthusiasm", "Villager Statue"].includes(row.source)
-        && (row.unit === "percent" ? row.value !== 0 : row.unit === "multiplier" && row.value !== 1));
-    const sharedGrowthRows = sharedGrowth.map(row => {
-        const source = row.source.replace(/ Villager EXP$/, "");
-        const name = source === "Legend" ? "Legend Talents" : source === "Pristine" ? "Pristine Charm"
-            : source === "Collectible" ? "Jar collectibles" : source === "Arcane" ? "Tesseract" : source;
-        return { name, value: precise(row.value, row.unit === "multiplier" ? "×" : "%") };
-    });
+    const sampleRateBreakdown = rates[0]?.[0]?.breakdown;
     const ledger = hole.opalLedger;
     const usefulLocations = hole.lanterns.locations.filter(location => location.quantity !== 0);
     const usefulOpalSources = ledger.sources.filter(source => source.opals === null || source.opals !== 0);
@@ -209,7 +201,6 @@ export default function HoleContent() {
         const effect = schematic.getEffects().find(entry => entry.key === `schematic:${index}:${index === 58 ? "bonus" : "intrinsic"}`);
         return [{ index, schematic, effect }];
     });
-    const requirementStudies = [1, 7, 11, 16].map(index => hole.studies[index]);
 
     return <Box gap="small" ref={ref} style={{ minWidth: 0, minHeight, fontVariantNumeric: "tabular-nums" }}>
         <Heading level="2" size="medium" style={{ fontWeight: "normal" }}>The Hole</Heading>
@@ -247,12 +238,19 @@ export default function HoleContent() {
             <Box><ContentTabs<Tab> options={[{ value: "Villagers", label: "Villagers" }, { value: "Upgrades", label: "Upgrades" }, { value: "Caverns", label: "Caverns" }]} value={tab} onChange={value => preserveScroll(() => setTab(value))} /></Box>
             {tab === "Villagers" && <Box gap="small">
                 <Box direction="row" gap="medium" align="center" wrap>
-                    <TipDisplay heading="Shared growth bonuses" size="small" body={<Box gap="xxsmall" style={{ maxHeight: "40vh", overflowY: "auto", overflowWrap: "anywhere" }}>
-                        {sharedGrowthRows.map(row => <Grid columns={["minmax(0, 1fr)", "auto"]} gap="small" key={row.name}><Text size="xsmall">{row.name}</Text><Text size="xsmall">{row.value}</Text></Grid>)}
-                        {sharedGrowthRows.length === 0 && <Text size="xsmall">No nonzero shared bonuses available.</Text>}
-                    </Box>} maxWidth="420px">
-                        <Box direction="row" gap="xsmall" align="center"><Text size="small">Shared growth bonuses</Text><CircleInformation size="12px" /></Box>
-                    </TipDisplay>
+                    {sampleRateBreakdown && (
+                        <BreakdownDisplay
+                            breakdown={sampleRateBreakdown}
+                            trigger={
+                                <Box direction="row" gap="xsmall" align="center">
+                                    <Text size="small" style={{ textDecoration: "underline dotted", textUnderlineOffset: "4px" }}>
+                                        Villager EXP bonuses
+                                    </Text>
+                                    <CircleInformation size="12px" />
+                                </Box>
+                            }
+                        />
+                    )}
                     <TipDisplay heading="Another Try" size="small" maxWidth="460px" body={<Box gap="small" style={{ maxHeight: "40vh", overflowY: "auto", overflowWrap: "anywhere" }}>
                         {hole.anotherTry.resets.map(reset => <Box key={reset.category} gap="xxsmall"><Text size="xsmall" weight="bold">{reset.category}</Text><Text size="xsmall">Clears: {reset.clears.join("; ")}.</Text><Text size="xsmall">Retains: {reset.retains.join("; ")}.</Text></Box>)}
                     </Box>}><Box direction="row" gap="xsmall" align="center"><Text size="small">Another Try: {exact(hole.anotherTry.wishCost)} wishes{anotherTryState ? ` · ${anotherTryState}` : ""}</Text><CircleInformation size="12px" /></Box></TipDisplay>
@@ -269,15 +267,29 @@ export default function HoleContent() {
                                 ? `${notateNumber(Math.min(...rows.map(rate => rate.expPerHour)))}–${notateNumber(Math.max(...rows.map(rate => rate.expPerHour)))}`
                                 : number(null, "No character rates are available.");
                     const enthusiasm = hole.allocationEffects.opalEnthusiasm[villager.index];
-                    const rateTip = matched ? <Box gap="xsmall">
-                        <Text>Villager Statue: {precise(matched.statueBonus, "%")}; {precise(matched.statueFactor, "×")} EXP.</Text>
-                        {matched.contributors.filter(row => ["Purchased EXP multiplier", "Role multiplier"].includes(row.source) && row.value !== 1).map(row =>
-                            <Text key={row.source}>{row.source}: {precise(row.value, "×")}</Text>)}
-                    </Box> : null;
                     return <ShadowBox key={villager.index} background="dark-1" pad="medium" gap="small" style={{ minWidth: 0 }}>
                         <Box gap="small">
                             <Box direction="row" gap="small" align="center"><Portrait index={villager.index} /><Box flex><Text>{villager.name}</Text><Text size="xsmall" color="accent-2">{villager.title}</Text></Box><TextAndLabel label="Level" text={notateNumber(villager.level)} textSize="large" /></Box>
-                            <Box direction="row" gap="medium"><TextAndLabel label="Invested Opals" text={notateNumber(villager.opals)} tooltip={`Opal Enthusiasm: ${precise(enthusiasm.percent, "%")} from ${notateNumber(enthusiasm.investedTens)} invested tens.`} /><TextAndLabel label="EXP/hour" text={rateText} tooltip={rateTip ?? undefined} /></Box>
+                            <Box direction="row" gap="medium">
+                                <TextAndLabel label="Invested Opals" text={notateNumber(villager.opals)} tooltip={`Opal Enthusiasm: ${precise(enthusiasm.percent, "%")} from ${notateNumber(enthusiasm.investedTens)} invested tens.`} />
+                                {matched ? (
+                                    <ComponentAndLabel
+                                        label="EXP/hour"
+                                        component={
+                                            <BreakdownDisplay
+                                                breakdown={matched.breakdown}
+                                                trigger={
+                                                    <Text size="small" style={{ textDecoration: "underline dotted", textUnderlineOffset: "4px" }}>
+                                                        {rateText}
+                                                    </Text>
+                                                }
+                                            />
+                                        }
+                                    />
+                                ) : (
+                                    <TextAndLabel label="EXP/hour" text={rateText} />
+                                )}
+                            </Box>
                             <Progress current={villager.currentExp} required={villager.getExpRequirement()} label="EXP progress" />
                             <Text size="xsmall">{nextUnlock(villager, hole)}</Text>
                             {!villager.rescued && <Text size="xsmall">Not rescued</Text>}
@@ -289,7 +301,20 @@ export default function HoleContent() {
             {tab === "Upgrades" && <ShadowBox flex={false}><Grid rows="1" columns={["25%", "75%"]}>
                 <Box pad="medium" height="100%">{upgradeNames.map(name => <Box key={name}><LeftNavButton text={name} isActive={upgrade === name} clickHandler={() => preserveScroll(() => setUpgrade(name))} /></Box>)}</Box>
                 <Box fill background="dark-1" pad="medium" gap="small" style={{ minWidth: 0 }}>
-                    <Box direction="row" gap="small" align="center"><Portrait index={upgrade === "Majik" ? 2 : upgrade === "Schematics" ? 1 : upgrade === "Measurements" ? 3 : 4} /><Heading level="3" size="small" margin="none">{upgrade}</Heading>{upgrade === "Studies" && <Text size="small">Study speed: {number(hole.studyRate)} progress/hour</Text>}</Box>
+                    <Box direction="row" gap="small" align="center">
+                        <Portrait index={upgrade === "Majik" ? 2 : upgrade === "Schematics" ? 1 : upgrade === "Measurements" ? 3 : 4} />
+                        <Heading level="3" size="small" margin="none">{upgrade}</Heading>
+                        {upgrade === "Studies" && (
+                            <BreakdownDisplay
+                                breakdown={hole.studyRateBreakdown}
+                                trigger={
+                                    <Text size="small" style={{ textDecoration: "underline dotted", textUnderlineOffset: "4px" }}>
+                                        Study speed: {number(hole.studyRate)} progress/hour
+                                    </Text>
+                                }
+                            />
+                        )}
+                    </Box>
                     {upgrade === "Majik" && <Majik hole={hole} divinity={data.get("divinity") as Divinity} companions={data.get("companions") as Companion[]} />}
                     {upgrade === "Schematics" && <Schematics hole={hole} />}
                     {upgrade === "Measurements" && <Measurements hole={hole} />}
@@ -305,7 +330,7 @@ export default function HoleContent() {
                 <Box pad="medium" height="100%">{cavernArt.map((image, index) => <Box direction="row" align="center" key={image.name}><CavernImage index={index} width={32} height={28} /><Box flex><LeftNavButton text={image.name} isActive={cavern === index} clickHandler={() => preserveScroll(() => setCavern(index))} /></Box></Box>)}</Box>
                 <Box fill background="dark-1" pad="medium" gap="medium" style={{ minWidth: 0 }}>
                     <Box direction="row" gap="small" align="center"><CavernImage index={cavern} width={96} height={80} />{!detailedCavern && <Heading level="3" size="small" margin="none">{cavernArt[cavern].name}</Heading>}</Box>
-                    {detailedCavern ? <Part4CavernDetails hole={hole} cavern={cavern} totalMoney={account.totalMoney} onOpenStudies={onOpenStudies} characters={characters} summoning={data.get("summoning") as Summoning} /> : selectedResourceCavern === null ? <>
+                    {detailedCavern ? <Part4CavernDetails hole={hole} cavern={cavern} totalMoney={account.totalMoney} onOpenStudies={onOpenStudies} summoning={data.get("summoning") as Summoning} /> : selectedResourceCavern === null ? <>
                         <CavernMetricStrip metrics={cavernOpalMetrics(hole, cavern)} />
                         <Text size="small">Other cavern tools are not supported on this website yet.</Text>
                         <CavernStudySummary study={hole.studies[cavern]} onOpenStudies={onOpenStudies} />

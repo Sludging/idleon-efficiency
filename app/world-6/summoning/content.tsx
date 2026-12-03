@@ -7,6 +7,7 @@ import {
 } from 'grommet'
 import { useState } from 'react';
 import { SummonEssence, Summoning as SummoningDomain } from '../../../data/domain/world-6/summoning';
+import BreakdownDisplay from '../../../components/base/BreakdownDisplay';
 import IconImage from '../../../components/base/IconImage';
 import { nFormatter } from '../../../data/utility';
 import ContentTabs from '../../../components/base/ContentTabs';
@@ -60,7 +61,18 @@ function Summoning() {
         {
             property: "generationPerHour",
             header: "Per hour",
-            render: (essence: SummonEssence) => <Text size="small">{nFormatter(essence.generationPerHour)}</Text>
+            render: (essence: SummonEssence) => essence.unlocked && essence.generationBreakdown.pools.length > 0 ? (
+                <BreakdownDisplay
+                    breakdown={essence.generationBreakdown}
+                    trigger={
+                        <Text size="small" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px' }}>
+                            {nFormatter(essence.generationPerHour)}
+                        </Text>
+                    }
+                />
+            ) : (
+                <Text size="small">{nFormatter(essence.generationPerHour)}</Text>
+            )
         },
         {
             property: "stoneBossVictories",

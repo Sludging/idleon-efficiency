@@ -4,6 +4,7 @@ import type { Alchemy, Cauldron } from "../../../data/domain/world-2/alchemy/alc
 import type { Player } from "../../../data/domain/player";
 import { commaNotation, notateNumber } from "../../../data/utility";
 import DataRow from "../../base/DataRow";
+import BreakdownDisplay from "../../base/BreakdownDisplay";
 import IconImage from "../../base/IconImage";
 import TipDisplay from "../../base/TipDisplay";
 import TextAndLabel from "../../base/TextAndLabel";
@@ -135,8 +136,24 @@ export function LiquidsDisplay({ alchemy }: { alchemy: Alchemy }) {
             ]}
             fields={[
                 { key: "identity", kind: "identity", name: liquid.name, artwork: <IconImage data={liquid.getImageData()} /> },
-                { key: "amount", kind: "content", label: "Saved amount / capacity", content: <AmountPair
-                    current={liquid.amount} requirement={liquid.capacity} heading={`${liquid.name} exact amount / capacity`} /> },
+                {
+                    key: "amount",
+                    kind: "content",
+                    label: "Saved amount / capacity",
+                    content: (
+                        <Box direction="row" gap="xxsmall" align="baseline" wrap>
+                            <Text size="small">{amount(liquid.amount)} /</Text>
+                            <BreakdownDisplay
+                                breakdown={liquid.capacityBreakdown}
+                                trigger={
+                                    <Text size="small" style={{ textDecoration: "underline dotted", textUnderlineOffset: "4px" }}>
+                                        {amount(liquid.capacity)}
+                                    </Text>
+                                }
+                            />
+                        </Box>
+                    ),
+                },
                 ...([{ name: "Capacity", upgrade: liquid.capacityUpgrade }, { name: "Rate", upgrade: liquid.rateUpgrade }]).map(({ name, upgrade }) => ({
                     key: name, kind: "content" as const, label: name, content: <Box gap="xxsmall">
                         <Box direction="row" gap="xsmall" align="baseline">

@@ -26,6 +26,8 @@ export interface BreakdownContributor {
     readonly cap?: number;
     /** Player-facing condition required to activate or unlock this source. */
     readonly gate?: string;
+    /** Optional scaling or context note shown beside the contributor (e.g. "+4 per Grid level"). */
+    readonly note?: string;
     /** Optional nested sub-contributors that roll up into this contributor's `currentValue`. */
     readonly components?: readonly BreakdownContributor[];
     /**
@@ -36,6 +38,27 @@ export interface BreakdownContributor {
     readonly transparent?: boolean;
 }
 
+export type SoftcapStage =
+    | {
+        /** `value > threshold ? threshold + Math.max(Math.pow(value - threshold, exponent), 0) : value` */
+        readonly mode: 'offset';
+        readonly threshold: number;
+        readonly exponent: number;
+    }
+    | {
+        /** `value > threshold ? threshold * Math.pow(value / threshold, exponent) : value` */
+        readonly mode: 'ratio';
+        readonly threshold: number;
+        readonly exponent: number;
+    }
+    | {
+        /** First matching descending band: `value >= threshold ? baseValue + (value - threshold) / divisor : value` */
+        readonly mode: 'linearBand';
+        readonly threshold: number;
+        readonly baseValue: number;
+        readonly divisor: number;
+    };
+
 export type PoolKind =
     | 'base'
     | 'addFlat'
@@ -44,7 +67,10 @@ export type PoolKind =
     | 'cappedAddFlat'
     | 'clamp'
     | 'floor'
-    | 'inverseFloor';
+    | 'round'
+    | 'inverseFloor'
+    | 'softcap'
+    | 'power';
 
 export interface PoolDisplayGroup {
     readonly id: string;
@@ -58,6 +84,12 @@ export interface ContributionPool {
     readonly label: string;
     readonly kind: PoolKind;
     readonly contributors: readonly BreakdownContributor[];
+    /**
+     * Optional nested pool pipeline evaluated independently before combining into the parent
+     * accumulator (supported on 'base' and 'multiply' pools). Preserves independent softcaps
+     * and exact IEEE-754 parenthesization while display grouping flattens sub-pools cleanly.
+     */
+    readonly subPools?: readonly ContributionPool[];
     /**
      * Optional UI display group allowing mathematically ordered pools (e.g. IEEE-754 ordering
      * steps) to merge under one player-facing mathematical role (Base, Additive, Flat, Multipliers)
@@ -79,6 +111,14 @@ export interface ContributionPool {
     readonly min?: number;
     /** Upper bound for 'clamp'. */
     readonly max?: number;
+    /** Piecewise diminishing-return stages for 'softcap'. */
+    readonly stages?: readonly SoftcapStage[];
+    /** Exponent for 'power' (`Math.pow(accumulator, exponent)`). */
+    readonly exponent?: number;
+    /** Optional decimal precision for 'floor' (e.g. 100 computes `Math.floor(100 * acc) / 100`). */
+    readonly precision?: number;
+    /** Optional player-facing label for a 'softcap' or 'power' transform (e.g. "Reliquarium"). */
+    readonly transformLabel?: string;
 }
 
 export interface StatBreakdown {
@@ -137,71 +177,109 @@ export function multiplyContributors(
     return product;
 }
 
+function applySoftcapStages(value: number, stages: readonly SoftcapStage[]): number {
+    let result = value;
+    for (const stage of stages) {
+        if (stage.mode === 'offset') {
+            if (result > stage.threshold) {
+                result = stage.threshold + Math.max(Math.pow(result - stage.threshold, stage.exponent), 0);
+            }
+        } else if (stage.mode === 'ratio') {
+            if (result > stage.threshold) {
+                result = stage.threshold * Math.pow(result / stage.threshold, stage.exponent);
+            }
+        } else if (result >= stage.threshold) {
+            result = stage.baseValue + (result - stage.threshold) / stage.divisor;
+            break;
+        }
+    }
+    return result;
+}
+
+function evaluatePoolStep(accumulator: number, pool: ContributionPool): number {
+    switch (pool.kind) {
+        case 'base':
+            if (pool.subPools) {
+                return evaluateStatBreakdown(pool.subPools);
+            }
+            return sumContributors(pool.contributors, pool.reductionOrder);
+
+        case 'addFlat':
+            return accumulator + sumContributors(pool.contributors, pool.reductionOrder);
+
+        case 'addPercent': {
+            const totalPercent = sumContributors(pool.contributors, pool.reductionOrder);
+            switch (pool.percentMode ?? 'factor') {
+                case 'direct':
+                    return accumulator + totalPercent / 100;
+                case 'raw':
+                    return accumulator + totalPercent;
+                case 'factor':
+                    return accumulator * (1 + totalPercent / 100);
+            }
+        }
+
+        case 'multiply': {
+            let next = accumulator;
+            if (pool.subPools) {
+                next *= evaluateStatBreakdown(pool.subPools);
+            }
+            // Multiply sequentially into accumulator to preserve left-to-right IEEE-754 order.
+            for (const contributor of pool.contributors) {
+                next *= contributor.currentValue;
+            }
+            return next;
+        }
+
+        case 'cappedAddFlat': {
+            const ceiling = pool.ceiling ?? Number.POSITIVE_INFINITY;
+            if (accumulator < ceiling) {
+                return Math.min(
+                    ceiling,
+                    accumulator + sumContributors(pool.contributors, pool.reductionOrder),
+                );
+            }
+            return accumulator;
+        }
+
+        case 'clamp': {
+            let next = accumulator;
+            if (pool.min !== undefined) {
+                next = Math.max(pool.min, next);
+            }
+            if (pool.max !== undefined) {
+                next = Math.min(pool.max, next);
+            }
+            return next;
+        }
+
+        case 'floor':
+            return pool.precision !== undefined
+                ? Math.floor(pool.precision * accumulator) / pool.precision
+                : Math.floor(accumulator);
+
+        case 'round':
+            return pool.precision !== undefined
+                ? Math.round(pool.precision * accumulator) / pool.precision
+                : Math.round(accumulator);
+
+        case 'inverseFloor':
+            return accumulator > 0 ? Math.floor(1 / accumulator) : 0;
+
+        case 'softcap':
+            return pool.stages ? applySoftcapStages(accumulator, pool.stages) : accumulator;
+
+        case 'power':
+            return pool.exponent !== undefined ? Math.pow(accumulator, pool.exponent) : accumulator;
+    }
+}
+
 /** Evaluates ordered contribution pools into a single numeric result. */
 export function evaluateStatBreakdown(pools: readonly ContributionPool[]): number {
     let accumulator = 0;
 
     for (const pool of pools) {
-        switch (pool.kind) {
-            case 'base':
-                accumulator = sumContributors(pool.contributors, pool.reductionOrder);
-                break;
-
-            case 'addFlat':
-                accumulator = accumulator + sumContributors(pool.contributors, pool.reductionOrder);
-                break;
-
-            case 'addPercent': {
-                const totalPercent = sumContributors(pool.contributors, pool.reductionOrder);
-                switch (pool.percentMode ?? 'factor') {
-                    case 'direct':
-                        accumulator = accumulator + totalPercent / 100;
-                        break;
-                    case 'raw':
-                        accumulator = accumulator + totalPercent;
-                        break;
-                    case 'factor':
-                        accumulator = accumulator * (1 + totalPercent / 100);
-                        break;
-                }
-                break;
-            }
-
-            case 'multiply':
-                // Multiply sequentially into accumulator to preserve left-to-right IEEE-754 order.
-                for (const contributor of pool.contributors) {
-                    accumulator *= contributor.currentValue;
-                }
-                break;
-
-            case 'cappedAddFlat': {
-                const ceiling = pool.ceiling ?? Number.POSITIVE_INFINITY;
-                if (accumulator < ceiling) {
-                    accumulator = Math.min(
-                        ceiling,
-                        accumulator + sumContributors(pool.contributors, pool.reductionOrder),
-                    );
-                }
-                break;
-            }
-
-            case 'clamp':
-                if (pool.min !== undefined) {
-                    accumulator = Math.max(pool.min, accumulator);
-                }
-                if (pool.max !== undefined) {
-                    accumulator = Math.min(pool.max, accumulator);
-                }
-                break;
-
-            case 'floor':
-                accumulator = Math.floor(accumulator);
-                break;
-
-            case 'inverseFloor':
-                accumulator = accumulator > 0 ? Math.floor(1 / accumulator) : 0;
-                break;
-        }
+        accumulator = evaluatePoolStep(accumulator, pool);
     }
 
     return accumulator;
@@ -298,71 +376,195 @@ export function flattenTransparentContributors(
     return flattened;
 }
 
+/** Flattens every visible contributor across all pools and nested `subPools`. */
+export function flattenBreakdownContributors(
+    breakdown: StatBreakdown,
+): BreakdownContributor[] {
+    const result: BreakdownContributor[] = [];
+    const visitPools = (pools: readonly ContributionPool[]) => {
+        for (const pool of pools) {
+            if (pool.subPools) {
+                visitPools(pool.subPools);
+            }
+            if (pool.contributors.length > 0) {
+                result.push(...flattenTransparentContributors(pool.contributors));
+            }
+        }
+    };
+    visitPools(breakdown.pools);
+    return result;
+}
+
 export interface DisplayBreakdownGroup {
     readonly id: string;
     readonly label: string;
     readonly operation: ContributorOperation;
     readonly contributors: readonly BreakdownContributor[];
     readonly activeCount: number;
-    readonly combinedValue: number;
+    readonly combinedValue?: number;
     readonly preserveOrder: boolean;
+    readonly softcapApplied?: boolean;
+    readonly preSoftcapValue?: number;
+    readonly postSoftcapValue?: number;
+    readonly transformLabel?: string;
 }
 
 /**
  * Merges formula pools into logical player-facing display groups (e.g. Base, Additive bonuses,
  * Flat bonuses, Multipliers) while keeping `evaluateStatBreakdown` strictly bound to exact
- * evaluation order.
+ * evaluation order. Tracks per-stage softcap/power reductions when applied.
  */
 export function groupBreakdownForDisplay(
     breakdown: StatBreakdown,
 ): DisplayBreakdownGroup[] {
+    interface GroupPoolEntry {
+        readonly pool: ContributionPool;
+        readonly contributors: readonly BreakdownContributor[];
+        readonly delta: number;
+    }
+
     const groupsById = new Map<string, {
         id: string;
         label: string;
         contributors: BreakdownContributor[];
+        entries: GroupPoolEntry[];
         preserveOrder: boolean;
+        softcapApplied?: boolean;
+        preSoftcapValue?: number;
+        postSoftcapValue?: number;
+        transformLabel?: string;
     }>();
 
-    for (const pool of breakdown.pools) {
-        const flattened = flattenTransparentContributors(pool.contributors);
-        if (flattened.length === 0) {
-            continue;
+    const visitPools = (pools: readonly ContributionPool[]): number => {
+        let accumulator = 0;
+        let lastGroupId: string | undefined;
+
+        for (const pool of pools) {
+            const before = accumulator;
+            if (pool.subPools) {
+                const subResult = visitPools(pool.subPools);
+                accumulator = pool.kind === 'base' ? subResult : accumulator * subResult;
+                if (pool.kind === 'multiply' && pool.contributors.length > 0) {
+                    for (const contributor of pool.contributors) {
+                        accumulator *= contributor.currentValue;
+                    }
+                }
+            } else {
+                accumulator = evaluatePoolStep(accumulator, pool);
+            }
+
+            const isLimitPool = pool.kind === 'softcap'
+                || pool.kind === 'power'
+                || (pool.kind === 'clamp' && pool.transformLabel !== undefined);
+            if (isLimitPool && accumulator !== before) {
+                const targetGroupId = pool.displayGroup?.id ?? lastGroupId;
+                if (targetGroupId) {
+                    const target = groupsById.get(targetGroupId);
+                    if (target) {
+                        target.softcapApplied = true;
+                        target.preSoftcapValue = target.preSoftcapValue ?? before;
+                        target.postSoftcapValue = accumulator;
+                        if (pool.transformLabel) {
+                            target.transformLabel = pool.transformLabel;
+                        }
+                    }
+                }
+            }
+
+            const flattened = flattenTransparentContributors(pool.contributors);
+            if (flattened.length === 0) {
+                continue;
+            }
+            const groupId = pool.displayGroup?.id ?? pool.id;
+            const groupLabel = pool.displayGroup?.label ?? pool.label;
+            const poolPreserveOrder = pool.displayGroup?.preserveOrder ?? false;
+            let bucket = groupsById.get(groupId);
+            if (!bucket) {
+                bucket = {
+                    id: groupId,
+                    label: groupLabel,
+                    contributors: [],
+                    entries: [],
+                    preserveOrder: poolPreserveOrder,
+                };
+                groupsById.set(groupId, bucket);
+            } else if (poolPreserveOrder) {
+                bucket.preserveOrder = true;
+            }
+            bucket.contributors.push(...flattened);
+            bucket.entries.push({
+                pool,
+                contributors: flattened,
+                delta: accumulator - before,
+            });
+            lastGroupId = groupId;
         }
-        const groupId = pool.displayGroup?.id ?? pool.id;
-        const groupLabel = pool.displayGroup?.label ?? pool.label;
-        const poolPreserveOrder = pool.displayGroup?.preserveOrder ?? (pool.kind === 'base');
-        let bucket = groupsById.get(groupId);
-        if (!bucket) {
-            bucket = { id: groupId, label: groupLabel, contributors: [], preserveOrder: poolPreserveOrder };
-            groupsById.set(groupId, bucket);
-        } else if (poolPreserveOrder) {
-            bucket.preserveOrder = true;
-        }
-        bucket.contributors.push(...flattened);
-    }
+
+        return accumulator;
+    };
+
+    visitPools(breakdown.pools);
 
     const result: DisplayBreakdownGroup[] = [];
     for (const bucket of groupsById.values()) {
         const activeContributors = bucket.contributors.filter(c => c.active);
-        const allMultiply = bucket.contributors.every(c => c.operation === 'multiply');
-        const allPercent = bucket.contributors.every(c => c.operation === 'addPercent');
-        const allFlat = bucket.contributors.every(c => c.operation === 'addFlat');
+        const allMultiplyOps = bucket.contributors.every(c => c.operation === 'multiply');
+        const allPercentOps = bucket.contributors.every(c => c.operation === 'addPercent');
+        const allFlatOps = bucket.contributors.every(c => c.operation === 'addFlat');
+        const allBaseOrFlatOps = bucket.contributors.every(
+            c => c.operation === 'base' || c.operation === 'addFlat',
+        );
+
+        const allEntriesMultiply = bucket.entries.every(entry => entry.pool.kind === 'multiply');
+        const allEntriesPercent = bucket.entries.every(entry => entry.pool.kind === 'addPercent');
+        const allEntriesAdditivePercent = allEntriesPercent && (
+            bucket.entries.length === 1
+            || bucket.entries.every(
+                entry => entry.pool.percentMode === 'direct' || entry.pool.percentMode === 'raw',
+            )
+        );
+        const allEntriesMultiplicative = bucket.entries.every(
+            entry => entry.pool.kind === 'multiply'
+                || (entry.pool.kind === 'addPercent' && (entry.pool.percentMode ?? 'factor') === 'factor'),
+        );
+        const eachMultiplicativeEntryMatchesOp = bucket.entries.every(entry =>
+            entry.pool.kind === 'multiply'
+                ? entry.contributors.every(c => c.operation === 'multiply')
+                : entry.contributors.every(c => c.operation === 'addPercent'),
+        );
+        const allEntriesAdditiveFlat = bucket.entries.every(
+            entry => entry.pool.kind === 'base'
+                || entry.pool.kind === 'addFlat'
+                || entry.pool.kind === 'cappedAddFlat',
+        );
 
         let operation: ContributorOperation = 'base';
-        let combinedValue = 0;
+        let combinedValue: number | undefined = undefined;
 
-        if (allMultiply) {
+        if (allEntriesMultiply && allMultiplyOps) {
             operation = 'multiply';
             combinedValue = bucket.contributors.reduce((prod, c) => prod * c.currentValue, 1);
-        } else if (allPercent) {
+        } else if (allEntriesAdditivePercent && allPercentOps) {
             operation = 'addPercent';
             combinedValue = bucket.contributors.reduce((sum, c) => sum + c.currentValue, 0);
-        } else if (allFlat) {
-            operation = 'addFlat';
-            combinedValue = bucket.contributors.reduce((sum, c) => sum + c.currentValue, 0);
-        } else {
-            operation = 'base';
-            combinedValue = bucket.contributors.reduce((sum, c) => sum + c.currentValue, 0);
+        } else if (allEntriesMultiplicative && eachMultiplicativeEntryMatchesOp) {
+            operation = 'multiply';
+            combinedValue = bucket.entries.reduce((prod, entry) => {
+                if (entry.pool.kind === 'multiply') {
+                    return prod * multiplyContributors(entry.pool.contributors);
+                }
+                return prod * (1 + sumContributors(entry.pool.contributors, entry.pool.reductionOrder) / 100);
+            }, 1);
+        } else if (allEntriesAdditiveFlat && allBaseOrFlatOps) {
+            operation = allFlatOps ? 'addFlat' : 'base';
+            combinedValue = bucket.entries.reduce(
+                (sum, entry) => sum + (
+                    entry.pool.kind === 'cappedAddFlat'
+                        ? entry.delta
+                        : sumContributors(entry.pool.contributors, entry.pool.reductionOrder)
+                ),
+                0,
+            );
         }
 
         result.push({
@@ -373,81 +575,130 @@ export function groupBreakdownForDisplay(
             activeCount: activeContributors.length,
             combinedValue,
             preserveOrder: bucket.preserveOrder,
+            softcapApplied: bucket.softcapApplied,
+            preSoftcapValue: bucket.preSoftcapValue,
+            postSoftcapValue: bucket.postSoftcapValue,
+            transformLabel: bucket.transformLabel,
         });
     }
 
     return result;
 }
 
-const SOURCE_SYSTEM_LABELS: Readonly<Record<string, string>> = {
+export const SOURCE_SYSTEM_LABELS: Readonly<Record<string, string>> = {
+    account: 'Account',
     achievements: 'Achievements',
     alchemy: 'Alchemy',
+    anvil: 'Anvil',
     arcade: 'Arcade',
+    bigFish: 'Big Fish',
     breeding: 'Breeding',
     bribes: 'Bribes',
     bubba: 'Bubba',
+    bundles: 'Bundles',
+    button: 'The Button',
     cards: 'Cards',
+    clamworks: 'Clamworks',
     collider: 'Atom Collider',
     companions: 'Companions',
+    compass: 'Compass',
+    constellations: 'Constellations',
     construction: 'Construction',
     cooking: 'Cooking',
+    coralKid: 'Coral Kid',
+    coralReef: 'Coral Reef',
+    dancingCoral: 'Dancing Coral',
+    deathnote: 'Death Note',
+    divinity: 'Divinity',
     dungeons: 'Dungeons',
     emperor: 'Emperor Showdown',
     equinox: 'Equinox',
     equipment: 'Equipment',
     equipmentSets: 'Equipment',
+    eventShop: 'Event Shop',
     family: 'Family',
     farming: 'Farming',
+    food: 'Food',
     friends: 'Friends',
+    gallery: 'Gallery',
     gaming: 'Gaming',
     gemShop: 'Gem Shop',
     goldenFood: 'Golden Food',
     grimoire: 'Grimoire',
     guild: 'Guild',
     hole: 'Hole',
+    islandExpeditions: 'Island Expeditions',
     jellyOperator: 'Jelly Operator',
+    killroy: 'Killroy',
     lab: 'Lab',
     legendTalents: 'Legend Talents',
     menagerie: 'Menagerie',
+    meritocraty: 'Meritocracy',
     minehead: 'Minehead',
+    obols: 'Obols',
     orion: 'Orion Owl',
     playerStats: 'Player Stats',
+    poppy: 'Poppy Kangaroo',
     postOffice: 'Post Office',
     prayers: 'Prayers',
+    printer: '3D Printer',
+    quests: 'Quests',
+    refinery: 'Refinery',
     research: 'Research Grid',
     rift: 'Rift',
     royalArmory: 'Royal Armory',
     sailing: 'Sailing',
+    saltLick: 'Salt Lick',
+    shimmer: 'Shimmer Island',
     shrines: 'Shrines',
     sigils: 'Alchemy',
+    slab: 'Slab',
     sneaking: 'Sneaking',
+    speedrun: 'Speedrun',
     spelunking: 'Spelunking',
     stamps: 'Stamps',
     starSigns: 'Star Signs',
+    statues: 'Statues',
     summoning: 'Summoning',
     sushi: 'Sushi Station',
     talents: 'Talents',
+    taskBoard: 'Task Board',
+    tesseract: 'Tesseract',
     tome: 'Tome',
+    traps: 'Trapping',
     upgradeVault: 'Upgrade Vault',
     votes: 'Weekly Ballot',
+    weeklyBoss: 'Weekly Boss',
     worship: 'Worship',
+    zenithMarket: 'Zenith Market',
 };
 
 const STRIPPABLE_SYSTEM_PREFIXES: Readonly<Record<string, readonly string[]>> = {
     Achievements: ['Achievements — ', 'Achievement — '],
     Alchemy: ['Alchemy — ', 'Alchemy '],
+    'Atom Collider': ['Atom Collider — ', 'Atom — '],
     Cards: ['Cards — ', 'Card — '],
     Companions: ['Companions — ', 'Companion — '],
     Cooking: ['Cooking — ', 'Cooking '],
+    'Emperor Showdown': ['Emperor Showdown — ', 'Emperor — '],
     Equipment: ['Equipment — '],
     Equinox: ['Equinox — ', 'Equinox '],
     Farming: ['Farming — ', 'Farming '],
     Hole: ['Hole — ', 'Hole '],
     Lab: ['Lab — ', 'Lab '],
+    'Legend Talents': ['Legend Talents — ', 'Legend Talent — '],
     Minehead: ['Minehead — '],
+    'Orion Owl': ['Orion Owl — ', 'Orion — '],
+    'Poppy Kangaroo': ['Poppy Kangaroo — ', 'Poppy — '],
+    'Research Grid': ['Research Grid — ', 'Research — ', 'Research: '],
     Sneaking: ['Sneaking — ', 'Sneaking '],
     Stamps: ['Stamps — ', 'Stamp — '],
+    'Star Signs': ['Star Signs — ', 'Star Sign — '],
+    'Sushi Station': ['Sushi Station — ', 'Sushi — ', 'Sushi Upgrade — ', 'Sushi Knowledge — '],
     Talents: ['Talents — ', 'Talent — '],
+    'The Button': ['The Button — ', 'Button — '],
+    'Upgrade Vault': ['Upgrade Vault — ', 'Vault — '],
+    'Weekly Ballot': ['Weekly Ballot — ', 'Ballot — '],
 };
 
 /** Resolves a contributor's player-facing game system name for consistent inactive grouping. */
@@ -511,11 +762,21 @@ export function partitionContributorsForDisplay(
     const active = contributors.filter(c => c.active);
     const inactive = contributors.filter(c => !c.active);
 
+    const hasMixedMultiplicative = active.some(c => c.operation === 'multiply')
+        && active.some(c => c.operation === 'addPercent');
+    const activeSortScore = (contributor: BreakdownContributor): number => {
+        if (hasMixedMultiplicative && contributor.operation === 'addPercent') {
+            return 1 + contributor.currentValue / 100;
+        }
+        return contributor.currentValue;
+    };
+
     const sortedActive = preserveOrder
         ? active
         : [...active].sort((left, right) => {
-            if (right.currentValue !== left.currentValue) {
-                return right.currentValue - left.currentValue;
+            const scoreDiff = activeSortScore(right) - activeSortScore(left);
+            if (scoreDiff !== 0) {
+                return scoreDiff;
             }
             return left.label.localeCompare(right.label);
         });
@@ -557,5 +818,186 @@ export function partitionContributorsForDisplay(
         active: sortedActive,
         inactive: sortedInactive,
         inactiveBySystem,
+    };
+}
+
+export type BreakdownSourceFilterMode = 'active' | 'unlockable' | 'all';
+
+function escapeRegExp(text: string): string {
+    return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** Returns true when a contributor's label already mentions its resolved game system. */
+export function labelMentionsSystem(label: string, systemLabel: string): boolean {
+    if (stripRedundantSystemPrefix(label, systemLabel) !== label) {
+        return true;
+    }
+    const lowerLabel = label.toLowerCase();
+    const lowerSystem = systemLabel.toLowerCase();
+    if (lowerLabel.includes(lowerSystem)) {
+        return true;
+    }
+    if (lowerSystem.endsWith('s') && lowerSystem.length > 3) {
+        const singular = lowerSystem.slice(0, -1);
+        const singularPattern = new RegExp(`\\b${escapeRegExp(singular)}\\b`, 'i');
+        if (singularPattern.test(label)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Resolves the player-facing game feature name to display beside a row when the row's
+ * label does not already name its source domain.
+ */
+export function resolveContributorFeatureTag(
+    contributor: BreakdownContributor,
+    displayLabel: string,
+    suppressSystemLabel = false,
+): string | undefined {
+    if (suppressSystemLabel || !contributor.sourceDomain) {
+        return undefined;
+    }
+    const systemLabel = SOURCE_SYSTEM_LABELS[contributor.sourceDomain];
+    if (!systemLabel) {
+        return undefined;
+    }
+    if (labelMentionsSystem(displayLabel, systemLabel)) {
+        return undefined;
+    }
+    return systemLabel;
+}
+
+function contributorPassesOwnFilter(
+    contributor: BreakdownContributor,
+    filterMode: BreakdownSourceFilterMode,
+): boolean {
+    if (filterMode === 'all') {
+        return true;
+    }
+    if (contributor.active) {
+        return true;
+    }
+    if (filterMode === 'unlockable') {
+        return contributor.potentialValue !== undefined || contributor.cap !== undefined;
+    }
+    return false;
+}
+
+function contributorMatchesOwnSearch(
+    contributor: BreakdownContributor,
+    normalizedQuery: string,
+): boolean {
+    if (!normalizedQuery) {
+        return true;
+    }
+    if (contributor.label.toLowerCase().includes(normalizedQuery)) {
+        return true;
+    }
+    if (getContributorSystemLabel(contributor).toLowerCase().includes(normalizedQuery)) {
+        return true;
+    }
+    if (contributor.note?.toLowerCase().includes(normalizedQuery)) {
+        return true;
+    }
+    if (contributor.gate?.toLowerCase().includes(normalizedQuery)) {
+        return true;
+    }
+    return false;
+}
+
+/**
+ * Applies `filterMode` and `searchQuery` together across the full contributor tree.
+ * Non-matching sibling children are pruned, and a parent stays only when it matches
+ * directly (and passes the filter or retains eligible children) or when at least one
+ * descendant matches both `filterMode` and `searchQuery`.
+ */
+export function filterContributorTree(
+    contributors: readonly BreakdownContributor[],
+    filterMode: BreakdownSourceFilterMode,
+    searchQuery: string,
+): BreakdownContributor[] {
+    const normalizedQuery = searchQuery.trim().toLowerCase();
+    const flattened = flattenTransparentContributors(contributors);
+    const result: BreakdownContributor[] = [];
+
+    for (const contributor of flattened) {
+        const hasChildren = contributor.components !== undefined && contributor.components.length > 0;
+        const ownSearchMatches = contributorMatchesOwnSearch(contributor, normalizedQuery);
+        const ownFilterPasses = contributorPassesOwnFilter(contributor, filterMode);
+
+        if (!hasChildren) {
+            if (ownSearchMatches && ownFilterPasses) {
+                result.push(contributor);
+            }
+            continue;
+        }
+
+        const prunedChildren = filterContributorTree(contributor.components!, filterMode, normalizedQuery);
+
+        if (prunedChildren.length > 0 || (ownSearchMatches && ownFilterPasses)) {
+            result.push({
+                ...contributor,
+                components: prunedChildren,
+            });
+        }
+    }
+
+    return result;
+}
+
+/** Counts every visible contributor row across a contributor tree (including nested components). */
+export function countContributorTree(
+    contributors: readonly BreakdownContributor[],
+): number {
+    let total = 0;
+    for (const contributor of flattenTransparentContributors(contributors)) {
+        total += 1;
+        if (contributor.components && contributor.components.length > 0) {
+            total += countContributorTree(contributor.components);
+        }
+    }
+    return total;
+}
+
+export interface BreakdownSourceSummary {
+    readonly activeCount: number;
+    readonly unlockableIncludedCount: number;
+    readonly totalCount: number;
+    readonly hasUnlockableOnly: boolean;
+    readonly hasZeroOnly: boolean;
+}
+
+/** Counts inspectable sources consistently across top-level and nested breakdown rows. */
+export function summarizeBreakdownSources(
+    groups: readonly DisplayBreakdownGroup[],
+    extraSections?: readonly { readonly contributors: readonly BreakdownContributor[] }[],
+): BreakdownSourceSummary {
+    let activeCount = 0;
+    let unlockableIncludedCount = 0;
+    let totalCount = 0;
+
+    const tally = (contributors: readonly BreakdownContributor[]) => {
+        activeCount += countContributorTree(filterContributorTree(contributors, 'active', ''));
+        unlockableIncludedCount += countContributorTree(filterContributorTree(contributors, 'unlockable', ''));
+        totalCount += countContributorTree(filterContributorTree(contributors, 'all', ''));
+    };
+
+    for (const group of groups) {
+        tally(group.contributors);
+    }
+    if (extraSections) {
+        for (const section of extraSections) {
+            tally(section.contributors);
+        }
+    }
+
+    return {
+        activeCount,
+        unlockableIncludedCount,
+        totalCount,
+        hasUnlockableOnly: unlockableIncludedCount > activeCount,
+        hasZeroOnly: totalCount > unlockableIncludedCount,
     };
 }

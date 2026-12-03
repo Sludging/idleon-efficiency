@@ -1,0 +1,66 @@
+{
+  "description": "Compare active character 3D Printer sample rate fraction and calculated parameter inputs.",
+  "target": "3D Printer Sample Rate",
+  "extractions": [
+    {
+      "label": "printer_sample_rate",
+      "expression": "idleon.callFunction(\"WorkbenchStuff\", \"SampleSizeBONUS\", 0, 0)",
+      "description": "Active character 3D Printer sample rate fraction"
+    },
+    {
+      "label": "sample_talent_635",
+      "expression": "idleon.callFunction(\"GetTalentNumber\", 1, 635)",
+      "description": "Printer Sampling Star Talent contribution"
+    },
+    {
+      "label": "sample_salt_lick_0",
+      "expression": "idleon.callFunction(\"SaltLick\", 0)",
+      "description": "Salt Lick 3D Printer Sample Size bonus"
+    },
+    {
+      "label": "sample_etc_bonus_60",
+      "expression": "idleon.callFunction(\"EtcBonuses\", \"60\")",
+      "description": "Equipment, Obols, Gallery, Hat Rack, and Cape Vine sample size bonus"
+    },
+    {
+      "label": "sample_bubble",
+      "expression": "(() => { const map = idleon.getDNSM(\"AlchBubbles\").h; return Object.prototype.hasOwnProperty.call(map, \"SampleSize\") ? Number(map.SampleSize) : 0; })()",
+      "description": "Alchemy Sample It bubble bonus"
+    },
+    {
+      "label": "sample_talent_133",
+      "expression": "idleon.callFunction(\"GetTalentNumber\", 1, 133)",
+      "description": "Amplest Sampling talent contribution"
+    },
+    {
+      "label": "sample_vial",
+      "expression": "(() => { const map = idleon.getDNSM(\"AlchVials\").h; return Object.prototype.hasOwnProperty.call(map, \"SampleSize\") ? Number(map.SampleSize) : 0; })()",
+      "description": "Alchemy Snow Slurry vial bonus"
+    },
+    {
+      "label": "sample_prayer_9",
+      "expression": "idleon.callFunction(\"prayersReal\", 9, 0)",
+      "description": "The Royal Sampler prayer bonus for the active character"
+    },
+    {
+      "label": "sample_stamps",
+      "expression": "idleon.callFunction(\"StampBonusOfTypeX\", \"SampleRate\")",
+      "description": "Sample Rate stamps total bonus"
+    },
+    {
+      "label": "sample_family_maestro",
+      "expression": "(() => { const map = idleon.getDNSM(\"FamBonusQTYs\").h; return Object.prototype.hasOwnProperty.call(map, 6) ? Number(map[6]) : 0; })()",
+      "description": "Maestro Family Bonus for the active character"
+    },
+    {
+      "label": "sample_arcade_5",
+      "expression": "idleon.callFunction(\"ArcadeBonus\", 5)",
+      "description": "Arcade Shop Sample Size bonus"
+    },
+    {
+      "label": "sample_post_office_13a",
+      "expression": "(() => { const map = idleon.getDNSM(\"BoxRewards\").h; return Object.prototype.hasOwnProperty.call(map, \"13a\") ? Number(map[\"13a\"]) : 0; })()",
+      "description": "Post Office Utilitarian Capsule sample size bonus"
+    }
+  ]
+}

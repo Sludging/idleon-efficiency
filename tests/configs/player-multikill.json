@@ -1,0 +1,31 @@
+{
+  "description": "Compare active character Base Multikill, Multikill per Tier, and Death Note skull rank inputs.",
+  "target": "Player Multikill",
+  "extractions": [
+    {
+      "label": "multikill_per_tier_undiminished",
+      "expression": "idleon.callFunction(\"WorkbenchStuff\", \"MultiKill_perTier\", 0, 8675309)",
+      "description": "Undiminished Multikill per Tier percentage on the active character's current map"
+    },
+    {
+      "label": "multikill_per_tier_effective",
+      "expression": "idleon.callFunction(\"WorkbenchStuff\", \"MultiKill_perTier\", 0, 0)",
+      "description": "Effective Multikill per Tier percentage on the active character's current map"
+    },
+    {
+      "label": "multikill_base_effective",
+      "expression": "idleon.callFunction(\"WorkbenchStuff\", \"MultiKill_base\", 0, 0)",
+      "description": "Effective Base Multikill percentage on the active character's current map"
+    },
+    {
+      "label": "overkill_qty_current_world",
+      "expression": "idleon.callFunction(\"WorkbenchStuff\", \"OverkillQTY\", Math.floor(Number(idleon.getAttr(\"CurrentMap\")) / 50), 0)",
+      "description": "Death Note world skull points for the active character's current world"
+    },
+    {
+      "label": "overkill_qty_miniboss",
+      "expression": "idleon.callFunction(\"WorkbenchStuff\", \"OverkillQTY\", 7, 0)",
+      "description": "Death Note Miniboss skull points"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "extractions": {
+    "worship_current_trial_type": {
+      "expression": "idleon.callFunction(\"WorshipStuff\", \"TrialType\", Number(idleon.getAttr(\"CurrentMap\")))",
+      "result": 0
+    },
+    "worship_soul_rewards": {
+      "expression": "idleon.callFunction(\"WorshipStuff\", \"SoulRewards\", 0)",
+      "result": 550103672
+    }
+  },
+  "errors": {}
+}

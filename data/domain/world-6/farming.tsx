@@ -38,6 +38,18 @@ import { Arcade } from "../world-2/arcade";
 import { Companion, getCompanionActiveBonus } from "../companions";
 import { Menagerie } from "../menagerie";
 import { SushiStation } from "../world-7/sushi";
+import type { Hole } from "../world-5/hole/hole";
+import type { Card } from "../cards";
+import type { Button } from "../world-7/button";
+import {
+    baseContributor,
+    compositeContributor,
+    createStatBreakdown,
+    multiplierContributor,
+    percentContributor,
+    type BreakdownContributor,
+    type StatBreakdown,
+} from "../base/statBreakdown";
 
 export interface ExoticMarketRotation {
     upgradeIds: number[];
@@ -297,13 +309,168 @@ export class Crop {
 export class Seed {
     constructor(public index: number = -1, public data: SeedInfoModel) { }
 
-    getFullCycleGrowthTime = (): number => {
+    getFullCycleGrowthTime = (growthRate: number = 1): number => {
         if (this.index == -1) {
-            return 0
-        } else {
-            return 14400 * Math.pow(1.5, this.index);
+            return 0;
         }
+        if (this.index === 6) {
+            return 25200 * growthRate;
+        }
+        return 14400 * Math.pow(1.5, this.index);
     }
+}
+
+interface FarmingEvolutionFormulaInputs {
+    farmingLevel: number;
+    summoningLevel: number;
+    bonusFromMarketUpgrade4: number;
+    bonusFromMarketUpgrade9: number;
+    bonusFromWinningBonus10: number;
+    bonusFromAlchemyBubbleCropChapter: number;
+    bonusFromAlchemyBubbleCropiusMapper: number;
+    bonusFromVial66: number;
+    bonusFromMeal62: number;
+    bonusFromMeal66: number;
+    bonusFromStampCropEvo: number;
+    bonusFromStarSign65: number;
+    bonusFromRiftFarming1: number;
+    bonusFromAchievement355: number;
+    achievementName355: string;
+    bonusFromKillRoy1: number;
+    landRankBonusTotal: number;
+    landRankBonusCurrentRank: number;
+    bonusFromVoting29: number;
+    lamp20: number;
+    sushi35: number;
+    cardW7b5Bonus: number;
+    cardW7b5Name: string;
+    vault78: number;
+    monumentWisdom4: number;
+    grimoire14: number;
+    talent205: number;
+    button5: number;
+    sticker4: number;
+    sticker4Name: string;
+    exotic0: number;
+    exotic0Name: string;
+    exotic1: number;
+    exotic1Name: string;
+    exotic2: number;
+    exotic2Name: string;
+    exotic3: number;
+    exotic3Name: string;
+    exoticLevelAdditive: number;
+}
+
+interface FarmingOGFormulaInputs {
+    bonusFromMarketUpgrade11: number;
+    bonusFromPristineCharm11: number;
+    bonusFromStarSign67: number;
+    bonusFromTaskBoard: number;
+    bonusFromAchievement365: number;
+    achievementName365: string;
+    landRankTotalOg: number;
+    exotic26: number;
+    exotic26Name: string;
+    exotic27: number;
+    exotic27Name: string;
+}
+
+interface FarmingQuantityFormulaInputs {
+    bonusFromMarket5: number;
+    exoticDoublePetal: number;
+    landRankBonusTotal: number;
+    landRankBonusCurrentRank: number;
+    bonusFromVoting29: number;
+    valueGmoBonus: number;
+    cap: number;
+}
+
+interface FarmingBaseCropRollInputs {
+    bonusFromMarketUpgrade1: number;
+    purchasesFromGemShopBonus139: number;
+    exotic31: number;
+    exotic31Name: string;
+    exotic32: number;
+    exotic32Name: string;
+    exotic33: number;
+    exotic33Name: string;
+}
+
+function buildEvolutionMultiplierContributors(
+    inputs: FarmingEvolutionFormulaInputs,
+    starSignEquipped: boolean,
+    silkrodeBonus: boolean,
+    plotContext?: { plotIndex: number; landRank: number },
+): BreakdownContributor[] {
+    const meal66Scaled = inputs.bonusFromMeal66 * Math.ceil((inputs.summoningLevel + 1) / 50);
+    const starSignMultiplier = starSignEquipped
+        ? 1 + ((inputs.bonusFromStarSign65 * (silkrodeBonus ? 2 : 1)) * inputs.farmingLevel) / 100
+        : 1;
+    const rankAndVoteLabel = plotContext
+        ? `Plot #${plotContext.plotIndex + 1} Land Rank (Lv ${plotContext.landRank}) & Weekly Ballot`
+        : 'Weekly Ballot (Account-Wide)';
+    const rankAndVoteValue = plotContext
+        ? 1 + (inputs.landRankBonusCurrentRank * plotContext.landRank + inputs.bonusFromVoting29) / 100
+        : 1 + inputs.bonusFromVoting29 / 100;
+
+    return [
+        multiplierContributor('farming.cropEvolution.market4', 'Biology Boost', 1 + inputs.bonusFromMarketUpgrade4 / 100, { sourceDomain: 'farming' }),
+        multiplierContributor('farming.cropEvolution.win10', 'Summoning Winner Bonus', 1 + inputs.bonusFromWinningBonus10 / 100, { sourceDomain: 'summoning' }),
+        multiplierContributor('farming.cropEvolution.lamp20', 'Hole Lamp Wish', 1 + inputs.lamp20 / 100, { sourceDomain: 'hole' }),
+        multiplierContributor('farming.cropEvolution.sushi35', 'Ika Sashimi', 1 + inputs.sushi35 / 100, { sourceDomain: 'sushi' }),
+        multiplierContributor('farming.cropEvolution.bubbleW10', 'Crop Chapter Bubble', 1 + inputs.bonusFromAlchemyBubbleCropChapter / 100, { sourceDomain: 'alchemy' }),
+        multiplierContributor('farming.cropEvolution.bubbleY6', 'Cropius Mapper Bubble', 1 + inputs.bonusFromAlchemyBubbleCropiusMapper / 100, { sourceDomain: 'alchemy' }),
+        multiplierContributor('farming.cropEvolution.vial66', 'Crop Evolution Vial', 1 + inputs.bonusFromVial66 / 100, { sourceDomain: 'alchemy' }),
+        multiplierContributor('farming.cropEvolution.cardW7b5', `${inputs.cardW7b5Name} Card`, 1 + inputs.cardW7b5Bonus / 100, { sourceDomain: 'cards' }),
+        multiplierContributor('farming.cropEvolution.meal62', 'Crop Evolution Meal', 1 + inputs.bonusFromMeal62 / 100, { sourceDomain: 'cooking' }),
+        multiplierContributor('farming.cropEvolution.vault78', 'Croppius Evolvius Vault', 1 + inputs.vault78 / 100, { sourceDomain: 'upgradeVault' }),
+        multiplierContributor('farming.cropEvolution.monumentWisdom4', 'Wisdom Monument', 1 + inputs.monumentWisdom4 / 100, { sourceDomain: 'hole' }),
+        multiplierContributor('farming.cropEvolution.stamp', 'Crop Evolution Stamps', 1 + inputs.bonusFromStampCropEvo / 100, { sourceDomain: 'stamps' }),
+        multiplierContributor('farming.cropEvolution.grimoire14', 'Sacrifice of Harvest', 1 + inputs.grimoire14 / 100, { sourceDomain: 'grimoire' }),
+        multiplierContributor('farming.cropEvolution.meal66', 'Summoning Crop Evolution Meal', 1 + meal66Scaled / 100, { sourceDomain: 'cooking' }),
+        multiplierContributor('farming.cropEvolution.achieve355', inputs.achievementName355, 1 + inputs.bonusFromAchievement355 / 100, { sourceDomain: 'achievements' }),
+        multiplierContributor('farming.cropEvolution.killroy1', 'Killroy Evolution Bonus', Math.max(1, inputs.bonusFromKillRoy1), { sourceDomain: 'killroy' }),
+        multiplierContributor('farming.cropEvolution.gmo9', 'Evolution GMO', Math.max(1, inputs.bonusFromMarketUpgrade9), { sourceDomain: 'farming' }),
+        multiplierContributor('farming.cropEvolution.rift', 'Skill Mastery: Farming', 1 + inputs.bonusFromRiftFarming1 / 100, { sourceDomain: 'rift' }),
+        multiplierContributor('farming.cropEvolution.starSign65', 'Cropiovo Minor Star Sign', starSignMultiplier, {
+            sourceDomain: 'starSigns',
+            note: starSignEquipped ? (silkrodeBonus ? 'Doubled by Silkrode Nanochip' : 'Equipped') : 'Not equipped',
+        }),
+        multiplierContributor('farming.cropEvolution.landRankTotal0', 'Land Rank Evolution Total', Math.max(1, inputs.landRankBonusTotal), { sourceDomain: 'farming' }),
+        multiplierContributor('farming.cropEvolution.talent205', 'Mass Irrigation Talent', Math.max(1, inputs.talent205), { sourceDomain: 'talents' }),
+        multiplierContributor('farming.cropEvolution.plotRankAndVote', rankAndVoteLabel, rankAndVoteValue, { sourceDomain: 'farming' }),
+        multiplierContributor('farming.cropEvolution.exotic0', inputs.exotic0Name, 1 + inputs.exotic0 / 100, { sourceDomain: 'farming' }),
+        multiplierContributor('farming.cropEvolution.button5', 'The Button Bonus', 1 + inputs.button5 / 100, { sourceDomain: 'button' }),
+        multiplierContributor('farming.cropEvolution.exotic1', inputs.exotic1Name, 1 + inputs.exotic1 / 100, { sourceDomain: 'farming' }),
+        multiplierContributor('farming.cropEvolution.sticker4', inputs.sticker4Name, 1 + inputs.sticker4 / 100, { sourceDomain: 'farming' }),
+        multiplierContributor('farming.cropEvolution.exotic2', inputs.exotic2Name, 1 + inputs.exotic2 / 100, { sourceDomain: 'farming' }),
+        multiplierContributor('farming.cropEvolution.exotic3', inputs.exotic3Name, 1 + inputs.exotic3 / 100, { sourceDomain: 'farming' }),
+        multiplierContributor('farming.cropEvolution.exoticLevel', 'Farming Level Exotic Upgrades', 1 + inputs.exoticLevelAdditive / 100, { sourceDomain: 'farming' }),
+    ];
+}
+
+function buildOGMultiplierContributors(
+    inputs: FarmingOGFormulaInputs,
+    starSignEquipped: boolean,
+    silkrodeBonus: boolean,
+): BreakdownContributor[] {
+    const starSignMultiplier = starSignEquipped
+        ? 1 + (inputs.bonusFromStarSign67 * (silkrodeBonus ? 2 : 1)) / 100
+        : 1;
+
+    return [
+        multiplierContributor('farming.ogChance.pristine11', 'Pristine Charm: Taffy Disc', 1 + inputs.bonusFromPristineCharm11 / 100, { sourceDomain: 'sneaking' }),
+        multiplierContributor('farming.ogChance.starSign67', 'O.G. Signalais Star Sign', starSignMultiplier, {
+            sourceDomain: 'starSigns',
+            note: starSignEquipped ? (silkrodeBonus ? 'Doubled by Silkrode Nanochip' : 'Equipped') : 'Not equipped',
+        }),
+        multiplierContributor('farming.ogChance.w6Merit2', 'World 6 Merit: OG Chance', 1 + inputs.bonusFromTaskBoard / 100, { sourceDomain: 'taskBoard' }),
+        multiplierContributor('farming.ogChance.achieve365', inputs.achievementName365, 1 + inputs.bonusFromAchievement365 / 100, { sourceDomain: 'achievements' }),
+        multiplierContributor('farming.ogChance.landRankTotal3', 'Land Rank OG Chance', 1 + inputs.landRankTotalOg / 100, { sourceDomain: 'farming' }),
+        multiplierContributor('farming.ogChance.exotic26', inputs.exotic26Name, 1 + inputs.exotic26 / 100, { sourceDomain: 'farming' }),
+        multiplierContributor('farming.ogChance.exotic27', inputs.exotic27Name, 1 + inputs.exotic27 / 100, { sourceDomain: 'farming' }),
+    ];
 }
 
 export class Plot {
@@ -325,6 +492,7 @@ export class Plot {
     // Multiplyer from multiples sources
     minimumQuantityMultiplyer: number = 0;
     maximumQuantityMultiplyer: number = 0;
+    deterministicQuantityMultiplier: number = 0;
 
     growthRate: number = 0;
 
@@ -346,26 +514,490 @@ export class Plot {
     farmingLevel: number = 0;
     nextCropChanceAllBonusEffect: number = 0;
     bonusCropChanceFromStarSign65: number = 0;
+    private evolutionInputs?: FarmingEvolutionFormulaInputs;
+    private ogInputs?: FarmingOGFormulaInputs;
+    private quantityInputs?: FarmingQuantityFormulaInputs;
+    private baseCropRollInputs?: FarmingBaseCropRollInputs;
 
     readyToCollect: boolean = false;
 
     constructor(public index: number) { }
 
-    updateNextCropChance = (farmingLevel: number, summoningLevel: number, bonusFromMarketUpgrade4: number, bonusFromMarketUpgrade9: number, bonusFromWinningBonus10: number, bonusFromAlchemyBubbleCropChapter: number, bonusFromAlchemyBubbleCropiusMapper: number, bonusFromVial66: number, bonusFromMeal62: number, bonusFromMeal66: number, bonusFromStampCropEvo: number, bonusFromStarSign65: number, bonusFromRiftFarming1: number, bonusFromAchievement355: number, bonusFromKillRoy1: number, bonusFromLandRankTotalEvoChance: number, bonusFromLandRankEvoChanceFromCurrentRank: number, bonusFromVoting29: number) => {
-        this.bonusCropChanceFromStarSign65 = bonusFromStarSign65;
-        this.farmingLevel = farmingLevel;
-        // Needs to add (1 + n._customBlock_Holes("LampBonuses", 2, 0) / 100) from new update
-        this.nextCropChanceAllBonusEffect = (1 + bonusFromMarketUpgrade4 / 100) * (1 + bonusFromWinningBonus10 / 100) * (1 + bonusFromAlchemyBubbleCropChapter / 100) * (1 + bonusFromAlchemyBubbleCropiusMapper / 100) * (1 + bonusFromVial66 / 100) * (1 + bonusFromMeal62 / 100) * (1 + bonusFromStampCropEvo / 100) * (1 + bonusFromMeal66 * Math.ceil((summoningLevel + 1) / 50) / 100) * (1 + bonusFromAchievement355 / 100) * Math.max(1, bonusFromKillRoy1) * Math.max(1, bonusFromMarketUpgrade9) * (1 + bonusFromRiftFarming1 / 100) * Math.max(1, bonusFromLandRankTotalEvoChance) * (1 + (bonusFromLandRankEvoChanceFromCurrentRank * this.landRank + bonusFromVoting29) / 100);
+    getFullCycleGrowthTime = (): number => {
+        return this.seed?.getFullCycleGrowthTime(this.growthRate) ?? 0;
     }
 
-    updatePlotNextOGchance = (bonusFromMarketUpgrade11: number, bonusFromPristineCharm11: number, bonusFromStarSign67: number, bonusFromTaskBoard: number, bonusFromAchievement365: number, bonusOGChanceFromLandRankTotal: number) => {
-        this.bonusOGChanceFromStarSign67 = bonusFromStarSign67;
-        this.nextOGChanceAllBonusEffect = Math.max(1, bonusFromMarketUpgrade11) * (1 + bonusFromPristineCharm11 / 100) * (1 + bonusFromTaskBoard / 100) * (1 + bonusFromAchievement365 / 100) * (1 + bonusOGChanceFromLandRankTotal / 100);
+    updateNextCropChanceFromInputs = (inputs: FarmingEvolutionFormulaInputs): void => {
+        this.evolutionInputs = inputs;
+        this.bonusCropChanceFromStarSign65 = inputs.bonusFromStarSign65;
+        this.farmingLevel = inputs.farmingLevel;
+        this.nextCropChanceAllBonusEffect = this.getEvolutionMultiplierBreakdown(false, false).value;
     }
 
-    updatePlotCropQuantityMultiplyer = (bonusFromMarket5: number, bonusFromLandRankTotal: number, bonusFromLandRankCurrent: number, bonusFromVoting: number) => {
-        this.minimumQuantityMultiplyer = Math.min(100, Math.round(Math.max(1, Math.floor(1 + (0 + bonusFromMarket5 / 100))) * (1 + bonusFromLandRankTotal / 100) * (1 + (bonusFromLandRankCurrent * this.landRank + bonusFromVoting) / 100)));
-        this.maximumQuantityMultiplyer = Math.min(100, Math.round(Math.max(1, Math.floor(1 + (0.9999 + bonusFromMarket5 / 100))) * (1 + bonusFromLandRankTotal / 100) * (1 + (bonusFromLandRankCurrent * this.landRank + bonusFromVoting) / 100)));
+    updateNextCropChance = (
+        farmingLevel: number,
+        summoningLevel: number,
+        bonusFromMarketUpgrade4: number,
+        bonusFromMarketUpgrade9: number,
+        bonusFromWinningBonus10: number,
+        bonusFromAlchemyBubbleCropChapter: number,
+        bonusFromAlchemyBubbleCropiusMapper: number,
+        bonusFromVial66: number,
+        bonusFromMeal62: number,
+        bonusFromMeal66: number,
+        bonusFromStampCropEvo: number,
+        bonusFromStarSign65: number,
+        bonusFromRiftFarming1: number,
+        bonusFromAchievement355: number,
+        bonusFromKillRoy1: number,
+        bonusFromLandRankTotalEvoChance: number,
+        bonusFromLandRankEvoChanceFromCurrentRank: number,
+        bonusFromVoting29: number,
+        extra?: {
+            lamp20: number;
+            sushi35: number;
+            cardW7b5Bonus: number;
+            cardW7b5Name?: string;
+            achievementName355?: string;
+            vault78: number;
+            monumentWisdom4: number;
+            grimoire14: number;
+            talent205: number;
+            button5: number;
+            sticker4: number;
+            sticker4Name?: string;
+            exotic0: number;
+            exotic0Name?: string;
+            exotic1: number;
+            exotic1Name?: string;
+            exotic2: number;
+            exotic2Name?: string;
+            exotic3: number;
+            exotic3Name?: string;
+            exoticLevelAdditive: number;
+        },
+    ) => {
+        this.updateNextCropChanceFromInputs({
+            farmingLevel,
+            summoningLevel,
+            bonusFromMarketUpgrade4,
+            bonusFromMarketUpgrade9,
+            bonusFromWinningBonus10,
+            bonusFromAlchemyBubbleCropChapter,
+            bonusFromAlchemyBubbleCropiusMapper,
+            bonusFromVial66,
+            bonusFromMeal62,
+            bonusFromMeal66,
+            bonusFromStampCropEvo,
+            bonusFromStarSign65,
+            bonusFromRiftFarming1,
+            bonusFromAchievement355,
+            achievementName355: extra?.achievementName355 ?? 'World 6 Achievement',
+            bonusFromKillRoy1,
+            landRankBonusTotal: bonusFromLandRankTotalEvoChance,
+            landRankBonusCurrentRank: bonusFromLandRankEvoChanceFromCurrentRank,
+            bonusFromVoting29,
+            lamp20: extra?.lamp20 ?? 0,
+            sushi35: extra?.sushi35 ?? 0,
+            cardW7b5Bonus: extra?.cardW7b5Bonus ?? 0,
+            cardW7b5Name: extra?.cardW7b5Name ?? 'World 7',
+            vault78: extra?.vault78 ?? 0,
+            monumentWisdom4: extra?.monumentWisdom4 ?? 0,
+            grimoire14: extra?.grimoire14 ?? 0,
+            talent205: extra?.talent205 ?? 1,
+            button5: extra?.button5 ?? 0,
+            sticker4: extra?.sticker4 ?? 0,
+            sticker4Name: extra?.sticker4Name ?? 'Farming Sticker',
+            exotic0: extra?.exotic0 ?? 0,
+            exotic0Name: extra?.exotic0Name ?? 'Exotic Market',
+            exotic1: extra?.exotic1 ?? 0,
+            exotic1Name: extra?.exotic1Name ?? 'Exotic Market',
+            exotic2: extra?.exotic2 ?? 0,
+            exotic2Name: extra?.exotic2Name ?? 'Exotic Market',
+            exotic3: extra?.exotic3 ?? 0,
+            exotic3Name: extra?.exotic3Name ?? 'Exotic Market',
+            exoticLevelAdditive: extra?.exoticLevelAdditive ?? 0,
+        });
+    }
+
+    updatePlotNextOGChanceFromInputs = (inputs: FarmingOGFormulaInputs): void => {
+        this.ogInputs = inputs;
+        this.bonusOGChanceFromStarSign67 = inputs.bonusFromStarSign67;
+        this.nextOGChanceAllBonusEffect = this.getOGMultiplierBreakdown(false, false).value;
+    }
+
+    updatePlotNextOGchance = (bonusFromMarketUpgrade11: number, bonusFromPristineCharm11: number, bonusFromStarSign67: number, bonusFromTaskBoard: number, bonusFromAchievement365: number, bonusOGChanceFromLandRankTotal: number, exotic26: number = 0, exotic27: number = 0) => {
+        this.updatePlotNextOGChanceFromInputs({
+            bonusFromMarketUpgrade11,
+            bonusFromPristineCharm11,
+            bonusFromStarSign67,
+            bonusFromTaskBoard,
+            bonusFromAchievement365,
+            achievementName365: 'World 6 Achievement',
+            landRankTotalOg: bonusOGChanceFromLandRankTotal,
+            exotic26,
+            exotic26Name: 'Exotic Market',
+            exotic27,
+            exotic27Name: 'Exotic Market',
+        });
+    }
+
+    updatePlotCropQuantityMultiplyer = (
+        bonusFromMarket5: number,
+        bonusFromLandRankTotal: number,
+        bonusFromLandRankCurrent: number,
+        bonusFromVoting: number,
+        valueGmoBonus: number = 1,
+        cap: number = 1e4,
+        exoticDoublePetal: number = 0,
+    ) => {
+        this.quantityInputs = {
+            bonusFromMarket5,
+            exoticDoublePetal,
+            landRankBonusTotal: bonusFromLandRankTotal,
+            landRankBonusCurrentRank: bonusFromLandRankCurrent,
+            bonusFromVoting29: bonusFromVoting,
+            valueGmoBonus,
+            cap,
+        };
+        this.deterministicQuantityMultiplier = this.getCropQuantityMultiplierBreakdown('deterministic').value;
+        this.minimumQuantityMultiplyer = this.getCropQuantityMultiplierBreakdown('min').value;
+        this.maximumQuantityMultiplyer = this.getCropQuantityMultiplierBreakdown('max').value;
+    }
+
+    getEvolutionMultiplierBreakdown = (starSignEquipped: boolean, silkrodeBonus: boolean): StatBreakdown => {
+        const inputs = this.evolutionInputs;
+        if (!inputs || inputs.farmingLevel < 2) {
+            return createStatBreakdown({
+                id: `farming.plot.${this.index}.evolutionMultiplier`,
+                name: `Plot #${this.index + 1} Evolution Multiplier`,
+                format: 'multiplier',
+                suffix: 'x',
+                pools: [],
+            });
+        }
+
+        return createStatBreakdown({
+            id: `farming.plot.${this.index}.evolutionMultiplier`,
+            name: `Plot #${this.index + 1} Evolution Multiplier`,
+            format: 'multiplier',
+            suffix: 'x',
+            pools: [
+                {
+                    id: 'farming.cropEvolution.base',
+                    label: 'Base',
+                    kind: 'base',
+                    contributors: [
+                        baseContributor('farming.cropEvolution.baseValue', 'Base Multiplier', 1, { sourceDomain: 'farming' }),
+                    ],
+                },
+                {
+                    id: 'farming.cropEvolution.multipliers',
+                    label: 'Evolution Multipliers',
+                    kind: 'multiply',
+                    contributors: buildEvolutionMultiplierContributors(inputs, starSignEquipped, silkrodeBonus, {
+                        plotIndex: this.index,
+                        landRank: this.landRank,
+                    }),
+                },
+            ],
+        });
+    }
+
+    getEvolutionChanceBreakdown = (starSignEquipped: boolean, silkrodeBonus: boolean): StatBreakdown => {
+        const inputs = this.evolutionInputs;
+        if (!inputs || this.farmingLevel < 2 || !this.seed || this.cropIndex == this.seed.data.cropIdMax) {
+            return createStatBreakdown({
+                id: `farming.plot.${this.index}.evolutionChance`,
+                name: `Plot #${this.index + 1} Crop Evolution Chance`,
+                format: 'percent',
+                pools: [],
+            });
+        }
+
+        const seedBaseEvolutionChance = 0.3;
+        const decayBase = this.seed.data.nextCropDecay === 6942e-8 ? 1 / Math.pow(10, 110) : this.seed.data.nextCropDecay;
+        const tierSteps = this.cropIndex - this.seed.data.cropIdMin;
+        const tierDecayFactor = Math.pow(decayBase, tierSteps);
+
+        return createStatBreakdown({
+            id: `farming.plot.${this.index}.evolutionChance`,
+            name: `Plot #${this.index + 1} Crop Evolution Chance`,
+            format: 'percent',
+            pools: [
+                {
+                    id: 'farming.plot.evolution.base',
+                    label: 'Base Multiplier',
+                    kind: 'base',
+                    contributors: [
+                        baseContributor('farming.plot.evolution.baseValue', 'Base', 1, { sourceDomain: 'farming' }),
+                    ],
+                },
+                {
+                    id: 'farming.plot.evolution.multipliers',
+                    label: 'Evolution Multipliers',
+                    kind: 'multiply',
+                    contributors: buildEvolutionMultiplierContributors(inputs, starSignEquipped, silkrodeBonus, {
+                        plotIndex: this.index,
+                        landRank: this.landRank,
+                    }),
+                },
+                {
+                    id: 'farming.plot.evolution.seedDecay',
+                    label: 'Seed Evolution Odds',
+                    kind: 'multiply',
+                    contributors: [
+                        multiplierContributor('farming.plot.evolution.seedBase', `${this.seed.data.name} Seed Base Chance`, seedBaseEvolutionChance, { sourceDomain: 'farming' }),
+                        multiplierContributor('farming.plot.evolution.tierDecay', `Crop Tier Decay (Tier ${tierSteps})`, tierDecayFactor, { sourceDomain: 'farming' }),
+                    ],
+                },
+            ],
+        });
+    }
+
+    getOGMultiplierBreakdown = (starSignEquipped: boolean, silkrodeBonus: boolean): StatBreakdown => {
+        const inputs = this.ogInputs;
+        if (!inputs) {
+            return createStatBreakdown({
+                id: `farming.plot.${this.index}.ogMultiplier`,
+                name: `Plot #${this.index + 1} OG Multiplier`,
+                format: 'multiplier',
+                suffix: 'x',
+                pools: [],
+            });
+        }
+
+        return createStatBreakdown({
+            id: `farming.plot.${this.index}.ogMultiplier`,
+            name: `Plot #${this.index + 1} OG Multiplier`,
+            format: 'multiplier',
+            suffix: 'x',
+            pools: [
+                {
+                    id: 'farming.ogChance.base',
+                    label: 'OG Fertilizer',
+                    kind: 'base',
+                    contributors: [
+                        baseContributor('farming.ogChance.market11', 'OG Fertilizer', Math.max(1, inputs.bonusFromMarketUpgrade11), { sourceDomain: 'farming' }),
+                    ],
+                },
+                {
+                    id: 'farming.ogChance.multipliers',
+                    label: 'Multipliers',
+                    kind: 'multiply',
+                    contributors: buildOGMultiplierContributors(inputs, starSignEquipped, silkrodeBonus),
+                },
+            ],
+        });
+    }
+
+    getNextOGChanceBreakdown = (
+        starSignEquipped: boolean,
+        silkrodeBonus: boolean,
+        currentOGlevel: number = this.OGlevel,
+    ): StatBreakdown => {
+        const inputs = this.ogInputs;
+        if (!inputs) {
+            return createStatBreakdown({
+                id: `farming.plot.${this.index}.ogChance`,
+                name: `Plot #${this.index + 1} Next OG Chance`,
+                format: 'percent',
+                pools: [],
+            });
+        }
+
+        return createStatBreakdown({
+            id: `farming.plot.${this.index}.ogChance`,
+            name: `Plot #${this.index + 1} Next OG Chance`,
+            format: 'percent',
+            pools: [
+                {
+                    id: 'farming.plot.og.decay',
+                    label: 'Overgrowth Level Decay',
+                    kind: 'base',
+                    contributors: [
+                        baseContributor('farming.plot.og.levelDecay', `OG Level ${currentOGlevel} Base Odds`, Math.pow(0.4, currentOGlevel + 1), { sourceDomain: 'farming' }),
+                    ],
+                },
+                {
+                    id: 'farming.plot.og.multipliers',
+                    label: 'Overgrowth Multipliers',
+                    kind: 'multiply',
+                    contributors: [
+                        multiplierContributor('farming.ogChance.market11', 'OG Fertilizer', Math.max(1, inputs.bonusFromMarketUpgrade11), { sourceDomain: 'farming' }),
+                        ...buildOGMultiplierContributors(inputs, starSignEquipped, silkrodeBonus),
+                    ],
+                },
+            ],
+        });
+    }
+
+    getCropQuantityMultiplierBreakdown = (
+        rollMode: 'deterministic' | 'min' | 'max' = 'deterministic',
+    ): StatBreakdown => {
+        const inputs = this.quantityInputs;
+        if (!inputs) {
+            return createStatBreakdown({
+                id: `farming.plot.${this.index}.cropQuantity`,
+                name: `Plot #${this.index + 1} Crop Quantity Multiplier`,
+                format: 'multiplier',
+                suffix: 'x',
+                pools: [],
+            });
+        }
+
+        const totalRollBonus = inputs.bonusFromMarket5 + inputs.exoticDoublePetal;
+        const rollBase = rollMode === 'deterministic'
+            ? 1
+            : Math.max(1, Math.floor(1 + ((rollMode === 'max' ? 0.9999 : 0) + totalRollBonus / 100)));
+        const baseLabel = rollMode === 'deterministic'
+            ? 'Base Multiplier'
+            : rollMode === 'max'
+                ? 'Double Crop Roll (Max)'
+                : 'Double Crop Roll (Min)';
+
+        return createStatBreakdown({
+            id: `farming.plot.${this.index}.cropQuantity`,
+            name: `Plot #${this.index + 1} Crop Quantity Multiplier`,
+            format: 'multiplier',
+            suffix: 'x',
+            max: inputs.cap,
+            pools: [
+                {
+                    id: 'farming.cropQuantity.base',
+                    label: 'Base',
+                    kind: 'base',
+                    contributors: [
+                        baseContributor('farming.cropQuantity.baseValue', baseLabel, rollBase, { sourceDomain: 'farming' }),
+                    ],
+                },
+                {
+                    id: 'farming.cropQuantity.multipliers',
+                    label: 'Quantity Multipliers',
+                    kind: 'multiply',
+                    contributors: [
+                        multiplierContributor('farming.cropQuantity.landRankTotal1', 'Land Rank Harvest Total', 1 + inputs.landRankBonusTotal / 100, { sourceDomain: 'farming' }),
+                        multiplierContributor('farming.cropQuantity.gmo14', 'Value GMO', Math.max(1, inputs.valueGmoBonus), { sourceDomain: 'farming' }),
+                        multiplierContributor(
+                            'farming.cropQuantity.plotRankAndVote',
+                            `Plot #${this.index + 1} Land Rank (Lv ${this.landRank}) & Weekly Ballot`,
+                            1 + (inputs.landRankBonusCurrentRank * this.landRank + inputs.bonusFromVoting29) / 100,
+                            { sourceDomain: 'farming' },
+                        ),
+                    ],
+                },
+                {
+                    id: 'farming.cropQuantity.round',
+                    label: 'Rounding',
+                    kind: 'round',
+                    contributors: [],
+                },
+                {
+                    id: 'farming.cropQuantity.cap',
+                    label: 'Crop Value Cap',
+                    kind: 'clamp',
+                    max: inputs.cap,
+                    transformLabel: 'Crop Value Cap',
+                    contributors: [],
+                },
+            ],
+        });
+    }
+
+    updatePossibleBaseQuantityFromInputs = (inputs: FarmingBaseCropRollInputs): void => {
+        this.baseCropRollInputs = inputs;
+        this.possibleBaseQtyToCollectMin = this.getBaseCropRollBreakdown('min').value;
+        this.possibleBaseQtyToCollectMax = this.getBaseCropRollBreakdown('max').value;
+    }
+
+    getBaseCropRollBreakdown = (bound: 'min' | 'max' = 'min'): StatBreakdown => {
+        const inputs = this.baseCropRollInputs;
+        const boundLabel = bound === 'max' ? 'Maximum' : 'Minimum';
+        if (!inputs) {
+            return createStatBreakdown({
+                id: `farming.plot.${this.index}.baseCropRoll.${bound}`,
+                name: `Plot #${this.index + 1} Base Crop Roll (${boundLabel})`,
+                format: 'number',
+                pools: [],
+            });
+        }
+
+        const baseRoll = bound === 'max' ? 1.9999 : 1;
+        return createStatBreakdown({
+            id: `farming.plot.${this.index}.baseCropRoll.${bound}`,
+            name: `Plot #${this.index + 1} Base Crop Roll (${boundLabel})`,
+            format: 'number',
+            pools: [
+                {
+                    id: 'farming.baseCropRoll.base',
+                    label: 'Base Roll',
+                    kind: 'base',
+                    contributors: [
+                        baseContributor(
+                            'farming.baseCropRoll.baseRoll',
+                            bound === 'max' ? 'Base Crop Roll (Upper Bound)' : 'Base Crop Roll (Lower Bound)',
+                            baseRoll,
+                            { sourceDomain: 'farming' },
+                        ),
+                    ],
+                },
+                {
+                    id: 'farming.baseCropRoll.bonusChance',
+                    label: 'Extra Base Crop Chance',
+                    kind: 'addPercent',
+                    percentMode: 'direct',
+                    contributors: [
+                        percentContributor('farming.baseCropRoll.market1', 'Day Market — Product Doubler', inputs.bonusFromMarketUpgrade1, { sourceDomain: 'farming' }),
+                        percentContributor('farming.baseCropRoll.gemShop139', 'Gem Shop — Insta-Grow / Plot Bonus', 20 * inputs.purchasesFromGemShopBonus139, { sourceDomain: 'gemShop' }),
+                        percentContributor('farming.baseCropRoll.exotic31', inputs.exotic31Name, inputs.exotic31, { sourceDomain: 'farming' }),
+                        percentContributor('farming.baseCropRoll.exotic32', inputs.exotic32Name, inputs.exotic32, { sourceDomain: 'farming' }),
+                        percentContributor('farming.baseCropRoll.exotic33', inputs.exotic33Name, inputs.exotic33, { sourceDomain: 'farming' }),
+                    ],
+                },
+                {
+                    id: 'farming.baseCropRoll.floor',
+                    label: 'Floor',
+                    kind: 'floor',
+                    contributors: [],
+                },
+            ],
+        });
+    }
+
+    getHarvestQuantityBreakdown = (rollMode: 'min' | 'max' = 'min'): StatBreakdown => {
+        const multiplierBreakdown = this.getCropQuantityMultiplierBreakdown(rollMode);
+        const ogMultiplier = Math.max(1, this.getOGmultiplyer());
+        const boundLabel = rollMode === 'max' ? 'Maximum' : 'Minimum';
+        return createStatBreakdown({
+            id: `farming.plot.${this.index}.harvestQuantity.${rollMode}`,
+            name: `Plot #${this.index + 1} Harvest Quantity (${boundLabel})`,
+            format: 'number',
+            pools: [
+                {
+                    id: 'farming.plot.harvest.base',
+                    label: 'Base Harvest',
+                    kind: 'base',
+                    contributors: [
+                        baseContributor('farming.plot.harvest.baseQty', 'Base Crops Ready', this.quantityToCollect, { sourceDomain: 'farming' }),
+                    ],
+                },
+                {
+                    id: 'farming.plot.harvest.og',
+                    label: 'Overgrowth Multiplier',
+                    kind: 'multiply',
+                    contributors: [
+                        multiplierContributor('farming.plot.harvest.ogMult', `Overgrowth (OG Lv ${this.OGlevel})`, ogMultiplier, { sourceDomain: 'farming' }),
+                    ],
+                },
+                {
+                    id: 'farming.plot.harvest.quantityMult',
+                    label: 'Crop Quantity Multiplier',
+                    kind: 'multiply',
+                    subPools: multiplierBreakdown.pools,
+                    contributors: [],
+                },
+            ],
+        });
     }
 
     updatePlotGrowthSinceLastRefresh = () => {
@@ -374,7 +1006,7 @@ export class Plot {
         this.lastRefresh = (time.getTime() / 1000);
 
         let timeLeftToUse = gapFromLastRefresh * this.growthRate;
-        const cycleDuration = this.seed?.getFullCycleGrowthTime() ?? 0;
+        const cycleDuration = this.getFullCycleGrowthTime();
 
         // Nothing to do for empty plots.
         if (cycleDuration == 0) {
@@ -407,16 +1039,11 @@ export class Plot {
     }
 
     getEvolutionChance = (starSignEquipped: boolean, silkrodeBonus: boolean) => {
-        if (this.farmingLevel < 2 || !this.seed || this.index == this.seed.data.cropIdMax) {
-            return 0;
-        } else {
-            const seedBaseEvolutionChance = 0.3; // should be seed.data.nextCropChance but Lava seems to use 0.3 for every seed
-            return this.nextCropChanceAllBonusEffect * this.getNextCropChanceStarSignBonus(starSignEquipped, silkrodeBonus) * (seedBaseEvolutionChance) * Math.pow(this.seed.data.nextCropDecay, (this.cropIndex - this.seed.data.cropIdMin));
-        }
+        return this.getEvolutionChanceBreakdown(starSignEquipped, silkrodeBonus).value;
     }
 
     getPlotNextOGChance = (starSignEquipped: boolean, silkrodeBonus: boolean, currentOGlevel: number = this.OGlevel) => {
-        return Math.pow(0.4, currentOGlevel + 1) * this.nextOGChanceAllBonusEffect * this.getOGChanceStarSignBonus(starSignEquipped, silkrodeBonus);
+        return this.getNextOGChanceBreakdown(starSignEquipped, silkrodeBonus, currentOGlevel).value;
     }
 
     getNextCropChanceStarSignBonus = (starSignEquipped: boolean, silkrodeBonus: boolean) => {
@@ -428,7 +1055,7 @@ export class Plot {
     }
 
     getGrowthStage(): PlotGrowthStage {
-        const cycleTime = this.seed?.getFullCycleGrowthTime() ?? 0;
+        const cycleTime = this.getFullCycleGrowthTime();
 
         switch (true) {
             case this.seed == undefined || this.seed?.index == -1 || cycleTime == 0: return PlotGrowthStage.Empty;
@@ -672,6 +1299,50 @@ export class Farming extends Domain {
     cropDepot: Crop[] = [];
     cropsToCollect: CropQuantity[] = [];
     cropScientist: CropScientist = new CropScientist();
+    growthRateBreakdown: StatBreakdown = createStatBreakdown({
+        id: 'farming.growthRate',
+        name: 'Crop Growth Speed',
+        format: 'multiplier',
+        suffix: 'x',
+        pools: [],
+    });
+    cropEvolutionBreakdown: StatBreakdown = createStatBreakdown({
+        id: 'farming.cropEvolution',
+        name: 'Account Crop Evolution',
+        format: 'multiplier',
+        suffix: 'x',
+        pools: [],
+    });
+    ogChanceBreakdown: StatBreakdown = createStatBreakdown({
+        id: 'farming.ogChance',
+        name: 'Account OG Chance',
+        format: 'multiplier',
+        suffix: 'x',
+        pools: [],
+    });
+    cropQuantityBreakdown: StatBreakdown = createStatBreakdown({
+        id: 'farming.cropQuantity',
+        name: 'Account Crop Value',
+        format: 'multiplier',
+        suffix: 'x',
+        pools: [],
+    });
+    private evolutionFormulaInputs?: FarmingEvolutionFormulaInputs;
+    private ogFormulaInputs?: FarmingOGFormulaInputs;
+    private quantityFormulaInputs?: FarmingQuantityFormulaInputs;
+    magicBeansFromDepotBreakdown: StatBreakdown = createStatBreakdown({
+        id: 'farming.magicBeansFromDepot',
+        name: 'Magic Beans from Trade',
+        format: 'number',
+        pools: [],
+    });
+    stickerOddsMultiplierBreakdown: StatBreakdown = createStatBreakdown({
+        id: 'farming.stickerOddsMultiplier',
+        name: 'Sticker Find Multiplier',
+        format: 'multiplier',
+        suffix: 'x',
+        pools: [],
+    });
 
     canOvergrow: boolean = false;
     canLevelLandRank: boolean = false;
@@ -865,15 +1536,88 @@ export class Farming extends Domain {
         }
     }
 
+    /** Return the global Rank EXP multiplier breakdown, separate from Land Rank Database Soil EXP bonuses. */
+    getLandRankExpBreakdown(): StatBreakdown {
+        const exotic9 = this.getExoticMarketBonusValue(9);
+        const exotic10 = this.getExoticMarketBonusValue(10);
+        return createStatBreakdown({
+            id: 'farming.landRankExp',
+            name: 'Land Rank EXP Multiplier',
+            format: 'multiplier',
+            suffix: 'x',
+            pools: [
+                {
+                    id: 'farming.landRankExp.base',
+                    label: 'Base',
+                    kind: 'base',
+                    contributors: [
+                        baseContributor('farming.landRankExp.baseValue', 'Base Multiplier', 1, { sourceDomain: 'farming' }),
+                    ],
+                },
+                {
+                    id: 'farming.landRankExp.menagerie',
+                    label: 'Menagerie',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('farming.landRankExp.menagerieBonus', 'Menagerie: Land Rank EXP', this.landRankExpMenagerieBonus, { sourceDomain: 'menagerie' }),
+                    ],
+                },
+                {
+                    id: 'farming.landRankExp.talent',
+                    label: 'Talent',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('farming.landRankExp.talentBonus', 'Farming Talent: Land Rank EXP', this.landRankExpTalentBonus, { sourceDomain: 'talents' }),
+                    ],
+                },
+                {
+                    id: 'farming.landRankExp.additive',
+                    label: 'Market & Exotic Additive',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('farming.landRankExp.market7', this.marketUpgrades.find(upgrade => upgrade.index === 7)!.data.name, this.getMarketUpgradeBonusValue(7), { sourceDomain: 'farming' }),
+                        compositeContributor(
+                            'farming.landRankExp.exotic9_10',
+                            'Exotic Market: Land Rank EXP I & II',
+                            'addPercent',
+                            [
+                                percentContributor('farming.landRankExp.exotic9', this.exoticMarketUpgrades.find(upgrade => upgrade.index === 9)!.data.name, exotic9, { sourceDomain: 'farming' }),
+                                percentContributor('farming.landRankExp.exotic10', this.exoticMarketUpgrades.find(upgrade => upgrade.index === 10)!.data.name, exotic10, { sourceDomain: 'farming' }),
+                            ],
+                            items => items[0].currentValue + items[1].currentValue,
+                            { sourceDomain: 'farming' },
+                        ),
+                        percentContributor('farming.landRankExp.exotic11', this.exoticMarketUpgrades.find(upgrade => upgrade.index === 11)!.data.name, this.getExoticMarketBonusValue(11), { sourceDomain: 'farming' }),
+                    ],
+                },
+                {
+                    id: 'farming.landRankExp.exotic12',
+                    label: 'Exotic Multiplier I',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('farming.landRankExp.exotic12Bonus', this.exoticMarketUpgrades.find(upgrade => upgrade.index === 12)!.data.name, this.getExoticMarketBonusValue(12), { sourceDomain: 'farming' }),
+                    ],
+                },
+                {
+                    id: 'farming.landRankExp.exotic13',
+                    label: 'Exotic Multiplier II',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('farming.landRankExp.exotic13Bonus', this.exoticMarketUpgrades.find(upgrade => upgrade.index === 13)!.data.name, this.getExoticMarketBonusValue(13), { sourceDomain: 'farming' }),
+                    ],
+                },
+            ],
+        });
+    }
+
     /** Return the global Rank EXP multiplier, separate from Land Rank Database Soil EXP bonuses. */
     getLandRankExpMultiplier(): number {
-        return (1 + this.landRankExpMenagerieBonus / 100)
-            * (1 + this.landRankExpTalentBonus / 100)
-            * (1 + (this.getMarketUpgradeBonusValue(7)
-                + (this.getExoticMarketBonusValue(9) + this.getExoticMarketBonusValue(10))
-                + this.getExoticMarketBonusValue(11)) / 100)
-            * (1 + this.getExoticMarketBonusValue(12) / 100)
-            * (1 + this.getExoticMarketBonusValue(13) / 100);
+        return this.getLandRankExpBreakdown().value;
     }
 
     updateUnlockedMarketBonuses = () => {
@@ -889,12 +1633,53 @@ export class Farming extends Domain {
     }
 
     updateGrowthRate = (bonusFromVial64: number, bonusFromWinnerBonus2: number) => {
-        const growthRate = Math.max(1, this.getMarketUpgradeBonusValue(10)) * (1 + (this.getMarketUpgradeBonusValue(2) + bonusFromVial64) / 100) * (1 + bonusFromWinnerBonus2 / 100);
+        const gmoSpeed = Math.max(1, this.getMarketUpgradeBonusValue(10));
+        const market2 = this.getMarketUpgradeBonusValue(2);
+        const exotic30 = this.getExoticMarketBonusValue(30);
 
+        this.growthRateBreakdown = createStatBreakdown({
+            id: 'farming.growthRate',
+            name: 'Crop Growth Speed',
+            format: 'multiplier',
+            suffix: 'x',
+            pools: [
+                {
+                    id: 'farming.growthRate.base',
+                    label: 'Speed GMO',
+                    kind: 'base',
+                    contributors: [
+                        baseContributor('farming.growthRate.gmo10', 'Speed GMO', gmoSpeed, { sourceDomain: 'farming' }),
+                    ],
+                },
+                {
+                    id: 'farming.growthRate.additive',
+                    label: 'Additive Bonuses',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    reductionOrder: 'right',
+                    contributors: [
+                        percentContributor('farming.growthRate.market2', this.marketUpgrades.find(upgrade => upgrade.index === 2)!.data.name, market2, { sourceDomain: 'farming' }),
+                        percentContributor('farming.growthRate.vial64', 'Farming Speed Vial', bonusFromVial64, { sourceDomain: 'alchemy' }),
+                        percentContributor('farming.growthRate.exotic30', this.exoticMarketUpgrades[30].data.name, exotic30, { sourceDomain: 'farming' }),
+                    ],
+                },
+                {
+                    id: 'farming.growthRate.summoning',
+                    label: 'Summoning',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('farming.growthRate.win2', 'Summoning Winner Bonus', bonusFromWinnerBonus2, { sourceDomain: 'summoning' }),
+                    ],
+                },
+            ],
+        });
+
+        const growthRate = this.growthRateBreakdown.value;
         this.growthRate = growthRate;
         this.farmPlots.forEach(plot => {
             plot.growthRate = growthRate;
-        })
+        });
     }
 
     updateCropsToCollect = () => {
@@ -918,45 +1703,315 @@ export class Farming extends Domain {
         this.cropsToCollect.sort((collect1, collect2) => { return collect1.crop.index > collect2.crop.index ? 1 : -1 });
     }
 
-    updateBeansFromConvertinCurrentDepot = (emporiumBonus15: number, achievementBonus363: number, vaultBonus85: number) => {
+    updateBeansFromConvertinCurrentDepot = (emporiumBonus15: number, achievementBonus363: number, vaultBonus85: number, achievementName363: string = 'World 6 Achievement: Magic Beans') => {
         let fromCrops = 0;
 
         this.cropDepot.filter(crop => crop.quantityOwned > 0).forEach(crop => {
             fromCrops += crop.quantityOwned * Math.pow(2.5, crop.seed.index) * Math.pow(1.08, crop.index - crop.seed.data.cropIdMin);
         });
 
-        // BeanTradeQTY applies additive bean bonuses before its two separate multiplicative Exotic upgrades.
-        const additiveBonus = 25 * emporiumBonus15 + 5 * achievementBonus363
-            + this.getExoticMarketBonusValue(16) + this.getExoticMarketBonusValue(17) + this.getExoticMarketBonusValue(18)
-            + vaultBonus85;
-        this.magicBeansFromDepot = Math.sqrt(fromCrops)
-            * (1 + this.getMarketUpgradeBonusValue(6) / 100)
-            * (1 + additiveBonus / 100)
-            * (1 + this.getExoticMarketBonusValue(19) / 100)
-            * (1 + this.getExoticMarketBonusValue(20) / 100);
+        // Magic Bean trade value applies additive bonuses before its two separate multiplicative Exotic upgrades.
+        this.magicBeansFromDepotBreakdown = createStatBreakdown({
+            id: 'farming.magicBeansFromDepot',
+            name: 'Magic Beans from Trade',
+            format: 'number',
+            pools: [
+                {
+                    id: 'farming.magicBeansFromDepot.base',
+                    label: 'Crop Depot Base',
+                    kind: 'base',
+                    contributors: [
+                        baseContributor('farming.magicBeansFromDepot.crops', 'Depot Crops Value', Math.sqrt(fromCrops), { sourceDomain: 'farming' }),
+                    ],
+                },
+                {
+                    id: 'farming.magicBeansFromDepot.market6',
+                    label: 'Market Upgrade',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('farming.magicBeansFromDepot.market6Bonus', this.marketUpgrades.find(upgrade => upgrade.index === 6)!.data.name, this.getMarketUpgradeBonusValue(6), { sourceDomain: 'farming' }),
+                    ],
+                },
+                {
+                    id: 'farming.magicBeansFromDepot.additive',
+                    label: 'Additive Bonuses',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('farming.magicBeansFromDepot.emporium15', 'Jade Emporium: Deal Sweetening', 25 * emporiumBonus15, { sourceDomain: 'sneaking' }),
+                        percentContributor('farming.magicBeansFromDepot.achievement363', achievementName363, 5 * achievementBonus363, { sourceDomain: 'achievements' }),
+                        percentContributor('farming.magicBeansFromDepot.exotic16', this.exoticMarketUpgrades.find(upgrade => upgrade.index === 16)!.data.name, this.getExoticMarketBonusValue(16), { sourceDomain: 'farming' }),
+                        percentContributor('farming.magicBeansFromDepot.exotic17', this.exoticMarketUpgrades.find(upgrade => upgrade.index === 17)!.data.name, this.getExoticMarketBonusValue(17), { sourceDomain: 'farming' }),
+                        percentContributor('farming.magicBeansFromDepot.exotic18', this.exoticMarketUpgrades.find(upgrade => upgrade.index === 18)!.data.name, this.getExoticMarketBonusValue(18), { sourceDomain: 'farming' }),
+                        percentContributor('farming.magicBeansFromDepot.vault85', 'Upgrade Vault: Magic Beans', vaultBonus85, { sourceDomain: 'upgradeVault' }),
+                    ],
+                },
+                {
+                    id: 'farming.magicBeansFromDepot.exotic19',
+                    label: 'Exotic Multiplier I',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('farming.magicBeansFromDepot.exotic19Bonus', this.exoticMarketUpgrades.find(upgrade => upgrade.index === 19)!.data.name, this.getExoticMarketBonusValue(19), { sourceDomain: 'farming' }),
+                    ],
+                },
+                {
+                    id: 'farming.magicBeansFromDepot.exotic20',
+                    label: 'Exotic Multiplier II',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('farming.magicBeansFromDepot.exotic20Bonus', this.exoticMarketUpgrades.find(upgrade => upgrade.index === 20)!.data.name, this.getExoticMarketBonusValue(20), { sourceDomain: 'farming' }),
+                    ],
+                },
+            ],
+        });
+        this.magicBeansFromDepot = this.magicBeansFromDepotBreakdown.value;
     }
 
-    updatePlotsOGChance = (bonusFromMarketUpgrade11: number, bonusFromPristineCharm11: number, bonusFromStarSign67: number, bonusFromTaskBoard: number, bonusFromAchievement365: number) => {
-        this.farmPlots.forEach(plot => {
-            plot.updatePlotNextOGchance(bonusFromMarketUpgrade11, bonusFromPristineCharm11, bonusFromStarSign67, bonusFromTaskBoard, bonusFromAchievement365, this.landrankDatabase.getTotalUpgradeBonusForBonus(LandRankBonusType.OGChance));
+    getAccountOGChanceBreakdown = (starSignEquipped: boolean, silkrodeBonus: boolean): StatBreakdown => {
+        const inputs = this.ogFormulaInputs;
+        if (!inputs) {
+            return this.ogChanceBreakdown;
+        }
+        return createStatBreakdown({
+            id: 'farming.ogChance',
+            name: 'Account OG Chance',
+            format: 'multiplier',
+            suffix: 'x',
+            pools: [
+                {
+                    id: 'farming.ogChance.base',
+                    label: 'OG Fertilizer',
+                    kind: 'base',
+                    contributors: [
+                        baseContributor('farming.ogChance.market11', 'OG Fertilizer', Math.max(1, inputs.bonusFromMarketUpgrade11), { sourceDomain: 'farming' }),
+                    ],
+                },
+                {
+                    id: 'farming.ogChance.multipliers',
+                    label: 'Multipliers',
+                    kind: 'multiply',
+                    contributors: buildOGMultiplierContributors(inputs, starSignEquipped, silkrodeBonus),
+                },
+            ],
         });
     }
 
-    updateCropsEvolutionChance = (summoningLevel: number, bonusFromMarketUpgrade4: number, bonusFromMarketUpgrade9: number, bonusFromWinningBonus10: number, bonusFromAlchemyBubbleCropChapter: number, bonusFromAlchemyBubbleCropiusMapper: number, bonusFromVial66: number, bonusFromMeal62: number, bonusFromMeal66: number, bonusFromStampCropEvo: number, bonusFromStarSign65: number, bonusFromRiftFarming1: number, bonusFromAchievement355: number, bonusFromKillRoy1: number, bonusFromVoting29: number) => {
+    getAccountCropEvolutionBreakdown = (starSignEquipped: boolean, silkrodeBonus: boolean): StatBreakdown => {
+        const inputs = this.evolutionFormulaInputs;
+        if (!inputs || inputs.farmingLevel < 2) {
+            return createStatBreakdown({
+                id: 'farming.cropEvolution',
+                name: 'Account Crop Evolution',
+                format: 'multiplier',
+                suffix: 'x',
+                pools: [],
+            });
+        }
+        return createStatBreakdown({
+            id: 'farming.cropEvolution',
+            name: 'Account Crop Evolution',
+            format: 'multiplier',
+            suffix: 'x',
+            pools: [
+                {
+                    id: 'farming.cropEvolution.base',
+                    label: 'Base',
+                    kind: 'base',
+                    contributors: [
+                        baseContributor('farming.cropEvolution.baseValue', 'Base Multiplier', 1, { sourceDomain: 'farming' }),
+                    ],
+                },
+                {
+                    id: 'farming.cropEvolution.multipliers',
+                    label: 'Account-Wide Multipliers (excludes plot Land Rank)',
+                    kind: 'multiply',
+                    contributors: buildEvolutionMultiplierContributors(inputs, starSignEquipped, silkrodeBonus),
+                },
+            ],
+        });
+    }
+
+    getAccountCropQuantityBreakdown = (): StatBreakdown => {
+        const inputs = this.quantityFormulaInputs;
+        if (!inputs) {
+            return this.cropQuantityBreakdown;
+        }
+        return createStatBreakdown({
+            id: 'farming.cropQuantity',
+            name: 'Account Crop Value',
+            format: 'multiplier',
+            suffix: 'x',
+            max: inputs.cap,
+            pools: [
+                {
+                    id: 'farming.cropQuantity.base',
+                    label: 'Base',
+                    kind: 'base',
+                    contributors: [
+                        baseContributor('farming.cropQuantity.baseValue', 'Base Multiplier', 1, { sourceDomain: 'farming' }),
+                    ],
+                },
+                {
+                    id: 'farming.cropQuantity.multipliers',
+                    label: 'Account-Wide Multipliers (excludes plot Land Rank)',
+                    kind: 'multiply',
+                    contributors: [
+                        multiplierContributor('farming.cropQuantity.landRankTotal1', 'Land Rank Harvest Total', 1 + inputs.landRankBonusTotal / 100, { sourceDomain: 'farming' }),
+                        multiplierContributor('farming.cropQuantity.gmo14', 'Value GMO', Math.max(1, inputs.valueGmoBonus), { sourceDomain: 'farming' }),
+                        multiplierContributor('farming.cropQuantity.vote', 'Weekly Ballot (Account-Wide)', 1 + inputs.bonusFromVoting29 / 100, { sourceDomain: 'votes' }),
+                    ],
+                },
+                {
+                    id: 'farming.cropQuantity.round',
+                    label: 'Rounding',
+                    kind: 'round',
+                    contributors: [],
+                },
+                {
+                    id: 'farming.cropQuantity.cap',
+                    label: 'Crop Value Cap',
+                    kind: 'clamp',
+                    max: inputs.cap,
+                    transformLabel: 'Crop Value Cap',
+                    contributors: [],
+                },
+            ],
+        });
+    }
+
+    updatePlotsOGChance = (bonusFromMarketUpgrade11: number, bonusFromPristineCharm11: number, bonusFromStarSign67: number, bonusFromTaskBoard: number, bonusFromAchievement365: number, achievementName365: string = 'World 6 Achievement') => {
+        const landRankTotalOg = this.landrankDatabase.getTotalUpgradeBonusForBonus(LandRankBonusType.OGChance);
+        const exotic26 = this.getExoticMarketBonusValue(26);
+        const exotic27 = this.getExoticMarketBonusValue(27);
+        const inputs: FarmingOGFormulaInputs = {
+            bonusFromMarketUpgrade11,
+            bonusFromPristineCharm11,
+            bonusFromStarSign67,
+            bonusFromTaskBoard,
+            bonusFromAchievement365,
+            achievementName365,
+            landRankTotalOg,
+            exotic26,
+            exotic26Name: this.exoticMarketUpgrades[26].data.name,
+            exotic27,
+            exotic27Name: this.exoticMarketUpgrades[27].data.name,
+        };
+        this.ogFormulaInputs = inputs;
+        this.farmPlots.forEach(plot => {
+            plot.updatePlotNextOGChanceFromInputs(inputs);
+        });
+        this.ogChanceBreakdown = this.getAccountOGChanceBreakdown(this.starSignOGInfinity, false);
+    }
+
+    updateCropsEvolutionChance = (
+        summoningLevel: number,
+        bonusFromMarketUpgrade4: number,
+        bonusFromMarketUpgrade9: number,
+        bonusFromWinningBonus10: number,
+        bonusFromAlchemyBubbleCropChapter: number,
+        bonusFromAlchemyBubbleCropiusMapper: number,
+        bonusFromVial66: number,
+        bonusFromMeal62: number,
+        bonusFromMeal66: number,
+        bonusFromStampCropEvo: number,
+        bonusFromStarSign65: number,
+        bonusFromRiftFarming1: number,
+        bonusFromAchievement355: number,
+        bonusFromKillRoy1: number,
+        bonusFromVoting29: number,
+        extra?: {
+            lamp20: number;
+            sushi35: number;
+            cardW7b5Bonus: number;
+            cardW7b5Name?: string;
+            achievementName355?: string;
+            vault78: number;
+            monumentWisdom4: number;
+            grimoire14: number;
+            talent205: number;
+            button5: number;
+            sticker4: number;
+        },
+    ) => {
         const landRankBonusTotal = this.landrankDatabase.getTotalUpgradeBonusForBonus(LandRankBonusType.NextCropChance);
         const landRankBonusCurrentRank = this.landrankDatabase.getUpgradeBonusByIndex(0);
+        const exotic0 = this.getExoticMarketBonusValue(0);
+        const exotic1 = this.getExoticMarketBonusValue(1);
+        const exotic2 = this.getExoticMarketBonusValue(2);
+        const exotic3 = this.getExoticMarketBonusValue(3);
+        const exoticLevelAdditive = Math.max(0, this.farmingLevel - 50) * this.getExoticMarketBonusValue(4)
+            + (Math.max(0, this.farmingLevel - 100) * this.getExoticMarketBonusValue(5)
+                + (Math.max(0, this.farmingLevel - 150) * this.getExoticMarketBonusValue(6)
+                    + (Math.max(0, this.farmingLevel - 200) * this.getExoticMarketBonusValue(7)
+                        + Math.max(0, this.farmingLevel - 250) * this.getExoticMarketBonusValue(8))));
+
+        const inputs: FarmingEvolutionFormulaInputs = {
+            farmingLevel: this.farmingLevel,
+            summoningLevel,
+            bonusFromMarketUpgrade4,
+            bonusFromMarketUpgrade9,
+            bonusFromWinningBonus10,
+            bonusFromAlchemyBubbleCropChapter,
+            bonusFromAlchemyBubbleCropiusMapper,
+            bonusFromVial66,
+            bonusFromMeal62,
+            bonusFromMeal66,
+            bonusFromStampCropEvo,
+            bonusFromStarSign65,
+            bonusFromRiftFarming1,
+            bonusFromAchievement355,
+            achievementName355: extra?.achievementName355 ?? 'World 6 Achievement',
+            bonusFromKillRoy1,
+            landRankBonusTotal,
+            landRankBonusCurrentRank,
+            bonusFromVoting29,
+            lamp20: extra?.lamp20 ?? 0,
+            sushi35: extra?.sushi35 ?? 0,
+            cardW7b5Bonus: extra?.cardW7b5Bonus ?? 0,
+            cardW7b5Name: extra?.cardW7b5Name ?? 'World 7',
+            vault78: extra?.vault78 ?? 0,
+            monumentWisdom4: extra?.monumentWisdom4 ?? 0,
+            grimoire14: extra?.grimoire14 ?? 0,
+            talent205: extra?.talent205 ?? 1,
+            button5: extra?.button5 ?? 0,
+            sticker4: extra?.sticker4 ?? 0,
+            sticker4Name: this.stickers[4].name,
+            exotic0,
+            exotic0Name: this.exoticMarketUpgrades[0].data.name,
+            exotic1,
+            exotic1Name: this.exoticMarketUpgrades[1].data.name,
+            exotic2,
+            exotic2Name: this.exoticMarketUpgrades[2].data.name,
+            exotic3,
+            exotic3Name: this.exoticMarketUpgrades[3].data.name,
+            exoticLevelAdditive,
+        };
+        this.evolutionFormulaInputs = inputs;
+
         this.farmPlots.forEach(plot => {
-            plot.updateNextCropChance(this.farmingLevel, summoningLevel, bonusFromMarketUpgrade4, bonusFromMarketUpgrade9, bonusFromWinningBonus10, bonusFromAlchemyBubbleCropChapter, bonusFromAlchemyBubbleCropiusMapper, bonusFromVial66, bonusFromMeal62, bonusFromMeal66, bonusFromStampCropEvo, bonusFromStarSign65, bonusFromRiftFarming1, bonusFromAchievement355, bonusFromKillRoy1, landRankBonusTotal, landRankBonusCurrentRank, bonusFromVoting29);
+            plot.updateNextCropChanceFromInputs(inputs);
         });
+
+        this.cropEvolutionBreakdown = this.getAccountCropEvolutionBreakdown(this.starSignEvoInfinity, false);
     }
 
     updatePossibleQuantityToCollect = (bonusFromMarketUpgrade1: number, purchasesFromGemShopBonus139: number) => {
-        const min = Math.floor(1 + (0 + (bonusFromMarketUpgrade1 + 20 * purchasesFromGemShopBonus139) / 100));
-        const max = Math.floor(1 + (0.9999 + (bonusFromMarketUpgrade1 + 20 * purchasesFromGemShopBonus139) / 100));
+        const inputs: FarmingBaseCropRollInputs = {
+            bonusFromMarketUpgrade1,
+            purchasesFromGemShopBonus139,
+            exotic31: this.getExoticMarketBonusValue(31),
+            exotic31Name: this.exoticMarketUpgrades[31].data.name,
+            exotic32: this.getExoticMarketBonusValue(32),
+            exotic32Name: this.exoticMarketUpgrades[32].data.name,
+            exotic33: this.getExoticMarketBonusValue(33),
+            exotic33Name: this.exoticMarketUpgrades[33].data.name,
+        };
 
         this.farmPlots.forEach(plot => {
-            plot.possibleBaseQtyToCollectMin = min;
-            plot.possibleBaseQtyToCollectMax = max;
+            plot.updatePossibleBaseQuantityFromInputs(inputs);
         });
     }
 
@@ -978,9 +2033,32 @@ export class Farming extends Domain {
     updatePlotQuantityMultiplyer = (bonusFromMarketUpgrade5: number, bonusFromVoting29: number) => {
         const landRankBonusTotal = this.landrankDatabase.getTotalUpgradeBonusForBonus(LandRankBonusType.AmountHarvested);
         const landRankBonusCurrentRank = this.landrankDatabase.getUpgradeBonusByIndex(1);
+        const valueGmoBonus = Math.max(1, this.getMarketUpgradeBonusValue(14));
+        const exoticCapBonus = this.getExoticMarketBonusValue(23)
+            + (this.getExoticMarketBonusValue(24) + this.getExoticMarketBonusValue(25));
+        const cap = 1e4 * (1 + exoticCapBonus / 100);
+        const exoticDoublePetal = this.getExoticMarketBonusValue(28) + this.getExoticMarketBonusValue(29);
+        this.quantityFormulaInputs = {
+            bonusFromMarket5: bonusFromMarketUpgrade5,
+            exoticDoublePetal,
+            landRankBonusTotal,
+            landRankBonusCurrentRank,
+            bonusFromVoting29,
+            valueGmoBonus,
+            cap,
+        };
         this.farmPlots.forEach(plot => {
-            plot.updatePlotCropQuantityMultiplyer(bonusFromMarketUpgrade5, landRankBonusTotal, landRankBonusCurrentRank, bonusFromVoting29);
+            plot.updatePlotCropQuantityMultiplyer(
+                bonusFromMarketUpgrade5,
+                landRankBonusTotal,
+                landRankBonusCurrentRank,
+                bonusFromVoting29,
+                valueGmoBonus,
+                cap,
+                exoticDoublePetal,
+            );
         });
+        this.cropQuantityBreakdown = this.getAccountCropQuantityBreakdown();
     }
 
     getCropsWithStockEqualOrGreaterThan = (stockLimit: number): number => {
@@ -1013,7 +2091,7 @@ export class Farming extends Domain {
     }
 
     getExoticMarketBonusValue = (bonusId: number): number => {
-        return this.exoticMarketUpgrades[bonusId]?.getBonus() ?? 0;
+        return this.exoticMarketUpgrades[bonusId].getBonus();
     }
 
     private prepareExoticMarketRotations(weekCount: number): void {
@@ -1075,14 +2153,55 @@ export class Farming extends Domain {
     ): void {
         const resetMultiplier = Math.max(1, Math.pow(2, Math.min(12, this.stickerOddsResetCount))
             + 1500 * Math.max(0, this.stickerOddsResetCount - 11));
-        const oddsMultiplier = resetMultiplier
-            * researchOddsMultiplier
-            * researchUnlockMultiplier
-            * (1 + this.getStickerBonus(5) / 100)
-            * arcadeMultiplier
-            * farmingLevelMultiplier
-            * sushiMultiplier
-            * companionMultiplier;
+        this.stickerOddsMultiplierBreakdown = createStatBreakdown({
+            id: 'farming.stickerOddsMultiplier',
+            name: 'Sticker Find Multiplier',
+            format: 'multiplier',
+            suffix: 'x',
+            pools: [
+                {
+                    id: 'farming.stickerOdds.base',
+                    label: 'Sticker Reset Bonus',
+                    kind: 'base',
+                    contributors: [
+                        baseContributor('farming.stickerOdds.reset', 'Sticker Reset Bonus', resetMultiplier, {
+                            sourceDomain: 'farming',
+                            note: `${this.stickerOddsResetCount} resets`,
+                        }),
+                    ],
+                },
+                {
+                    id: 'farming.stickerOdds.research',
+                    label: 'Research',
+                    kind: 'multiply',
+                    contributors: [
+                        multiplierContributor('farming.stickerOdds.researchOdds', 'Research: Sticker Odds', researchOddsMultiplier, { sourceDomain: 'research' }),
+                        multiplierContributor('farming.stickerOdds.researchUnlock', 'Research: Sticker Unlock', researchUnlockMultiplier, { sourceDomain: 'research' }),
+                    ],
+                },
+                {
+                    id: 'farming.stickerOdds.sticker5',
+                    label: 'Sticker Bonus',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('farming.stickerOdds.sticker5Bonus', this.stickers.find(sticker => sticker.index === 5)!.name, this.getStickerBonus(5), { sourceDomain: 'farming' }),
+                    ],
+                },
+                {
+                    id: 'farming.stickerOdds.multipliers',
+                    label: 'Account Multipliers',
+                    kind: 'multiply',
+                    contributors: [
+                        multiplierContributor('farming.stickerOdds.arcade', 'Arcade: Sticker Odds', arcadeMultiplier, { sourceDomain: 'arcade' }),
+                        multiplierContributor('farming.stickerOdds.farmingLevel', 'Farming Level', farmingLevelMultiplier, { sourceDomain: 'farming' }),
+                        multiplierContributor('farming.stickerOdds.sushi', 'Sushi Station: Sticker Odds', sushiMultiplier, { sourceDomain: 'sushi' }),
+                        multiplierContributor('farming.stickerOdds.companion', 'Companion: Sticker Odds', companionMultiplier, { sourceDomain: 'companions' }),
+                    ],
+                },
+            ],
+        });
+        const oddsMultiplier = this.stickerOddsMultiplierBreakdown.value;
         this.stickers.forEach(sticker => sticker.updateFindInputs(oddsMultiplier, multiplicativeResearchAndArtifact));
     }
 
@@ -1237,7 +2356,7 @@ export const updateFarmingDisplayData = (data: Map<string, any>) => {
     const summoning = data.get("summoning") as Summoning;
     const sneaking = data.get("sneaking") as Sneaking;
     const rift = data.get("rift") as Rift;
-    const timeAway = JSON.parse((data.get("rawData") as { [k: string]: any })["TimeAway"]);
+    const timeAway = data.get("timeAway") as { [k: string]: number };
     const starSigns = data.get("starsigns") as StarSigns;
     const achievements = data.get("achievements") as Achievement[];
     const killroy = data.get("killroy") as KillRoy;
@@ -1248,6 +2367,10 @@ export const updateFarmingDisplayData = (data: Map<string, any>) => {
     const emperor = data.get("emperor") as Emperor;
     const players = data.get("players") as Player[];
     const menagerie = data.get("menagerie") as Menagerie;
+    const hole = data.get("hole") as Hole;
+    const sushi = data.get("sushi") as SushiStation;
+    const cards = data.get("cards") as Card[];
+    const button = data.get("button") as Button;
 
     farming.updateLandRankExpInputs(players, menagerie.getBonusValue(19));
 
@@ -1257,22 +2380,22 @@ export const updateFarmingDisplayData = (data: Map<string, any>) => {
     farming.updateMarketCostDiscount(emperorFarmingDiscount);
 
     // Update Min and Max possible quantity to collect from one fully grown crop 
-    const gemInstagrowPurchase = gemStore.purchases.find(purchase => purchase.no == 139)?.pucrhased ?? 0;
+    const gemInstagrowPurchase = gemStore.purchases.find(purchase => purchase.no == 139)!.pucrhased;
     farming.updatePossibleQuantityToCollect(farming.getMarketUpgradeBonusValue(1), gemInstagrowPurchase);
 
     // Update growth speed for displayng when crops will be ready
     const vialGrowthSpeedBonus = alchemy.getVialBonusForKey("6FarmSpd");
-    const summoningWinnerBonus2 = summoning.summonBonuses.find(bonus => bonus.index == 2)?.getBonus() ?? 0;
+    const summoningWinnerBonus2 = summoning.summonBonuses.find(bonus => bonus.index == 2)!.getBonus();
     farming.updateGrowthRate(vialGrowthSpeedBonus, summoningWinnerBonus2);
 
     // Update Magic beans collected if collecting now
-    const emporiumBonus15 = Number(sneaking.jadeUpgrades.find(upgrade => upgrade.index === 15)?.purchased ?? false);
+    const emporiumBonus15 = Number(sneaking.jadeUpgrades.find(upgrade => upgrade.index === 15)!.purchased);
     const achievementBonus363 = achievements[363].completed ? 1 : 0;
     const upgradeVault = data.get("upgradeVault") as UpgradeVault;
-    farming.updateBeansFromConvertinCurrentDepot(emporiumBonus15, achievementBonus363, upgradeVault.getBonusForId(85));
+    farming.updateBeansFromConvertinCurrentDepot(emporiumBonus15, achievementBonus363, upgradeVault.getBonusForId(85), achievements[363].data.name);
 
     // Update each Crops Evolution chance in plots
-    const summoningWinnerBonus10 = summoning.summonBonuses.find(bonus => bonus.index == 10)?.getBonus() ?? 0;
+    const summoningWinnerBonus10 = summoning.summonBonuses.find(bonus => bonus.index == 10)!.getBonus();
     const bubbleBonusCropChapter = alchemy.getBubbleBonusForKey("W10AllCharz");
     const bubbleBonusCropiusMapper = alchemy.getBubbleBonusForKey("Y6");
     const vialEvolutionChanceBonus = alchemy.getVialBonusForKey("6FarmEvo");
@@ -1284,17 +2407,59 @@ export const updateFarmingDisplayData = (data: Map<string, any>) => {
     const achievementBonus355 = achievements[355].completed ? 5 : 0; // x1.05
     const killroyBonus1 = killroy.farmingNextEvoChanceBonus;
     const votingBonus29 = votes.getCurrentBonus(29);
-    farming.updateCropsEvolutionChance(summoning.summoningLevel, farming.getMarketUpgradeBonusValue(4), farming.getMarketUpgradeBonusValue(9), summoningWinnerBonus10, bubbleBonusCropChapter, bubbleBonusCropiusMapper, vialEvolutionChanceBonus, mealBonusZCropEvo, mealBonusZCropEvoSumm, stampCropEvolutionChance, starSignBonus65, riftBonusCropEvolutionChance, achievementBonus355, killroyBonus1, votingBonus29);
+    const lamp20 = hole.lamp.getBonus(false, 2, 0);
+    const sushi35 = sushi.getBonusFromIndex(35);
+    const cardW7b5 = cards.find(card => card.id === "w7b5")!;
+    const cardW7b5Bonus = 50 * cardW7b5.getLevels();
+    const vault78 = upgradeVault.getBonusForId(78);
+    const monumentWisdom4 = hole.getMonumentBonus("Wisdom", 4);
+    const grimoire14 = grimoire.getUpgradeBonus(14);
+    let talent205 = 1;
+    for (const recipient of players) {
+        talent205 = Math.max(talent205, Talent.getAccountTalentBonus(players, 205, recipient.finalTalentInputs));
+    }
+    const button5 = button.getBonusForIndex(5);
+    const sticker4 = farming.getStickerBonus(4);
+    farming.updateCropsEvolutionChance(
+        summoning.summoningLevel,
+        farming.getMarketUpgradeBonusValue(4),
+        farming.getMarketUpgradeBonusValue(9),
+        summoningWinnerBonus10,
+        bubbleBonusCropChapter,
+        bubbleBonusCropiusMapper,
+        vialEvolutionChanceBonus,
+        mealBonusZCropEvo,
+        mealBonusZCropEvoSumm,
+        stampCropEvolutionChance,
+        starSignBonus65,
+        riftBonusCropEvolutionChance,
+        achievementBonus355,
+        killroyBonus1,
+        votingBonus29,
+        {
+            lamp20,
+            sushi35,
+            cardW7b5Bonus,
+            cardW7b5Name: cardW7b5.displayName,
+            achievementName355: achievements[355].data.name,
+            vault78,
+            monumentWisdom4,
+            grimoire14,
+            talent205,
+            button5,
+            sticker4,
+        },
+    );
     // Update each Crops multiplyer when collecting for each plot
     farming.updatePlotQuantityMultiplyer(farming.getMarketUpgradeBonusValue(5), votingBonus29);
 
     // Update OG chances for all plots
     const marketBonus11 = farming.getMarketUpgradeBonusValue(11);
-    const pristineCharm11 = sneaking.pristineCharms.find(charm => charm.data.itemId == 11);
+    const pristineCharm11 = sneaking.pristineCharms.find(charm => charm.data.itemId == 11)!;
     const starSignBonus67 = starSigns.unlockedStarSigns.find(sign => sign.name == "O.G. Signalais")?.getBonus("OG Chance") ?? 0;
-    const taskBoardOGChanceBonus = (taskBoard.merits.find(merit => merit.index == 44)?.level ?? 0) * 2;
+    const taskBoardOGChanceBonus = taskBoard.merits.find(merit => merit.index == 42)!.level * 2;
     const achievementBonus365 = achievements[365].completed ? 15 : 0; // x1.15;
-    farming.updatePlotsOGChance(marketBonus11, (pristineCharm11 && pristineCharm11.unlocked) ? pristineCharm11.data.x1 : 0, starSignBonus67, taskBoardOGChanceBonus, achievementBonus365);
+    farming.updatePlotsOGChance(marketBonus11, pristineCharm11.unlocked ? pristineCharm11.data.x1 : 0, starSignBonus67, taskBoardOGChanceBonus, achievementBonus365, achievements[365].data.name);
 
     farming.updateCropsToCollect();
 

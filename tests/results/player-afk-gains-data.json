@@ -1,0 +1,69 @@
+{
+  "extractions": {
+    "afk_fighting": {
+      "expression": "idleon.callFunction(\"AFKgainrates\", \"Fighting\")",
+      "result": 102.78941009709453
+    },
+    "afk_mining": {
+      "expression": "idleon.callFunction(\"AFKgainrates\", \"Mining\")",
+      "result": 105.97562544177718
+    },
+    "afk_chopping": {
+      "expression": "idleon.callFunction(\"AFKgainrates\", \"Choppin\")",
+      "result": 104.3362261605558
+    },
+    "afk_fishing": {
+      "expression": "idleon.callFunction(\"AFKgainrates\", \"Fishing\")",
+      "result": 106.24141725327873
+    },
+    "afk_catching": {
+      "expression": "idleon.callFunction(\"AFKgainrates\", \"Catching\")",
+      "result": 103.7477932641439
+    },
+    "afk_cooking": {
+      "expression": "idleon.callFunction(\"AFKgainrates\", \"Cooking\")",
+      "result": 102.56851144204371
+    },
+    "afk_laboratory": {
+      "expression": "idleon.callFunction(\"AFKgainrates\", \"Laboratory\")",
+      "result": 102.20424134943237
+    },
+    "afk_arcane_map_multi": {
+      "expression": "idleon.callFunction(\"ArcaneType\", \"ArcaneMapMulti_bon\", 2, 0)",
+      "result": 0
+    },
+    "afk_talent_calc_650": {
+      "expression": "idleon.callFunction(\"TalentCalc\", 650)",
+      "result": 0.5
+    },
+    "afk_talent_enh_79": {
+      "expression": "idleon.callFunction(\"TalentEnh\", 79)",
+      "result": 0
+    },
+    "afk_trap_mg_bonus_8": {
+      "expression": "idleon.callFunction(\"TrappingStuffs\", \"TrapMGbonus\", 8)",
+      "result": 0
+    },
+    "afk_divinity_major_0": {
+      "expression": "idleon.callFunction(\"Divinity\", \"Bonus_MAJOR\", idleon.getAttr(\"GetPlayersUsernames\").indexOf(idleon.getAttr(\"UserInfo\")[0]), 0)",
+      "result": 1
+    },
+    "afk_divinity_minor_5": {
+      "expression": "idleon.callFunction(\"Divinity\", \"Bonus_Minor\", -1, 5)",
+      "result": 130.5491503693732
+    },
+    "afk_golden_food": {
+      "expression": "idleon.callFunction(\"GoldFoodBonuses\", \"AllAFK\")",
+      "result": 3454.676939336198
+    },
+    "afk_star_sign_fight": {
+      "expression": "(() => { const map = idleon.getDNSM(\"StarSigns\").h; return Object.prototype.hasOwnProperty.call(map, \"FightAFK\") ? Number(map.FightAFK) : 0; })()",
+      "result": 120
+    },
+    "afk_star_sign_skill": {
+      "expression": "(() => { const map = idleon.getDNSM(\"StarSigns\").h; return Object.prototype.hasOwnProperty.call(map, \"SkillAFK\") ? Number(map.SkillAFK) : 0; })()",
+      "result": 70
+    }
+  },
+  "errors": {}
+}

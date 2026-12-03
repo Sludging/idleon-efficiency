@@ -4,6 +4,7 @@ import { Box, Heading, Text } from 'grommet';
 import styled from 'styled-components';
 import { useShallow } from 'zustand/react/shallow';
 import IconImage from '../../../components/base/IconImage';
+import BreakdownDisplay from '../../../components/base/BreakdownDisplay';
 import RoundedShadowBox from '../../../components/base/RoundedShadowBox';
 import { ComponentAndLabel } from '../../../components/base/TextAndLabel';
 import TipDisplay from '../../../components/base/TipDisplay';
@@ -126,36 +127,14 @@ export default function VoteBallotContent() {
         <Heading level="2" size="medium" style={{ fontWeight: 'normal' }}>Vote Ballot</Heading>
         <Box direction="row" gap="medium" wrap>
             <ComponentAndLabel label="Bonus Ballot multiplier" labelSize="small" component={
-                <TipDisplay heading="Bonus Ballot multiplier" maxWidth="620px" size="small" body={
-                    <Box gap="small">
-                        <Box gap="xxsmall">
-                            <Text size="xsmall" weight="bold">Additive bonuses</Text>
-                            {([
-                                ['Crystal Cuttlefish', votes.bonusSources.crystalCuttlefish],
-                                ['Equinox', votes.bonusSources.equinox],
-                                ['Cosmo', votes.bonusSources.cosmo],
-                                ['Summoning Win', votes.bonusSources.summoning],
-                                ['Event Shop — Gilded Vote Button', votes.bonusSources.eventShop7],
-                                ['Event Shop — Royal Vote Button', votes.bonusSources.eventShop16],
-                                ['Mashed Potato', votes.bonusSources.mashedPotato],
-                                ['Palette', votes.bonusSources.palette],
-                                ['Legend Talent', votes.bonusSources.legendTalent],
-                                ['Sushi Tier 51: Masago', votes.bonusSources.sushi],
-                            ] as const).map(([label, value]) => <Text key={label} size="xsmall" style={{ opacity: value === 0 ? 0.6 : 1 }}>
-                                {label}: +{notateNumber(value, 'Smaller')}%
-                            </Text>)}
-                        </Box>
-                        <Box gap="xxsmall">
-                            <Text size="xsmall" weight="bold">Separate multiplier bonuses</Text>
-                            <Text size="xsmall">Poppy: +{notateNumber(votes.multiFromCompanion161, 'Smaller')}%</Text>
-                            <Text size="xsmall">Meritocracy bonus: +{notateNumber(votes.multiFromMeritocraty, 'Smaller')}%</Text>
-                        </Box>
-                    </Box>
-                }>
-                    <Text tabIndex={0} size="medium" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px', cursor: 'help' }}>
-                        {notateNumber(votes.getBonusMultiplier(), 'Smaller')}x
-                    </Text>
-                </TipDisplay>
+                <BreakdownDisplay
+                    breakdown={votes.getBonusMultiplierBreakdown()}
+                    trigger={
+                        <Text size="medium" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px' }}>
+                            {notateNumber(votes.getBonusMultiplier(), 'Smaller')}x
+                        </Text>
+                    }
+                />
             } />
             <ComponentAndLabel label="Meritocracy multiplier" labelSize="small" component={
                 <TipDisplay heading="Meritocracy multiplier" maxWidth="620px" size="small" body={

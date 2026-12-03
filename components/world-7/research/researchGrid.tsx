@@ -2,10 +2,11 @@ import { Box, Button, CheckBox, Grid, Select, Text, TextInput } from "grommet";
 import { useState } from "react";
 import type { ResearchGrid, ResearchGridBonus } from "../../../data/domain/world-7/research";
 import { commaNotation, notateNumber } from "../../../data/utility";
+import BreakdownDisplay from "../../base/BreakdownDisplay";
 import IconImage from "../../base/IconImage";
 import TextAndLabel, { ComponentAndLabel } from "../../base/TextAndLabel";
 import TipDisplay from "../../base/TipDisplay";
-import ResearchSources, { ResearchSourceValue, useResearchTooltipScroll } from "./researchSources";
+import { useResearchTooltipScroll } from "./researchSources";
 
 const amount = (value: number) => notateNumber(value, "Smaller");
 const yesNo = (value: boolean) => value ? "Yes" : "No";
@@ -153,15 +154,34 @@ export default function ResearchGridDisplay({ research }: { research: ResearchGr
     const changed = query !== "" || state !== "All" || !showMaxed;
     return <Box as="section" id="research-grid" gap="small" aria-label="Grid">
         <Box direction="row" wrap gap="medium" align="end" data-research-points>
-            <ResearchSourceValue label="Points" value={`${points.available < 0 ? "-" : ""}${commaNotation(Math.abs(points.available))}/${commaNotation(points.earned)} available`}>
-                <Box flex={false} gap="small">
-                    <ResearchSources entries={points.contributors} unit="Point" />
-                    <Text size="small">Each purchased level costs 1 Point.</Text>
-                    <Text size="small">{commaNotation(points.milestone.pointsPerTenLevelBlock)} Points per ten-level block; {commaNotation(points.milestone.reachedTenLevelBlocks)} blocks reached.</Text>
-                    <Text size="small">{points.milestone.explanation}</Text>
-                </Box>
-            </ResearchSourceValue>
-            <TextAndLabel label="Shared Grid factor" text={`×${amount(research.getGridBonusAllmulti())}`} textSize="small" labelSize="xsmall" />
+            <ComponentAndLabel
+                label="Points"
+                labelSize="xsmall"
+                component={
+                    <BreakdownDisplay
+                        breakdown={points.earnedBreakdown}
+                        trigger={
+                            <Text size="small" data-research-source-value="Points" style={{ textDecoration: "underline dotted", textUnderlineOffset: "4px" }}>
+                                {`${points.available < 0 ? "-" : ""}${commaNotation(Math.abs(points.available))}/${commaNotation(points.earned)} available`}
+                            </Text>
+                        }
+                    />
+                }
+            />
+            <ComponentAndLabel
+                label="Shared Grid factor"
+                labelSize="xsmall"
+                component={
+                    <BreakdownDisplay
+                        breakdown={research.allBonusMultiplierBreakdown}
+                        trigger={
+                            <Text size="small" style={{ textDecoration: "underline dotted", textUnderlineOffset: "4px" }}>
+                                {`×${amount(research.getGridBonusAllmulti())}`}
+                            </Text>
+                        }
+                    />
+                }
+            />
         </Box>
         <Box direction="row" wrap gap="small" align="center">
             <Box width="medium">

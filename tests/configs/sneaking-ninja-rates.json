@@ -1,0 +1,146 @@
+{
+  "description": "Compare Sneaking ninja Stealth, Jade per action, Sneaking EXP per action, and direct parameter inputs.",
+  "target": "Sneaking Ninja Rates",
+  "extractions": [
+    {
+      "label": "sneaking_ninja_rates",
+      "expression": "idleon.getAttr(\"GetPlayersUsernames\").map((name, index) => ({ playerIndex: index, name, stealth: idleon.callFunction(\"Ninja\", \"Stealth\", index, 0), jadeGain: idleon.callFunction(\"Ninja\", \"coin\", index, 0), sneakingExp: idleon.callFunction(\"Ninja\", \"xp\", index, 0) }))",
+      "description": "Stealth, Jade per action, and Sneaking EXP per action for every ninja"
+    },
+    {
+      "label": "sneaking_monument_wisdom_2",
+      "expression": "idleon.callFunction(\"Holes\", \"MonumentROGbonuses\", 2, 2)",
+      "description": "Hole Wisdom Monument Jade gain bonus"
+    },
+    {
+      "label": "sneaking_upgrade_8",
+      "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 8, 0)",
+      "description": "Currency Conduit Jade gain upgrade bonus"
+    },
+    {
+      "label": "sneaking_upgrade_28",
+      "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 28, 0)",
+      "description": "Sneaking Jade upgrade 28 bonus"
+    },
+    {
+      "label": "sneaking_upgrade_2",
+      "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 2, 0)",
+      "description": "Sneaking EXP upgrade 2 bonus"
+    },
+    {
+      "label": "sneaking_upgrade_19",
+      "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 19, 0)",
+      "description": "Sneaking EXP upgrade 19 bonus"
+    },
+    {
+      "label": "sneaking_killroy_2",
+      "expression": "idleon.callFunction(\"RandomEvent\", \"KillroyBonuses\", 2, 0)",
+      "description": "Killroy Jade gain bonus"
+    },
+    {
+      "label": "sneaking_vial_jade",
+      "expression": "Number(idleon.getDNSM(\"AlchVials\").h[\"6Jade\"] || 0)",
+      "description": "Alchemy Jade gain vial bonus"
+    },
+    {
+      "label": "sneaking_vial_exp",
+      "expression": "Number(idleon.getDNSM(\"AlchVials\").h[\"6SneakEXP\"] || 0)",
+      "description": "Alchemy Sneaking EXP vial bonus"
+    },
+    {
+      "label": "sneaking_meal_jade",
+      "expression": "idleon.callFunction(\"MealBonus\", \"zJade\")",
+      "description": "Cooking meal Jade gain bonus"
+    },
+    {
+      "label": "sneaking_meal_exp",
+      "expression": "idleon.callFunction(\"MealBonus\", \"zSneakExp\")",
+      "description": "Cooking meal Sneaking EXP bonus"
+    },
+    {
+      "label": "sneaking_stamp_jade",
+      "expression": "idleon.callFunction(\"StampBonusOfTypeX\", \"JadeCoin\")",
+      "description": "Jade Coin stamp bonus"
+    },
+    {
+      "label": "sneaking_stamp_exp",
+      "expression": "idleon.callFunction(\"StampBonusOfTypeX\", \"SneakExp\")",
+      "description": "Sneaking EXP stamp bonus"
+    },
+    {
+      "label": "sneaking_crop_scientist_2",
+      "expression": "idleon.callFunction(\"FarmingStuffs\", \"CropSCbonus\", 2, 0)",
+      "description": "Farming Crop Scientist Jade gain bonus"
+    },
+    {
+      "label": "sneaking_summoning_win_1",
+      "expression": "idleon.callFunction(\"Summoning\", \"WinBonus\", 1, 0)",
+      "description": "Summoning winner Jade gain bonus"
+    },
+    {
+      "label": "sneaking_summoning_win_6",
+      "expression": "idleon.callFunction(\"Summoning\", \"WinBonus\", 6, 0)",
+      "description": "Summoning winner Sneaking EXP bonus"
+    },
+    {
+      "label": "sneaking_msa_7",
+      "expression": "idleon.callFunction(\"GamingStatType\", \"MSA_Bonus\", 7, 0)",
+      "description": "Worship Totalizer Jade gain bonus"
+    },
+    {
+      "label": "sneaking_arcade_35",
+      "expression": "idleon.callFunction(\"ArcadeBonus\", 35)",
+      "description": "Arcade Shop Jade gain bonus"
+    },
+    {
+      "label": "sneaking_arcade_52",
+      "expression": "idleon.callFunction(\"ArcadeBonus\", 52)",
+      "description": "Arcade Shop Sneaking EXP bonus"
+    },
+    {
+      "label": "sneaking_vault_81",
+      "expression": "idleon.callFunction(\"Summoning\", \"VaultUpgBonus\", 81, 0)",
+      "description": "Upgrade Vault Jade gain bonus"
+    },
+    {
+      "label": "sneaking_vault_82",
+      "expression": "idleon.callFunction(\"Summoning\", \"VaultUpgBonus\", 82, 0)",
+      "description": "Upgrade Vault Sneaking EXP bonus"
+    },
+    {
+      "label": "sneaking_compass_41",
+      "expression": "idleon.callFunction(\"Windwalker\", \"CompassBonus\", 41, 0)",
+      "description": "Windwalker Compass Jade gain bonus"
+    },
+    {
+      "label": "sneaking_compass_49",
+      "expression": "idleon.callFunction(\"Windwalker\", \"CompassBonus\", 49, 0)",
+      "description": "Windwalker Compass Sneaking EXP bonus"
+    },
+    {
+      "label": "sneaking_gemstone_1",
+      "expression": "idleon.callFunction(\"Ninja\", \"GemstoneBonus\", 1, 0)",
+      "description": "Sneaking Gemstone 1 Jade gain bonus"
+    },
+    {
+      "label": "sneaking_gemstone_4",
+      "expression": "idleon.callFunction(\"Ninja\", \"GemstoneBonus\", 4, 0)",
+      "description": "Sneaking Gemstone 4 Sneaking EXP bonus"
+    },
+    {
+      "label": "sneaking_meritocracy_6",
+      "expression": "idleon.callFunction(\"Summoning2\", \"MeritocBonusz\", 6, 0)",
+      "description": "Meritocracy Jade gain bonus"
+    },
+    {
+      "label": "sneaking_exotic_58",
+      "expression": "idleon.callFunction(\"FarmingStuffs\", \"ExoticBonusQTY\", 58, 0)",
+      "description": "Exotic Market Jade gain bonus"
+    },
+    {
+      "label": "sneaking_all_skill_xp_multi",
+      "expression": "idleon.callFunction(\"SkillStats\", \"AllSkillxpMULTI\")",
+      "description": "Account-wide all skill EXP multiplier"
+    }
+  ]
+}

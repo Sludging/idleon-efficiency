@@ -16,15 +16,15 @@ import {
 import { useState, useContext, useMemo } from 'react';
 
 import { Activity, Player, SkillData } from '../../data/domain/player';
-import { getClassExperienceMultiplier } from '../../data/domain/player-experience';
-import { getMaximumDamage } from '../../data/domain/player-damage';
+import type { AfkActivity } from '../../data/domain/player-afk-gains';
 import type { GoldenFood } from '../../data/domain/golden-food';
 import { SkillsIndex } from "../../data/domain/SkillsIndex";
 import { ClassIndex } from '../../data/domain/talents';
 import { Capacity, playerInventoryBagMapping } from '../../data/domain/capacity';
-import { Alchemy, Bubble } from "../../data/domain/world-2/alchemy/alchemy";
+import { Bubble } from "../../data/domain/world-2/alchemy/alchemy";
 import { Shrine } from '../../data/domain/world-3/construction/shrines';
 import { PlayerStatues } from '../../data/domain/world-1/statues';
+import { Printer } from '../../data/domain/world-3/construction/printer';
 
 import { commaNotation, getCoinsArray, nFormatter, notateNumber } from '../../data/utility';
 import CoinsDisplay from '../../components/coinsDisplay';
@@ -40,7 +40,7 @@ import { TimeUp } from '../../components/base/TimeDisplay';
 import { Worship } from '../../data/domain/world-3/worship';
 import ObolsInfo from '../../components/account/task-board/obolsInfo';
 import TextAndLabel, { ComponentAndLabel } from '../../components/base/TextAndLabel';
-import { Skilling } from '../../data/domain/skilling';
+import { Skilling, type SkillingSkill } from '../../data/domain/skilling';
 import { MapInfo } from '../../data/domain/maps';
 import { EnemyInfo } from '../../data/domain/enemies';
 import BreakdownDisplay from '../../components/base/BreakdownDisplay';
@@ -99,15 +99,45 @@ interface SkillProps {
 
 function nth(n: number) { return `${n}${["st", "nd", "rd"][((n + 90) % 100 - 10) % 10 - 1] || "th"}` }
 
+const EFFICIENCY_SKILLS = new Set<SkillsIndex>([
+    SkillsIndex.Mining,
+    SkillsIndex.Chopping,
+    SkillsIndex.Fishing,
+    SkillsIndex.Catching,
+    SkillsIndex.Worship,
+]);
+
+const SKILL_AFK_ACTIVITY: Partial<Record<SkillsIndex, AfkActivity>> = {
+    [SkillsIndex.Mining]: 'Mining',
+    [SkillsIndex.Chopping]: 'Chopping',
+    [SkillsIndex.Fishing]: 'Fishing',
+    [SkillsIndex.Catching]: 'Catching',
+    [SkillsIndex.Cooking]: 'Cooking',
+    [SkillsIndex.Intellect]: 'Laboratory',
+};
+
 function ShowSkills(props: SkillProps) {
     const size = useContext(ResponsiveContext)
+    const { theData } = useAppDataStore(useShallow(
+        (state) => ({ theData: state.data.getData(), lastUpdated: state.lastUpdated })
+    ));
+    const skilling = theData.get("skilling") as Skilling;
     const ccdMax = useMemo(() => {
         return props.player.talents.find(talent => talent.skillIndex == 41)?.getBonus() ?? 0
     }, [props])
 
+    const allSkillEfficiencyBreakdown = skilling.getAllEfficienciesBreakdown(props.player);
+
     return (
         <Box pad={{ left: "large", top: "medium" }} gap="medium">
-            <Text size='medium'>Skills</Text>
+            <Box direction="row" justify="between" align="center" wrap gap="small">
+                <Text size='medium'>Skills</Text>
+                <BreakdownDisplay
+                    breakdown={allSkillEfficiencyBreakdown}
+                    labelSize="xsmall"
+                    textSize="small"
+                />
+            </Box>
             <Grid
                 columns={['minmax(0, 1fr)', 'minmax(0, 1fr)', 'minmax(0, 1fr)', 'minmax(0, 1fr)']}
                 gap={{ column: 'small', row: 'medium' }}
@@ -123,6 +153,13 @@ function ShowSkills(props: SkillProps) {
                 {
                     Array.from(props.skillsMap).map(([skillIndex, skill]) => {
                         const skillRank = props.skillsRank.get(skillIndex);
+                        const efficiencyBreakdown = EFFICIENCY_SKILLS.has(skillIndex)
+                            ? skilling.getSkillEfficiencyBreakdown(props.player.playerID, skillIndex as SkillingSkill)
+                            : undefined;
+                        const afkActivity = SKILL_AFK_ACTIVITY[skillIndex];
+                        const afkBreakdown = afkActivity
+                            ? props.player.stats.getAfkGainsBreakdown(afkActivity)
+                            : undefined;
                         return (
                             <Box key={`skill_${skillIndex}`} gridArea={SkillsIndex[skillIndex].toLowerCase()} style={{ minWidth: 0 }}>
                                 <Box direction="row" align="center" gap="small" border={{ color: 'grey-1' }} pad="small" fill="horizontal" style={{ minWidth: 0 }}>
@@ -151,6 +188,38 @@ function ShowSkills(props: SkillProps) {
                                             <Text size="xsmall">{nFormatter(skill.currentXP)}</Text>
                                             <Text size="xsmall">{nFormatter(skill.xpReq)}</Text>
                                         </Box>
+                                        {(efficiencyBreakdown || afkBreakdown) && (
+                                            <Box direction="row" justify="between" gap="xsmall" wrap>
+                                                {efficiencyBreakdown && (
+                                                    <BreakdownDisplay
+                                                        breakdown={efficiencyBreakdown}
+                                                        trigger={
+                                                            <Text
+                                                                size="xsmall"
+                                                                color="accent-2"
+                                                                style={{ textDecoration: 'underline dotted', textUnderlineOffset: '3px' }}
+                                                            >
+                                                                Efficiency: {notateNumber(efficiencyBreakdown.value)}
+                                                            </Text>
+                                                        }
+                                                    />
+                                                )}
+                                                {afkBreakdown && (
+                                                    <BreakdownDisplay
+                                                        breakdown={afkBreakdown}
+                                                        trigger={
+                                                            <Text
+                                                                size="xsmall"
+                                                                color="accent-2"
+                                                                style={{ textDecoration: 'underline dotted', textUnderlineOffset: '3px' }}
+                                                            >
+                                                                AFK: {notateNumber(afkBreakdown.value, "Smaller")}%
+                                                            </Text>
+                                                        }
+                                                    />
+                                                )}
+                                            </Box>
+                                        )}
                                     </Box>
                                 </Box>
                             </Box>)
@@ -203,6 +272,9 @@ function MiscStats({ player, activeBubbles }: { player: Player, activeBubbles: B
 
     const alerts = theData.get("alerts") as Alerts;
     const worship = theData.get("worship") as Worship;
+    const printer = theData.get("printer") as Printer;
+    const sampleRateBreakdown = printer.getSampleRateBreakdown(player.playerID);
+    const playerWorshipRecord = worship.playerData[player.playerID];
     const playerCoins = useMemo(() => getCoinsArray(player.money), [player]);
     const activeShrines = useMemo(() => {
         const shrines = theData.get("shrines") as Shrine[];
@@ -314,25 +386,79 @@ function MiscStats({ player, activeBubbles }: { player: Player, activeBubbles: B
                     <Box role="region" aria-label="Persistent stats" gap="small" margin={{ top: "small" }}>
                         <Text>Persistent stats</Text>
                         <Grid columns={["minmax(0, 1fr)", "minmax(0, 1fr)"]} gap="small">
-                            <TextAndLabel label="STR" text={commaNotation(player.stats.strength)} textSize="small" />
-                            <TextAndLabel label="AGI" text={commaNotation(player.stats.agility)} textSize="small" />
-                            <TextAndLabel label="WIS" text={commaNotation(player.stats.wisdom)} textSize="small" />
-                            <TextAndLabel label="LUK" text={commaNotation(player.stats.luck)} textSize="small" />
-                            <TextAndLabel label="Defence" text={notateNumber(player.stats.defence)} textSize="small" />
-                            <TextAndLabel label="Accuracy" text={notateNumber(player.stats.accuracy)} textSize="small" />
-                            <TextAndLabel
-                                label="Movement speed"
-                                text={`${commaNotation(player.stats.movementSpeed * 100)}%`}
+                            <BreakdownDisplay
+                                breakdown={player.stats.strengthBreakdown}
                                 textSize="small"
+                                formatDisplayValue={b => commaNotation(b.value)}
                             />
-                            <TextAndLabel label="Weapon power" text={notateNumber(player.stats.weaponPower)} textSize="small" />
+                            <BreakdownDisplay
+                                breakdown={player.stats.agilityBreakdown}
+                                textSize="small"
+                                formatDisplayValue={b => commaNotation(b.value)}
+                            />
+                            <BreakdownDisplay
+                                breakdown={player.stats.wisdomBreakdown}
+                                textSize="small"
+                                formatDisplayValue={b => commaNotation(b.value)}
+                            />
+                            <BreakdownDisplay
+                                breakdown={player.stats.luckBreakdown}
+                                textSize="small"
+                                formatDisplayValue={b => commaNotation(b.value)}
+                            />
+                            <BreakdownDisplay
+                                breakdown={player.stats.defenceBreakdown}
+                                textSize="small"
+                                formatDisplayValue={b => notateNumber(b.value)}
+                            />
+                            <BreakdownDisplay
+                                breakdown={player.stats.accuracyBreakdown}
+                                textSize="small"
+                                formatDisplayValue={b => notateNumber(b.value)}
+                            />
+                            <BreakdownDisplay
+                                breakdown={player.stats.movementSpeedBreakdown}
+                                textSize="small"
+                                formatDisplayValue={b => `${commaNotation(b.value * 100)}%`}
+                            />
+                            <BreakdownDisplay
+                                breakdown={player.stats.weaponPowerBreakdown}
+                                textSize="small"
+                                formatDisplayValue={b => notateNumber(b.value)}
+                            />
+                            <BreakdownDisplay
+                                breakdown={player.health.maxHPBreakdown}
+                                textSize="small"
+                                formatDisplayValue={b => notateNumber(b.value)}
+                            />
+                            <BreakdownDisplay
+                                breakdown={player.health.maxMPBreakdown}
+                                textSize="small"
+                                formatDisplayValue={b => notateNumber(b.value)}
+                            />
                             <BreakdownDisplay breakdown={player.stats.dropRateBreakdown} textSize="small" />
-                            <TextAndLabel
-                                label="Class EXP"
-                                text={`${notateNumber(getClassExperienceMultiplier(theData, player), "MultiplierInfo").replace("#", "")}x`}
+                            <BreakdownDisplay breakdown={player.stats.classExpBreakdown} textSize="small" />
+                            <BreakdownDisplay
+                                breakdown={player.stats.maxDamageBreakdown}
+                                textSize="small"
+                                formatDisplayValue={b => notateNumber(b.value)}
+                            />
+                            <BreakdownDisplay
+                                breakdown={player.stats.getAfkGainsBreakdown('Fighting')}
                                 textSize="small"
                             />
-                            <TextAndLabel label="Maximum damage" text={notateNumber(getMaximumDamage(theData, player))} textSize="small" />
+                            <BreakdownDisplay
+                                breakdown={player.stats.baseMultikillBreakdown}
+                                textSize="small"
+                            />
+                            <BreakdownDisplay
+                                breakdown={player.stats.multikillPerTierBreakdown}
+                                textSize="small"
+                            />
+                            <BreakdownDisplay
+                                breakdown={sampleRateBreakdown}
+                                textSize="small"
+                            />
                         </Grid>
                     </Box>
                     <BreakdownDisplay breakdown={player.crystalChance} />
@@ -340,10 +466,20 @@ function MiscStats({ player, activeBubbles }: { player: Player, activeBubbles: B
                     <BreakdownDisplay breakdown={player.monsterCash} />
                     <BreakdownDisplay breakdown={player.buildSpeed} />
                     {playerWorshipInfo.maxCharge > 0 &&
-                        <Box>
-                            <Text size="small">Charge Rate = {Math.round(playerWorshipInfo.chargeRate * 24)}% / day</Text>
+                        <Box gap="xxsmall">
+                            <Box direction="row" gap="xsmall" align="center" wrap>
+                                <Text size="small">Charge Rate =</Text>
+                                <BreakdownDisplay
+                                    breakdown={playerWorshipRecord.chargeRateBreakdown}
+                                    trigger={
+                                        <Text size="small" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px' }}>
+                                            {Math.round(playerWorshipInfo.chargeRate * 24)}% / day
+                                        </Text>
+                                    }
+                                />
+                            </Box>
                             <Text size="small">Current Charge = </Text>
-                            <Box direction="row" gap="small">
+                            <Box direction="row" gap="small" align="center">
                                 <Stack>
                                     <Meter
                                         size="small"
@@ -362,7 +498,14 @@ function MiscStats({ player, activeBubbles }: { player: Player, activeBubbles: B
                                         <Text size="small">{playerWorshipInfo.estimatedCharge.toString()} ({(playerWorshipInfo.estimatedCharge / playerWorshipInfo.maxCharge * 100).toPrecision(3)}%)</Text>
                                     </Box>
                                 </Stack>
-                                <Text>{playerWorshipInfo.maxCharge}</Text>
+                                <BreakdownDisplay
+                                    breakdown={playerWorshipRecord.maxChargeBreakdown}
+                                    trigger={
+                                        <Text size="small" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px' }}>
+                                            {playerWorshipInfo.maxCharge}
+                                        </Text>
+                                    }
+                                />
                             </Box>
                         </Box>
                     }
@@ -666,7 +809,17 @@ function EquipmentDisplay({ player }: { player: Player }) {
                     </Grid>
                 </Box>
                 <Box gap="small">
-                    <Text size='medium'>Food</Text>
+                    <Box direction="row" align="baseline" justify="between" gap="small">
+                        <Text size='medium'>Food</Text>
+                        <BreakdownDisplay
+                            breakdown={goldenFood.getEffectivityBreakdown(player)}
+                            trigger={
+                                <Text size="xsmall" color="accent-2" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '3px' }}>
+                                    Golden Food: {notateNumber(goldFoodMulti, "MultiplierInfo").replace("#", "")}x
+                                </Text>
+                            }
+                        />
+                    </Box>
                     <Grid columns={{ count: 2, size: "50px" }} key={`player_${player.playerID}_food`}>
                         {
                             player.gear.food.slice(0, 8).map((equip, index) => (
@@ -700,7 +853,16 @@ function StatuesDisplay({ playerStatues, player }: { playerStatues: PlayerStatue
                                 </Box>
                                 <Text alignSelf="center">Level: {statue.level}</Text>
                                 <Text alignSelf="center">/</Text>
-                                <Text alignSelf="center">{statue.getBonusText(player)}</Text>
+                                <Box alignSelf="center">
+                                    <BreakdownDisplay
+                                        breakdown={statue.getBonusBreakdown(player)}
+                                        trigger={
+                                            <Text style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px' }}>
+                                                {statue.getBonusText(player)}
+                                            </Text>
+                                        }
+                                    />
+                                </Box>
                             </Box>
                         )
                     }) : <></>
@@ -758,18 +920,34 @@ function AnvilDisplay({ player }: { player: Player }) {
                 }
                 <Text size="small">Allocated points: {commaNotation(playerAnvil.allocatedPoints)}/{commaNotation(playerAnvil.totalPoints)}</Text>
                 <Box direction="row">
-                    <Box margin={{ right: 'small' }} border={{ side: 'right', color: 'grey-1', size: '2px' }}>
-                        <TextAndLabel
+                    <Box margin={{ right: 'small' }} pad={{ right: 'small' }} border={{ side: 'right', color: 'grey-1', size: '2px' }}>
+                        <ComponentAndLabel
                             label="XP"
-                            text={`${nFormatter(playerAnvil.anvilXP, "Big")}% (${playerAnvil.xpPoints})`}
-                            margin={{ right: 'small' }}
+                            component={
+                                <BreakdownDisplay
+                                    breakdown={playerAnvil.smithingExpBreakdown}
+                                    trigger={
+                                        <Text size="small" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px' }}>
+                                            {`${nFormatter(playerAnvil.anvilXP, "Big")}% (${playerAnvil.xpPoints})`}
+                                        </Text>
+                                    }
+                                />
+                            }
                         />
                     </Box>
-                    <Box margin={{ right: 'small' }} border={{ side: 'right', color: 'grey-1', size: '2px' }}>
-                        <TextAndLabel
+                    <Box margin={{ right: 'small' }} pad={{ right: 'small' }} border={{ side: 'right', color: 'grey-1', size: '2px' }}>
+                        <ComponentAndLabel
                             label="Speed"
-                            text={`${nFormatter(playerAnvil.anvilSpeed)} work/hour (${playerAnvil.speedPoints})`}
-                            margin={{ right: 'small' }}
+                            component={
+                                <BreakdownDisplay
+                                    breakdown={playerAnvil.anvilSpeedBreakdown}
+                                    trigger={
+                                        <Text size="small" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px' }}>
+                                            {`${nFormatter(playerAnvil.anvilSpeed)} work/hour (${playerAnvil.speedPoints})`}
+                                        </Text>
+                                    }
+                                />
+                            }
                         />
                     </Box>
                     <TextAndLabel
@@ -807,13 +985,28 @@ function CarryCapacityDisplay({ player }: { player: Player }) {
 
     return (
         <Box pad="medium" gap="small">
-            <Text size='medium'>Carry Capacity</Text>
+            <Box direction="row" justify="between" align="baseline" wrap gap="small">
+                <Text size='medium'>Carry Capacity</Text>
+                <BreakdownDisplay breakdown={playerCapacity.allCapBonusBreakdown} textSize="small" />
+            </Box>
             <Grid columns={size == "small" ? "1" : "1/2"}>
                 {
                     playerCapacity.bags.map((bag, index) => (
                         <Box direction="row" key={index} gap="medium" pad="small" align="center" justify="between" width={{ max: '300px' }}>
                             <IconImage data={bag.getImageData()} scale={1.3} />
-                            <TextAndLabel label="Per Slot" text={Intl.NumberFormat().format(bag.maxCarry)} />
+                            <ComponentAndLabel
+                                label="Per Slot"
+                                component={
+                                    <BreakdownDisplay
+                                        breakdown={bag.capacityBreakdown}
+                                        trigger={
+                                            <Text size="small" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px' }}>
+                                                {commaNotation(bag.maxCarry)}
+                                            </Text>
+                                        }
+                                    />
+                                }
+                            />
                             <TextAndLabel label="Full Inventory" text={nFormatter(bag.maxCarry * playerCapacity.totalInventorySlots)} />
                         </Box>
                     ))

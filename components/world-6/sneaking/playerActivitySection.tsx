@@ -1,4 +1,5 @@
 import { Box, Stack, Text } from "grommet";
+import BreakdownDisplay from "../../base/BreakdownDisplay";
 import DataRow from "../../base/DataRow";
 import IconImage from "../../base/IconImage";
 import { SneakingActivity, SneakingFloor, SneakingItem, SneakingPlayer } from "../../../data/domain/world-6/sneaking";
@@ -120,10 +121,21 @@ export const PlayerActivitySection = ({ sneakingPlayers, players, floors, select
                             { key: "floor", kind: "text", label: "Floor", value: String(player.floor + 1) },
                             {
                                 key: "detection",
-                                kind: "text",
-                                label: "Detection",
-                                value: `${detectionPercent.toFixed(detectionPercent < 1 ? 4 : 2)}%`,
-                                tooltip: `This is the chance that this ninja gets noticed while acting. Stealth: ${notateNumber(player.stealth, 'Big')}. Higher Stealth makes this ninja harder to notice. Shared bonuses use the best values available across your account. In-game values can differ with the character you play.`
+                                kind: "content",
+                                label: "Detection & Stealth",
+                                content: (
+                                    <Box gap="xxsmall">
+                                        <Text size="small">{detectionPercent.toFixed(detectionPercent < 1 ? 4 : 2)}%</Text>
+                                        <BreakdownDisplay
+                                            breakdown={player.stealthBreakdown}
+                                            trigger={
+                                                <Text size="xsmall" color="accent-2" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '3px' }}>
+                                                    Stealth: {notateNumber(player.stealth, 'Big')}
+                                                </Text>
+                                            }
+                                        />
+                                    </Box>
+                                ),
                             },
                             {
                                 key: "equipment",
@@ -138,6 +150,26 @@ export const PlayerActivitySection = ({ sneakingPlayers, players, floors, select
                                     </Box>
                                 )
                             }
+                        ]}
+                        details={[
+                            {
+                                key: "rates",
+                                label: "Rates",
+                                content: (
+                                    <Box direction="row" gap="medium" wrap>
+                                        <BreakdownDisplay
+                                            breakdown={player.jadeGainBreakdown}
+                                            textSize="xsmall"
+                                            labelSize="xsmall"
+                                        />
+                                        <BreakdownDisplay
+                                            breakdown={player.sneakingExpBreakdown}
+                                            textSize="xsmall"
+                                            labelSize="xsmall"
+                                        />
+                                    </Box>
+                                ),
+                            },
                         ]}
                     />
                 );

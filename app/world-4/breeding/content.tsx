@@ -8,6 +8,7 @@ import {
 } from 'grommet'
 import { useContext, useState } from 'react';
 import IconImage from '../../../components/base/IconImage';
+import BreakdownDisplay from '../../../components/base/BreakdownDisplay';
 import ContentTabs from '../../../components/base/ContentTabs';
 import { TerritoryDisplay } from '../../../components/world-4/breeding/territory';
 import { PetUpgradeDisplay } from '../../../components/world-4/breeding/upgrades';
@@ -55,7 +56,19 @@ function EggDisplay() {
                     }
                 </Box>
                 <ComponentAndLabel label="Next Egg In" component={<TimeDown addSeconds={breeding.totalEggTime - breeding.timeTillEgg} />} />
-                <ComponentAndLabel label="Time per egg" component={<StaticTime fromSeconds={breeding.totalEggTime} />} />
+                <ComponentAndLabel
+                    label="Time per egg"
+                    component={
+                        <BreakdownDisplay
+                            breakdown={breeding.eggIncubationSpeedBreakdown}
+                            trigger={
+                                <Box style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px' }}>
+                                    <StaticTime fromSeconds={breeding.totalEggTime} />
+                                </Box>
+                            }
+                        />
+                    }
+                />
                 {
                     breeding.getStatRange().map((stat, index) => (
                         <TextAndLabel label={index == 0 ? "Min Stat" : "Max Stat"} text={nFormatter(stat)} key={index} />
@@ -68,6 +81,9 @@ function EggDisplay() {
                         <IconImage data={{ location: 'PetDeadCell', height: 25, width: 25 }} />
                     </Box>
                 } />
+                <BreakdownDisplay breakdown={breeding.shinySpeedBreakdown} textSize="small" />
+                <BreakdownDisplay breakdown={breeding.breedabilitySpeedBreakdown} textSize="small" />
+                <BreakdownDisplay breakdown={breeding.petDamageBreakdown} textSize="small" />
 
             </Box>
         </Box>

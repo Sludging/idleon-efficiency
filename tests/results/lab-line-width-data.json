@@ -1,0 +1,81 @@
+{
+  "extractions": {
+    "lab_player_line_widths": {
+      "expression": "idleon.getAttr(\"GetPlayersUsernames\").map((name, index) => ({ playerIndex: index, name, lineWidth: idleon.callFunction(\"Labb\", \"Dist\", \"Player\", index, 0) }))",
+      "result": [
+        {
+          "playerIndex": 0,
+          "name": "Sludgadin",
+          "lineWidth": 14505
+        },
+        {
+          "playerIndex": 1,
+          "name": "Sludgev2",
+          "lineWidth": 15649
+        },
+        {
+          "playerIndex": 2,
+          "name": "Sludgev3",
+          "lineWidth": 14919
+        },
+        {
+          "playerIndex": 3,
+          "name": "Sludgev4",
+          "lineWidth": 14702
+        },
+        {
+          "playerIndex": 4,
+          "name": "Sludgev5",
+          "lineWidth": 15452
+        },
+        {
+          "playerIndex": 5,
+          "name": "Sludgev6",
+          "lineWidth": 14544
+        },
+        {
+          "playerIndex": 6,
+          "name": "SludgeMan",
+          "lineWidth": 14892
+        },
+        {
+          "playerIndex": 7,
+          "name": "Sludgev8",
+          "lineWidth": 17361
+        },
+        {
+          "playerIndex": 8,
+          "name": "Sludgev9",
+          "lineWidth": 16218
+        },
+        {
+          "playerIndex": 9,
+          "name": "Sludgev10",
+          "lineWidth": 14880
+        },
+        {
+          "playerIndex": 10,
+          "name": "Sludgev11",
+          "lineWidth": 14810
+        }
+      ]
+    },
+    "lab_meal_px_line": {
+      "expression": "idleon.callFunction(\"MealBonus\", \"PxLine\")",
+      "result": 478
+    },
+    "lab_meal_line_pct": {
+      "expression": "idleon.callFunction(\"MealBonus\", \"LinePct\")",
+      "result": 835.738877344
+    },
+    "lab_shiny_19": {
+      "expression": "idleon.callFunction(\"Breeding\", \"ShinyBonusS\", \"Nah\", 19, -1)",
+      "result": 1
+    },
+    "lab_jewel_16": {
+      "expression": "idleon.callFunction(\"MainframeBonus\", 116)",
+      "result": 25.6
+    }
+  },
+  "errors": {}
+}

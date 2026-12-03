@@ -24,13 +24,20 @@ import type { ResearchGrid } from "../../world-7/research";
 import type { Spelunking } from "../../world-7/spelunking";
 import type { SushiStation } from "../../world-7/sushi";
 import type { Menagerie } from "../../menagerie";
+import {
+    baseContributor,
+    createStatBreakdown,
+    multiplierContributor,
+    percentContributor,
+    type StatBreakdown,
+} from "../../base/statBreakdown";
 
-/** Native Sailing BoatArtiMulti: artifact-find chance for the selected boat and character. */
-export const getBoatArtifactFindMultiplier = (
+/** Builds the verified Sailing boat artifact-find multiplier breakdown. */
+export const buildBoatArtifactFindBreakdown = (
     data: Map<string, any>,
     boatIndex: number,
     player: Player,
-): number => {
+): StatBreakdown => {
     const sailing = data.get('sailing') as Sailing;
     const boat = sailing.boats.find(candidate => candidate.index === boatIndex)!;
     const account = data.get('account') as Account;
@@ -67,49 +74,96 @@ export const getBoatArtifactFindMultiplier = (
         }
     }
 
-    const additiveBonus = sailing.artifacts[3].getBonus()
-        + (boat.captain?.traits.find(trait => trait.traitIndex === 3)?.currentBonus ?? 0)
-        + (breeding.shinyBonuses.find(bonus => bonus.data.index === 21)?.getBonus() ?? 0)
-        + account.getFractalIslandArtifactBonus() * 20
-        + (bribes.find(bribe => bribe.bribeIndex === 34)?.getBonus() ?? 0)
-        + 25 * Math.min(30, tierSixCaptainCount)
-        + (arcade.bonuses.find(bonus => bonus.index === 32)?.getBonus() ?? 0)
-        + (arcade.bonuses.find(bonus => bonus.index === 66)?.getBonus() ?? 0)
-        + hole.getSchematicBonus(55, 0)
-        + (stickerIsMultiplicative ? 0 : stickerBonus)
-        + research.getBonusForId(109)
-        + vault.getBonusForId(63);
-
     const artifactFindStarSign = player.starSigns.find(sign => sign.name === 'Artifosho')
         ?.getBonus('Artifact Find Chance') ?? 0;
     const companion154 = getCompanionActiveBonus(companions, 154);
     const companion154LevelTwo = Number(isCompanionLevelTwo(companions, 154));
-    const pristineCharm2 = sneaking.pristineCharms.find(charm => charm.data.itemId === 2);
+    const companion154Obj = companions.find(c => c.id === 154)!;
+    const companion43Obj = companions.find(c => c.id === 43)!;
+    const companion56Obj = companions.find(c => c.id === 56)!;
+    const pristineCharm2 = sneaking.pristineCharms.find(charm => charm.data.itemId === 2)!;
+    const spelunkSuperbit = gaming.isSuperbitPurchased(26);
+    const totalDiscoveries = spelunking.getTotalDiscoveries();
 
-    return Math.max(1,
-        (1 + additiveBonus / 100)
-        * (1 + artifactFindStarSign / 100)
-        * (1 + (stickerIsMultiplicative ? stickerBonus : 0) / 100)
-        * sailing.getNightmarinerArtifactFindMultiplier()
-        * Math.max(1, Math.min(2, 1 + 2 * companion154) + companion154LevelTwo)
-        * Math.max(1, killroy.artifactFindChanceBonus)
-        * (1 + button.getBonusForIndex(3) / 100)
-        * (1 + research.getBonusForId(106) / 100)
-        * (1 + alchemy.getVialBonusForKey('6turtle') / 100)
-        * Math.max(1, Math.pow(1.5, Number(eventShop.isBonusOwned(48))))
-        * (1 + sushi.getBonusFromIndex(7) / 100)
-        * (1 + summoning.getSummoningWinnerBonusFromIndex(3) / 100)
-        * (1 + jellyOperator.getObstructionBonus(19) / 100)
-        * boat.daveyJonesBonus
-        * (1 + lab.bonuses[14].getBonus() / 100)
-        * (1 + tome.getEpilogueBonus(3) / 100)
-        * (1 + (pristineCharm2?.unlocked ? pristineCharm2.data.x1 : 0) / 100)
-        * (1 + votes.getCurrentBonus(20) / 100)
-        * (1 + getCompanionActiveBonus(companions, 43))
-        * Math.max(1, getCompanionActiveBonus(companions, 56) / 5)
-        * (1 + hole.getMonumentBonus('Justice', 2) / 100)
-        * (1 + farming.getExoticMarketBonusValue(45) / 100)
-        * (1 + gaming.getPaletteBonus(5) / 100)
-        * Math.max(1, Math.pow(1.02, spelunking.getTotalDiscoveries()) * Number(gaming.isSuperbitPurchased(26)))
-    );
+    return createStatBreakdown({
+        id: `sailing.boat.${boatIndex}.artifactFind`,
+        name: 'Artifact Find Chance Multiplier',
+        format: 'multiplier',
+        suffix: 'x',
+        pools: [
+            {
+                id: 'sailing.arti.base',
+                label: 'Base',
+                kind: 'base',
+                contributors: [baseContributor('sailing.arti.base1', 'Base', 1, { maxed: true })],
+            },
+            {
+                id: 'sailing.arti.additive',
+                label: 'Additive Bonuses',
+                kind: 'addPercent',
+                percentMode: 'factor',
+                contributors: [
+                    percentContributor('sailing.arti.artifact3', `Sailing Artifact — ${sailing.artifacts[3].data.name}`, sailing.artifacts[3].getBonus(), { sourceDomain: 'sailing' }),
+                    percentContributor('sailing.arti.captainTrait', 'Boat Captain — Artifact Find Trait', boat.captain?.traits.find(trait => trait.traitIndex === 3)?.currentBonus ?? 0, { sourceDomain: 'sailing' }),
+                    percentContributor('sailing.arti.shiny21', 'Breeding Shiny Pet — Artifact Find', breeding.shinyBonuses.find(bonus => bonus.data.index === 21)!.getBonus(), { sourceDomain: 'breeding' }),
+                    percentContributor('sailing.arti.fractal', 'Fractal Island — Artifact Find', account.getFractalIslandArtifactBonus() * 20, { sourceDomain: 'islandExpeditions' }),
+                    percentContributor('sailing.arti.bribe34', 'Bribe — Artifact Find', bribes.find(bribe => bribe.bribeIndex === 34)!.getBonus(), { sourceDomain: 'bribes' }),
+                    percentContributor('sailing.arti.enderCaptains', 'Sailing — Ender Captains', 25 * Math.min(30, tierSixCaptainCount), { sourceDomain: 'sailing', cap: 750, note: `${tierSixCaptainCount} Ender Captains` }),
+                    percentContributor('sailing.arti.arcade32', 'Arcade — Artifact Find I', arcade.bonuses.find(bonus => bonus.index === 32)!.getBonus(), { sourceDomain: 'arcade' }),
+                    percentContributor('sailing.arti.arcade66', 'Arcade — Artifact Find II', arcade.bonuses.find(bonus => bonus.index === 66)!.getBonus(), { sourceDomain: 'arcade' }),
+                    percentContributor('sailing.arti.schematic55', `Hole Schematic — ${hole.schematics[55].data.name}`, hole.getSchematicBonus(55, 0), { sourceDomain: 'hole' }),
+                    percentContributor('sailing.arti.stickerAdd', 'Farming Sticker — Artifact Find (Additive)', stickerIsMultiplicative ? 0 : stickerBonus, { sourceDomain: 'farming' }),
+                    percentContributor('sailing.arti.research109', 'Research Grid — Artifact Find (Additive)', research.getBonusForId(109), { sourceDomain: 'research' }),
+                    percentContributor('sailing.arti.vault63', 'Upgrade Vault — Artifact Find', vault.getBonusForId(63), { sourceDomain: 'upgradeVault' }),
+                ],
+            },
+            {
+                id: 'sailing.arti.multipliers',
+                label: 'Multipliers',
+                kind: 'multiply',
+                contributors: [
+                    multiplierContributor('sailing.arti.starSign', 'Star Sign — Artifosho', 1 + artifactFindStarSign / 100, { sourceDomain: 'starSigns', note: `Character: ${player.playerName}` }),
+                    multiplierContributor('sailing.arti.stickerMulti', 'Farming Sticker — Artifact Find (Multiplicative)', 1 + (stickerIsMultiplicative ? stickerBonus : 0) / 100, { sourceDomain: 'farming' }),
+                    multiplierContributor('sailing.arti.nightmariner', 'Menagerie — Nightmariner Artifact Find', sailing.getNightmarinerArtifactFindMultiplier(), { sourceDomain: 'menagerie' }),
+                    multiplierContributor('sailing.arti.companion154', `Companion — ${companion154Obj.name}`, Math.max(1, Math.min(2, 1 + 2 * companion154) + companion154LevelTwo), { sourceDomain: 'companions' }),
+                    multiplierContributor('sailing.arti.killroy', 'Killroy — Artifact Find', Math.max(1, killroy.artifactFindChanceBonus), { sourceDomain: 'killroy' }),
+                    multiplierContributor('sailing.arti.button3', 'The Button — Artifact Find', 1 + button.getBonusForIndex(3) / 100, { sourceDomain: 'button' }),
+                    multiplierContributor('sailing.arti.research106', 'Research Grid — Artifact Find Multi', 1 + research.getBonusForId(106) / 100, { sourceDomain: 'research' }),
+                    multiplierContributor('sailing.arti.vial', 'Alchemy Vial — Artifact Find', 1 + alchemy.getVialBonusForKey('6turtle') / 100, { sourceDomain: 'alchemy' }),
+                    multiplierContributor('sailing.arti.eventShop48', 'Event Shop — Artifact Find', Math.max(1, Math.pow(1.5, Number(eventShop.isBonusOwned(48)))), { sourceDomain: 'eventShop' }),
+                    multiplierContributor('sailing.arti.sushi7', 'Sushi Station — Artifact Find', 1 + sushi.getBonusFromIndex(7) / 100, { sourceDomain: 'sushi' }),
+                    multiplierContributor('sailing.arti.summoning3', 'Summoning — Artifact Find', 1 + summoning.getSummoningWinnerBonusFromIndex(3) / 100, { sourceDomain: 'summoning' }),
+                    multiplierContributor('sailing.arti.jelly19', `Jelly Operator — ${jellyOperator.obstructions[19].data.name}`, 1 + jellyOperator.getObstructionBonus(19) / 100, { sourceDomain: 'jellyOperator' }),
+                    multiplierContributor('sailing.arti.daveyJones', 'Sailing — Davey Jones & Legend Talent', boat.daveyJonesBonus, { sourceDomain: 'sailing' }),
+                    multiplierContributor('sailing.arti.lab14', 'Lab — Artifact Find Mainframe', 1 + lab.bonuses[14].getBonus() / 100, { sourceDomain: 'lab' }),
+                    multiplierContributor('sailing.arti.tomeEpilogue3', 'Tome Epilogue — Artifact Find', 1 + tome.getEpilogueBonus(3) / 100, { sourceDomain: 'tome' }),
+                    multiplierContributor('sailing.arti.pristine2', `Sneaking Pristine Charm — ${pristineCharm2.data.name}`, 1 + (pristineCharm2.unlocked ? pristineCharm2.data.x1 : 0) / 100, { sourceDomain: 'sneaking' }),
+                    multiplierContributor('sailing.arti.votes20', 'Weekly Ballot — Artifact Find', 1 + votes.getCurrentBonus(20) / 100, { sourceDomain: 'votes' }),
+                    multiplierContributor('sailing.arti.companion43', `Companion — ${companion43Obj.name}`, 1 + getCompanionActiveBonus(companions, 43), { sourceDomain: 'companions' }),
+                    multiplierContributor('sailing.arti.companion56', `Companion — ${companion56Obj.name}`, Math.max(1, getCompanionActiveBonus(companions, 56) / 5), { sourceDomain: 'companions' }),
+                    multiplierContributor('sailing.arti.justice2', 'Hole — Justice Monument', 1 + hole.getMonumentBonus('Justice', 2) / 100, { sourceDomain: 'hole' }),
+                    multiplierContributor('sailing.arti.exotic45', 'Farming Exotic Market — Artifact Find', 1 + farming.getExoticMarketBonusValue(45) / 100, { sourceDomain: 'farming' }),
+                    multiplierContributor('sailing.arti.palette5', 'Gaming Palette — Artifact Find', 1 + gaming.getPaletteBonus(5) / 100, { sourceDomain: 'gaming' }),
+                    multiplierContributor(
+                        'sailing.arti.spelunkingSuperbit',
+                        'Spelunking Discoveries (Gaming Superbit)',
+                        Math.max(1, Math.pow(1.02, totalDiscoveries) * Number(spelunkSuperbit)),
+                        {
+                            sourceDomain: 'spelunking',
+                            note: `${totalDiscoveries} discoveries`,
+                            gate: spelunkSuperbit ? undefined : 'Requires Gaming Superbit',
+                        },
+                    ),
+                ],
+            },
+            { id: 'sailing.arti.floor', label: 'Floor', kind: 'clamp', min: 1, contributors: [] },
+        ],
+    });
 };
+
+/** Calculates the boat artifact-find chance multiplier for the selected boat and character. */
+export const getBoatArtifactFindMultiplier = (
+    data: Map<string, any>,
+    boatIndex: number,
+    player: Player,
+): number => buildBoatArtifactFindBreakdown(data, boatIndex, player).value;

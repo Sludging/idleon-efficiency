@@ -1,4 +1,12 @@
 import { Domain, type RawData } from './base/domain';
+import {
+    baseContributor,
+    compositeContributor,
+    createStatBreakdown,
+    percentContributor,
+    sumContributors,
+    type StatBreakdown,
+} from './base/statBreakdown';
 import type { Item } from './items';
 import type { Player } from './player';
 import type { Sneaking } from './world-6/sneaking';
@@ -51,6 +59,7 @@ interface GoldenFoodCharacterInputs {
 
 export interface GoldenFoodResults {
     effectivity: number;
+    effectivityBreakdown: StatBreakdown;
     alchemyEffectivity: number;
     deathBringer: number;
     alchemyDeathBringer: number;
@@ -65,6 +74,7 @@ export interface GoldenFoodResults {
     baseDamage: number;
     damageMultiplier: number;
     classExperiencePercent: number;
+    allAfkPercent: number;
 }
 
 export class GoldenFood extends Domain {
@@ -88,6 +98,10 @@ export class GoldenFood extends Domain {
 
     getEffectivity(player: Player): number {
         return this.getResults(player).effectivity;
+    }
+
+    getEffectivityBreakdown(player: Player): StatBreakdown {
+        return this.getResults(player).effectivityBreakdown;
     }
 
     // MinEff samples golden food before its Alchemy effectiveness bubble exists.
@@ -152,21 +166,133 @@ export class GoldenFood extends Domain {
         return this.getResults(player).classExperiencePercent;
     }
 
+    getAllAfkPercent(player: Player): number {
+        return this.getResults(player).allAfkPercent;
+    }
+
+    private buildEffectivityBreakdown(account: GoldenFoodAccountInputs, character: GoldenFoodCharacterInputs,
+        talent99: number, alchemy: number, deathBringer: number): StatBreakdown {
+        const cardsAndLateBonuses = compositeContributor(
+            'goldenFood.group.cardsAndLate',
+            'Cards & Late Bonuses',
+            'addPercent',
+            [
+                percentContributor('goldenFood.cropFallCard', 'Crop Fall Card', Math.min(4 * account.cropFallCardLevel, 50), { sourceDomain: 'cards', cap: 50 }),
+                percentContributor('goldenFood.anniversaryCard', 'Anniversary Card', Math.min(5 * account.anniversaryCardLevel, 50), { sourceDomain: 'cards', cap: 50 }),
+                compositeContributor(
+                    'goldenFood.group.lateAdd',
+                    'Companions, Vault & Jelly',
+                    'addPercent',
+                    [
+                        percentContributor('goldenFood.companion155', 'Companion Bonus', account.companion155, { sourceDomain: 'companions' }),
+                        percentContributor('goldenFood.companion174Add', 'Companion Effectiveness Bonus', 1e4 * account.companion174, { sourceDomain: 'companions' }),
+                        compositeContributor(
+                            'goldenFood.group.vaultJelly',
+                            'Vault & Jelly',
+                            'addPercent',
+                            [
+                                percentContributor('goldenFood.vault', 'Upgrade Vault', account.vault, { sourceDomain: 'upgradeVault' }),
+                                compositeContributor(
+                                    'goldenFood.group.jelly',
+                                    'Jelly Operator',
+                                    'addPercent',
+                                    [
+                                        percentContributor('goldenFood.jelly10', 'Jelly Operator Bonus I', account.jelly10, { sourceDomain: 'jellyOperator' }),
+                                        percentContributor('goldenFood.jelly51', 'Jelly Operator Bonus II', account.jelly51, { sourceDomain: 'jellyOperator' }),
+                                    ],
+                                    sumContributors,
+                                    { transparent: true },
+                                ),
+                            ],
+                            sumContributors,
+                            { transparent: true },
+                        ),
+                    ],
+                    sumContributors,
+                    { transparent: true },
+                ),
+            ],
+            sumContributors,
+            { transparent: true },
+        );
+
+        const accountBonuses = compositeContributor(
+            'goldenFood.group.account',
+            'Account Bonuses',
+            'addPercent',
+            [
+                percentContributor('goldenFood.achieve380', 'World 6 Achievement I', 2 * account.achievement380, { sourceDomain: 'achievements', cap: 2 }),
+                percentContributor('goldenFood.achieve383', 'World 6 Achievement II', 3 * account.achievement383, { sourceDomain: 'achievements', cap: 3 }),
+                compositeContributor(
+                    'goldenFood.group.voteToLate',
+                    'Ballot, Death Bringer, Legend & Late',
+                    'addPercent',
+                    [
+                        percentContributor('goldenFood.vote', 'Weekly Ballot', account.vote, { sourceDomain: 'votes' }),
+                        percentContributor('goldenFood.deathBringer', 'Death Bringer Talent', deathBringer, { sourceDomain: 'talents' }),
+                        percentContributor('goldenFood.companion48', 'Companion Bonus', account.companion48, { sourceDomain: 'companions' }),
+                        percentContributor('goldenFood.legend', 'Legend Talent', account.legend, { sourceDomain: 'legendTalents' }),
+                        cardsAndLateBonuses,
+                    ],
+                    (components) => sumContributors(components, 'right'),
+                    { transparent: true },
+                ),
+            ],
+            sumContributors,
+            { transparent: true },
+        );
+
+        return createStatBreakdown({
+            id: 'player.goldenFoodEffectivity',
+            name: 'Golden Food Multiplier',
+            format: 'multiplier',
+            suffix: 'x',
+            pools: [
+                {
+                    id: 'goldenFood.base',
+                    label: 'Base',
+                    kind: 'base',
+                    contributors: [
+                        baseContributor('goldenFood.shamanFamily', 'Shaman Family Base', Math.max(character.family, 1), { sourceDomain: 'family' }),
+                    ],
+                },
+                {
+                    id: 'goldenFood.additive',
+                    label: 'Additive Bonuses',
+                    kind: 'addPercent',
+                    percentMode: 'direct',
+                    reductionOrder: 'right',
+                    contributors: [
+                        percentContributor('goldenFood.equipment', 'Equipment & Obols', character.equipment, { sourceDomain: 'equipment' }),
+                        percentContributor('goldenFood.talent99', 'Golden Food Talent', talent99, { sourceDomain: 'talents' }),
+                        percentContributor('goldenFood.stamp', 'Golden Food Stamps', account.stamp, { sourceDomain: 'stamps' }),
+                        percentContributor('goldenFood.achieve37', 'World 1 Achievement', account.achievement37, { sourceDomain: 'achievements' }),
+                        percentContributor('goldenFood.alchemy', 'Alchemy Bubble', alchemy, { sourceDomain: 'alchemy' }),
+                        percentContributor('goldenFood.sigil', 'Alchemy Sigil', account.sigil, { sourceDomain: 'sigils' }),
+                        percentContributor('goldenFood.meal', 'Cooking Meal', account.meal, { sourceDomain: 'cooking' }),
+                        percentContributor('goldenFood.starSign', 'Beanbie Major Star Sign', character.starSign, { sourceDomain: 'starSigns' }),
+                        percentContributor('goldenFood.bribe', 'Bribe', account.bribe, { sourceDomain: 'bribes' }),
+                        percentContributor('goldenFood.pristineCharm', 'Pristine Charm', account.pristineCharm, { sourceDomain: 'sneaking' }),
+                        accountBonuses,
+                    ],
+                },
+                {
+                    id: 'goldenFood.secretSetMulti',
+                    label: 'Secret Set & Companion Multiplier',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('goldenFood.secretSet', 'Secret Equipment Set', character.secretSetPercent, { sourceDomain: 'equipmentSets' }),
+                        percentContributor('goldenFood.companion174Multi', 'Companion Set Multiplier', 50 * account.companion174, { sourceDomain: 'companions' }),
+                    ],
+                },
+            ],
+        });
+    }
+
     private calculateEffectivity(account: GoldenFoodAccountInputs, character: GoldenFoodCharacterInputs,
         talent99: number, alchemy: number, deathBringer: number): number {
-        const cardsAndLateBonuses = Math.min(4 * account.cropFallCardLevel, 50)
-            + Math.min(5 * account.anniversaryCardLevel, 50)
-            + (account.companion155 + 1e4 * account.companion174
-                + (account.vault + (account.jelly10 + account.jelly51)));
-        const accountBonuses = 2 * account.achievement380 + 3 * account.achievement383
-            + (account.vote + (deathBringer + (account.companion48 + (account.legend + cardsAndLateBonuses))));
-        const additiveBonus = character.equipment + (talent99 + (account.stamp + (account.achievement37
-            + (alchemy + (account.sigil + (account.meal + (character.starSign
-                + (account.bribe + (account.pristineCharm + accountBonuses)))))))));
-        // Shaman Family supplies the base multiplier. Other contributors supply percentage points.
-        // The companion improves both the Secret set factor and additive effectiveness.
-        return (1 + (character.secretSetPercent + 50 * account.companion174) / 100)
-            * (Math.max(character.family, 1) + additiveBonus / 100);
+        return this.buildEffectivityBreakdown(account, character, talent99, alchemy, deathBringer).value;
     }
 
     private calculateEffect(player: Player, sneaking: Sneaking, effect: string, multiplier: number): number {
@@ -200,11 +326,13 @@ export class GoldenFood extends Domain {
     updatePlayer(player: Player, sneaking: Sneaking, account: GoldenFoodAccountInputs,
         character: GoldenFoodCharacterInputs, talent99: number, alchemyTalent99: number,
         deathBringer: number, alchemyDeathBringer: number): void {
-        const effectivity = this.calculateEffectivity(account, character, talent99, character.alchemy, deathBringer);
+        const effectivityBreakdown = this.buildEffectivityBreakdown(account, character, talent99, character.alchemy, deathBringer);
+        const effectivity = effectivityBreakdown.value;
         const alchemyEffectivity = this.calculateEffectivity(account, character, alchemyTalent99,
             character.alchemyBeforeHealth, alchemyDeathBringer);
         this.results.set(player.playerID, {
             effectivity,
+            effectivityBreakdown,
             alchemyEffectivity,
             deathBringer,
             alchemyDeathBringer,
@@ -219,6 +347,7 @@ export class GoldenFood extends Domain {
             baseDamage: this.calculateEffect(player, sneaking, 'BaseDamage', effectivity),
             damageMultiplier: 1 + this.calculateEffect(player, sneaking, 'Damage', effectivity) / 100,
             classExperiencePercent: this.calculateEffect(player, sneaking, 'ClassEXPz', effectivity),
+            allAfkPercent: this.calculateEffect(player, sneaking, 'AllAFK', effectivity),
         });
     }
 

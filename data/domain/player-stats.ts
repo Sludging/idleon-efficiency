@@ -50,15 +50,19 @@ import type { SushiStation } from './world-7/sushi';
 import type { JellyOperator } from './world-7/jellyOperator';
 import type { Menagerie } from './menagerie';
 import type { SaltLick } from './world-3/construction/saltLick';
+import { createEmptyPlayerAfkGainsBreakdowns, type AfkActivity, type PlayerAfkGainsBreakdowns } from './player-afk-gains';
+import { createEmptyBaseMultikillBreakdown, createEmptyMultikillPerTierBreakdown } from './player-multikill';
 import {
     baseContributor,
     compositeContributor,
     createStatBreakdown,
+    evaluateStatBreakdown,
     flatContributor,
     multiplierContributor,
     percentContributor,
     sumContributors,
     type BreakdownContributor,
+    type ContributionPool,
     type StatBreakdown,
 } from './base/statBreakdown';
 
@@ -258,6 +262,16 @@ function pristineBonus(sneaking: Sneaking, itemId: number): number {
     return charm.unlocked ? charm.getBonus() : 0;
 }
 
+function createEmptyBreakdown(id: string, name: string, format: StatBreakdown['format'] = 'number', suffix?: string): StatBreakdown {
+    return createStatBreakdown({
+        id,
+        name,
+        format,
+        suffix,
+        pools: [],
+    });
+}
+
 function createEmptyDropRateBreakdown(): StatBreakdown {
     return createStatBreakdown({
         id: 'player.dropRate',
@@ -275,12 +289,20 @@ function createEmptyDropRateBreakdown(): StatBreakdown {
     });
 }
 
+const sumLeft = (items: readonly BreakdownContributor[]): number => sumContributors(items, 'left');
+const sumRight = (items: readonly BreakdownContributor[]): number => sumContributors(items, 'right');
+
 export class PlayerStats {
     strength: number = 0;
     agility: number = 0;
     wisdom: number = 0;
     luck: number = 0;
+    private preparedStrengthBreakdown: StatBreakdown = createEmptyBreakdown('player.strength', 'STR');
+    private preparedAgilityBreakdown: StatBreakdown = createEmptyBreakdown('player.agility', 'AGI');
+    private preparedWisdomBreakdown: StatBreakdown = createEmptyBreakdown('player.wisdom', 'WIS');
+    private preparedLuckBreakdown: StatBreakdown = createEmptyBreakdown('player.luck', 'LUK');
     private preparedWeaponPower: number = 0;
+    private preparedWeaponPowerBreakdown: StatBreakdown = createEmptyBreakdown('player.weaponPower', 'Weapon Power');
     private skillPowers: Record<SkillPowerSkill, number> = {
         [SkillsIndex.Mining]: 0,
         [SkillsIndex.Chopping]: 0,
@@ -290,11 +312,20 @@ export class PlayerStats {
         [SkillsIndex.Worship]: 0,
     };
     private preparedDefence: number = 0;
+    private preparedDefenceBreakdown: StatBreakdown = createEmptyBreakdown('player.defence', 'Defence');
     private preparedBaseAccuracy: number = 0;
+    private preparedBaseAccuracyBreakdown: StatBreakdown = createEmptyBreakdown('player.baseAccuracy', 'Base Accuracy');
     private preparedAccuracy: number = 0;
+    private preparedAccuracyBreakdown: StatBreakdown = createEmptyBreakdown('player.accuracy', 'Accuracy');
     private preparedDropRateMultiplier: number = 1;
     private preparedDropRateBreakdown: StatBreakdown = createEmptyDropRateBreakdown();
+    private preparedMaxDamageBreakdown: StatBreakdown = createEmptyBreakdown('player.maxDamage', 'Maximum Damage');
+    private preparedClassExpBreakdown: StatBreakdown = createEmptyBreakdown('player.classExp', 'Class EXP Multiplier', 'multiplier', 'x');
+    private preparedBaseMultikillBreakdown: StatBreakdown = createEmptyBaseMultikillBreakdown();
+    private preparedMultikillPerTierBreakdown: StatBreakdown = createEmptyMultikillPerTierBreakdown();
+    private preparedAfkGains: PlayerAfkGainsBreakdowns = createEmptyPlayerAfkGainsBreakdowns();
     private preparedMovementSpeed: number = 1;
+    private preparedMovementSpeedBreakdown: StatBreakdown = createEmptyBreakdown('player.movementSpeed', 'Movement Speed', 'multiplier', 'x');
     private preparedSkillStatsDN: SkillStatsDN = {
         [SkillsIndex.Mining]: 0,
         [SkillsIndex.Chopping]: 0,
@@ -302,20 +333,56 @@ export class PlayerStats {
         [SkillsIndex.Catching]: 0,
     };
 
+    get strengthBreakdown(): StatBreakdown {
+        return this.preparedStrengthBreakdown;
+    }
+
+    get agilityBreakdown(): StatBreakdown {
+        return this.preparedAgilityBreakdown;
+    }
+
+    get wisdomBreakdown(): StatBreakdown {
+        return this.preparedWisdomBreakdown;
+    }
+
+    get luckBreakdown(): StatBreakdown {
+        return this.preparedLuckBreakdown;
+    }
+
+    get weaponPowerBreakdown(): StatBreakdown {
+        return this.preparedWeaponPowerBreakdown;
+    }
+
     get defence(): number {
         return this.preparedDefence;
+    }
+
+    get defenceBreakdown(): StatBreakdown {
+        return this.preparedDefenceBreakdown;
     }
 
     get baseAccuracy(): number {
         return this.preparedBaseAccuracy;
     }
 
+    get baseAccuracyBreakdown(): StatBreakdown {
+        return this.preparedBaseAccuracyBreakdown;
+    }
+
     get accuracy(): number {
         return this.preparedAccuracy;
     }
 
+    get accuracyBreakdown(): StatBreakdown {
+        return this.preparedAccuracyBreakdown;
+    }
+
     get movementSpeed(): number {
         return this.preparedMovementSpeed;
+    }
+
+    get movementSpeedBreakdown(): StatBreakdown {
+        return this.preparedMovementSpeedBreakdown;
     }
 
     get dropRateMultiplier(): number {
@@ -324,6 +391,64 @@ export class PlayerStats {
 
     get dropRateBreakdown(): StatBreakdown {
         return this.preparedDropRateBreakdown;
+    }
+
+    get maxDamageBreakdown(): StatBreakdown {
+        return this.preparedMaxDamageBreakdown;
+    }
+
+    get maxDamage(): number {
+        return this.preparedMaxDamageBreakdown.value;
+    }
+
+    get classExpBreakdown(): StatBreakdown {
+        return this.preparedClassExpBreakdown;
+    }
+
+    get classExpMultiplier(): number {
+        return this.preparedClassExpBreakdown.value;
+    }
+
+    get baseMultikillBreakdown(): StatBreakdown {
+        return this.preparedBaseMultikillBreakdown;
+    }
+
+    get baseMultikillPercent(): number {
+        return this.preparedBaseMultikillBreakdown.value;
+    }
+
+    get multikillPerTierBreakdown(): StatBreakdown {
+        return this.preparedMultikillPerTierBreakdown;
+    }
+
+    get multikillPerTierPercent(): number {
+        return this.preparedMultikillPerTierBreakdown.value;
+    }
+
+    get afkGains(): Readonly<PlayerAfkGainsBreakdowns> {
+        return this.preparedAfkGains;
+    }
+
+    getAfkGainsBreakdown(activity: AfkActivity): StatBreakdown {
+        return this.preparedAfkGains[activity];
+    }
+
+    getAfkGainsFraction(activity: AfkActivity): number {
+        return this.preparedAfkGains[activity].value / 100;
+    }
+
+    setCombatBreakdowns(breakdowns: {
+        maxDamage: StatBreakdown;
+        classExp: StatBreakdown;
+        baseMultikill: StatBreakdown;
+        multikillPerTier: StatBreakdown;
+        afkGains: PlayerAfkGainsBreakdowns;
+    }): void {
+        this.preparedMaxDamageBreakdown = breakdowns.maxDamage;
+        this.preparedClassExpBreakdown = breakdowns.classExp;
+        this.preparedBaseMultikillBreakdown = breakdowns.baseMultikill;
+        this.preparedMultikillPerTierBreakdown = breakdowns.multikillPerTier;
+        this.preparedAfkGains = breakdowns.afkGains;
     }
 
     get weaponPower(): number {
@@ -350,7 +475,8 @@ export class PlayerStats {
             foodStatue: playerStatues.find(statue => statue.index === 3)!.getBonus(player),
         }, player.finalTalentInputs);
         const card18 = Card.GetTotalBonusForId(player.cardInfo!.equippedCards, 18);
-        const cardLevel = player.cardInfo!.cards.find(card => card.id === 'w5b2')!.getLevels();
+        const w5b2Card = player.cardInfo!.cards.find(card => card.id === 'w5b2')!;
+        const cardLevel = w5b2Card.getLevels();
         let signWeapon = 0;
         for (const sign of player.starSigns) {
             signWeapon += sign.getBonus('Weapon Power');
@@ -363,14 +489,91 @@ export class PlayerStats {
 
         // Family entries exist only for owned classes and their ancestors.
         // Chips and weapon bubbles scale only gear. Flat bonuses remain outside this multiplier.
-        this.preparedWeaponPower =
-            5 + player.getPostOfficeBonus('12a') + dungeons.passives.get(PassiveType.Flurbo)![0].getBonus() + foodWeapon
-            + (card18 + cardLevel + (guild.guildBonuses[3].getBonus() + sigils.sigils[17].getBonus()))
-            + (player.gear.getProperty('Weapon_Power')
-                * (1 + (player.getChipBonus('weppow') + (warriorWeapon + (archerWeapon + mageWeapon))) / 100)
-                + Talent.getBeginnerWeaponPowerBonus(player)
-                + (alchemy.getVialBonusForKey('WeaponPOW') + ((family.getClassBonus(ClassIndex.Barbarian)?.getBonus(player) ?? 0) + (signWeapon
-                    + (arcade.bonuses[17].getBonus() + (skillWeapon.progression + (petWeapon + skillWeapon.intellect)))))));
+        const cardGuildSigilGroup = compositeContributor(
+            'weaponPower.cardGuildSigil',
+            'Cards, Guild & Sigils',
+            'addFlat',
+            [
+                flatContributor('weaponPower.cards.18', 'Cards — Weapon Power', card18, { sourceDomain: 'cards' }),
+                flatContributor('weaponPower.cards.w5b2', `Card — ${w5b2Card.displayName}`, cardLevel, { sourceDomain: 'cards' }),
+                compositeContributor(
+                    'weaponPower.guildAndSigil',
+                    'Guild & Sigil',
+                    'addFlat',
+                    [
+                        flatContributor('weaponPower.guild', `Guild — ${guild.guildBonuses[3].name}`, guild.guildBonuses[3].getBonus(), { sourceDomain: 'guild' }),
+                        flatContributor('weaponPower.sigil', `Alchemy Sigil — ${sigils.sigils[17].data.name}`, sigils.sigils[17].getBonus(), { sourceDomain: 'sigils' }),
+                    ],
+                    sumLeft,
+                    { transparent: true },
+                ),
+            ],
+            sumLeft,
+            { transparent: true },
+        );
+        const scaledGearWeaponPower = compositeContributor(
+            'weaponPower.gearScaled',
+            'Equipment Weapon Power (Scaled)',
+            'addFlat',
+            [
+                flatContributor('weaponPower.gear', 'Equipment — Base Weapon Power', player.gear.getProperty('Weapon_Power'), { sourceDomain: 'equipment' }),
+                percentContributor('weaponPower.chip', 'Lab Chip — Weapon Power', player.getChipBonus('weppow'), { sourceDomain: 'lab' }),
+                percentContributor('weaponPower.bubbleW1', 'Alchemy Bubble — Warrior Weapon Power', warriorWeapon, { sourceDomain: 'alchemy' }),
+                percentContributor('weaponPower.bubbleA1', 'Alchemy Bubble — Archer Weapon Power', archerWeapon, { sourceDomain: 'alchemy' }),
+                percentContributor('weaponPower.bubbleM1', 'Alchemy Bubble — Mage Weapon Power', mageWeapon, { sourceDomain: 'alchemy' }),
+            ],
+            items => items[0].currentValue * (1 + (items[1].currentValue + (items[2].currentValue + (items[3].currentValue + items[4].currentValue))) / 100),
+            { sourceDomain: 'equipment' },
+        );
+        const weaponPowerTail = compositeContributor(
+            'weaponPower.tail',
+            'Vial, Family, Signs & Talents',
+            'addFlat',
+            [
+                flatContributor('weaponPower.vial', 'Alchemy Vial — Weapon Power', alchemy.getVialBonusForKey('WeaponPOW'), { sourceDomain: 'alchemy' }),
+                flatContributor('weaponPower.family', 'Family — Barbarian', family.getClassBonus(ClassIndex.Barbarian)?.getBonus(player) ?? 0, { sourceDomain: 'family' }),
+                flatContributor('weaponPower.starSigns', 'Star Signs — Weapon Power', signWeapon, { sourceDomain: 'starSigns' }),
+                flatContributor('weaponPower.arcade', 'Arcade — Weapon Power', arcade.bonuses[17].getBonus(), { sourceDomain: 'arcade' }),
+                flatContributor('weaponPower.talentProgression', 'Talent — Skill Progression Weapon Power', skillWeapon.progression, { sourceDomain: 'talents' }),
+                flatContributor('weaponPower.talentPet', 'Talent — Breeding Pet Weapon Power', petWeapon, { sourceDomain: 'talents' }),
+                flatContributor('weaponPower.talentIntellect', 'Talent — Intellect Weapon Power', skillWeapon.intellect, { sourceDomain: 'talents' }),
+            ],
+            sumRight,
+            { transparent: true },
+        );
+        const gearAndTailGroup = compositeContributor(
+            'weaponPower.gearAndTail',
+            'Gear & Account Weapon Power',
+            'addFlat',
+            [
+                scaledGearWeaponPower,
+                flatContributor('weaponPower.talentBeginner', 'Talent — Beginner Best Class', Talent.getBeginnerWeaponPowerBonus(player), { sourceDomain: 'talents' }),
+                weaponPowerTail,
+            ],
+            sumLeft,
+            { transparent: true },
+        );
+        this.preparedWeaponPowerBreakdown = createStatBreakdown({
+            id: `player.${player.playerID}.weaponPower`,
+            name: 'Weapon Power',
+            format: 'number',
+            pools: [
+                {
+                    id: 'weaponPowerBase',
+                    label: 'Flat Weapon Power',
+                    kind: 'base',
+                    contributors: [
+                        baseContributor('weaponPower.base', 'Base Weapon Power', 5),
+                        flatContributor('weaponPower.postOffice', 'Post Office — Weapon Power', player.getPostOfficeBonus('12a'), { sourceDomain: 'postOffice' }),
+                        flatContributor('weaponPower.flurbo', 'Dungeon Flurbo — Weapon Power', dungeons.passives.get(PassiveType.Flurbo)![0].getBonus(), { sourceDomain: 'dungeons' }),
+                        flatContributor('weaponPower.food', 'Food — Weapon Power', foodWeapon, { sourceDomain: 'food' }),
+                        cardGuildSigilGroup,
+                        gearAndTailGroup,
+                    ],
+                },
+            ],
+        });
+        this.preparedWeaponPower = this.preparedWeaponPowerBreakdown.value;
 
         const warriorPower = alchemy.getBubbleBonusForKey('W2', player);
         const warriorToolPower = alchemy.getBubbleBonusForKey('W7', player);
@@ -428,102 +631,431 @@ export class PlayerStats {
         const recipientSnehebatuMinor = divinity.gods[0].getMinorLinkBonus(player);
 
         // Only gear receives this inner percentage. Floor the additive base before later multipliers.
-        const defenceBase = Math.floor(
-            player.getPostOfficeBonus('def')
-            + card26
-            + Math.min(player.level, alchemyDefPct)
-            + (stampBaseDef + equipmentBaseDef + arcade1 + statue7)
-            + (player.gear.getProperty('Defence')
-                * (1 + (alchemyDefPct + vault46 + (card15 + companion21 + 3 * cardLevelW6A2)) / 100)
-                + (mealDef + secondTalent122))
+        const DEF_BASE_GROUP = { id: 'base', label: 'Base Defence' } as const;
+        const DEF_MULTI_GROUP = { id: 'multipliers', label: 'Multipliers' } as const;
+        const DEF_FLAT_GROUP = { id: 'flat', label: 'Post-Multiplier Flat' } as const;
+        const statue7Obj = statues[player.playerID].statues.find(statue => statue.index === 7)!;
+        const scaledGearDefence = compositeContributor(
+            'defence.gearScaled',
+            'Equipment Defence (Scaled)',
+            'addFlat',
+            [
+                flatContributor('defence.gear', 'Equipment — Base Defence', player.gear.getProperty('Defence'), { sourceDomain: 'equipment' }),
+                percentContributor('defence.gearBubble', 'Alchemy Bubble — FMJ', alchemyDefPct, { sourceDomain: 'alchemy' }),
+                percentContributor('defence.gearVault', 'Upgrade Vault — Gear Defence', vault46, { sourceDomain: 'upgradeVault' }),
+                percentContributor('defence.gearCards', 'Cards — Gear Defence', card15, { sourceDomain: 'cards' }),
+                percentContributor('defence.gearCompanion', 'Companion — Gear Defence', companion21, { sourceDomain: 'companions' }),
+                percentContributor('defence.gearCardW6A2', `Card — ${player.cardInfo!.cards.find(card => card.id === 'w6a2')!.displayName}`, 3 * cardLevelW6A2, { sourceDomain: 'cards' }),
+            ],
+            items => items[0].currentValue * (1 + (items[1].currentValue + items[2].currentValue + (items[3].currentValue + items[4].currentValue + items[5].currentValue)) / 100),
+            { sourceDomain: 'equipment' },
         );
+        const defenceBaseSubPools: ContributionPool[] = [
+            {
+                id: 'defenceBaseFlat',
+                label: 'Base Defence',
+                displayGroup: DEF_BASE_GROUP,
+                kind: 'base',
+                contributors: [
+                    flatContributor('defence.postOffice', 'Post Office — Defence', player.getPostOfficeBonus('def'), { sourceDomain: 'postOffice' }),
+                    flatContributor('defence.cards.26', 'Cards — Base Defence', card26, { sourceDomain: 'cards' }),
+                    flatContributor('defence.bubbleFlat', 'Alchemy Bubble — FMJ Flat', Math.min(player.level, alchemyDefPct), { sourceDomain: 'alchemy', cap: player.level }),
+                    compositeContributor(
+                        'defence.baseFlatGroup',
+                        'Stamps, Gear, Arcade & Statue',
+                        'addFlat',
+                        [
+                            flatContributor('defence.stamps', 'Stamps — Base Defence', stampBaseDef, { sourceDomain: 'stamps' }),
+                            flatContributor('defence.gearBase', 'Equipment — Flat Defence', equipmentBaseDef, { sourceDomain: 'equipment' }),
+                            flatContributor('defence.arcade', 'Arcade — Defence', arcade1, { sourceDomain: 'arcade' }),
+                            flatContributor('defence.statue', `Statue — ${statue7Obj.displayName}`, statue7, { sourceDomain: 'statues' }),
+                        ],
+                        sumLeft,
+                        { transparent: true },
+                    ),
+                    compositeContributor(
+                        'defence.gearAndMealGroup',
+                        'Scaled Gear, Meal & Talent',
+                        'addFlat',
+                        [
+                            scaledGearDefence,
+                            compositeContributor(
+                                'defence.mealAndTalent',
+                                'Meal & Talent',
+                                'addFlat',
+                                [
+                                    flatContributor('defence.meal', 'Cooking Meal — Defence', mealDef, { sourceDomain: 'cooking' }),
+                                    flatContributor('defence.talent122', 'Talent — Flat Defence', secondTalent122, { sourceDomain: 'talents' }),
+                                ],
+                                sumLeft,
+                                { transparent: true },
+                            ),
+                        ],
+                        sumLeft,
+                        { transparent: true },
+                    ),
+                ],
+            },
+            {
+                id: 'defenceBaseFloor',
+                label: 'Floor',
+                kind: 'floor',
+                contributors: [],
+            },
+        ];
         // Combine selected prayer curses before applying the shared lower clamp.
         const prayerFactor = Math.max(0.05, 1 - (prayer15Curse + prayer16Curse) / 100);
+        const defenceMainPctTail = compositeContributor(
+            'defence.pctTail',
+            'Equipment, Signs & Account % Defence',
+            'addPercent',
+            [
+                percentContributor('defence.gearPct', 'Equipment — Defence %', player.gear.getBonus(EquipmentBonus.Defence), { sourceDomain: 'equipment' }),
+                percentContributor('defence.starSigns', 'Star Signs — Defence %', signDefence, { sourceDomain: 'starSigns' }),
+                percentContributor('defence.buff124', 'Active Buff — Defence %', selectedBuff124, { sourceDomain: 'talents' }),
+                percentContributor('defence.cardSet4', 'Card Set — Defence %', cardSet4, { sourceDomain: 'cards' }),
+                percentContributor('defence.flurbo6', 'Dungeon Flurbo — Defence %', flurbo6, { sourceDomain: 'dungeons' }),
+                percentContributor('defence.chip', 'Lab Chip — Defence %', chipDefence, { sourceDomain: 'lab' }),
+                percentContributor('defence.amarokSet', 'Equipment Set — Amarok Set', amarokSetPercent, { sourceDomain: 'equipmentSets' }),
+            ],
+            sumRight,
+            { transparent: true },
+        );
         // Poppy and Vault flat Defence remain outside the floor and all percentage multipliers.
-        this.preparedDefence = defenceBase
-            * (1 + (mapIndependentShrine + bribe22) / 100)
-            * prayerFactor
-            * (1 + (
-                goldenFood.getDefencePercent(player) + player.getTalentBonusAtInputs(9, player.finalTalentInputs)
-                + (player.gear.getBonus(EquipmentBonus.Defence) + (signDefence
-                    + (selectedBuff124 + (cardSet4 + (flurbo6 + (chipDefence + amarokSetPercent))))))
-            ) / 100)
-            * (1 + (recipientSnehebatuMinor + votes.getCurrentBonus(3)) / 100)
-            + (poppy.getGlobalBonus(1) + upgradeVault.getBonusForId(5));
+        this.preparedDefenceBreakdown = createStatBreakdown({
+            id: `player.${player.playerID}.defence`,
+            name: 'Defence',
+            format: 'number',
+            pools: [
+                {
+                    id: 'defenceBase',
+                    label: 'Base Defence',
+                    kind: 'base',
+                    subPools: defenceBaseSubPools,
+                    contributors: [],
+                },
+                {
+                    id: 'defenceShrineBribe',
+                    label: 'Shrine & Bribe Multipliers',
+                    displayGroup: DEF_MULTI_GROUP,
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('defence.shrine', `Shrine — ${shrines[ShrineConstants.HpDefShrine].name}`, mapIndependentShrine, { sourceDomain: 'shrines' }),
+                        percentContributor('defence.bribe22', 'Bribe — Defence %', bribe22, { sourceDomain: 'bribes' }),
+                    ],
+                },
+                {
+                    id: 'defencePrayer',
+                    label: 'Prayer Curse',
+                    displayGroup: DEF_MULTI_GROUP,
+                    kind: 'multiply',
+                    contributors: [
+                        multiplierContributor('defence.prayers', 'Prayers — Defence Curse', prayerFactor, { sourceDomain: 'prayers' }),
+                    ],
+                },
+                {
+                    id: 'defenceMainPercent',
+                    label: 'Defence % Multipliers',
+                    displayGroup: DEF_MULTI_GROUP,
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('defence.goldenFood', 'Golden Food — Defence %', goldenFood.getDefencePercent(player), { sourceDomain: 'goldenFood' }),
+                        percentContributor('defence.talent9', 'Talent — Bucklered Up', player.getTalentBonusAtInputs(9, player.finalTalentInputs), { sourceDomain: 'talents' }),
+                        defenceMainPctTail,
+                    ],
+                },
+                {
+                    id: 'defenceDivinityVotes',
+                    label: 'Divinity & Ballot Multipliers',
+                    displayGroup: DEF_MULTI_GROUP,
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('defence.divinity', 'Divinity — Snehebatu Minor Link', recipientSnehebatuMinor, { sourceDomain: 'divinity' }),
+                        percentContributor('defence.votes3', 'Weekly Ballot — Defence %', votes.getCurrentBonus(3), { sourceDomain: 'votes' }),
+                    ],
+                },
+                {
+                    id: 'defencePostFlat',
+                    label: 'Post-Multiplier Flat',
+                    displayGroup: DEF_FLAT_GROUP,
+                    kind: 'addFlat',
+                    contributors: [
+                        compositeContributor(
+                            'defence.poppyAndVault',
+                            'Poppy & Upgrade Vault',
+                            'addFlat',
+                            [
+                                flatContributor('defence.poppy', 'Poppy Kangaroo — Defence', poppy.getGlobalBonus(1), { sourceDomain: 'poppy' }),
+                                flatContributor('defence.vault5', 'Upgrade Vault — Flat Defence', upgradeVault.getBonusForId(5), { sourceDomain: 'upgradeVault' }),
+                            ],
+                            sumLeft,
+                            { transparent: true },
+                        ),
+                    ],
+                },
+            ],
+        });
+        this.preparedDefence = this.preparedDefenceBreakdown.value;
 
-        this.preparedBaseAccuracy = 2
-            + alchemy.getVialBonusForKey('baseACC')
-            + (player.getPostOfficeBonus('acc')
-                + (Card.GetTotalBonusForId(cards, 23) + player.gear.getBonus(EquipmentBonus.Accuracy) + goldenFood.getBaseAccuracy(player))
-                + (getStampBonusForKey(stamps, 'BaseAcc') + upgradeVault.getBonusForId(4)))
-            + player.gear.getProperty('Accuracy');
+        this.preparedBaseAccuracyBreakdown = createStatBreakdown({
+            id: `player.${player.playerID}.baseAccuracy`,
+            name: 'Base Accuracy',
+            format: 'number',
+            pools: [
+                {
+                    id: 'baseAccuracyBase',
+                    label: 'Base Accuracy',
+                    kind: 'base',
+                    contributors: [
+                        baseContributor('baseAccuracy.base', 'Base', 2),
+                        flatContributor('baseAccuracy.vial', 'Alchemy Vial — Base Accuracy', alchemy.getVialBonusForKey('baseACC'), { sourceDomain: 'alchemy' }),
+                        compositeContributor(
+                            'baseAccuracy.middle',
+                            'Post Office, Cards, Gear, Stamps & Vault',
+                            'addFlat',
+                            [
+                                flatContributor('baseAccuracy.postOffice', 'Post Office — Accuracy', player.getPostOfficeBonus('acc'), { sourceDomain: 'postOffice' }),
+                                compositeContributor(
+                                    'baseAccuracy.cardsGearFood',
+                                    'Cards, Equipment & Golden Food',
+                                    'addFlat',
+                                    [
+                                        flatContributor('baseAccuracy.cards', 'Cards — Base Accuracy', Card.GetTotalBonusForId(cards, 23), { sourceDomain: 'cards' }),
+                                        flatContributor('baseAccuracy.gearBonus', 'Equipment — Accuracy Bonus', player.gear.getBonus(EquipmentBonus.Accuracy), { sourceDomain: 'equipment' }),
+                                        flatContributor('baseAccuracy.goldenFood', 'Golden Food — Base Accuracy', goldenFood.getBaseAccuracy(player), { sourceDomain: 'goldenFood' }),
+                                    ],
+                                    sumLeft,
+                                    { transparent: true },
+                                ),
+                                compositeContributor(
+                                    'baseAccuracy.stampsVault',
+                                    'Stamps & Upgrade Vault',
+                                    'addFlat',
+                                    [
+                                        flatContributor('baseAccuracy.stamps', 'Stamps — Base Accuracy', getStampBonusForKey(stamps, 'BaseAcc'), { sourceDomain: 'stamps' }),
+                                        flatContributor('baseAccuracy.vault4', 'Upgrade Vault — Base Accuracy', upgradeVault.getBonusForId(4), { sourceDomain: 'upgradeVault' }),
+                                    ],
+                                    sumLeft,
+                                    { transparent: true },
+                                ),
+                            ],
+                            sumLeft,
+                            { transparent: true },
+                        ),
+                        flatContributor('baseAccuracy.gearProp', 'Equipment — Base Accuracy', player.gear.getProperty('Accuracy'), { sourceDomain: 'equipment' }),
+                    ],
+                },
+            ],
+        });
+        this.preparedBaseAccuracy = this.preparedBaseAccuracyBreakdown.value;
 
         let selectedClassStat: number;
+        let selectedClassStatLabel: string;
         switch (player.getBaseClass()) {
-            // Native ClassStatTypes uses secondary keys WIS, STR, AGI, then LUK.
+            // Accuracy scales from each base class's secondary attribute: WIS, STR, AGI, then LUK.
             case ClassIndex.Warrior:
                 selectedClassStat = this.wisdom;
+                selectedClassStatLabel = 'WIS';
                 break;
             case ClassIndex.Archer:
                 selectedClassStat = this.strength;
+                selectedClassStatLabel = 'STR';
                 break;
             case ClassIndex.Mage:
                 selectedClassStat = this.agility;
+                selectedClassStatLabel = 'AGI';
                 break;
             default:
                 selectedClassStat = this.luck;
+                selectedClassStatLabel = 'LUK';
         }
         const accountBuff273 = player.activeBuffs.find(talent => talent.skillIndex === 273)?.getBonus() ?? 0;
         const foodMovementSpeed = Food.getMovementSpeedContribution(player, {
             boostFoodStamp: getStampBonusForKey(stamps, 'BFood'),
             foodStatue: statues[player.playerID].statues.find(statue => statue.index === 3)!.getBonus(player),
         }, player.finalTalentInputs);
-        const movementSpeedFlat = foodMovementSpeed
-            + (player.getTalentBonusAtInputs(266, player.finalTalentInputs)
-                + (getStampBonusForKey(stamps, 'PctMoveSpd')
-                    + (accountBuff273 + account.movementSpeedBonusPercent)));
         const agilitySpeed = this.agility < 1000
             ? (Math.pow(this.agility + 1, 0.4) - 1) / 40
             : (this.agility - 1000) / (this.agility + 2500) * 0.5 + 0.371;
-        let movementSpeed = (movementSpeedFlat + (
-            statues[player.playerID].statues.find(statue => statue.index === 1)!.getBonus(player)
-            + (player.starSigns.reduce((sum, sign) => sum + sign.getBonus('Movement Speed'), 0)
-                + (player.gear.getBonus(EquipmentBonus.MovementSpeed)
-                    + (Card.GetTotalBonusForId(cards, 6)
-                        + player.getTalentBonusAtInputs(77, player.finalTalentInputs))))
-        )) / 100 + agilitySpeed / 2.2 + 1;
+        const speedStatue = statues[player.playerID].statues.find(statue => statue.index === 1)!;
+        const movementBasePools: ContributionPool[] = [
+            {
+                id: 'movementPercent',
+                label: 'Additive Movement Speed',
+                displayGroup: { id: 'additive', label: 'Movement Speed Bonuses' },
+                kind: 'addPercent',
+                percentMode: 'direct',
+                contributors: [
+                    compositeContributor(
+                        'movement.flatSources',
+                        'Food, Talents, Stamps & Account',
+                        'addPercent',
+                        [
+                            percentContributor('movement.food', 'Food — Movement Speed', foodMovementSpeed, { sourceDomain: 'food' }),
+                            percentContributor('movement.talent266', 'Talent — Featherweight', player.getTalentBonusAtInputs(266, player.finalTalentInputs), { sourceDomain: 'talents' }),
+                            percentContributor('movement.stamps', 'Stamps — Movement Speed', getStampBonusForKey(stamps, 'PctMoveSpd'), { sourceDomain: 'stamps' }),
+                            percentContributor('movement.buff273', 'Active Buff — Movement Speed', accountBuff273, { sourceDomain: 'talents' }),
+                            percentContributor('movement.account', 'Account — Movement Speed', account.movementSpeedBonusPercent, { sourceDomain: 'account' }),
+                        ],
+                        sumRight,
+                        { transparent: true },
+                    ),
+                    compositeContributor(
+                        'movement.otherSources',
+                        'Statue, Signs, Gear, Cards & Talent',
+                        'addPercent',
+                        [
+                            percentContributor('movement.statue', `Statue — ${speedStatue.displayName}`, speedStatue.getBonus(player), { sourceDomain: 'statues' }),
+                            percentContributor('movement.starSigns', 'Star Signs — Movement Speed', player.starSigns.reduce((sum, sign) => sum + sign.getBonus('Movement Speed'), 0), { sourceDomain: 'starSigns' }),
+                            percentContributor('movement.gear', 'Equipment — Movement Speed', player.gear.getBonus(EquipmentBonus.MovementSpeed), { sourceDomain: 'equipment' }),
+                            percentContributor('movement.cards', 'Cards — Movement Speed', Card.GetTotalBonusForId(cards, 6), { sourceDomain: 'cards' }),
+                            percentContributor('movement.talent77', 'Talent — Movement Speed', player.getTalentBonusAtInputs(77, player.finalTalentInputs), { sourceDomain: 'talents' }),
+                        ],
+                        sumRight,
+                        { transparent: true },
+                    ),
+                ],
+            },
+            {
+                id: 'movementAgility',
+                label: 'AGI Scaling',
+                displayGroup: { id: 'base', label: 'Base & AGI' },
+                kind: 'addFlat',
+                contributors: [
+                    flatContributor('movement.agility', 'Player Stat — AGI Speed', agilitySpeed / 2.2, { sourceDomain: 'playerStats' }),
+                ],
+            },
+            {
+                id: 'movementBaseOne',
+                label: 'Base',
+                displayGroup: { id: 'base', label: 'Base & AGI' },
+                kind: 'addFlat',
+                contributors: [
+                    flatContributor('movement.base', 'Base Movement Speed', 1, { maxed: true }),
+                ],
+            },
+        ];
+        const preCapMovementSpeed = evaluateStatBreakdown(movementBasePools);
         const movementTalent641 = player.getTalentBonusAtInputs(641, player.finalTalentInputs);
+        const movementPools: ContributionPool[] = [...movementBasePools];
         // Native leaves values above 2 unchanged; remaining values use strict >1.75 and low branches.
-        if (movementSpeed <= 2) {
-            if (movementSpeed > 1.75) {
-                movementSpeed = Math.min(2, Math.floor(100 * (movementSpeed + movementTalent641 / 100)) / 100);
+        if (preCapMovementSpeed <= 2) {
+            if (preCapMovementSpeed > 1.75) {
+                movementPools.push(
+                    {
+                        id: 'movementCap200',
+                        label: 'Capped Bonuses (Up to 200%)',
+                        displayGroup: { id: 'capped', label: 'Capped Bonuses' },
+                        kind: 'addPercent',
+                        percentMode: 'direct',
+                        contributors: [
+                            percentContributor('movement.talent641', 'Star Talent — Capped Movement Speed', movementTalent641, { sourceDomain: 'talents', gate: 'Up to 200% speed' }),
+                        ],
+                    },
+                    { id: 'movementCapFloor', label: 'Floor', kind: 'floor', precision: 100, contributors: [] },
+                    { id: 'movementCapClamp', label: 'Cap', kind: 'clamp', max: 2, contributors: [] },
+                );
             } else {
-                movementSpeed = Math.min(1.75, Math.floor(100 * (movementSpeed + (
-                    saltLick.getBonus(7) + player.getChipBonus('move')
-                    + (movementTalent641 + sigils.sigils[13].getBonus())
-                ) / 100)) / 100);
+                movementPools.push(
+                    {
+                        id: 'movementCap175',
+                        label: 'Capped Bonuses (Up to 175%)',
+                        displayGroup: { id: 'capped', label: 'Capped Bonuses' },
+                        kind: 'addPercent',
+                        percentMode: 'direct',
+                        contributors: [
+                            percentContributor('movement.saltLick', 'Salt Lick — Movement Speed', saltLick.getBonus(7), { sourceDomain: 'saltLick', gate: 'Up to 175% speed' }),
+                            percentContributor('movement.chip', 'Lab Chip — Movement Speed', player.getChipBonus('move'), { sourceDomain: 'lab', gate: 'Up to 175% speed' }),
+                            compositeContributor(
+                                'movement.talentAndSigil',
+                                'Talent & Sigil',
+                                'addPercent',
+                                [
+                                    percentContributor('movement.talent641', 'Star Talent — Capped Movement Speed', movementTalent641, { sourceDomain: 'talents', gate: 'Up to 175% speed' }),
+                                    percentContributor('movement.sigil13', `Alchemy Sigil — ${sigils.sigils[13].data.name}`, sigils.sigils[13].getBonus(), { sourceDomain: 'sigils', gate: 'Up to 175% speed' }),
+                                ],
+                                sumLeft,
+                                { transparent: true },
+                            ),
+                        ],
+                    },
+                    { id: 'movementCapFloor', label: 'Floor', kind: 'floor', precision: 100, contributors: [] },
+                    { id: 'movementCapClamp', label: 'Cap', kind: 'clamp', max: 1.75, contributors: [] },
+                );
             }
         }
-        this.preparedMovementSpeed = Math.floor(100 * movementSpeed) / 100;
+        movementPools.push({ id: 'movementFinalFloor', label: 'Floor', kind: 'floor', precision: 100, contributors: [] });
+        this.preparedMovementSpeedBreakdown = createStatBreakdown({
+            id: `player.${player.playerID}.movementSpeed`,
+            name: 'Movement Speed',
+            format: 'multiplier',
+            suffix: 'x',
+            pools: movementPools,
+        });
+        this.preparedMovementSpeed = this.preparedMovementSpeedBreakdown.value;
 
         const selectedBuff288 = player.activeBuffs.find(talent => talent.skillIndex === 288);
         const cardAccuracy = Card.GetTotalBonusForId(cards, 17);
         const signAccuracy = player.starSigns.reduce((sum, sign) => sum + sign.getBonus('Accuracy'), 0);
-        const statueAccuracy = statues[player.playerID].statues.find(statue => statue.index === 14)!.getBonus(player);
+        const statueAccuracyObj = statues[player.playerID].statues.find(statue => statue.index === 14)!;
+        const statueAccuracy = statueAccuracyObj.getBonus(player);
         const arcadeAccuracy = arcade.bonuses[2].getBonus();
         const flurboAccuracy = dungeons.passives.get(PassiveType.Flurbo)![5].getBonus();
         const bribeAccuracy = bribes.find(bribe => bribe.bribeIndex === 21)!.getBonus();
         const companionAccuracy = getCompanionActiveBonus(companions, 23);
+        const accBubblePct = alchemy.getBubbleBonusForKey('AccPct', player);
+        const buff288Val = selectedBuff288 && selectedBuff288.pointsSpent > 0.5 ? selectedBuff288.getBonus(false, true) : 0;
+        const speedAccTalent = this.preparedMovementSpeed > 1.99 ? secondTalentBonus(player, 641) : 0;
         // Apply native Accuracy order: alchemy percentage, remaining percentage, speed talent, then power curve.
-        let accuracyStat = selectedClassStat * (1 + alchemy.getBubbleBonusForKey('AccPct', player) / 100)
-            * (1 + (
-                (selectedBuff288 && selectedBuff288.pointsSpent > 0.5 ? selectedBuff288.getBonus(false, true) : 0)
-                + (cardAccuracy + (signAccuracy + (selectedBuff124
-                    + (statueAccuracy + (arcadeAccuracy + (flurboAccuracy + (bribeAccuracy + companionAccuracy)))))))
-            ) / 100);
-        if (this.preparedMovementSpeed > 1.99) {
-            accuracyStat *= 1 + secondTalentBonus(player, 641) / 100;
-        }
+        const accuracyStatPools: ContributionPool[] = [
+            {
+                id: 'accStatBase',
+                label: 'Secondary Stat',
+                kind: 'base',
+                contributors: [baseContributor('accuracy.classStat', `Player Stat — ${selectedClassStatLabel}`, selectedClassStat, { sourceDomain: 'playerStats' })],
+            },
+            {
+                id: 'accStatBubble',
+                label: 'Alchemy Accuracy %',
+                kind: 'addPercent',
+                percentMode: 'factor',
+                contributors: [percentContributor('accuracy.bubblePct', 'Alchemy Bubble — Shaquracy', accBubblePct, { sourceDomain: 'alchemy' })],
+            },
+            {
+                id: 'accStatOtherPct',
+                label: 'Stat Accuracy %',
+                kind: 'addPercent',
+                percentMode: 'factor',
+                reductionOrder: 'right',
+                contributors: [
+                    percentContributor('accuracy.buff288', 'Active Buff — Accuracy %', buff288Val, { sourceDomain: 'talents' }),
+                    percentContributor('accuracy.cards17', 'Cards — Accuracy %', cardAccuracy, { sourceDomain: 'cards' }),
+                    percentContributor('accuracy.starSigns', 'Star Signs — Accuracy %', signAccuracy, { sourceDomain: 'starSigns' }),
+                    percentContributor('accuracy.buff124', 'Active Buff — Warrior Accuracy %', selectedBuff124, { sourceDomain: 'talents' }),
+                    percentContributor('accuracy.statue14', `Statue — ${statueAccuracyObj.displayName}`, statueAccuracy, { sourceDomain: 'statues' }),
+                    percentContributor('accuracy.arcade2', 'Arcade — Accuracy %', arcadeAccuracy, { sourceDomain: 'arcade' }),
+                    percentContributor('accuracy.flurbo5', 'Dungeon Flurbo — Accuracy %', flurboAccuracy, { sourceDomain: 'dungeons' }),
+                    percentContributor('accuracy.bribe21', 'Bribe — Accuracy %', bribeAccuracy, { sourceDomain: 'bribes' }),
+                    percentContributor('accuracy.companion23', 'Companion — Accuracy %', companionAccuracy, { sourceDomain: 'companions' }),
+                ],
+            },
+            {
+                id: 'accStatSpeedTalent',
+                label: 'Speed Talent Bonus',
+                kind: 'addPercent',
+                percentMode: 'factor',
+                contributors: [
+                    percentContributor('accuracy.talent641Speed', 'Star Talent — Speed Accuracy', speedAccTalent, {
+                        sourceDomain: 'talents',
+                        gate: this.preparedMovementSpeed > 1.99 ? undefined : 'Requires > 199% Movement Speed',
+                    }),
+                ],
+            },
+        ];
+        const accuracyStat = evaluateStatBreakdown(accuracyStatPools);
         const cardSetAccuracy = player.cardInfo!.getBonusForId(4);
         const prayer6 = player.activePrayers.includes(6) ? prayers.find(prayer => prayer.index === 6)!.getBonus() : 0;
         const prayer15 = player.activePrayers.includes(15) ? prayers.find(prayer => prayer.index === 15)!.getCurse() : 0;
@@ -531,13 +1063,72 @@ export class PlayerStats {
         const accuracyPrayerFactor = Math.max(0.1, 1 + (prayer6 - prayer15 - prayer16) / 100);
         const accuracyChip = player.getChipBonus('acc');
         const accuracyMeal = cooking.getMealBonusForKey('TotAcc');
-        this.preparedAccuracy = (
-            Math.pow(accuracyStat / 4, 1.4) + (accuracyStat + this.preparedBaseAccuracy)
-        ) * (1 + (accuracyStat + 2 * cardSetAccuracy) / 200)
-            * accuracyPrayerFactor
-            * (1 + (accuracyChip + (accuracyMeal + (poppy.getGlobalBonus(3)
-                + (votes.getCurrentBonus(3) + amarokSetPercent)))) / 100)
-            * (1 + recipientSnehebatuMinor / 100);
+        const ACC_MULTI_GROUP = { id: 'multipliers', label: 'Multipliers' } as const;
+        this.preparedAccuracyBreakdown = createStatBreakdown({
+            id: `player.${player.playerID}.accuracy`,
+            name: 'Accuracy',
+            format: 'number',
+            pools: [
+                {
+                    id: 'accuracyBase',
+                    label: 'Base & Stat Scaling',
+                    kind: 'base',
+                    contributors: [
+                        baseContributor('accuracy.statCurve', `${selectedClassStatLabel} Power Curve`, Math.pow(accuracyStat / 4, 1.4), {
+                            sourceDomain: 'playerStats',
+                            note: `Scaled ${selectedClassStatLabel}: ${Math.round(accuracyStat).toLocaleString()}`,
+                        }),
+                        compositeContributor(
+                            'accuracy.statAndBase',
+                            'Scaled Stat & Base Accuracy',
+                            'addFlat',
+                            [
+                                flatContributor('accuracy.statLinear', `Scaled ${selectedClassStatLabel}`, accuracyStat, { sourceDomain: 'playerStats' }),
+                                flatContributor('accuracy.baseAccuracy', 'Base Accuracy', this.preparedBaseAccuracy, { sourceDomain: 'playerStats' }),
+                            ],
+                            sumLeft,
+                            { transparent: true },
+                        ),
+                    ],
+                },
+                {
+                    id: 'accuracyStatAndCardSetMulti',
+                    label: 'Multipliers',
+                    displayGroup: ACC_MULTI_GROUP,
+                    kind: 'multiply',
+                    contributors: [
+                        multiplierContributor('accuracy.statAndCardSet', 'Stat & Card Set Multiplier', 1 + (accuracyStat + 2 * cardSetAccuracy) / 200, { sourceDomain: 'cards' }),
+                        multiplierContributor('accuracy.prayers', 'Prayers — Accuracy', accuracyPrayerFactor, { sourceDomain: 'prayers' }),
+                    ],
+                },
+                {
+                    id: 'accuracyTotalPercent',
+                    label: 'Total Accuracy %',
+                    displayGroup: ACC_MULTI_GROUP,
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    reductionOrder: 'right',
+                    contributors: [
+                        percentContributor('accuracy.chip', 'Lab Chip — Total Accuracy', accuracyChip, { sourceDomain: 'lab' }),
+                        percentContributor('accuracy.meal', 'Cooking Meal — Total Accuracy', accuracyMeal, { sourceDomain: 'cooking' }),
+                        percentContributor('accuracy.poppy3', 'Poppy Kangaroo — Accuracy', poppy.getGlobalBonus(3), { sourceDomain: 'poppy' }),
+                        percentContributor('accuracy.votes3', 'Weekly Ballot — Accuracy', votes.getCurrentBonus(3), { sourceDomain: 'votes' }),
+                        percentContributor('accuracy.amarokSet', 'Equipment Set — Amarok Set', amarokSetPercent, { sourceDomain: 'equipmentSets' }),
+                    ],
+                },
+                {
+                    id: 'accuracyDivinity',
+                    label: 'Divinity Multiplier',
+                    displayGroup: ACC_MULTI_GROUP,
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('accuracy.divinity', 'Divinity — Snehebatu Minor Link', recipientSnehebatuMinor, { sourceDomain: 'divinity' }),
+                    ],
+                },
+            ],
+        });
+        this.preparedAccuracy = this.preparedAccuracyBreakdown.value;
     }
 
     updateDropRate(player: Player, players: readonly Player[], sources: DropRateSources): void {
@@ -574,14 +1165,14 @@ export class PlayerStats {
         const cloudDropChallenge = equinox.challenges.find(challenge => challenge.index === 69)!;
         const cloudDropCompleted = Number(cloudDropChallenge.complete);
 
-        const getCompanion = (id: number) => companions.find(c => c.id === id);
+        const getCompanion = (id: number) => companions.find(c => c.id === id)!;
         const companionLabel = (id: number, channel?: string) => {
-            const name = getCompanion(id)?.name ?? `#${id}`;
+            const name = getCompanion(id).name;
             return channel ? `Companion — ${name} (${channel})` : `Companion — ${name}`;
         };
         const companionUnlockValue = (id: number): number | undefined => {
-            const bonus = getCompanion(id)?.data.bonus;
-            return bonus !== undefined && bonus > 0 ? bonus : undefined;
+            const bonus = getCompanion(id).data.bonus;
+            return bonus > 0 ? bonus : undefined;
         };
         const talentLabel = (skillIndex: number, fallback: string) => {
             const name = player.getTalent(skillIndex)?.name || fallback;
@@ -591,31 +1182,28 @@ export class PlayerStats {
         const schematic82 = hole.schematics.find(schematic => schematic.index === 82)!;
         const schematic46 = hole.schematics.find(schematic => schematic.index === 46)!;
         const measurement15 = hole.measurements.find(measurement => measurement.index === 15)!;
-        const efauntSet = equipmentSets.equipmentSets.find(set => set.data.name === 'EFAUNT_SET');
+        const efauntSet = equipmentSets.equipmentSets.find(set => set.data.name === 'EFAUNT_SET')!;
         const exotic59 = farming.exoticMarketUpgrades[59];
-        const legendTalent1 = legendTalents.talents.find(t => t.index === 1);
-        const spelunking50 = spelunking.upgrades.find(u => u.index === 50);
+        const legendTalent1 = legendTalents.talents.find(t => t.index === 1)!;
+        const spelunking50 = spelunking.upgrades.find(u => u.index === 50)!;
         const landRank9 = farming.landrankDatabase.upgrades[9];
         const grimoire44 = grimoire.upgrades[44];
-        const vault18 = upgradeVault.bonuses.find(b => b.id === 18);
-        const research173 = research.bonuses.find(b => b.index === 173);
+        const vault18 = upgradeVault.bonuses.find(b => b.id === 18)!;
+        const research173 = research.bonuses.find(b => b.index === 173)!;
         const sigil11 = sigils.sigils[11];
         const guild10 = guild.guildBonuses[10];
-        const dropRateBubble = alchemy.cauldrons.flatMap(c => c.bubbles).find(b => b.data.bonusKey === 'DropRate');
+        const dropRateBubble = alchemy.cauldrons.flatMap(c => c.bubbles).find(b => b.data.bonusKey === 'DropRate')!;
         const postOfficeBox = player.postOffice.find(box => box.bonuses.some(b => b.data.bonusKey === 'DropRate'));
         const royalStatue1 = royalArmory.statues.find(statue => statue.index === 1)!;
         const sushi48 = sushi.sushi.find(entry => entry.index === 48);
         const jelly14 = jellyOperator.obstructions.find(entry => entry.index === 14);
-        const minehead0 = minehead.opponents.find(entry => entry.index === 0);
-        const vial7drMulto = alchemy.vials.find(vial => vial.data.bonusKey === '7drMulto');
+        const minehead0 = minehead.opponents.find(entry => entry.index === 0)!;
+        const vial7drMulto = alchemy.vials.find(vial => vial.data.bonusKey === '7drMulto')!;
 
         // Luck changes curves at 1,000. Neither branch rounds its contribution.
         const luckFraction = this.luck < 1000
             ? (Math.pow(this.luck + 1, 0.37) - 1) / 40
             : ((this.luck - 1000) / (this.luck + 2500)) * 0.5 + 0.297;
-
-        const sumLeft = (items: readonly BreakdownContributor[]) => sumContributors(items, 'left');
-        const sumRight = (items: readonly BreakdownContributor[]) => sumContributors(items, 'right');
 
         // Preserve exact native expression grouping via transparent composites so IEEE-754 parity holds at tolerance 0.
         const progressionDropGroup = compositeContributor(
@@ -628,14 +1216,14 @@ export class PlayerStats {
                 percentContributor('dropRate.emperor.bonus11', 'Emperor Showdown — Drop Rate', emperor.getEffectiveBonus(11), { sourceDomain: 'emperor' }),
                 percentContributor('dropRate.equipmentSets.efaunt', 'Equipment Set — Efaunt', equipmentSets.getSetBonus('EFAUNT_SET', true), {
                     sourceDomain: 'equipmentSets',
-                    potentialValue: efauntSet?.getBonus(true),
-                    active: efauntSet?.unlocked ?? false,
-                    maxed: efauntSet?.unlocked ?? false,
+                    potentialValue: efauntSet.getBonus(true),
+                    active: efauntSet.unlocked,
+                    maxed: efauntSet.unlocked,
                 }),
-                percentContributor('dropRate.farming.exotic59', `Farming Exotic Market — ${exotic59?.data.name ?? 'Drop Rate'}`, farming.getExoticMarketBonusValue(59), { sourceDomain: 'farming' }),
+                percentContributor('dropRate.farming.exotic59', `Farming Exotic Market — ${exotic59.data.name}`, farming.getExoticMarketBonusValue(59), { sourceDomain: 'farming' }),
                 percentContributor('dropRate.friends.bonus3', 'Friends — Drop Rate', friends.getFriendBonus(3), { sourceDomain: 'friends' }),
-                percentContributor('dropRate.legendTalents.1', `Legend Talent — ${legendTalent1?.data.name ?? 'Drop Rate'}`, legendTalents.getBonusFromIndex(1), { sourceDomain: 'legendTalents' }),
-                percentContributor('dropRate.spelunking.upgrade50', `Spelunking Shop — ${spelunking50?.data.name ?? 'Drop Rate'}`, spelunking.getUpgradeBonus(50), { sourceDomain: 'spelunking' }),
+                percentContributor('dropRate.legendTalents.1', `Legend Talent — ${legendTalent1.data.name}`, legendTalents.getBonusFromIndex(1), { sourceDomain: 'legendTalents' }),
+                percentContributor('dropRate.spelunking.upgrade50', `Spelunking Shop — ${spelunking50.data.name}`, spelunking.getUpgradeBonus(50), { sourceDomain: 'spelunking' }),
                 percentContributor('dropRate.companions.111', companionLabel(111), getCompanionActiveBonus(companions, 111), {
                     sourceDomain: 'companions',
                     potentialValue: companionUnlockValue(111),
@@ -733,12 +1321,12 @@ export class PlayerStats {
                     [
                         achievementDropPair,
                         percentContributor('dropRate.orion.4', 'Orion Owl — Drop Rate', orion.getGlobalBonus(4), { sourceDomain: 'orion' }),
-                        percentContributor('dropRate.farming.landRank9', `Farming Land Rank — ${landRank9?.name ?? 'Seed of Loot'}`, farming.landrankDatabase.getUpgradeBonusForPlayer(9, player), { sourceDomain: 'farming' }),
+                        percentContributor('dropRate.farming.landRank9', `Farming Land Rank — ${landRank9.name}`, farming.landrankDatabase.getUpgradeBonusForPlayer(9, player), { sourceDomain: 'farming' }),
                         percentContributor('dropRate.votes.27', 'Weekly Ballot — Drop Rate', votes.getCurrentBonus(27), { sourceDomain: 'votes' }),
                         percentContributor('dropRate.hole.schematic46', `Hole Schematic — ${schematic46.data.name}`, schematic46.getBonus(), { sourceDomain: 'hole' }),
                         percentContributor('dropRate.farming.cropScientist', 'Farming — Crop Scientist', farming.cropScientist.getBonus(CropScientistBonusText.DropRate), { sourceDomain: 'farming' }),
-                        percentContributor('dropRate.grimoire.44', `Grimoire — ${grimoire44?.data.name ?? 'Skull of Major Droprate'}`, grimoire.getUpgradeBonus(44), { sourceDomain: 'grimoire' }),
-                        percentContributor('dropRate.upgradeVault.18', `Upgrade Vault — ${vault18?.data.name ?? 'Drops for Days'}`, upgradeVault.getBonusForId(18), { sourceDomain: 'upgradeVault' }),
+                        percentContributor('dropRate.grimoire.44', `Grimoire — ${grimoire44.data.name}`, grimoire.getUpgradeBonus(44), { sourceDomain: 'grimoire' }),
+                        percentContributor('dropRate.upgradeVault.18', `Upgrade Vault — ${vault18.data.name}`, upgradeVault.getBonusForId(18), { sourceDomain: 'upgradeVault' }),
                         percentContributor('dropRate.hole.measurement15', `Hole Measurement — ${measurement15.data.measurementType.name}`, measurement15.getBonus(), { sourceDomain: 'hole' }),
                         companions22And158AndProgression,
                     ],
@@ -779,7 +1367,7 @@ export class PlayerStats {
                 percentContributor('dropRate.summoning.winner9', 'Summoning Winner — Drop Rate', summoning.getSummoningWinnerBonusFromIndex(9), { sourceDomain: 'summoning' }),
                 percentContributor('dropRate.tome.bonus2', 'Tome — Drop Rate', tome.getTomeBonus(2, player), { sourceDomain: 'tome' }),
                 firstAdditiveGroup,
-                percentContributor('dropRate.research.173', `Research Grid — ${research173?.data.name ?? 'Drop Rate'}`, research.getBonusForId(173, 0), { sourceDomain: 'research' }),
+                percentContributor('dropRate.research.173', `Research Grid — ${research173.data.name}`, research.getBonusForId(173, 0), { sourceDomain: 'research' }),
                 percentContributor('dropRate.companions.132Additive', companionLabel(132, 'Additive'), companion132, {
                     sourceDomain: 'companions',
                     potentialValue: companionUnlockValue(132),
@@ -857,7 +1445,7 @@ export class PlayerStats {
                     'Bubble, Cards & Talent',
                     'addPercent',
                     [
-                        percentContributor('dropRate.alchemy.bubble', `Alchemy Bubble — ${dropRateBubble?.name ?? 'Drop Rate'}`, alchemy.getBubbleBonusForKey('DropRate', player), { sourceDomain: 'alchemy' }),
+                        percentContributor('dropRate.alchemy.bubble', `Alchemy Bubble — ${dropRateBubble.name}`, alchemy.getBubbleBonusForKey('DropRate', player), { sourceDomain: 'alchemy' }),
                         percentContributor('dropRate.cards.equipped10', 'Cards — Equipped Drop Rate', Card.GetTotalBonusForId(cards, 10), { sourceDomain: 'cards' }),
                         percentContributor('dropRate.talents.24', talentLabel(24, 'Curse of Mr Looty Booty'), player.getTalentBonusAtInputs(24, talentInputs), { sourceDomain: 'talents' }),
                         signAndSetGroup,
@@ -1068,10 +1656,10 @@ export class PlayerStats {
                         multiplierContributor('dropRate.minehead.trade', 'Minehead — Trade Drop Rate', Math.max(1, minehead.getTradeDropRateMultiplier()), { sourceDomain: 'minehead' }),
                         multiplierContributor('dropRate.tome.bonus7', 'Tome Epilogue — Drop Rate', 1 + tome.getTomeBonus(7, player) / 100, { sourceDomain: 'tome' }),
                         multiplierContributor('dropRate.gear.bonusDropRate', 'Equipment — Bonus Drop Rate', 1 + player.gear.getBonus(EquipmentBonus.BonusDropRate) / 100, { sourceDomain: 'equipment' }),
-                        multiplierContributor('dropRate.minehead.bonus0', `Minehead — ${minehead0?.data.name ?? 'Opponent #1'}`, 1 + minehead.getBonusFromIndex(0) / 100, {
+                        multiplierContributor('dropRate.minehead.bonus0', `Minehead — ${minehead0.data.name}`, 1 + minehead.getBonusFromIndex(0) / 100, {
                             sourceDomain: 'minehead',
-                            potentialValue: minehead0 ? 1 + minehead0.getBaseBonus() / 100 : undefined,
-                            active: minehead0?.defeated ?? minehead.getBonusFromIndex(0) > 0,
+                            potentialValue: 1 + minehead0.getBaseBonus() / 100,
+                            active: minehead0.defeated,
                         }),
                         multiplierContributor('dropRate.equinox.cloud69', `Equinox Challenge — ${cloudDropChallenge.data.challenge}`, 1 + 5 * cloudDropCompleted / 100, {
                             sourceDomain: 'equinox',
@@ -1086,10 +1674,10 @@ export class PlayerStats {
                             maxed: pristineCharm.unlocked,
                         }),
                         multiplierContributor('dropRate.gear.dropRateMulti', 'Equipment — Drop Rate Multiplier', 1 + player.gear.getBonus(EquipmentBonus.DropRateMulti) / 100, { sourceDomain: 'equipment' }),
-                        multiplierContributor('dropRate.alchemy.vial7drMulto', `Alchemy Vial — ${vial7drMulto?.name ?? 'Drop Rate'}`, 1 + alchemy.getVialBonusForKey('7drMulto') / 100, { sourceDomain: 'alchemy' }),
+                        multiplierContributor('dropRate.alchemy.vial7drMulto', `Alchemy Vial — ${vial7drMulto.name}`, 1 + alchemy.getVialBonusForKey('7drMulto') / 100, { sourceDomain: 'alchemy' }),
                         compositeContributor(
                             'dropRate.companions.26And160',
-                            `Companions — ${getCompanion(26)?.name ?? '#26'} & ${getCompanion(160)?.name ?? '#160'}`,
+                            `Companions — ${getCompanion(26).name} & ${getCompanion(160).name}`,
                             'multiply',
                             [companion26Contributor, companion160Contributor],
                             items => Math.max(1, items[0].currentValue * items[1].currentValue),
@@ -1146,71 +1734,315 @@ export class PlayerStats {
 
         // Total attribute bubbles, the shared talent, and Companion 8 stay outside each percentage multiplier.
         // Preserve each distinct addition tree and final floor. Source: TotalStats.1.22.js:354–486.
-        this.strength = Math.floor(
-            alchemy.getBubbleBonusForKey('TotalSTR', player) + (talentFlat + companionFlat) +
-            (1 + (player.getTalentBonusAtInputs(143, player.finalTalentInputs) + player.gear.getBonus(EquipmentBonus.Strength) +
-                (allStatEquipmentPercent + (allStatPercent + pristineBonus(sneaking, 4)) +
-                    (signBonus(player, 'STR', true) + alchemy.getBubbleBonusForKey('W8', player)))) / 100) *
-            (player.gear.getProperty('STR') +
-                (player.getTalentBonusAtInputs(10, player.finalTalentInputs) + Talent.getAccountTalentBonus(players, 51, player.finalTalentInputs) +
-                    (getStampBonusForKey(stamps, 'BaseSTR') + player.gear.getBonus(EquipmentBonus.StrengthFlat))) +
-                (player.getTalentBonusAtInputs(98, player.finalTalentInputs) + player.getTalentBonusAtInputs(203, player.finalTalentInputs) +
-                    ((player.activeBuffs.find(talent => talent.skillIndex === 94)?.getBonus() ?? 0) + (secondTalentBonus(player, 142) + islandExpeditions.getShimmerBonus(0)))) +
-                ((family.getClassBonus(ClassIndex.Warrior)?.getBonus(player) ?? 0) +
-                    (signBonus(player, 'STR', false) + player.getPostOfficeBonus('23b') +
-                        (will + (Card.GetTotalBonusForId(cards, 9) + (baseAllStat + (allStatFlat + (sigils.sigils[0].getBonus() +
-                            (alchemy.getBubbleBonusForKey('W4', player) + (breeding.shinyBonuses.find(bonus => bonus.data.index === 6)!.getBonus() +
-                                (arcade.bonuses[19].getBonus() + orionAllStat))))))))))
-            )
+        const buildPostMultiFlat = (prefix: string, totalBubbleKey: string, totalBubbleLabel: string): BreakdownContributor =>
+            compositeContributor(
+                `${prefix}.postMultiFlat`,
+                'Unscaled Flat Bonuses',
+                'addFlat',
+                [
+                    flatContributor(`${prefix}.totalBubble`, `Alchemy Bubble — ${totalBubbleLabel}`, alchemy.getBubbleBonusForKey(totalBubbleKey, player), { sourceDomain: 'alchemy' }),
+                    compositeContributor(
+                        `${prefix}.talentAndCompanion`,
+                        'Talent & Companion',
+                        'addFlat',
+                        [
+                            flatContributor(`${prefix}.talent652`, 'Star Talent — All Stat', talentFlat, { sourceDomain: 'talents' }),
+                            flatContributor(`${prefix}.companion8`, 'Companion — All Stat', companionFlat, { sourceDomain: 'companions' }),
+                        ],
+                        sumLeft,
+                        { transparent: true },
+                    ),
+                ],
+                sumLeft,
+                { transparent: true },
+            );
+
+        const buildPrimaryStatBreakdown = (
+            key: string,
+            name: string,
+            flatContributors: readonly BreakdownContributor[],
+            pctContributors: readonly BreakdownContributor[],
+            totalBubbleKey: string,
+            totalBubbleLabel: string,
+        ): StatBreakdown => createStatBreakdown({
+            id: `player.${player.playerID}.${key}`,
+            name,
+            format: 'number',
+            pools: [
+                {
+                    id: `${key}.scaled`,
+                    label: `Scaled ${name}`,
+                    kind: 'base',
+                    subPools: [
+                        {
+                            id: `${key}.flat`,
+                            label: `Flat ${name}`,
+                            displayGroup: { id: 'flat', label: `Flat ${name}` },
+                            kind: 'base',
+                            contributors: flatContributors,
+                        },
+                        {
+                            id: `${key}.percent`,
+                            label: `% ${name}`,
+                            displayGroup: { id: 'percent', label: `% ${name} Multipliers` },
+                            kind: 'addPercent',
+                            percentMode: 'factor',
+                            contributors: pctContributors,
+                        },
+                    ],
+                    contributors: [],
+                },
+                {
+                    id: `${key}.postMultiFlat`,
+                    label: `Unscaled ${name}`,
+                    displayGroup: { id: 'postFlat', label: 'Post-Multiplier Flat' },
+                    kind: 'addFlat',
+                    contributors: [buildPostMultiFlat(key, totalBubbleKey, totalBubbleLabel)],
+                },
+                {
+                    id: `${key}.floor`,
+                    label: 'Floor',
+                    kind: 'floor',
+                    contributors: [],
+                },
+            ],
+        });
+
+        this.preparedStrengthBreakdown = buildPrimaryStatBreakdown(
+            'strength',
+            'STR',
+            [
+                flatContributor('strength.gear', 'Equipment — STR', player.gear.getProperty('STR'), { sourceDomain: 'equipment' }),
+                compositeContributor('strength.earlyFlat', 'Talents, Stamps & Gear Flat', 'addFlat', [
+                    flatContributor('strength.talent10', 'Talent — Fist of Rage', player.getTalentBonusAtInputs(10, player.finalTalentInputs), { sourceDomain: 'talents' }),
+                    flatContributor('strength.talent51', 'Talent — Account STR', Talent.getAccountTalentBonus(players, 51, player.finalTalentInputs), { sourceDomain: 'talents' }),
+                    compositeContributor('strength.stampAndGearFlat', 'Stamp & Equipment Flat', 'addFlat', [
+                        flatContributor('strength.stamps', 'Stamps — Base STR', getStampBonusForKey(stamps, 'BaseSTR'), { sourceDomain: 'stamps' }),
+                        flatContributor('strength.gearFlat', 'Equipment — Flat STR', player.gear.getBonus(EquipmentBonus.StrengthFlat), { sourceDomain: 'equipment' }),
+                    ], sumLeft, { transparent: true }),
+                ], sumLeft, { transparent: true }),
+                compositeContributor('strength.classFlat', 'Class Talents, Buff & Shimmer', 'addFlat', [
+                    flatContributor('strength.talent98', 'Talent — Strength in Numbers', player.getTalentBonusAtInputs(98, player.finalTalentInputs), { sourceDomain: 'talents' }),
+                    flatContributor('strength.talent203', 'Talent — Class STR', player.getTalentBonusAtInputs(203, player.finalTalentInputs), { sourceDomain: 'talents' }),
+                    compositeContributor('strength.buffAndShimmer', 'Buff, Talent & Shimmer', 'addFlat', [
+                        flatContributor('strength.buff94', 'Active Buff — STR', player.activeBuffs.find(talent => talent.skillIndex === 94)?.getBonus() ?? 0, { sourceDomain: 'talents' }),
+                        compositeContributor('strength.t142AndShimmer', 'Talent & Shimmer', 'addFlat', [
+                            flatContributor('strength.talent142', 'Talent — Secondary STR', secondTalentBonus(player, 142), { sourceDomain: 'talents' }),
+                            flatContributor('strength.shimmer', 'Shimmer Island — STR', islandExpeditions.getShimmerBonus(0), { sourceDomain: 'shimmer' }),
+                        ], sumLeft, { transparent: true }),
+                    ], sumLeft, { transparent: true }),
+                ], sumLeft, { transparent: true }),
+                compositeContributor('strength.accountFlat', 'Account Flat STR', 'addFlat', [
+                    flatContributor('strength.family', 'Family — Warrior', family.getClassBonus(ClassIndex.Warrior)?.getBonus(player) ?? 0, { sourceDomain: 'family' }),
+                    compositeContributor('strength.signPoTail', 'Signs, Post Office & Account', 'addFlat', [
+                        flatContributor('strength.starSigns', 'Star Signs — Flat STR', signBonus(player, 'STR', false), { sourceDomain: 'starSigns' }),
+                        flatContributor('strength.postOffice', 'Post Office — STR', player.getPostOfficeBonus('23b'), { sourceDomain: 'postOffice' }),
+                        compositeContributor('strength.rightTail', 'Account Sources', 'addFlat', [
+                            flatContributor('strength.will', 'Star Talent — Will of the Eldest', will, { sourceDomain: 'talents' }),
+                            flatContributor('strength.cards', 'Cards — Base STR', Card.GetTotalBonusForId(cards, 9), { sourceDomain: 'cards' }),
+                            flatContributor('strength.baseAllStat', 'Stamps — Base All Stat', baseAllStat, { sourceDomain: 'stamps' }),
+                            flatContributor('strength.allStatFlat', 'All Stat Flat (Post Office, Meal, Guild)', allStatFlat, { sourceDomain: 'account' }),
+                            flatContributor('strength.sigil', `Alchemy Sigil — ${sigils.sigils[0].data.name}`, sigils.sigils[0].getBonus(), { sourceDomain: 'sigils' }),
+                            flatContributor('strength.bubbleW4', 'Alchemy Bubble — Warrior Flat STR', alchemy.getBubbleBonusForKey('W4', player), { sourceDomain: 'alchemy' }),
+                            flatContributor('strength.shiny', 'Breeding Shiny Pet — STR', breeding.shinyBonuses.find(bonus => bonus.data.index === 6)!.getBonus(), { sourceDomain: 'breeding' }),
+                            flatContributor('strength.arcade', 'Arcade — Base STR', arcade.bonuses[19].getBonus(), { sourceDomain: 'arcade' }),
+                            flatContributor('strength.orion', 'Orion Owl — All Stat', orionAllStat, { sourceDomain: 'orion' }),
+                        ], sumRight, { transparent: true }),
+                    ], sumLeft, { transparent: true }),
+                ], sumLeft, { transparent: true }),
+            ],
+            [
+                percentContributor('strength.talent143', 'Talent — STR %', player.getTalentBonusAtInputs(143, player.finalTalentInputs), { sourceDomain: 'talents' }),
+                percentContributor('strength.gearPct', 'Equipment — STR %', player.gear.getBonus(EquipmentBonus.Strength), { sourceDomain: 'equipment' }),
+                compositeContributor('strength.pctGroup', 'All Stat & STR %', 'addPercent', [
+                    percentContributor('strength.gearAllStat', 'Equipment — All Stat %', allStatEquipmentPercent, { sourceDomain: 'equipment' }),
+                    compositeContributor('strength.allStatAndPristine', 'All Stat & Pristine Charm', 'addPercent', [
+                        percentContributor('strength.allStatPct', 'Account — All Stat %', allStatPercent, { sourceDomain: 'account' }),
+                        percentContributor('strength.pristine', 'Sneaking Pristine Charm — STR %', pristineBonus(sneaking, 4), { sourceDomain: 'sneaking' }),
+                    ], sumLeft, { transparent: true }),
+                    compositeContributor('strength.signAndBubblePct', 'Star Signs & Alchemy %', 'addPercent', [
+                        percentContributor('strength.starSignsPct', 'Star Signs — STR %', signBonus(player, 'STR', true), { sourceDomain: 'starSigns' }),
+                        percentContributor('strength.bubbleW8', 'Alchemy Bubble — Warrior STR %', alchemy.getBubbleBonusForKey('W8', player), { sourceDomain: 'alchemy' }),
+                    ], sumLeft, { transparent: true }),
+                ], sumLeft, { transparent: true }),
+            ],
+            'TotalSTR',
+            'Total STR',
         );
-        this.agility = Math.floor(
-            alchemy.getBubbleBonusForKey('TotalAGI', player) + (talentFlat + companionFlat) +
-            (1 + (player.getTalentBonusAtInputs(368, player.finalTalentInputs) + player.gear.getBonus(EquipmentBonus.Agility) +
-                (allStatEquipmentPercent + (allStatPercent + pristineBonus(sneaking, 1)) +
-                    (signBonus(player, 'AGI', true) + alchemy.getBubbleBonusForKey('A9', player)))) / 100) *
-            (player.gear.getProperty('AGI') +
-                (player.getTalentBonusAtInputs(11, player.finalTalentInputs) + Talent.getAccountTalentBonus(players, 52, player.finalTalentInputs) +
-                    (getStampBonusForKey(stamps, 'BaseAGI') + player.gear.getBonus(EquipmentBonus.AgilityFlat))) +
-                (player.getTalentBonusAtInputs(278, player.finalTalentInputs) + player.getTalentBonusAtInputs(428, player.finalTalentInputs) + islandExpeditions.getShimmerBonus(1)) +
-                ((family.getClassBonus(ClassIndex.Archer)?.getBonus(player) ?? 0) +
-                    (signBonus(player, 'AGI', false) + player.getPostOfficeBonus('21b') +
-                        (will + (Card.GetTotalBonusForId(cards, 7) + (baseAllStat + (allStatFlat + (sigils.sigils[1].getBonus() +
-                            (secondTalentBonus(player, 367) + (archerFlatBubble + (breeding.shinyBonuses.find(bonus => bonus.data.index === 7)!.getBonus() +
-                                (arcade.bonuses[20].getBonus() + orionAllStat)))))))))))
-            )
+        this.strength = this.preparedStrengthBreakdown.value;
+
+        this.preparedAgilityBreakdown = buildPrimaryStatBreakdown(
+            'agility',
+            'AGI',
+            [
+                flatContributor('agility.gear', 'Equipment — AGI', player.gear.getProperty('AGI'), { sourceDomain: 'equipment' }),
+                compositeContributor('agility.earlyFlat', 'Talents, Stamps & Gear Flat', 'addFlat', [
+                    flatContributor('agility.talent11', 'Talent — Quickness Boots', player.getTalentBonusAtInputs(11, player.finalTalentInputs), { sourceDomain: 'talents' }),
+                    flatContributor('agility.talent52', 'Talent — Account AGI', Talent.getAccountTalentBonus(players, 52, player.finalTalentInputs), { sourceDomain: 'talents' }),
+                    compositeContributor('agility.stampAndGearFlat', 'Stamp & Equipment Flat', 'addFlat', [
+                        flatContributor('agility.stamps', 'Stamps — Base AGI', getStampBonusForKey(stamps, 'BaseAGI'), { sourceDomain: 'stamps' }),
+                        flatContributor('agility.gearFlat', 'Equipment — Flat AGI', player.gear.getBonus(EquipmentBonus.AgilityFlat), { sourceDomain: 'equipment' }),
+                    ], sumLeft, { transparent: true }),
+                ], sumLeft, { transparent: true }),
+                compositeContributor('agility.classFlat', 'Class Talents & Shimmer', 'addFlat', [
+                    flatContributor('agility.talent278', 'Talent — Class AGI', player.getTalentBonusAtInputs(278, player.finalTalentInputs), { sourceDomain: 'talents' }),
+                    flatContributor('agility.talent428', 'Talent — Elite Class AGI', player.getTalentBonusAtInputs(428, player.finalTalentInputs), { sourceDomain: 'talents' }),
+                    flatContributor('agility.shimmer', 'Shimmer Island — AGI', islandExpeditions.getShimmerBonus(1), { sourceDomain: 'shimmer' }),
+                ], sumLeft, { transparent: true }),
+                compositeContributor('agility.accountFlat', 'Account Flat AGI', 'addFlat', [
+                    flatContributor('agility.family', 'Family — Archer', family.getClassBonus(ClassIndex.Archer)?.getBonus(player) ?? 0, { sourceDomain: 'family' }),
+                    compositeContributor('agility.signPoTail', 'Signs, Post Office & Account', 'addFlat', [
+                        flatContributor('agility.starSigns', 'Star Signs — Flat AGI', signBonus(player, 'AGI', false), { sourceDomain: 'starSigns' }),
+                        flatContributor('agility.postOffice', 'Post Office — AGI', player.getPostOfficeBonus('21b'), { sourceDomain: 'postOffice' }),
+                        compositeContributor('agility.rightTail', 'Account Sources', 'addFlat', [
+                            flatContributor('agility.will', 'Star Talent — Will of the Eldest', will, { sourceDomain: 'talents' }),
+                            flatContributor('agility.cards', 'Cards — Base AGI', Card.GetTotalBonusForId(cards, 7), { sourceDomain: 'cards' }),
+                            flatContributor('agility.baseAllStat', 'Stamps — Base All Stat', baseAllStat, { sourceDomain: 'stamps' }),
+                            flatContributor('agility.allStatFlat', 'All Stat Flat (Post Office, Meal, Guild)', allStatFlat, { sourceDomain: 'account' }),
+                            flatContributor('agility.sigil', `Alchemy Sigil — ${sigils.sigils[1].data.name}`, sigils.sigils[1].getBonus(), { sourceDomain: 'sigils' }),
+                            flatContributor('agility.talent367', 'Talent — Secondary AGI', secondTalentBonus(player, 367), { sourceDomain: 'talents' }),
+                            flatContributor('agility.bubbleA4', 'Alchemy Bubble — Archer Flat AGI', archerFlatBubble, { sourceDomain: 'alchemy' }),
+                            flatContributor('agility.shiny', 'Breeding Shiny Pet — AGI', breeding.shinyBonuses.find(bonus => bonus.data.index === 7)!.getBonus(), { sourceDomain: 'breeding' }),
+                            flatContributor('agility.arcade', 'Arcade — Base AGI', arcade.bonuses[20].getBonus(), { sourceDomain: 'arcade' }),
+                            flatContributor('agility.orion', 'Orion Owl — All Stat', orionAllStat, { sourceDomain: 'orion' }),
+                        ], sumRight, { transparent: true }),
+                    ], sumLeft, { transparent: true }),
+                ], sumLeft, { transparent: true }),
+            ],
+            [
+                percentContributor('agility.talent368', 'Talent — AGI %', player.getTalentBonusAtInputs(368, player.finalTalentInputs), { sourceDomain: 'talents' }),
+                percentContributor('agility.gearPct', 'Equipment — AGI %', player.gear.getBonus(EquipmentBonus.Agility), { sourceDomain: 'equipment' }),
+                compositeContributor('agility.pctGroup', 'All Stat & AGI %', 'addPercent', [
+                    percentContributor('agility.gearAllStat', 'Equipment — All Stat %', allStatEquipmentPercent, { sourceDomain: 'equipment' }),
+                    compositeContributor('agility.allStatAndPristine', 'All Stat & Pristine Charm', 'addPercent', [
+                        percentContributor('agility.allStatPct', 'Account — All Stat %', allStatPercent, { sourceDomain: 'account' }),
+                        percentContributor('agility.pristine', 'Sneaking Pristine Charm — AGI %', pristineBonus(sneaking, 1), { sourceDomain: 'sneaking' }),
+                    ], sumLeft, { transparent: true }),
+                    compositeContributor('agility.signAndBubblePct', 'Star Signs & Alchemy %', 'addPercent', [
+                        percentContributor('agility.starSignsPct', 'Star Signs — AGI %', signBonus(player, 'AGI', true), { sourceDomain: 'starSigns' }),
+                        percentContributor('agility.bubbleA9', 'Alchemy Bubble — Archer AGI %', alchemy.getBubbleBonusForKey('A9', player), { sourceDomain: 'alchemy' }),
+                    ], sumLeft, { transparent: true }),
+                ], sumLeft, { transparent: true }),
+            ],
+            'TotalAGI',
+            'Total AGI',
         );
-        this.wisdom = Math.floor(
-            alchemy.getBubbleBonusForKey('TotalWIS', player) + (talentFlat + companionFlat) +
-            (1 + (player.getTalentBonusAtInputs(533, player.finalTalentInputs) + player.gear.getBonus(EquipmentBonus.Wisdom) +
-                (allStatEquipmentPercent + (allStatPercent + pristineBonus(sneaking, 10)) +
-                    (signBonus(player, 'WIS', true) + alchemy.getBubbleBonusForKey('M9', player)))) / 100) *
-            (player.gear.getProperty('WIS') +
-                (player.getTalentBonusAtInputs(12, player.finalTalentInputs) + Talent.getAccountTalentBonus(players, 53, player.finalTalentInputs) +
-                    (getStampBonusForKey(stamps, 'BaseWIS') + player.gear.getBonus(EquipmentBonus.WisdomFlat))) +
-                (player.getTalentBonusAtInputs(459, player.finalTalentInputs) + islandExpeditions.getShimmerBonus(2)) + (family.getClassBonus(ClassIndex.Mage)?.getBonus(player) ?? 0) +
-                (signBonus(player, 'WIS', false) + player.getPostOfficeBonus('22b') +
-                    (player.getTalentBonusAtInputs(593, player.finalTalentInputs) + will +
-                        (Card.GetTotalBonusForId(cards, 5) + (baseAllStat + (allStatFlat + (sigils.sigils[2].getBonus() +
-                            (secondTalentBonus(player, 532) + (alchemy.getBubbleBonusForKey('M4', player) +
-                                (breeding.shinyBonuses.find(bonus => bonus.data.index === 8)!.getBonus() + (arcade.bonuses[21].getBonus() + orionAllStat))))))))))
-            )
+        this.agility = this.preparedAgilityBreakdown.value;
+
+        this.preparedWisdomBreakdown = buildPrimaryStatBreakdown(
+            'wisdom',
+            'WIS',
+            [
+                flatContributor('wisdom.gear', 'Equipment — WIS', player.gear.getProperty('WIS'), { sourceDomain: 'equipment' }),
+                compositeContributor('wisdom.earlyFlat', 'Talents, Stamps & Gear Flat', 'addFlat', [
+                    flatContributor('wisdom.talent12', 'Talent — Book of the Wise', player.getTalentBonusAtInputs(12, player.finalTalentInputs), { sourceDomain: 'talents' }),
+                    flatContributor('wisdom.talent53', 'Talent — Account WIS', Talent.getAccountTalentBonus(players, 53, player.finalTalentInputs), { sourceDomain: 'talents' }),
+                    compositeContributor('wisdom.stampAndGearFlat', 'Stamp & Equipment Flat', 'addFlat', [
+                        flatContributor('wisdom.stamps', 'Stamps — Base WIS', getStampBonusForKey(stamps, 'BaseWIS'), { sourceDomain: 'stamps' }),
+                        flatContributor('wisdom.gearFlat', 'Equipment — Flat WIS', player.gear.getBonus(EquipmentBonus.WisdomFlat), { sourceDomain: 'equipment' }),
+                    ], sumLeft, { transparent: true }),
+                ], sumLeft, { transparent: true }),
+                compositeContributor('wisdom.classAndShimmer', 'Class Talent & Shimmer', 'addFlat', [
+                    flatContributor('wisdom.talent459', 'Talent — Class WIS', player.getTalentBonusAtInputs(459, player.finalTalentInputs), { sourceDomain: 'talents' }),
+                    flatContributor('wisdom.shimmer', 'Shimmer Island — WIS', islandExpeditions.getShimmerBonus(2), { sourceDomain: 'shimmer' }),
+                ], sumLeft, { transparent: true }),
+                flatContributor('wisdom.family', 'Family — Mage', family.getClassBonus(ClassIndex.Mage)?.getBonus(player) ?? 0, { sourceDomain: 'family' }),
+                compositeContributor('wisdom.signPoTail', 'Signs, Post Office & Account', 'addFlat', [
+                    flatContributor('wisdom.starSigns', 'Star Signs — Flat WIS', signBonus(player, 'WIS', false), { sourceDomain: 'starSigns' }),
+                    flatContributor('wisdom.postOffice', 'Post Office — WIS', player.getPostOfficeBonus('22b'), { sourceDomain: 'postOffice' }),
+                    compositeContributor('wisdom.t593WillTail', 'Talents & Account', 'addFlat', [
+                        flatContributor('wisdom.talent593', 'Talent — Elite Class WIS', player.getTalentBonusAtInputs(593, player.finalTalentInputs), { sourceDomain: 'talents' }),
+                        flatContributor('wisdom.will', 'Star Talent — Will of the Eldest', will, { sourceDomain: 'talents' }),
+                        compositeContributor('wisdom.rightTail', 'Account Sources', 'addFlat', [
+                            flatContributor('wisdom.cards', 'Cards — Base WIS', Card.GetTotalBonusForId(cards, 5), { sourceDomain: 'cards' }),
+                            flatContributor('wisdom.baseAllStat', 'Stamps — Base All Stat', baseAllStat, { sourceDomain: 'stamps' }),
+                            flatContributor('wisdom.allStatFlat', 'All Stat Flat (Post Office, Meal, Guild)', allStatFlat, { sourceDomain: 'account' }),
+                            flatContributor('wisdom.sigil', `Alchemy Sigil — ${sigils.sigils[2].data.name}`, sigils.sigils[2].getBonus(), { sourceDomain: 'sigils' }),
+                            flatContributor('wisdom.talent532', 'Talent — Secondary WIS', secondTalentBonus(player, 532), { sourceDomain: 'talents' }),
+                            flatContributor('wisdom.bubbleM4', 'Alchemy Bubble — Mage Flat WIS', alchemy.getBubbleBonusForKey('M4', player), { sourceDomain: 'alchemy' }),
+                            flatContributor('wisdom.shiny', 'Breeding Shiny Pet — WIS', breeding.shinyBonuses.find(bonus => bonus.data.index === 8)!.getBonus(), { sourceDomain: 'breeding' }),
+                            flatContributor('wisdom.arcade', 'Arcade — Base WIS', arcade.bonuses[21].getBonus(), { sourceDomain: 'arcade' }),
+                            flatContributor('wisdom.orion', 'Orion Owl — All Stat', orionAllStat, { sourceDomain: 'orion' }),
+                        ], sumRight, { transparent: true }),
+                    ], sumLeft, { transparent: true }),
+                ], sumLeft, { transparent: true }),
+            ],
+            [
+                percentContributor('wisdom.talent533', 'Talent — WIS %', player.getTalentBonusAtInputs(533, player.finalTalentInputs), { sourceDomain: 'talents' }),
+                percentContributor('wisdom.gearPct', 'Equipment — WIS %', player.gear.getBonus(EquipmentBonus.Wisdom), { sourceDomain: 'equipment' }),
+                compositeContributor('wisdom.pctGroup', 'All Stat & WIS %', 'addPercent', [
+                    percentContributor('wisdom.gearAllStat', 'Equipment — All Stat %', allStatEquipmentPercent, { sourceDomain: 'equipment' }),
+                    compositeContributor('wisdom.allStatAndPristine', 'All Stat & Pristine Charm', 'addPercent', [
+                        percentContributor('wisdom.allStatPct', 'Account — All Stat %', allStatPercent, { sourceDomain: 'account' }),
+                        percentContributor('wisdom.pristine', 'Sneaking Pristine Charm — WIS %', pristineBonus(sneaking, 10), { sourceDomain: 'sneaking' }),
+                    ], sumLeft, { transparent: true }),
+                    compositeContributor('wisdom.signAndBubblePct', 'Star Signs & Alchemy %', 'addPercent', [
+                        percentContributor('wisdom.starSignsPct', 'Star Signs — WIS %', signBonus(player, 'WIS', true), { sourceDomain: 'starSigns' }),
+                        percentContributor('wisdom.bubbleM9', 'Alchemy Bubble — Mage WIS %', alchemy.getBubbleBonusForKey('M9', player), { sourceDomain: 'alchemy' }),
+                    ], sumLeft, { transparent: true }),
+                ], sumLeft, { transparent: true }),
+            ],
+            'TotalWIS',
+            'Total WIS',
         );
+        this.wisdom = this.preparedWisdomBreakdown.value;
+
         // Quest Chungus cannot exceed its talent bonus. Luck also uses the Archer flat bubble, not a Luck Tome bubble.
-        const questChungus = Math.min(quests.getTotalQuestsComplete(), player.getTalentBonusAtInputs(618, player.finalTalentInputs));
-        this.luck = Math.floor(
-            alchemy.getBubbleBonusForKey('TotalLUK', player) + (talentFlat + companionFlat) +
-            (1 + (player.gear.getBonus(EquipmentBonus.Luck) +
-                (allStatEquipmentPercent + (allStatPercent + pristineBonus(sneaking, 5)) + signBonus(player, 'LUK', true))) / 100) *
-            (player.gear.getProperty('LUK') +
-                (player.getTalentBonusAtInputs(13, player.finalTalentInputs) + Talent.getAccountTalentBonus(players, 54, player.finalTalentInputs) +
-                    (getStampBonusForKey(stamps, 'BaseLUK') + player.getPostOfficeBonus('15c') +
-                        (player.gear.getBonus(EquipmentBonus.LuckFlat) + islandExpeditions.getShimmerBonus(3)))) +
-                (player.getPostOfficeBonus('LUK') + ((family.getClassBonus(ClassIndex.Journeyman)?.getBonus(player) ?? 0) + signBonus(player, 'LUK', false) +
-                    (questChungus + (will + (Card.GetTotalBonusForId(cards, 2) + (player.getTalentBonusAtInputs(23, player.finalTalentInputs) +
-                        (baseAllStat + (allStatFlat + (sigils.sigils[3].getBonus() + (archerFlatBubble +
-                            (breeding.shinyBonuses.find(bonus => bonus.data.index === 9)!.getBonus() + (arcade.bonuses[22].getBonus() + orionAllStat))))))))))))
-            )
+        const questChungusCap = player.getTalentBonusAtInputs(618, player.finalTalentInputs);
+        const questChungus = Math.min(quests.getTotalQuestsComplete(), questChungusCap);
+        this.preparedLuckBreakdown = buildPrimaryStatBreakdown(
+            'luck',
+            'LUK',
+            [
+                flatContributor('luck.gear', 'Equipment — LUK', player.gear.getProperty('LUK'), { sourceDomain: 'equipment' }),
+                compositeContributor('luck.earlyFlat', 'Talents, Stamps, Post Office & Gear Flat', 'addFlat', [
+                    flatContributor('luck.talent13', 'Talent — Lucky Clover', player.getTalentBonusAtInputs(13, player.finalTalentInputs), { sourceDomain: 'talents' }),
+                    flatContributor('luck.talent54', 'Talent — Account LUK', Talent.getAccountTalentBonus(players, 54, player.finalTalentInputs), { sourceDomain: 'talents' }),
+                    compositeContributor('luck.stampPoGearShimmer', 'Stamp, Post Office, Gear & Shimmer', 'addFlat', [
+                        flatContributor('luck.stamps', 'Stamps — Base LUK', getStampBonusForKey(stamps, 'BaseLUK'), { sourceDomain: 'stamps' }),
+                        flatContributor('luck.postOffice15c', 'Post Office — LUK (Box 15)', player.getPostOfficeBonus('15c'), { sourceDomain: 'postOffice' }),
+                        compositeContributor('luck.gearAndShimmer', 'Gear Flat & Shimmer', 'addFlat', [
+                            flatContributor('luck.gearFlat', 'Equipment — Flat LUK', player.gear.getBonus(EquipmentBonus.LuckFlat), { sourceDomain: 'equipment' }),
+                            flatContributor('luck.shimmer', 'Shimmer Island — LUK', islandExpeditions.getShimmerBonus(3), { sourceDomain: 'shimmer' }),
+                        ], sumLeft, { transparent: true }),
+                    ], sumLeft, { transparent: true }),
+                ], sumLeft, { transparent: true }),
+                compositeContributor('luck.accountFlat', 'Post Office, Family, Signs & Account', 'addFlat', [
+                    flatContributor('luck.postOfficeLuk', 'Post Office — LUK', player.getPostOfficeBonus('LUK'), { sourceDomain: 'postOffice' }),
+                    compositeContributor('luck.familySignTail', 'Family, Signs & Account', 'addFlat', [
+                        flatContributor('luck.family', 'Family — Journeyman', family.getClassBonus(ClassIndex.Journeyman)?.getBonus(player) ?? 0, { sourceDomain: 'family' }),
+                        flatContributor('luck.starSigns', 'Star Signs — Flat LUK', signBonus(player, 'LUK', false), { sourceDomain: 'starSigns' }),
+                        compositeContributor('luck.rightTail', 'Account Sources', 'addFlat', [
+                            flatContributor('luck.questChungus', 'Star Talent — Quest Chungus', questChungus, { sourceDomain: 'talents', cap: questChungusCap }),
+                            flatContributor('luck.will', 'Star Talent — Will of the Eldest', will, { sourceDomain: 'talents' }),
+                            flatContributor('luck.cards', 'Cards — Base LUK', Card.GetTotalBonusForId(cards, 2), { sourceDomain: 'cards' }),
+                            flatContributor('luck.talent23', 'Talent — LUK Bonus', player.getTalentBonusAtInputs(23, player.finalTalentInputs), { sourceDomain: 'talents' }),
+                            flatContributor('luck.baseAllStat', 'Stamps — Base All Stat', baseAllStat, { sourceDomain: 'stamps' }),
+                            flatContributor('luck.allStatFlat', 'All Stat Flat (Post Office, Meal, Guild)', allStatFlat, { sourceDomain: 'account' }),
+                            flatContributor('luck.sigil', `Alchemy Sigil — ${sigils.sigils[3].data.name}`, sigils.sigils[3].getBonus(), { sourceDomain: 'sigils' }),
+                            flatContributor('luck.bubbleA4', 'Alchemy Bubble — Archer Flat Stat', archerFlatBubble, { sourceDomain: 'alchemy' }),
+                            flatContributor('luck.shiny', 'Breeding Shiny Pet — LUK', breeding.shinyBonuses.find(bonus => bonus.data.index === 9)!.getBonus(), { sourceDomain: 'breeding' }),
+                            flatContributor('luck.arcade', 'Arcade — Base LUK', arcade.bonuses[22].getBonus(), { sourceDomain: 'arcade' }),
+                            flatContributor('luck.orion', 'Orion Owl — All Stat', orionAllStat, { sourceDomain: 'orion' }),
+                        ], sumRight, { transparent: true }),
+                    ], sumLeft, { transparent: true }),
+                ], sumLeft, { transparent: true }),
+            ],
+            [
+                percentContributor('luck.gearPct', 'Equipment — LUK %', player.gear.getBonus(EquipmentBonus.Luck), { sourceDomain: 'equipment' }),
+                compositeContributor('luck.pctGroup', 'All Stat & LUK %', 'addPercent', [
+                    percentContributor('luck.gearAllStat', 'Equipment — All Stat %', allStatEquipmentPercent, { sourceDomain: 'equipment' }),
+                    compositeContributor('luck.allStatAndPristine', 'All Stat & Pristine Charm', 'addPercent', [
+                        percentContributor('luck.allStatPct', 'Account — All Stat %', allStatPercent, { sourceDomain: 'account' }),
+                        percentContributor('luck.pristine', 'Sneaking Pristine Charm — LUK %', pristineBonus(sneaking, 5), { sourceDomain: 'sneaking' }),
+                    ], sumLeft, { transparent: true }),
+                    percentContributor('luck.starSignsPct', 'Star Signs — LUK %', signBonus(player, 'LUK', true), { sourceDomain: 'starSigns' }),
+                ], sumLeft, { transparent: true }),
+            ],
+            'TotalLUK',
+            'Total LUK',
         );
+        this.luck = this.preparedLuckBreakdown.value;
     }
 }
 

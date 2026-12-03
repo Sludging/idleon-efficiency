@@ -1,5 +1,17 @@
 import { commaNotation, lavaFunc, lavaLog, notateNumber } from "../../utility";
 import { Domain, RawData } from "../base/domain";
+import {
+    baseContributor,
+    compositeContributor,
+    createStatBreakdown,
+    flatContributor,
+    multiplierContributor,
+    percentContributor,
+    sumContributors,
+    type ContributionPool,
+    type PoolDisplayGroup,
+    type StatBreakdown,
+} from "../base/statBreakdown";
 import { initSpelunkingChapterRepo, SpelunkingChapterBase } from "../data/SpelunkingChapterRepo";
 import { initSpelunkingMetadataRepo } from "../data/SpelunkingMetadataRepo";
 import { initSpelunkingTunnelRepo, SpelunkingTunnelBase } from "../data/SpelunkingTunnelRepo";
@@ -982,10 +994,401 @@ export class SpelunkingAutomaticToolUse {
     }
 }
 
-interface RechargeContributor {
-    source: string;
-    value: number;
+export interface SpelunkingPowerUpgradeBonuses {
+    readonly upgrade0: number;
+    readonly upgrade1: number;
+    readonly upgrade2: number;
+    readonly upgrade3: number;
+    readonly upgrade14: number;
+    readonly upgrade15: number;
+    readonly upgrade16: number;
+    readonly upgrade17: number;
+    readonly upgrade46: number;
+    readonly upgrade54: number;
 }
+
+export interface SpelunkingPowerChapterInputs {
+    readonly chapter1Bonus2: number;
+    readonly chapter5Bonus0: number;
+    readonly chapter4Bonus2: number;
+    readonly chapter6Bonus2: number;
+}
+
+export interface SpelunkingAmberUpgradeBonuses {
+    readonly upgrade7: number;
+    readonly upgrade8: number;
+    readonly upgrade9: number;
+    readonly upgrade10: number;
+    readonly upgrade20: number;
+    readonly upgrade21: number;
+    readonly upgrade41: number;
+    readonly upgrade44: number;
+    readonly upgrade51: number;
+    readonly upgrade60: number;
+    readonly upgrade67: number;
+}
+
+export interface SpelunkingAmberChapterInputs {
+    readonly overstimAmberMultiplier: number;
+    readonly chapter1Bonus3: number;
+    readonly chapter5Bonus1: number;
+    readonly chapter4Bonus1: number;
+}
+
+export interface SpelunkingRechargeLabels {
+    readonly additive: {
+        readonly upgrade: string;
+        readonly alchemyBubble: string;
+        readonly chapterThree: string;
+        readonly chapterSix: string;
+        readonly skillMastery: string;
+        readonly card: string;
+    };
+    readonly multiplier: {
+        readonly meritocracy: string;
+        readonly legendTalent: string;
+        readonly royalArmory: string;
+        readonly sushi: string;
+    };
+}
+
+export interface SpelunkingRechargeNonUpgradeInputs {
+    readonly additive: {
+        readonly alchemyBubble: number;
+        readonly chapterThree: number;
+        readonly chapterSix: number;
+        readonly skillMastery: number;
+        readonly card: number;
+    };
+    readonly multiplier: {
+        readonly meritocracy: number;
+        readonly legendTalent: number;
+        readonly royalArmory: number;
+        readonly sushi: number;
+    };
+}
+
+const SPELUNKING_MULTI_GROUP: PoolDisplayGroup = { id: "multipliers", label: "Multipliers" };
+const SPELUNKING_ADDITIVE_GROUP: PoolDisplayGroup = { id: "additive", label: "Additive Bonuses" };
+
+/** Pure, upgrade-parameterized Spelunking Persistent Power breakdown builder. */
+export const buildPersistentPowerBreakdown = (
+    inputs: SpelunkingPowerInputs,
+    upgrades: SpelunkingPowerUpgradeBonuses,
+    chapters: SpelunkingPowerChapterInputs,
+): StatBreakdown => {
+    const chapterCompanionSubPools: ContributionPool[] = [
+        {
+            id: "spelunking.power.chapterBase",
+            label: "Base",
+            kind: "base",
+            contributors: [baseContributor("spelunking.power.chapterBase1", "Base", 1)],
+        },
+        {
+            id: "spelunking.power.chaptersAndCompanion",
+            label: "Chapters & Companion",
+            displayGroup: SPELUNKING_MULTI_GROUP,
+            kind: "multiply",
+            contributors: [
+                multiplierContributor("spelunking.power.chapter1", "Spelunking Lore — Chapter 2 Power", Math.max(1, chapters.chapter1Bonus2), { sourceDomain: "spelunking" }),
+                multiplierContributor("spelunking.power.chapter5", "Spelunking Lore — Chapter 6 Power", Math.max(1, chapters.chapter5Bonus0), { sourceDomain: "spelunking" }),
+                multiplierContributor("spelunking.power.chapter4", "Spelunking Lore — Chapter 5 Power", Math.max(1, chapters.chapter4Bonus2), { sourceDomain: "spelunking" }),
+                multiplierContributor("spelunking.power.chapter6", "Spelunking Lore — Chapter 7 Power", Math.max(1, chapters.chapter6Bonus2), { sourceDomain: "spelunking" }),
+                multiplierContributor("spelunking.power.companion143", "Companion — Spelunking Power", Math.max(1, inputs.companionBonus), { sourceDomain: "companions" }),
+            ],
+        },
+    ];
+
+    const multiplierSubPools: ContributionPool[] = [
+        {
+            id: "spelunking.power.multiBase",
+            label: "Base",
+            kind: "base",
+            contributors: [baseContributor("spelunking.power.multiBase1", "Base", 1)],
+        },
+        {
+            id: "spelunking.power.earlyMultipliers",
+            label: "Multipliers",
+            displayGroup: SPELUNKING_MULTI_GROUP,
+            kind: "multiply",
+            contributors: [
+                multiplierContributor("spelunking.power.summoning27", "Summoning — Spelunking Power", 1 + inputs.summoningWinnerBonus / 100, { sourceDomain: "summoning" }),
+                multiplierContributor("spelunking.power.sushi20", "Sushi Station — Spelunking Power", 1 + inputs.sushiBonus / 100, { sourceDomain: "sushi" }),
+                multiplierContributor("spelunking.power.clamworks11", "Clamworks — Spelunking Power", 1 + inputs.clamWorkReward, { sourceDomain: "clamworks" }),
+                multiplierContributor("spelunking.power.crucible", "Breeding Crucible — Spelunking Power", 30 * inputs.crucibleReward3 + 50 * inputs.crucibleReward8 + 1, { sourceDomain: "breeding" }),
+                multiplierContributor("spelunking.power.menagerie22", "Menagerie — Spelunking Power", inputs.menagerieMultiplier, { sourceDomain: "menagerie" }),
+                multiplierContributor("spelunking.power.jelly38", "Jelly Operator — Sody Can", 1 + inputs.jellyObstruction38 / 100, { sourceDomain: "jellyOperator" }),
+                multiplierContributor("spelunking.power.jelly21", "Jelly Operator — Wiltrose", 1 + inputs.jellyObstruction21 / 100, { sourceDomain: "jellyOperator" }),
+                multiplierContributor("spelunking.power.button6", "The Button — Spelunking Power", 1 + inputs.buttonBonus / 100, { sourceDomain: "button" }),
+                multiplierContributor("spelunking.power.merit48", "World 7 Merit — Spelunking Power", 1 + (15 * inputs.meritLevel) / 100, { sourceDomain: "taskBoard" }),
+                multiplierContributor("spelunking.power.gemShop43", "Gem Shop — Spelunking Power", Math.max(1, Math.pow(2, inputs.gemPurchaseCount)), { sourceDomain: "gemShop" }),
+            ],
+        },
+        {
+            id: "spelunking.power.chaptersGroup",
+            label: "Chapters & Companion",
+            kind: "multiply",
+            subPools: chapterCompanionSubPools,
+            contributors: [],
+        },
+        {
+            id: "spelunking.power.midMultipliers",
+            label: "Multipliers",
+            displayGroup: SPELUNKING_MULTI_GROUP,
+            kind: "multiply",
+            contributors: [
+                multiplierContributor("spelunking.power.upgrade1", "Spelunking Upgrade — Power Multi I", 1 + upgrades.upgrade1 / 100, { sourceDomain: "spelunking" }),
+                multiplierContributor("spelunking.power.dancingCoral1", "Dancing Coral — Spelunking Power", 1 + inputs.dancingCoralBonus / 100, { sourceDomain: "dancingCoral" }),
+            ],
+        },
+        {
+            id: "spelunking.power.accountAdditive",
+            label: "Crop Scientist, Slab, Totalizer & Meal",
+            displayGroup: SPELUNKING_MULTI_GROUP,
+            kind: "addPercent",
+            percentMode: "factor",
+            reductionOrder: "right",
+            contributors: [
+                percentContributor("spelunking.power.cropScientist", "Farming — Crop Scientist", inputs.cropScientistBonus, { sourceDomain: "farming" }),
+                percentContributor("spelunking.power.slab", "Slab — Spelunking Power", inputs.slabBonus, { sourceDomain: "slab" }),
+                percentContributor("spelunking.power.totalizer", "Worship Totalizer — Spelunking Power", inputs.totalizerBonus, { sourceDomain: "worship" }),
+                percentContributor("spelunking.power.meal", "Cooking Meal — Spelunking Power", inputs.mealBonus, { sourceDomain: "cooking" }),
+            ],
+        },
+        {
+            id: "spelunking.power.lateMultipliers",
+            label: "Multipliers",
+            displayGroup: SPELUNKING_MULTI_GROUP,
+            kind: "multiply",
+            contributors: [
+                multiplierContributor("spelunking.power.upgrade2", "Spelunking Upgrade — Power Multi II", 1 + upgrades.upgrade2 / 100, { sourceDomain: "spelunking" }),
+                multiplierContributor("spelunking.power.accountBonus", "Account — Spelunking Power", 1 + inputs.accountPowerBonus / 100, { sourceDomain: "account" }),
+                multiplierContributor("spelunking.power.upgrade3", "Spelunking Upgrade — Power Multi III", 1 + upgrades.upgrade3 / 100, { sourceDomain: "spelunking" }),
+                multiplierContributor("spelunking.power.sticker6", "Farming Sticker — Spelunking Power", 1 + inputs.stickerBonus / 100, { sourceDomain: "farming" }),
+                multiplierContributor("spelunking.power.palette13", "Gaming Palette — Spelunking Power", 1 + inputs.paletteBonus / 100, { sourceDomain: "gaming" }),
+                multiplierContributor("spelunking.power.upgrade46", "Spelunking Upgrade — Power Multi IV", 1 + upgrades.upgrade46 / 100, { sourceDomain: "spelunking" }),
+                multiplierContributor("spelunking.power.upgrade54", "Spelunking Upgrade — Manic Power", 1 + upgrades.upgrade54 / 100, { sourceDomain: "spelunking" }),
+            ],
+        },
+        {
+            id: "spelunking.power.exoticCard",
+            label: "Exotic Market & Card",
+            displayGroup: SPELUNKING_MULTI_GROUP,
+            kind: "addPercent",
+            percentMode: "factor",
+            contributors: [
+                percentContributor("spelunking.power.exotic42", "Farming Exotic Market — Spelunking Power", inputs.exoticMarketBonus, { sourceDomain: "farming" }),
+                percentContributor("spelunking.power.cardW7a5", "Card — Spelunking Power", Math.min(4 * inputs.cardLevel, 30), { sourceDomain: "cards", cap: 30 }),
+            ],
+        },
+        {
+            id: "spelunking.power.shopPowerGroup",
+            label: "Spelunking Shop Power Group",
+            displayGroup: SPELUNKING_MULTI_GROUP,
+            kind: "addPercent",
+            percentMode: "factor",
+            reductionOrder: "right",
+            contributors: [
+                percentContributor("spelunking.power.upgrade14", "Spelunking Upgrade — Shop Power I", upgrades.upgrade14, { sourceDomain: "spelunking" }),
+                percentContributor("spelunking.power.upgrade15", "Spelunking Upgrade — Shop Power II", upgrades.upgrade15, { sourceDomain: "spelunking" }),
+                percentContributor("spelunking.power.upgrade16", "Spelunking Upgrade — Shop Power III", upgrades.upgrade16, { sourceDomain: "spelunking" }),
+                percentContributor("spelunking.power.upgrade17", "Spelunking Upgrade — Shop Power IV", upgrades.upgrade17, { sourceDomain: "spelunking" }),
+            ],
+        },
+    ];
+
+    return createStatBreakdown({
+        id: "spelunking.persistentPower",
+        name: "Spelunking Power",
+        format: "number",
+        pools: [
+            {
+                id: "spelunking.power.base",
+                label: "Base Power",
+                kind: "base",
+                contributors: [
+                    baseContributor("spelunking.power.base1", "Base Power", 1, { maxed: true }),
+                    flatContributor("spelunking.power.upgrade0", "Spelunking Upgrade — Base Power", upgrades.upgrade0, { sourceDomain: "spelunking" }),
+                ],
+            },
+            {
+                id: "spelunking.power.multipliers",
+                label: "Multipliers",
+                kind: "multiply",
+                subPools: multiplierSubPools,
+                contributors: [],
+            },
+        ],
+    });
+};
+
+/** Pure, upgrade-parameterized Spelunking Saved Amber Gain breakdown builder. */
+export const buildSavedAmberBreakdown = (
+    inputs: SpelunkingAmberInputs,
+    upgrades: SpelunkingAmberUpgradeBonuses,
+    chapters: SpelunkingAmberChapterInputs,
+): StatBreakdown => createStatBreakdown({
+    id: "spelunking.savedAmberGain",
+    name: "Amber Gain Multiplier",
+    format: "multiplier",
+    suffix: "x",
+    pools: [
+        {
+            id: "spelunking.amber.base",
+            label: "Base Amber Multiplier",
+            kind: "base",
+            contributors: [
+                baseContributor("spelunking.amber.base1", "Base", 1, { maxed: true }),
+                flatContributor("spelunking.amber.upgrade67", "Spelunking Upgrade — Base Amber", 14 * upgrades.upgrade67, { sourceDomain: "spelunking" }),
+            ],
+        },
+        {
+            id: "spelunking.amber.earlyMultipliers",
+            label: "Multipliers",
+            displayGroup: SPELUNKING_MULTI_GROUP,
+            kind: "multiply",
+            contributors: [
+                multiplierContributor("spelunking.amber.arcade55", "Arcade — Amber Gain", 1 + inputs.arcadeBonus / 100, { sourceDomain: "arcade" }),
+                multiplierContributor("spelunking.amber.sushi28", "Sushi Station — Amber Gain", 1 + inputs.sushiBonus / 100, { sourceDomain: "sushi" }),
+            ],
+        },
+        {
+            id: "spelunking.amber.accountAdditive",
+            label: "Account Amber Bonuses",
+            displayGroup: SPELUNKING_MULTI_GROUP,
+            kind: "addPercent",
+            percentMode: "factor",
+            contributors: [
+                percentContributor("spelunking.amber.cropScientist", "Farming — Crop Scientist", inputs.cropScientistBonus, { sourceDomain: "farming" }),
+                compositeContributor(
+                    "spelunking.amber.lampStampVialMeal",
+                    "Lamp, Stamp, Vial & Meal",
+                    "addPercent",
+                    [
+                        percentContributor("spelunking.amber.lamp", "Hole Lamp — Amber Gain", inputs.lampBonus, { sourceDomain: "hole" }),
+                        percentContributor("spelunking.amber.stamp", "Stamps — Amber Gain", inputs.stampBonus, { sourceDomain: "stamps" }),
+                        percentContributor("spelunking.amber.vial", "Alchemy Vial — Amber Gain", inputs.vialBonus, { sourceDomain: "alchemy" }),
+                        percentContributor("spelunking.amber.meal", "Cooking Meal — Amber Gain", inputs.mealBonus, { sourceDomain: "cooking" }),
+                    ],
+                    sumContributors,
+                    { transparent: true },
+                ),
+            ],
+        },
+        {
+            id: "spelunking.amber.dancingCoral",
+            label: "Dancing Coral",
+            displayGroup: SPELUNKING_MULTI_GROUP,
+            kind: "multiply",
+            contributors: [
+                multiplierContributor("spelunking.amber.dancingCoral2", "Dancing Coral — Amber Gain", 1 + inputs.dancingCoralBonus / 100, { sourceDomain: "dancingCoral" }),
+            ],
+        },
+        {
+            id: "spelunking.amber.cardW7a7",
+            label: "Card Amber Bonus",
+            displayGroup: SPELUNKING_MULTI_GROUP,
+            kind: "addPercent",
+            percentMode: "factor",
+            contributors: [
+                percentContributor("spelunking.amber.cardBase", "Card — Amber Gain (Base)", Math.min(5 * inputs.cardLevel, 40), { sourceDomain: "cards", cap: 40 }),
+                percentContributor("spelunking.amber.cardExtra", "Card — Amber Gain (Bonus)", Math.min(10 * inputs.cardLevel, 100), { sourceDomain: "cards", cap: 100 }),
+            ],
+        },
+        {
+            id: "spelunking.amber.summoning",
+            label: "Summoning",
+            displayGroup: SPELUNKING_MULTI_GROUP,
+            kind: "multiply",
+            contributors: [
+                multiplierContributor("spelunking.amber.summoning28", "Summoning — Amber Gain", 1 + inputs.summoningWinnerBonus / 100, { sourceDomain: "summoning" }),
+            ],
+        },
+        {
+            id: "spelunking.amber.shopUpgradesAdditive",
+            label: "Spelunking Shop Amber Group",
+            displayGroup: SPELUNKING_MULTI_GROUP,
+            kind: "addPercent",
+            percentMode: "factor",
+            reductionOrder: "right",
+            contributors: [
+                percentContributor("spelunking.amber.upgrade7", "Spelunking Upgrade — Amber Gain I", upgrades.upgrade7, { sourceDomain: "spelunking" }),
+                percentContributor("spelunking.amber.upgrade20", "Spelunking Upgrade — Amber Gain II", upgrades.upgrade20, { sourceDomain: "spelunking" }),
+                percentContributor("spelunking.amber.upgrade41", "Spelunking Upgrade — Amber Gain III", upgrades.upgrade41, { sourceDomain: "spelunking" }),
+                percentContributor("spelunking.amber.upgrade51", "Spelunking Upgrade — Amber Gain IV", upgrades.upgrade51, { sourceDomain: "spelunking" }),
+            ],
+        },
+        {
+            id: "spelunking.amber.lateMultipliers",
+            label: "Multipliers",
+            displayGroup: SPELUNKING_MULTI_GROUP,
+            kind: "multiply",
+            contributors: [
+                multiplierContributor("spelunking.amber.overstim", "Spelunking — Overstim Amber", chapters.overstimAmberMultiplier, { sourceDomain: "spelunking" }),
+                multiplierContributor("spelunking.amber.mastery", "Rift — Skill Mastery Amber", 1 + inputs.masteryAmberPercent / 100, { sourceDomain: "rift" }),
+                multiplierContributor("spelunking.amber.upgrade44", "Spelunking Upgrade — Amber Multi I", 1 + upgrades.upgrade44 / 100, { sourceDomain: "spelunking" }),
+                multiplierContributor("spelunking.amber.upgrade8", "Spelunking Upgrade — Amber Multi II", 1 + upgrades.upgrade8 / 100, { sourceDomain: "spelunking" }),
+                multiplierContributor("spelunking.amber.upgrade60", "Spelunking Upgrade — Trackometer Amber", 1 + upgrades.upgrade60 / 100, { sourceDomain: "spelunking" }),
+                multiplierContributor("spelunking.amber.tomeEpilogue4", "Tome Epilogue — Amber Gain", 1 + inputs.loreEpilogueBonus / 100, { sourceDomain: "tome" }),
+                multiplierContributor("spelunking.amber.chapter1", "Spelunking Lore — Chapter 2 Amber", Math.max(1, chapters.chapter1Bonus3), { sourceDomain: "spelunking" }),
+                multiplierContributor("spelunking.amber.chapter5", "Spelunking Lore — Chapter 6 Amber", Math.max(1, chapters.chapter5Bonus1), { sourceDomain: "spelunking" }),
+                multiplierContributor("spelunking.amber.chapter4", "Spelunking Lore — Chapter 5 Amber", Math.max(1, chapters.chapter4Bonus1), { sourceDomain: "spelunking" }),
+                multiplierContributor("spelunking.amber.exotic43", "Farming Exotic Market — Amber Gain", 1 + inputs.exoticMarketBonus / 100, { sourceDomain: "farming" }),
+                multiplierContributor("spelunking.amber.upgrade9", "Spelunking Upgrade — Amber Multi III", 1 + upgrades.upgrade9 / 100, { sourceDomain: "spelunking" }),
+                multiplierContributor("spelunking.amber.upgrade10", "Spelunking Upgrade — Amber Multi IV", 1 + upgrades.upgrade10 / 100, { sourceDomain: "spelunking" }),
+                multiplierContributor("spelunking.amber.upgrade21", "Spelunking Upgrade — Deep Pockets Amber", 1 + upgrades.upgrade21 / 150, { sourceDomain: "spelunking" }),
+            ],
+        },
+    ],
+});
+
+/** Pure, upgrade-parameterized Spelunking Hourly Stamina Recharge breakdown builder. */
+export const buildHourlyRechargeBreakdown = (
+    inputs: SpelunkingRechargeNonUpgradeInputs,
+    upgrade5Bonus: number,
+    labels: SpelunkingRechargeLabels,
+    baseHourlyRecharge: number = 5,
+): StatBreakdown => createStatBreakdown({
+    id: "spelunking.hourlyRecharge",
+    name: "Stamina Recharge Rate",
+    format: "ratePerHour",
+    suffix: " / hr",
+    pools: [
+        {
+            id: "spelunking.recharge.base",
+            label: "Base",
+            kind: "base",
+            contributors: [baseContributor("spelunking.recharge.base5", "Base Recharge Rate", baseHourlyRecharge, { maxed: true })],
+        },
+        {
+            id: "spelunking.recharge.multipliers",
+            label: "Multipliers",
+            displayGroup: SPELUNKING_MULTI_GROUP,
+            kind: "multiply",
+            contributors: [
+                multiplierContributor("spelunking.recharge.meritocracy", `Meritocracy — ${labels.multiplier.meritocracy}`, inputs.multiplier.meritocracy, { sourceDomain: "meritocraty" }),
+                multiplierContributor("spelunking.recharge.legendTalent", `Legend Talent — ${labels.multiplier.legendTalent}`, inputs.multiplier.legendTalent, { sourceDomain: "legendTalents" }),
+                multiplierContributor("spelunking.recharge.royalArmory", `Royal Armory — ${labels.multiplier.royalArmory}`, inputs.multiplier.royalArmory, { sourceDomain: "royalArmory" }),
+                multiplierContributor("spelunking.recharge.sushi", `Sushi Station — ${labels.multiplier.sushi}`, inputs.multiplier.sushi, { sourceDomain: "sushi" }),
+            ],
+        },
+        {
+            id: "spelunking.recharge.additive",
+            label: "Additive Bonuses",
+            displayGroup: SPELUNKING_ADDITIVE_GROUP,
+            kind: "addPercent",
+            percentMode: "factor",
+            contributors: [
+                percentContributor("spelunking.recharge.upgrade5", `Spelunking Upgrade — ${labels.additive.upgrade}`, upgrade5Bonus, { sourceDomain: "spelunking" }),
+                percentContributor("spelunking.recharge.alchemyBubble", `Alchemy Bubble — ${labels.additive.alchemyBubble}`, inputs.additive.alchemyBubble, { sourceDomain: "alchemy" }),
+                percentContributor("spelunking.recharge.chapterThree", `Spelunking Lore — ${labels.additive.chapterThree}`, inputs.additive.chapterThree, { sourceDomain: "spelunking" }),
+                percentContributor("spelunking.recharge.chapterSix", `Spelunking Lore — ${labels.additive.chapterSix}`, inputs.additive.chapterSix, { sourceDomain: "spelunking" }),
+                percentContributor("spelunking.recharge.skillMastery", `Rift — ${labels.additive.skillMastery}`, inputs.additive.skillMastery, { sourceDomain: "rift" }),
+                percentContributor("spelunking.recharge.card", `Card — ${labels.additive.card}`, inputs.additive.card, { sourceDomain: "cards", cap: 20 }),
+            ],
+        },
+    ],
+});
 
 export class Spelunking extends Domain {
     tunnels: Tunnel[] = []
@@ -999,30 +1402,36 @@ export class Spelunking extends Domain {
     automaticToolUse: SpelunkingAutomaticToolUse = new SpelunkingAutomaticToolUse();
     stamina: SpelunkingStamina[] = []
     persistentPower: number = 1;
+    persistentPowerBreakdown: StatBreakdown = createStatBreakdown({
+        id: "spelunking.persistentPower",
+        name: "Spelunking Power",
+        format: "number",
+        pools: [{ id: "base", label: "Base", kind: "base", contributors: [baseContributor("base", "Base", 1)] }],
+    });
     savedAmberGainMultiplier: number = 1;
+    savedAmberGainBreakdown: StatBreakdown = createStatBreakdown({
+        id: "spelunking.savedAmberGain",
+        name: "Amber Gain Multiplier",
+        format: "multiplier",
+        suffix: "x",
+        pools: [{ id: "base", label: "Base", kind: "base", contributors: [baseContributor("base", "Base", 1)] }],
+    });
     characters: SpelunkingCharacterResults[] = [];
     grandDiscovery: SpelunkingGrandDiscoveryResults = new SpelunkingGrandDiscoveryResults([]);
     dailyReadLimit: number = 5;
     dailyReadsUsed: number = 0;
     readonly baseHourlyRecharge: number = 5;
-    additiveRechargeContributors: RechargeContributor[] = [];
-    rechargeMultiplierContributors: RechargeContributor[] = [];
-    private rechargeSourceContributors!: {
-        additive: {
-            upgrade: RechargeContributor;
-            alchemyBubble: RechargeContributor;
-            chapterThree: RechargeContributor;
-            chapterSix: RechargeContributor;
-            skillMastery: RechargeContributor;
-            card: RechargeContributor;
-        };
-        multiplier: {
-            meritocracy: RechargeContributor;
-            legendTalent: RechargeContributor;
-            royalArmory: RechargeContributor;
-            sushi: RechargeContributor;
-        };
-    };
+    rechargeLabels!: SpelunkingRechargeLabels;
+    settledPowerInputs?: SpelunkingPowerInputs;
+    settledAmberInputs?: SpelunkingAmberInputs;
+    settledRechargeInputs?: SpelunkingRechargeNonUpgradeInputs;
+    hourlyRechargeBreakdown: StatBreakdown = createStatBreakdown({
+        id: "spelunking.hourlyRecharge",
+        name: "Stamina Recharge Rate",
+        format: "ratePerHour",
+        suffix: " / hr",
+        pools: [{ id: "base", label: "Base", kind: "base", contributors: [baseContributor("base", "Base", 5)] }],
+    });
     hourlyRecharge: number = this.baseHourlyRecharge;
     private mineheadDepthChargeCellLevel = 0;
 
@@ -1220,49 +1629,22 @@ export class Spelunking extends Domain {
         const chapterSixPage = this.chapters[5].pageItem.displayName;
         const rechargeCard = repositories.get("EnemyDetails")
             .find(enemy => enemy.id === "w7a10")!.data.Name;
-        const contributors = {
+        this.rechargeLabels = {
             additive: {
-                upgrade: { source: upgradeFiveName, value: 0 },
-                alchemyBubble: { source: bubble.name, value: 0 },
-                chapterThree: { source: chapterThreePage, value: 0 },
-                chapterSix: { source: chapterSixPage, value: 0 },
-                skillMastery: { source: SkillMastery.displayName, value: 0 },
-                card: { source: rechargeCard, value: 0 },
+                upgrade: upgradeFiveName,
+                alchemyBubble: bubble.name,
+                chapterThree: chapterThreePage,
+                chapterSix: chapterSixPage,
+                skillMastery: SkillMastery.displayName,
+                card: rechargeCard,
             },
             multiplier: {
-                meritocracy: {
-                    source: repositories.get("MeritocratyBonus").find(bonus => bonus.index === 17)!.data.text,
-                    value: 1,
-                },
-                legendTalent: {
-                    source: repositories.get("LegendTalents").find(talent => talent.index === 30)!.data.name,
-                    value: 1,
-                },
-                royalArmory: {
-                    source: repositories.get("RoyalArmoryUpgrade").find(upgrade => upgrade.index === 79)!.data.name,
-                    value: 1,
-                },
-                sushi: {
-                    source: repositories.get("Sushi").find(entry => entry.index === 11)!.data.name,
-                    value: 1,
-                },
+                meritocracy: repositories.get("MeritocratyBonus").find(bonus => bonus.index === 17)!.data.text,
+                legendTalent: repositories.get("LegendTalents").find(talent => talent.index === 30)!.data.name,
+                royalArmory: repositories.get("RoyalArmoryUpgrade").find(upgrade => upgrade.index === 79)!.data.name,
+                sushi: repositories.get("Sushi").find(entry => entry.index === 11)!.data.name,
             },
         };
-        this.rechargeSourceContributors = contributors;
-        this.additiveRechargeContributors = [
-            contributors.additive.upgrade,
-            contributors.additive.alchemyBubble,
-            contributors.additive.chapterThree,
-            contributors.additive.chapterSix,
-            contributors.additive.skillMastery,
-            contributors.additive.card,
-        ];
-        this.rechargeMultiplierContributors = [
-            contributors.multiplier.meritocracy,
-            contributors.multiplier.legendTalent,
-            contributors.multiplier.royalArmory,
-            contributors.multiplier.sushi,
-        ];
         this.hourlyRecharge = this.baseHourlyRecharge;
         this.trackometerLevel = 0;
         this.trackometer.fill = 0;
@@ -1351,78 +1733,58 @@ export class Spelunking extends Domain {
      * Equipped elixir slots do not establish active effects, so run-local multipliers stay neutral.
      */
     calculatePersistentPower(inputs: SpelunkingPowerInputs): void {
-        const upgrade0 = this.upgrades[0].sourceBonus;
-        const upgrade1 = this.upgrades[1].sourceBonus;
-        const upgrade2 = this.upgrades[2].sourceBonus;
-        const upgrade3 = this.upgrades[3].sourceBonus;
-        const upgrade14 = this.upgrades[14].sourceBonus;
-        const upgrade15 = this.upgrades[15].sourceBonus;
-        const upgrade16 = this.upgrades[16].sourceBonus;
-        const upgrade17 = this.upgrades[17].sourceBonus;
-        const upgrade46 = this.upgrades[46].sourceBonus;
-        const upgrade54 = this.upgrades[54].sourceBonus;
-
-        // Keep native factor order and nested sums to preserve floating-point results.
-        const multiplier = (1 + inputs.summoningWinnerBonus / 100)
-            * (1 + inputs.sushiBonus / 100)
-            * (1 + inputs.clamWorkReward)
-            * (30 * inputs.crucibleReward3 + 50 * inputs.crucibleReward8 + 1)
-            * inputs.menagerieMultiplier
-            * (1 + inputs.jellyObstruction38 / 100)
-            * (1 + inputs.jellyObstruction21 / 100)
-            * (1 + inputs.buttonBonus / 100)
-            * (1 + (15 * inputs.meritLevel) / 100)
-            * Math.max(1, Math.pow(2, inputs.gemPurchaseCount))
-            * (
-                Math.max(1, this.chapters[1].bonuses[2].getBonus())
-                * Math.max(1, this.chapters[5].bonuses[0].getBonus())
-                * Math.max(1, this.chapters[4].bonuses[2].getBonus())
-                * Math.max(1, this.chapters[6].bonuses[2].getBonus())
-                * Math.max(1, inputs.companionBonus)
-            )
-            * (1 + upgrade1 / 100)
-            * (1 + inputs.dancingCoralBonus / 100)
-            * (1 + (inputs.cropScientistBonus + (inputs.slabBonus + (inputs.totalizerBonus + inputs.mealBonus))) / 100)
-            * (1 + upgrade2 / 100)
-            * (1 + inputs.accountPowerBonus / 100)
-            * (1 + upgrade3 / 100)
-            * (1 + inputs.stickerBonus / 100)
-            * (1 + inputs.paletteBonus / 100)
-            * (1 + upgrade46 / 100)
-            * (1 + upgrade54 / 100)
-            * (1 + (inputs.exoticMarketBonus + Math.min(4 * inputs.cardLevel, 30)) / 100)
-            * (1 + (upgrade14 + (upgrade15 + (upgrade16 + upgrade17))) / 100);
-
-        this.persistentPower = (1 + upgrade0) * multiplier;
+        this.settledPowerInputs = inputs;
+        this.persistentPowerBreakdown = buildPersistentPowerBreakdown(
+            inputs,
+            {
+                upgrade0: this.upgrades[0].sourceBonus,
+                upgrade1: this.upgrades[1].sourceBonus,
+                upgrade2: this.upgrades[2].sourceBonus,
+                upgrade3: this.upgrades[3].sourceBonus,
+                upgrade14: this.upgrades[14].sourceBonus,
+                upgrade15: this.upgrades[15].sourceBonus,
+                upgrade16: this.upgrades[16].sourceBonus,
+                upgrade17: this.upgrades[17].sourceBonus,
+                upgrade46: this.upgrades[46].sourceBonus,
+                upgrade54: this.upgrades[54].sourceBonus,
+            },
+            {
+                chapter1Bonus2: this.chapters[1].bonuses[2].getBonus(),
+                chapter5Bonus0: this.chapters[5].bonuses[0].getBonus(),
+                chapter4Bonus2: this.chapters[4].bonuses[2].getBonus(),
+                chapter6Bonus2: this.chapters[6].bonuses[2].getBonus(),
+            },
+        );
+        this.persistentPower = this.persistentPowerBreakdown.value;
     }
 
     prepareSavedAmberGain(inputs: SpelunkingAmberInputs): void {
+        this.settledAmberInputs = inputs;
         // Saved preview uses depth zero and no destroyed objects or active elixir effects.
         // Preserve native multiplication order and nested sums.
-        this.savedAmberGainMultiplier = (1 + 14 * this.upgrades[67].sourceBonus)
-            * (1 + inputs.arcadeBonus / 100)
-            * (1 + inputs.sushiBonus / 100)
-            * (1 + (inputs.cropScientistBonus
-                + (inputs.lampBonus + inputs.stampBonus + inputs.vialBonus + inputs.mealBonus)) / 100)
-            * (1 + inputs.dancingCoralBonus / 100)
-            * (1 + (Math.min(5 * inputs.cardLevel, 40) + Math.min(10 * inputs.cardLevel, 100)) / 100)
-            * (1 + inputs.summoningWinnerBonus / 100)
-            * (1 + (this.upgrades[7].getBonus()
-                + (this.upgrades[20].sourceBonus
-                    + (this.upgrades[41].sourceBonus + this.upgrades[51].sourceBonus))) / 100)
-            * this.overstim.amberMultiplier
-            * (1 + inputs.masteryAmberPercent / 100)
-            * (1 + this.upgrades[44].sourceBonus / 100)
-            * (1 + this.upgrades[8].sourceBonus / 100)
-            * (1 + this.upgrades[60].sourceBonus / 100)
-            * (1 + inputs.loreEpilogueBonus / 100)
-            * Math.max(1, this.chapters[1].bonuses[3].getBonus())
-            * Math.max(1, this.chapters[5].bonuses[1].getBonus())
-            * Math.max(1, this.chapters[4].bonuses[1].getBonus())
-            * (1 + inputs.exoticMarketBonus / 100)
-            * (1 + this.upgrades[9].sourceBonus / 100)
-            * (1 + this.upgrades[10].sourceBonus / 100)
-            * (1 + this.upgrades[21].sourceBonus / 150);
+        this.savedAmberGainBreakdown = buildSavedAmberBreakdown(
+            inputs,
+            {
+                upgrade7: this.upgrades[7].getBonus(),
+                upgrade8: this.upgrades[8].sourceBonus,
+                upgrade9: this.upgrades[9].sourceBonus,
+                upgrade10: this.upgrades[10].sourceBonus,
+                upgrade20: this.upgrades[20].sourceBonus,
+                upgrade21: this.upgrades[21].sourceBonus,
+                upgrade41: this.upgrades[41].sourceBonus,
+                upgrade44: this.upgrades[44].sourceBonus,
+                upgrade51: this.upgrades[51].sourceBonus,
+                upgrade60: this.upgrades[60].sourceBonus,
+                upgrade67: this.upgrades[67].sourceBonus,
+            },
+            {
+                overstimAmberMultiplier: this.overstim.amberMultiplier,
+                chapter1Bonus3: this.chapters[1].bonuses[3].getBonus(),
+                chapter5Bonus1: this.chapters[5].bonuses[1].getBonus(),
+                chapter4Bonus1: this.chapters[4].bonuses[1].getBonus(),
+            },
+        );
+        this.savedAmberGainMultiplier = this.savedAmberGainBreakdown.value;
     }
 
     private resetCharacterMetrics(): void {
@@ -1555,23 +1917,24 @@ export class Spelunking extends Domain {
             sushi: number;
         };
     }): void {
-        const { additive, multiplier } = this.rechargeSourceContributors;
-        additive.upgrade.value = values.additive.upgrade;
-        additive.alchemyBubble.value = values.additive.alchemyBubble;
-        additive.chapterThree.value = values.additive.chapterThree;
-        additive.chapterSix.value = values.additive.chapterSix;
-        additive.skillMastery.value = values.additive.skillMastery;
-        additive.card.value = values.additive.card;
-        multiplier.meritocracy.value = values.multiplier.meritocracy;
-        multiplier.legendTalent.value = values.multiplier.legendTalent;
-        multiplier.royalArmory.value = values.multiplier.royalArmory;
-        multiplier.sushi.value = values.multiplier.sushi;
-        const additiveRecharge = this.additiveRechargeContributors
-            .reduce((total, contributor) => total + contributor.value, 0);
-        // Multiply from the base to preserve the existing left-to-right operation order.
-        this.hourlyRecharge = this.rechargeMultiplierContributors.reduce(
-            (rate, contributor) => rate * contributor.value, this.baseHourlyRecharge
-        ) * (1 + additiveRecharge / 100);
+        const nonUpgradeInputs: SpelunkingRechargeNonUpgradeInputs = {
+            additive: {
+                alchemyBubble: values.additive.alchemyBubble,
+                chapterThree: values.additive.chapterThree,
+                chapterSix: values.additive.chapterSix,
+                skillMastery: values.additive.skillMastery,
+                card: values.additive.card,
+            },
+            multiplier: { ...values.multiplier },
+        };
+        this.settledRechargeInputs = nonUpgradeInputs;
+        this.hourlyRechargeBreakdown = buildHourlyRechargeBreakdown(
+            nonUpgradeInputs,
+            values.additive.upgrade,
+            this.rechargeLabels,
+            this.baseHourlyRecharge,
+        );
+        this.hourlyRecharge = this.hourlyRechargeBreakdown.value;
     }
 }
 

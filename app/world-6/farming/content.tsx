@@ -9,6 +9,7 @@ import {
 import { Crop, Farming as FarmingDomain, CropScientist } from '../../../data/domain/world-6/farming';
 import { useState } from 'react';
 import ShadowBox from '../../../components/base/ShadowBox';
+import BreakdownDisplay from '../../../components/base/BreakdownDisplay';
 import { ComponentAndLabel } from '../../../components/base/TextAndLabel';
 import IconImage from '../../../components/base/IconImage';
 import { nFormatter } from '../../../data/utility';
@@ -71,7 +72,14 @@ function Farming() {
                                     </Box>
                                     <Box gap="small" direction="row" align="center">
                                         <IconImage data={Crop.getCropTransferTicketIconData()} />
-                                        <Text size="small">+{nFormatter(farming.magicBeansFromDepot)}</Text>
+                                        <BreakdownDisplay
+                                            breakdown={farming.magicBeansFromDepotBreakdown}
+                                            trigger={
+                                                <Text size="small" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px' }}>
+                                                    +{nFormatter(farming.magicBeansFromDepot)}
+                                                </Text>
+                                            }
+                                        />
                                     </Box>
                                 </Box>
                             }
@@ -87,6 +95,12 @@ function Farming() {
                                 </Box>
                             }
                         />
+                    </ShadowBox>
+                    <ShadowBox background="dark-1" gap="small" pad="small" direction="row" wrap align="center">
+                        <BreakdownDisplay breakdown={farming.growthRateBreakdown} textSize="small" labelSize="xsmall" />
+                        <BreakdownDisplay breakdown={farming.getAccountCropEvolutionBreakdown(isStarSignEvoActive, silkRodeChip)} textSize="small" labelSize="xsmall" />
+                        <BreakdownDisplay breakdown={farming.getAccountOGChanceBreakdown(isStarSignOGActive, silkRodeChip)} textSize="small" labelSize="xsmall" />
+                        <BreakdownDisplay breakdown={farming.getAccountCropQuantityBreakdown()} textSize="small" labelSize="xsmall" />
                     </ShadowBox>
                     <ShadowBox background="dark-1" gap="xsmall" pad="small" align="center">
                         <ComponentAndLabel

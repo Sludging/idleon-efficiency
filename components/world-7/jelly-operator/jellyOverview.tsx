@@ -1,6 +1,7 @@
 import { useContext } from "react";
 import { Box, Grid, ResponsiveContext, Text } from "grommet";
 import styled from "styled-components";
+import BreakdownDisplay from "../../base/BreakdownDisplay";
 import IconImage from "../../base/IconImage";
 import RoundedShadowBox from "../../base/RoundedShadowBox";
 import TextAndLabel, { ComponentAndLabel } from "../../base/TextAndLabel";
@@ -118,9 +119,16 @@ export function JellyOverview({ jelly }: { jelly: JellyOperator }) {
                     </Box>
                     <Box gap="xxsmall" style={{ minWidth: 0 }}>
                         <MetricValue>
-                            <Text size="medium" color="green-2">{dpsMultiplier.toFixed(2)}x</Text>
+                            <BreakdownDisplay
+                                breakdown={jelly.bloodcellGainBreakdown}
+                                trigger={
+                                    <Text size="medium" color="green-2" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px' }}>
+                                        {nFormatter(jelly.bloodcellGainBreakdown.value, "MultiplierInfo").replace("#", "")}x
+                                    </Text>
+                                }
+                            />
                         </MetricValue>
-                        <Text size="xsmall" color="accent-2">Gain boost, +{((dpsMultiplier - 1) * 100).toFixed(1)}% from DPS Biometrics</Text>
+                        <Text size="xsmall" color="accent-2">Bloodcell gain (DPS {dpsMultiplier.toFixed(2)}x)</Text>
                     </Box>
                 </Box>
             </Box>
@@ -148,11 +156,26 @@ export function JellyOverview({ jelly }: { jelly: JellyOperator }) {
             </Box>
             <Box gap="small">
                 <Text size="small" weight={500}>Damage</Text>
-                <Box gap="xxsmall">
-                    <MetricValue>
-                        <Text size="xxlarge" weight="bold">{nFormatter(jelly.bestDPS)}</Text>
-                    </MetricValue>
-                    <Text size="xsmall" color="accent-2">Best recorded DPS</Text>
+                <Box direction="row" gap="medium" wrap>
+                    <Box gap="xxsmall">
+                        <MetricValue>
+                            <Text size="xxlarge" weight="bold">{nFormatter(jelly.bestDPS)}</Text>
+                        </MetricValue>
+                        <Text size="xsmall" color="accent-2">Best recorded DPS</Text>
+                    </Box>
+                    <Box gap="xxsmall">
+                        <MetricValue>
+                            <BreakdownDisplay
+                                breakdown={jelly.xpPerHitBreakdown}
+                                trigger={
+                                    <Text size="medium" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px' }}>
+                                        {nFormatter(jelly.xpPerHitBreakdown.value)}
+                                    </Text>
+                                }
+                            />
+                        </MetricValue>
+                        <Text size="xsmall" color="accent-2">XP per hit</Text>
+                    </Box>
                 </Box>
             </Box>
         </SummaryGrid>

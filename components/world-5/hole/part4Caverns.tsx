@@ -2,7 +2,7 @@ import { Box, CheckBox, DataTable, Select, Text, ThemeContext } from "grommet";
 import type { ReactNode } from "react";
 import { useContext, useState } from "react";
 import { normalizeColor } from "grommet/utils";
-import DataRow from "../../base/DataRow";
+import BreakdownDisplay from "../../base/BreakdownDisplay";
 import IconImage from "../../base/IconImage";
 import RoundedShadowBox from "../../base/RoundedShadowBox";
 import TextAndLabel from "../../base/TextAndLabel";
@@ -619,7 +619,9 @@ function WellView({ hole, onOpenStudies }: { hole: Hole; onOpenStudies: () => vo
                     </thead>
                     <tbody>
                         {well.sediments.map(sediment => {
-                            const assignedBuckets = well.buckets.filter(bucket => bucket.unlocked && bucket.sedimentIndex === sediment.index).length;
+                            const sedimentBuckets = well.buckets.filter(bucket => bucket.unlocked && bucket.sedimentIndex === sediment.index);
+                            const assignedBuckets = sedimentBuckets.length;
+                            const bucketRateBreakdown = sediment.bucketRateBreakdown;
                             const progress = sediment.current < 0
                                 ? 0
                                 : Math.min(100, Math.max(0, sediment.current / sediment.currentMax * 100));
@@ -656,7 +658,18 @@ function WellView({ hole, onOpenStudies }: { hole: Hole; onOpenStudies: () => vo
                                                 <IconImage data={well.bucketImageData} scale={0.12} />
                                                 <Text size="xsmall">{assignedBuckets} {assignedBuckets === 1 ? "bucket" : "buckets"}</Text>
                                             </Box>
-                                            <Text size="xsmall">{value(sediment.bucketRate, "/hr")}</Text>
+                                            {bucketRateBreakdown ? (
+                                                <BreakdownDisplay
+                                                    breakdown={bucketRateBreakdown}
+                                                    trigger={
+                                                        <Text size="xsmall" style={{ textDecoration: "underline dotted", textUnderlineOffset: "3px" }}>
+                                                            {value(sediment.bucketRate, "/hr")}
+                                                        </Text>
+                                                    }
+                                                />
+                                            ) : (
+                                                <Text size="xsmall">{value(sediment.bucketRate, "/hr")}</Text>
+                                            )}
                                         </Box>}
                                 </td>
                                 <td style={{ padding: "8px", verticalAlign: "middle" }}>
@@ -968,7 +981,14 @@ function LampView({ hole, onOpenStudies }: { hole: Hole; onOpenStudies: () => vo
                 </Box>
                 <Box gap="xxsmall">
                     <Text size="xsmall" color="accent-2">Expected daily gain</Text>
-                    <Text size="small">{`${lamp.wishesPerDay.toLocaleString("en-US", { maximumFractionDigits: 2 })} wishes/day`}</Text>
+                    <BreakdownDisplay
+                        breakdown={lamp.wishesPerDayBreakdown}
+                        trigger={
+                            <Text size="small" style={{ textDecoration: "underline dotted", textUnderlineOffset: "4px" }}>
+                                {`${lamp.wishesPerDay.toLocaleString("en-US", { maximumFractionDigits: 2 })} wishes/day`}
+                            </Text>
+                        }
+                    />
                 </Box>
             </Box>
         </Section>
@@ -1005,12 +1025,11 @@ function LampView({ hole, onOpenStudies }: { hole: Hole; onOpenStudies: () => vo
     </Box>;
 }
 
-export default function Part4CavernDetails({ hole, cavern, totalMoney, onOpenStudies, characters, summoning }: {
+export default function Part4CavernDetails({ hole, cavern, totalMoney, onOpenStudies, summoning }: {
     hole: Hole;
     cavern: number;
     totalMoney: number;
     onOpenStudies: () => void;
-    characters: { playerId: number; playerName: string }[];
     summoning: Summoning;
 }) {
     switch (cavern) {

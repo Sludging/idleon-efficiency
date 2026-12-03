@@ -900,7 +900,7 @@ export class Tesseract extends Domain implements EfficiencyDomain {
   return upgrade ? upgrade.bonus : 0;
  }
 
- getArcaneMapMultiBonus(player: Player, players: readonly Player[]): number {
+ getArcaneMapMultiBonus(player: Player, players: readonly Player[], statusIndex: 1 | 2 = 1): number {
   const mapStatusKillCounts = this.arcaneMapStatusKillCounts[player.currentMapId];
   if (mapStatusKillCounts === null) {
    return 0;
@@ -908,18 +908,20 @@ export class Tesseract extends Domain implements EfficiencyDomain {
 
   const maxBonus = 100 * (Math.max(1, Talent.getAccountTalentBonus(players, 589, player.finalTalentInputs)) - 1)
    + Math.min(10, this.getUpgradeBonus(58));
-  const status1KillCount = mapStatusKillCounts.status1KillCount;
-  if (status1KillCount < 1) {
+  const statusKillCount = statusIndex === 2
+   ? mapStatusKillCounts.status2KillCount
+   : mapStatusKillCounts.status1KillCount;
+  if (statusKillCount < 1) {
    return Math.min(maxBonus, 0);
   }
 
-  // Arcane Map Multiplier uses map-specific StatusArc1 kills and caps them with Overwhelming Energy.
-  const log10MapKills = gameLog(status1KillCount);
+  // Arcane Map Multiplier uses map-specific Arcane kill counts and caps them with Overwhelming Energy.
+  const log10MapKills = gameLog(statusKillCount);
   const mapMultiplier =
    (2 * Math.max(0, log10MapKills - 3.5) +
-    Math.max(0, lavaLog2(status1KillCount) - 12)) *
+    Math.max(0, lavaLog2(statusKillCount) - 12)) *
    (log10MapKills / 2.5) +
-   (Math.min(2, status1KillCount / 1000) +
+   (Math.min(2, statusKillCount / 1000) +
     Math.max(5 * (log10MapKills - 5), 0));
 
   return Math.min(maxBonus, mapMultiplier);

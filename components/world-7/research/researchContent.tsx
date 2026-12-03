@@ -4,11 +4,13 @@ import { Box, Button, Grid, Heading, ResponsiveContext, Select, Text, TextInput 
 import { useContext, useState, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import ContentTabs from "../../base/ContentTabs";
+import BreakdownDisplay from "../../base/BreakdownDisplay";
 import IconImage from "../../base/IconImage";
 import ShadowBox from "../../base/ShadowBox";
 import TextAndLabel, { ComponentAndLabel } from "../../base/TextAndLabel";
 import TipDisplay from "../../base/TipDisplay";
-import type { Observation, PostyNote, ResearchContributor, ResearchContributorReward, ResearchGrid } from "../../../data/domain/world-7/research";
+import type { StatBreakdown } from "../../../data/domain/base/statBreakdown";
+import type { Observation, PostyNote, ResearchContributorReward, ResearchGrid } from "../../../data/domain/world-7/research";
 import { Skilling } from "../../../data/domain/skilling";
 import { SkillsIndex } from "../../../data/domain/SkillsIndex";
 import { commaNotation, notateNumber } from "../../../data/utility";
@@ -24,46 +26,27 @@ const tabs = ["Observations", "Lenses", "Posty Notes", "Papers", "Grid", "Shapes
 type ResearchTab = typeof tabs[number];
 const sorts = ["Game order", "Research EXP highest", "Insight highest"] as const;
 
-function obtainableReward(reward: ResearchContributorReward, percentagePoints = false) {
+function obtainableReward(reward: ResearchContributorReward) {
     const value = reward.operation === "multiply" ? `×${amount(reward.value)}`
-        : `${reward.value >= 0 ? "+" : ""}${amount(reward.value)}${reward.operation === "addPercent" ? percentagePoints ? " pp" : "%" : ""}`;
+        : `${reward.value >= 0 ? "+" : ""}${amount(reward.value)}${reward.operation === "addPercent" ? "%" : ""}`;
     const basis = reward.basis && reward.basis !== "unlock" ? ` ${reward.basis}` : "";
-    const condition = reward.requiredResearchLevel ? ` · Research Lv. ${reward.requiredResearchLevel}` : "";
+    const condition = reward.requiredResearchLevel ? ` · Research level ${reward.requiredResearchLevel}` : "";
     return `${value} ${reward.unit}${basis}${condition}`;
 }
 
-function sourceName(source: string) {
-    if (source === "Quest116") return "Professional Papers";
-    if (source === "The Hole Gambit: +{% Research AFK Gains rate") return "Hole Gambit";
-    if (source === "Arcade: +{% Research XP") return "Arcade";
-    if (source.startsWith("Posty Note: Research level ")) return source.replace("Posty Note: Research level ", "Posty Note, level ");
-    return source.replace(/^(Research Grid|Sushi|Companion|Owned card|Farming sticker): /, "");
-}
-
-function Contributions({ entries, percentagePoints = false }: { entries: readonly ResearchContributor[]; percentagePoints?: boolean }) {
-    return <Box gap="xxsmall">
-        {entries.flatMap((entry, index) => {
-            if (entry.companionGroups) {
-                return entry.companionGroups.map(group => <Text key={group.id} size="xsmall" data-companion-group={group.id} style={{ opacity: group.reward.active ? 1 : 0.6 }}>
-                    {group.name}: {group.reward.active ? `×${amount(group.factor)}` : obtainableReward(group.reward, percentagePoints)}
-                </Text>);
+function SourceValue({ label, value, valueSize = "small", valueFirst = false, inline = false, dataLabel = label, breakdown, children }: { label: string; value: string; valueSize?: "small" | "large" | "xxlarge"; valueFirst?: boolean; inline?: boolean; dataLabel?: string | null; breakdown?: StatBreakdown; children?: ReactNode }) {
+    const component = breakdown
+        ? <BreakdownDisplay
+            breakdown={breakdown}
+            trigger={
+                <Text size={valueSize} data-research-source-value={dataLabel} style={{ textDecoration: "underline dotted", textUnderlineOffset: "4px" }}>{value}</Text>
             }
-            const inactive = entry.reward ? !entry.reward.active : entry.operation === "multiply" ? entry.value === 1 : entry.value === 0;
-            const value = entry.operation === "multiply" ? `×${amount(entry.value)}`
-                : `${entry.value >= 0 ? "+" : ""}${amount(entry.value)}${entry.operation === "addPercent" ? percentagePoints ? " pp" : "%" : ""}`;
-            return [<Text key={`${entry.source}-${index}`} size="xsmall" data-contributor-source={entry.source} style={{ opacity: inactive ? 0.6 : 1 }}>
-                {sourceName(entry.source)}: {entry.reward && inactive ? obtainableReward(entry.reward, percentagePoints) : value}
-            </Text>];
-        })}
-    </Box>;
-}
-
-function SourceValue({ label, value, valueSize = "small", valueFirst = false, inline = false, dataLabel = label, children }: { label: string; value: string; valueSize?: "small" | "large" | "xxlarge"; valueFirst?: boolean; inline?: boolean; dataLabel?: string | null; children?: ReactNode }) {
-    const component = children
-        ? <TipDisplay heading={label} body={<Box style={{ maxHeight: "40vh", overflowY: "auto", overflowWrap: "anywhere" }}>{children}</Box>} maxWidth="620px" size="small">
-            <Text tabIndex={0} size={valueSize} data-research-source-value={dataLabel} style={{ textDecoration: "underline dotted", textUnderlineOffset: "4px", cursor: "help" }}>{value}</Text>
-        </TipDisplay>
-        : <Text size={valueSize} data-research-source-value={dataLabel ?? undefined}>{value}</Text>;
+        />
+        : children
+            ? <TipDisplay heading={label} body={<Box style={{ maxHeight: "40vh", overflowY: "auto", overflowWrap: "anywhere" }}>{children}</Box>} maxWidth="620px" size="small">
+                <Text tabIndex={0} size={valueSize} data-research-source-value={dataLabel} style={{ textDecoration: "underline dotted", textUnderlineOffset: "4px", cursor: "help" }}>{value}</Text>
+            </TipDisplay>
+            : <Text size={valueSize} data-research-source-value={dataLabel ?? undefined}>{value}</Text>;
     if (inline) {
         return <Box direction="row" align="baseline" justify="between" gap="small">
             <Text size="xsmall" color="accent-2">{label}</Text>
@@ -75,19 +58,6 @@ function SourceValue({ label, value, valueSize = "small", valueFirst = false, in
         <Text color="accent-2" size="xsmall">{label}</Text>
         {!valueFirst && component}
     </Box>;
-}
-
-function ExpBonuses({ research }: { research: ResearchGrid }) {
-    return (
-        <Box>
-            <Grid columns={["minmax(0, 1fr)", "minmax(0, 1fr)"]} gap="medium">
-                <Box gap="xsmall"><Text size="xsmall" weight="bold">Additive bonuses</Text><Contributions entries={research.production.additiveExpContributors} /></Box>
-                <Box gap="xsmall"><Text size="xsmall" weight="bold">Multipliers</Text><Contributions entries={research.production.expMultiplierContributors} /></Box>
-            </Grid>
-            <Box margin={{ top: "small" }}>
-                <Text size="xsmall">* This estimate uses deposited Spooky Scary Nametags. It assumes Gallery access and Silkrode Motherboard.</Text>
-            </Box>
-        </Box>);
 }
 
 function ObservationContext({ observation, research }: { observation: Observation; research: ResearchGrid }) {
@@ -140,7 +110,7 @@ function ObservationCard({ observation, research }: { observation: Observation; 
                 </> : undefined}</SourceValue>
                 <SourceValue label="Insight gain" value={rate(observation.insightAccrualPerHour)}>{observation.assignedLenses.length > 0 || observation.supportingKaleidoscopes.length > 0 ? context : undefined}</SourceValue>
             </Grid>
-            {observation.study.unmetResearchLevel && <Text size="xsmall" color="status-warning">Study at Research Lv. {observation.study.requiredResearchLevel}</Text>}
+            {observation.study.unmetResearchLevel && <Text size="xsmall" color="status-warning">Study at Research level {observation.study.requiredResearchLevel}</Text>}
         </> : <>
             <Text size="xsmall">{observation.data.hint}</Text>
             {revealRequirement && <Text size="xsmall" data-observation-reveal>
@@ -150,7 +120,7 @@ function ObservationCard({ observation, research }: { observation: Observation; 
             <Text size="small" color={conditions.insufficientMaximumRoll ? "status-warning" : undefined}>Roll {observation.data.discoveryRollRequirement} or higher</Text>
             {conditions.exhaustedAttempts && <Text size="xsmall" color="status-warning">No discovery attempts remain</Text>}
             {conditions.insufficientMaximumRoll && <Text size="xsmall" color="status-warning">Maximum roll is too low</Text>}
-            <Text size="xsmall" data-observation-study color={observation.study.unmetResearchLevel ? "status-warning" : undefined}>Study at Research Lv. {observation.study.requiredResearchLevel}</Text>
+            <Text size="xsmall" data-observation-study color={observation.study.unmetResearchLevel ? "status-warning" : undefined}>Study at Research level {observation.study.requiredResearchLevel}</Text>
         </>}
     </ShadowBox>;
 }
@@ -199,25 +169,43 @@ export default function ResearchContent() {
                 <Box direction="row" wrap gap="medium" style={{ alignItems: "baseline", minWidth: 0 }}>
                     <SourceValue label="Level" value={commaNotation(progress.highestLevel)} valueSize="xxlarge" valueFirst />
                     <SourceValue label="Research EXP" value={`${amount(progress.currentXP)} / ${amount(progress.xpReq)}`} valueSize="large" valueFirst dataLabel={null} />
-                    <SourceValue label="Rate" value={rate(production.expPerHour)} valueSize="large" valueFirst dataLabel="Research EXP"><ExpBonuses research={research} /></SourceValue>
+                    <SourceValue label="Rate" value={rate(production.expPerHour)} valueSize="large" valueFirst dataLabel="Research EXP" breakdown={production.expPerHourBreakdown} />
                 </Box>
             </Box>
             <Box gap="small" pad={size === "small" ? undefined : { horizontal: "medium" }} border={size === "small" ? undefined : { side: "left", color: "grey-1" }} style={{ minWidth: 0 }} data-research-summary="discovery">
                 <Box justify="center" height="32px"><Text size="small">Observation discovery</Text></Box>
                 <Box direction="row" wrap gap="medium" style={{ alignItems: "baseline", minWidth: 0 }}>
-                    <SourceValue label="Attempts remaining" value={String(discovery.remainingAttempts)} valueSize="xxlarge" valueFirst>
-                        <Text size="xsmall">Attempts per day: {amount(discovery.dailyAllocation)}</Text>
-                        <Contributions entries={discovery.dailyAllocationContributors} />
-                    </SourceValue>
-                    <SourceValue label="Roll range" value={`${discovery.minimumRoll}–${discovery.maximumRoll}`} valueSize="large" valueFirst><Box gap="small"><Contributions entries={discovery.minimumRollContributors} /><Contributions entries={discovery.maximumRollContributors} /></Box></SourceValue>
+                    <SourceValue label="Attempts remaining" value={String(discovery.remainingAttempts)} valueSize="xxlarge" valueFirst breakdown={discovery.dailyAllocationBreakdown} />
+                    <Box gap="xxsmall">
+                        <Box direction="row" align="baseline" gap="xxsmall" data-research-source-value="Roll range">
+                            <BreakdownDisplay
+                                breakdown={discovery.minimumRollBreakdown}
+                                trigger={
+                                    <Text size="large" style={{ textDecoration: "underline dotted", textUnderlineOffset: "4px" }}>
+                                        {discovery.minimumRoll}
+                                    </Text>
+                                }
+                            />
+                            <Text size="large">–</Text>
+                            <BreakdownDisplay
+                                breakdown={discovery.maximumRollBreakdown}
+                                trigger={
+                                    <Text size="large" style={{ textDecoration: "underline dotted", textUnderlineOffset: "4px" }}>
+                                        {discovery.maximumRoll}
+                                    </Text>
+                                }
+                            />
+                        </Box>
+                        <Text color="accent-2" size="xsmall">Roll range</Text>
+                    </Box>
                 </Box>
             </Box>
             <Box gap="small" pad={size === "small" ? undefined : { left: "medium" }} border={size === "small" ? undefined : { side: "left", color: "grey-1" }} style={{ minWidth: 0 }} data-research-summary="gains">
                 <Box justify="center" height="32px"><Text size="small">Other</Text></Box>
                 <Box gap="xsmall">
                     <SourceValue label="Total Insight levels" value={commaNotation(progress.totalObservationLevels)} inline />
-                    <SourceValue label="Insight rate" value={rate(production.insightAccrualPerHour)} inline dataLabel="Insight"><Contributions entries={production.insightContributors} /></SourceValue>
-                    <SourceValue label="Offline gains" value={percent(offline.percent)} inline><Contributions entries={offline.contributors} percentagePoints /></SourceValue>
+                    <SourceValue label="Insight rate" value={rate(production.insightAccrualPerHour)} inline dataLabel="Insight" breakdown={production.insightMultiplierBreakdown} />
+                    <SourceValue label="Offline gains" value={percent(offline.percent)} inline breakdown={offline.breakdown} />
                 </Box>
             </Box>
         </Grid>
@@ -236,8 +224,8 @@ export default function ResearchContent() {
             </Box>}
             {tab === "Lenses" && <Box as="section" id="research-lenses" gap="medium" aria-label="Lenses">
                 <Box direction="row" wrap gap="medium" data-research-ownership>
-                    <SourceValue label="Owned lenses" value={String(ownership.total)}><Contributions entries={ownership.contributors} /></SourceValue>
-                    <SourceValue label="Capacity per Observation" value={String(ownership.capacityPerObservation)}><Contributions entries={ownership.capacityContributors} /></SourceValue>
+                    <SourceValue label="Owned lenses" value={String(ownership.total)} breakdown={ownership.totalBreakdown} />
+                    <SourceValue label="Capacity per Observation" value={String(ownership.capacityPerObservation)} breakdown={ownership.capacityBreakdown} />
                     <SourceValue label="Unplaced" value={String(ownership.unplacedLensCount)} />
                 </Box>
                 <Box direction="row" wrap gap="medium">
@@ -253,7 +241,7 @@ export default function ResearchContent() {
             </Box>}
             {tab === "Posty Notes" && <Box as="section" id="research-posty-notes" gap="medium" aria-label="Posty Notes">
                 <Box direction="row" wrap gap="medium">
-                    <SourceValue label="Owned Shapes" value={String(research.shapeOwnership.count)}><Box gap="small"><Contributions entries={research.shapeOwnership.contributors} /></Box></SourceValue>
+                    <SourceValue label="Owned Shapes" value={String(research.shapeOwnership.count)} breakdown={research.shapeOwnership.countBreakdown} />
                     {nextNote && <TextAndLabel label="Next Posty Note" text={`Research level ${nextNote.data.requiredResearchLevel}`} textSize="small" labelSize="xsmall" />}
                 </Box>
                 <Grid columns={{ count: size === "small" ? 1 : 3, size: "auto" }} gap="medium">

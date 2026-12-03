@@ -1,6 +1,13 @@
 import { nFormatter } from "../../utility";
 import { Alchemy } from "../world-2/alchemy/alchemy";
 import { Domain, RawData } from "../base/domain";
+import {
+  baseContributor,
+  createStatBreakdown,
+  multiplierContributor,
+  percentContributor,
+  type StatBreakdown,
+} from "../base/statBreakdown";
 import { initDreamChallengeRepo } from "../data/DreamChallengeRepo";
 import { initDreamUpgradeRepo } from "../data/DreamUpgradeRepo";
 import { Item } from "../items";
@@ -256,9 +263,18 @@ export interface Bar {
   current: number;
   max: number;
   rate: number;
+  rateBreakdown: StatBreakdown;
   percentageOfCap: number;
   timeToFull: number;
 }
+
+const createEmptyEquinoxBarRateBreakdown = (): StatBreakdown => createStatBreakdown({
+  id: "equinox.barRate",
+  name: "Equinox Fill Rate",
+  format: "ratePerHour",
+  suffix: " / hr",
+  pools: [],
+});
 
 export class Equinox extends Domain {
   challenges: Challenge[] = [];
@@ -268,6 +284,7 @@ export class Equinox extends Domain {
     max: 0,
     percentageOfCap: 0,
     rate: 0,
+    rateBreakdown: createEmptyEquinoxBarRateBreakdown(),
     timeToFull: 0,
   };
 
@@ -394,48 +411,111 @@ export function updateEquinoxBar(data: Map<string, any>) {
   const vote32Bonus = votes.getCurrentBonus(32);
   const companion15Bonus = getCompanionActiveBonus(companions, 15);
   const cosmo26Bonus =
-    hole.majiks.IdleonUpgrades.find((upgrade) => upgrade.index == 26)?.getBonus() ?? 0;
+    hole.majiks.IdleonUpgrades.find((upgrade) => upgrade.index == 26)!.getBonus();
   const eventShop3Bonus = eventShop.isBonusOwned(3) ? 1 : 0;
   const legendTalent35Bonus = legendTalents.getBonusFromIndex(35);
   const option320Bonus = Number(optionList[320] ?? 0);
-  const arcade41Bonus = arcade.bonuses.find((bonus) => bonus.index == 41)?.getBonus() ?? 0;
+  const arcade41Bonus = arcade.bonuses.find((bonus) => bonus.index == 41)!.getBonus();
   const emperor5Bonus = emperor.getEffectiveBonus(5);
-  const tesseract37Bonus = tesseract.getUpgradeBonus(37) ?? 0;
+  const tesseract37Bonus = tesseract.getUpgradeBonus(37);
   const researchGrid86Bonus = researchGrid.getBonusForId(86);
   const royalArmory76Bonus = royalArmory.getUpgradeBonus(76);
 
   const multiplicativeCloudChallengeIndexes = [45, 49, 52, 59, 67];
-  const multiplicativeCloudBonus = multiplicativeCloudChallengeIndexes.reduce(
-    (multiplier, challengeIndex) => {
-      return multiplier * (1 + (equinox.getChallengeBonus(challengeIndex) ?? 0) / 100);
-    },
-    1,
-  );
   const additiveCloudChallengeIndexes = [
     3, 9, 14, 19, 22, 24, 29, 38, 40, 44, 46, 48, 51, 54, 56, 57, 60, 62, 63, 65, 68, 74,
   ];
-  const additiveBarRateBonus =
-    additiveCloudChallengeIndexes.reduce(
-      (sum, challengeIndex) => sum + equinox.getChallengeBonus(challengeIndex),
-      vialBonus,
-    ) +
-    arcade41Bonus +
-    emperor5Bonus;
+  const companion15 = companions.find((c) => c.id === 15)!;
+  const MULTI = { id: "multipliers", label: "Multipliers" } as const;
 
-  equinox.bar.rate =
-    baseMultiplier *
-    (1 + vote32Bonus / 100) *
-    (1 + researchGrid86Bonus / 100) *
-    (1 + tome.getEpilogueBonus(8) / 100) *
-    (1 + companion15Bonus) *
-    (1 + cosmo26Bonus / 100) *
-    (1 + 0.5 * eventShop3Bonus) *
-    (1 + legendTalent35Bonus / 100) *
-    (1 + option320Bonus / 10) *
-    (1 + tesseract37Bonus / 100) *
-    (1 + royalArmory76Bonus / 100) *
-    multiplicativeCloudBonus *
-    (1 + additiveBarRateBonus / 100);
+  equinox.bar.rateBreakdown = createStatBreakdown({
+    id: "equinox.barRate",
+    name: "Equinox Fill Rate",
+    format: "ratePerHour",
+    suffix: " / hr",
+    pools: [
+      {
+        id: "equinox.base",
+        label: "Base",
+        kind: "base",
+        contributors: [
+          baseContributor("equinox.baseRate", hasBundle ? "Base Rate (Equinox Bundle)" : "Base Rate", baseMultiplier, {
+            sourceDomain: hasBundle ? "bundles" : "equinox",
+            maxed: hasBundle,
+          }),
+        ],
+      },
+      {
+        id: "equinox.multipliers",
+        label: "Multipliers",
+        displayGroup: MULTI,
+        kind: "multiply",
+        contributors: [
+          multiplierContributor("equinox.votes32", "Weekly Ballot — Equinox Fill Rate", 1 + vote32Bonus / 100, { sourceDomain: "votes" }),
+          multiplierContributor("equinox.research86", "Research Grid — Equinox Fill Rate", 1 + researchGrid86Bonus / 100, { sourceDomain: "research" }),
+          multiplierContributor("equinox.tomeEpilogue8", "Tome Epilogue — Equinox Fill Rate", 1 + tome.getEpilogueBonus(8) / 100, { sourceDomain: "tome" }),
+          multiplierContributor("equinox.companion15", `Companion — ${companion15.name}`, 1 + companion15Bonus, { sourceDomain: "companions" }),
+          multiplierContributor("equinox.cosmo26", "Hole Majik — Equinox Fill Rate", 1 + cosmo26Bonus / 100, { sourceDomain: "hole" }),
+          multiplierContributor("equinox.eventShop3", "Event Shop — Equinox Fill Rate", 1 + 0.5 * eventShop3Bonus, { sourceDomain: "eventShop" }),
+          multiplierContributor("equinox.legend35", "Legend Talent — Equinox Fill Rate", 1 + legendTalent35Bonus / 100, { sourceDomain: "legendTalents" }),
+          multiplierContributor("equinox.dreamBoost", "Equinox — Dream Fill Boost", 1 + option320Bonus / 10, { sourceDomain: "equinox" }),
+          multiplierContributor("equinox.tesseract37", "Tesseract — Equinox Fill Rate", 1 + tesseract37Bonus / 100, { sourceDomain: "tesseract" }),
+          multiplierContributor("equinox.royalArmory76", "Royal Armory — Equinox Fill Rate", 1 + royalArmory76Bonus / 100, { sourceDomain: "royalArmory" }),
+        ],
+      },
+      {
+        id: "equinox.cloudMultipliers",
+        label: "Dream Cloud Multipliers",
+        displayGroup: MULTI,
+        kind: "multiply",
+        subPools: [
+          {
+            id: "equinox.cloudMultiBase",
+            label: "Base",
+            kind: "base",
+            contributors: [baseContributor("equinox.cloudMultiBase1", "Base", 1)],
+          },
+          {
+            id: "equinox.cloudMultiFactors",
+            label: "Dream Clouds",
+            displayGroup: MULTI,
+            kind: "multiply",
+            contributors: multiplicativeCloudChallengeIndexes.map((challengeIndex) => {
+              const challenge = equinox.challenges.find((c) => c.index === challengeIndex)!;
+              return multiplierContributor(
+                `equinox.cloudMulti.${challengeIndex}`,
+                `Dream Cloud ${challengeIndex + 1} — ${challenge.data.challenge}`,
+                1 + equinox.getChallengeBonus(challengeIndex) / 100,
+                { sourceDomain: "equinox" },
+              );
+            }),
+          },
+        ],
+        contributors: [],
+      },
+      {
+        id: "equinox.additive",
+        label: "Additive Bonuses",
+        kind: "addPercent",
+        percentMode: "factor",
+        contributors: [
+          percentContributor("equinox.vial", "Alchemy Vial — Equinox Fill Rate", vialBonus, { sourceDomain: "alchemy" }),
+          ...additiveCloudChallengeIndexes.map((challengeIndex) => {
+            const challenge = equinox.challenges.find((c) => c.index === challengeIndex)!;
+            return percentContributor(
+              `equinox.cloudAdd.${challengeIndex}`,
+              `Dream Cloud ${challengeIndex + 1} — ${challenge.data.challenge}`,
+              equinox.getChallengeBonus(challengeIndex),
+              { sourceDomain: "equinox" },
+            );
+          }),
+          percentContributor("equinox.arcade41", "Arcade — Equinox Fill Rate", arcade41Bonus, { sourceDomain: "arcade" }),
+          percentContributor("equinox.emperor5", "Emperor Showdown — Equinox Fill Rate", emperor5Bonus, { sourceDomain: "emperor" }),
+        ],
+      },
+    ],
+  });
+  equinox.bar.rate = equinox.bar.rateBreakdown.value;
 
   const hoursSinceUpdate = (new Date().getTime() - lastUpdated.getTime()) / 1000 / 3600;
   // calculate how much bar would have filled based on last updated time.

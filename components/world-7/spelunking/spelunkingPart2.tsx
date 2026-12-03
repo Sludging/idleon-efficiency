@@ -1,10 +1,11 @@
 import { useContext } from 'react';
 import type { ReactNode } from 'react';
-import { Box, Grid, Meter, Text, ThemeContext } from 'grommet';
+import { Box, Meter, Text, ThemeContext } from 'grommet';
 import type { ThemeType } from 'grommet';
 import { normalizeColor } from 'grommet/utils';
 import { CircleInformation } from 'grommet-icons';
 import styled from 'styled-components';
+import BreakdownDisplay from '../../base/BreakdownDisplay';
 import IconImage from '../../base/IconImage';
 import RoundedShadowBox from '../../base/RoundedShadowBox';
 import type { Player } from '../../../data/domain/player';
@@ -138,9 +139,14 @@ export function SpelunkingSummary({ spelunking, players, children, manicDetail }
                         <SummaryMetricLabel size="xsmall">Manic mode depth</SummaryMetricLabel>
                     </SummaryMetricColumn>
                     <SummaryMetricColumn>
-                        <TipDisplay heading="Persistent POW" size="small" body="Persistent account POW excludes active delve elixirs.">
-                            <Text size="large" tabIndex={0} style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px', cursor: 'help' }}>{notateNumber(spelunking.persistentPower, 'Smaller')}</Text>
-                        </TipDisplay>
+                        <BreakdownDisplay
+                            breakdown={spelunking.persistentPowerBreakdown}
+                            trigger={
+                                <Text size="large" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px' }}>
+                                    {notateNumber(spelunking.persistentPower, 'Smaller')}
+                                </Text>
+                            }
+                        />
                         <SummaryMetricLabel size="xsmall">Persistent POW</SummaryMetricLabel>
                     </SummaryMetricColumn>
                 </SummaryMetricRow>
@@ -149,38 +155,14 @@ export function SpelunkingSummary({ spelunking, players, children, manicDetail }
                 <SummaryHeading>Stamina</SummaryHeading>
                 <SummaryMetricRow>
                     <SummaryMetricColumn>
-                        <TipDisplay heading="Stamina recharge" maxWidth="620px" size="small" body={
-                            <Box gap="small" data-spelunking-recharge-detail style={{ maxHeight: '40vh', overflowY: 'auto', overflowWrap: 'anywhere' }}>
-                                <Box gap="xxsmall">
-                                    <Text size="xsmall" weight="bold">Base</Text>
-                                    <Text size="xsmall" data-recharge-base>{notateNumber(spelunking.baseHourlyRecharge, 'Smaller')} stamina/h</Text>
-                                </Box>
-                                <Grid columns={['minmax(0, 1fr)', 'minmax(0, 1fr)']} gap="medium">
-                                    <Box gap="xsmall">
-                                        <Text size="xsmall" weight="bold">Additive bonuses</Text>
-                                        <Box gap="xxsmall">
-                                            {spelunking.additiveRechargeContributors.map((entry, index) => (
-                                                <Text key={index} size="xsmall" data-recharge-additive={index} style={{ opacity: entry.value === 0 ? 0.6 : 1 }}>
-                                                    {entry.source.replace(/_/g, ' ').replace(/\s*@\s*/g, ' ')}: {entry.value >= 0 ? '+' : ''}{notateNumber(entry.value, 'Smaller')}%
-                                                </Text>
-                                            ))}
-                                        </Box>
-                                    </Box>
-                                    <Box gap="xsmall">
-                                        <Text size="xsmall" weight="bold">Multipliers</Text>
-                                        <Box gap="xxsmall">
-                                            {spelunking.rechargeMultiplierContributors.map((entry, index) => (
-                                                <Text key={index} size="xsmall" data-recharge-multiplier={index} style={{ opacity: entry.value === 1 ? 0.6 : 1 }}>
-                                                    {entry.source.replace(/_/g, ' ').replace(/\s*@\s*/g, ' ').replace('}', notateNumber(entry.value, 'Smaller'))}: ×{notateNumber(entry.value, 'Smaller')}
-                                                </Text>
-                                            ))}
-                                        </Box>
-                                    </Box>
-                                </Grid>
-                            </Box>
-                        }>
-                            <Text size="large" tabIndex={0} data-spelunking-recharge-trigger style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px', cursor: 'help' }}>{spelunking.hourlyRecharge.toFixed(2)} stamina/h</Text>
-                        </TipDisplay>
+                        <BreakdownDisplay
+                            breakdown={spelunking.hourlyRechargeBreakdown}
+                            trigger={
+                                <Text size="large" data-spelunking-recharge-trigger style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px' }}>
+                                    {spelunking.hourlyRecharge.toFixed(2)} stamina/hr
+                                </Text>
+                            }
+                        />
                         <SummaryMetricLabel size="xsmall">Recharge</SummaryMetricLabel>
                     </SummaryMetricColumn>
                     <SummaryMetricColumn>

@@ -5,6 +5,7 @@ import type { DataTableProps, ThemeType } from 'grommet';
 import { normalizeColor } from 'grommet/utils';
 import { CircleInformation } from 'grommet-icons';
 import styled from 'styled-components';
+import BreakdownDisplay from '../../base/BreakdownDisplay';
 import IconImage from '../../base/IconImage';
 import RoundedShadowBox from '../../base/RoundedShadowBox';
 import TipDisplay from '../../base/TipDisplay';
@@ -493,11 +494,17 @@ export function SpelunkingPart3Summary({ spelunking }: SpelunkingPart3Props) {
                     </Text>
                     <Text size="xsmall" color="accent-2">Balance</Text>
                 </Box>
-                <SummaryMetric label="Multiplier" value={`${notateNumber(spelunking.savedAmberGainMultiplier, 'Big')}×`}
-                    detail={<Text size="small" color="dark-1" data-spelunking-amber-preview-detail>
-                        Saved-data Amber multiplier at base depth. Excludes active elixir and destroyed-object effects.
-                    </Text>}
-                />
+                <Box direction="row" align="center" gap="xsmall">
+                    <Text size="xsmall" color="accent-2">Multiplier</Text>
+                    <BreakdownDisplay
+                        breakdown={spelunking.savedAmberGainBreakdown}
+                        trigger={
+                            <Text size="small" weight={500} style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px' }}>
+                                {`${notateNumber(spelunking.savedAmberGainMultiplier, 'Big')}×`}
+                            </Text>
+                        }
+                    />
+                </Box>
             </Box>
             <Box gap="small" data-spelunking-part3-summary>
                 <Box direction="row" align="center" height="32px">

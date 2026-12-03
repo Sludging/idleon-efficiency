@@ -1,9 +1,12 @@
 import {
     baseContributor,
     compositeContributor,
+    countContributorTree,
     createStatBreakdown,
     evaluateStatBreakdown,
+    filterContributorTree,
     flatContributor,
+    flattenBreakdownContributors,
     flattenTransparentContributors,
     getContributorSystemLabel,
     groupBreakdownForDisplay,
@@ -11,7 +14,10 @@ import {
     multiplyContributors,
     partitionContributorsForDisplay,
     percentContributor,
+    resolveContributorFeatureTag,
+    SOURCE_SYSTEM_LABELS,
     stripRedundantSystemPrefix,
+    summarizeBreakdownSources,
     sumContributors,
     type ContributionPool,
 } from '../../../data/domain/base/statBreakdown';
@@ -266,5 +272,314 @@ describe('StatBreakdown primitive', () => {
         expect(stripRedundantSystemPrefix('Talent — Robbinghood', 'Talents')).toBe('Robbinghood');
         expect(stripRedundantSystemPrefix('Farming Exotic Market — POMMELION SEED', 'Farming')).toBe('Exotic Market — POMMELION SEED');
         expect(stripRedundantSystemPrefix('Sneaking Pristine Charm — Glimmer', 'Sneaking')).toBe('Pristine Charm — Glimmer');
+    });
+
+    it('evaluates softcap stages, power transforms, and subPools while tracking per-stage softcap metadata', () => {
+        const BASE_GROUP = { id: 'base', label: 'Base damage' } as const;
+        const MULT_GROUP = { id: 'mult', label: 'Multipliers' } as const;
+
+        const breakdown = createStatBreakdown({
+            id: 'test.softcap',
+            name: 'Softcapped Stat',
+            format: 'number',
+            pools: [
+                {
+                    id: 'baseStage',
+                    label: 'Base stage',
+                    kind: 'base',
+                    contributors: [],
+                    subPools: [
+                        {
+                            id: 'baseRaw',
+                            label: 'Base',
+                            displayGroup: BASE_GROUP,
+                            kind: 'base',
+                            contributors: [
+                                baseContributor('b1', 'Weapon Power', 5_000, { sourceDomain: 'playerStats' }),
+                                flatContributor('b2', 'Stamps', 5_000, { sourceDomain: 'stamps', note: '+50 per level' }),
+                            ],
+                        },
+                        {
+                            id: 'baseSoftcap',
+                            label: 'Base softcap',
+                            kind: 'softcap',
+                            contributors: [],
+                            stages: [{ mode: 'offset', threshold: 4_000, exponent: 0.91 }],
+                        },
+                    ],
+                },
+                {
+                    id: 'multStage',
+                    label: 'Multiplier stage',
+                    kind: 'multiply',
+                    contributors: [],
+                    subPools: [
+                        { id: 'mBase', label: 'One', kind: 'base', contributors: [baseContributor('one', 'One', 1)] },
+                        {
+                            id: 'mFactors',
+                            label: 'Multipliers',
+                            displayGroup: MULT_GROUP,
+                            kind: 'multiply',
+                            contributors: [multiplierContributor('m1', 'Big Mult', 400, { sourceDomain: 'alchemy' })],
+                        },
+                        {
+                            id: 'mSoftcap',
+                            label: 'Mult softcap',
+                            kind: 'softcap',
+                            contributors: [],
+                            stages: [{ mode: 'ratio', threshold: 100, exponent: 0.5 }],
+                        },
+                        {
+                            id: 'mPower',
+                            label: 'Reliquarium',
+                            kind: 'power',
+                            contributors: [],
+                            exponent: 0.8,
+                            transformLabel: 'Reliquarium',
+                        },
+                    ],
+                },
+            ],
+        });
+
+        const expectedBase = 4_000 + Math.pow(10_000 - 4_000, 0.91);
+        const expectedMult = Math.pow(100 * Math.pow(400 / 100, 0.5), 0.8);
+        expect(breakdown.value).toBe(expectedBase * expectedMult);
+
+        const groups = groupBreakdownForDisplay(breakdown);
+        const baseGroup = groups.find(g => g.id === 'base')!;
+        expect(baseGroup.softcapApplied).toBe(true);
+        expect(baseGroup.preSoftcapValue).toBe(10_000);
+        expect(baseGroup.postSoftcapValue).toBe(expectedBase);
+
+        const multGroup = groups.find(g => g.id === 'mult')!;
+        expect(multGroup.softcapApplied).toBe(true);
+        expect(multGroup.preSoftcapValue).toBe(400);
+        expect(multGroup.postSoftcapValue).toBe(expectedMult);
+        expect(multGroup.transformLabel).toBe('Reliquarium');
+
+        const flat = flattenBreakdownContributors(breakdown);
+        expect(flat.map(c => c.id)).toEqual(['b1', 'b2', 'one', 'm1']);
+        expect(flat[1].note).toBe('+50 per level');
+        expect(SOURCE_SYSTEM_LABELS.deathnote).toBe('Death Note');
+
+        // Linear band softcap (World 7 multikill diminishing returns)
+        const linearResult = evaluateStatBreakdown([
+            { id: 'base', label: 'Base', kind: 'base', contributors: [baseContributor('mk', 'MK', 300)] },
+            {
+                id: 'dim',
+                label: 'W7 Diminishing',
+                kind: 'softcap',
+                contributors: [],
+                stages: [
+                    { mode: 'linearBand', threshold: 250, baseValue: 98.14, divisor: 50 },
+                    { mode: 'linearBand', threshold: 200, baseValue: 95.6, divisor: 20 },
+                ],
+            },
+        ]);
+        expect(linearResult).toBe(98.14 + (300 - 250) / 50);
+
+        // Round pool preserves native Math.round behavior before caps
+        const rounded = evaluateStatBreakdown([
+            { id: 'base', label: 'Base', kind: 'base', contributors: [baseContributor('b', 'Base', 10.6)] },
+            { id: 'round', label: 'Round', kind: 'round', contributors: [] },
+        ]);
+        expect(rounded).toBe(11);
+    });
+
+    it('evaluates multiplicative display groups with their true product and omits subtotals for unlike-unit groups', () => {
+        const MULTI = { id: 'multipliers', label: 'Multipliers' } as const;
+        const MIXED = { id: 'mixed', label: 'Mixed Stage' } as const;
+
+        const multiplicativeBreakdown = createStatBreakdown({
+            id: 'test.mixedMulti',
+            name: 'Mixed Multiplicative Group',
+            format: 'multiplier',
+            pools: [
+                { id: 'base', label: 'Base', kind: 'base', contributors: [baseContributor('b', 'Base', 10)] },
+                {
+                    id: 'm1',
+                    label: 'Mult',
+                    displayGroup: MULTI,
+                    kind: 'multiply',
+                    contributors: [multiplierContributor('mult2', 'Double', 2, { sourceDomain: 'alchemy' })],
+                },
+                {
+                    id: 'p1',
+                    label: 'Pct Factor',
+                    displayGroup: MULTI,
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [percentContributor('pct50', 'Plus 50%', 50, { sourceDomain: 'stamps' })],
+                },
+            ],
+        });
+
+        expect(multiplicativeBreakdown.value).toBe(30); // 10 * 2 * (1 + 50/100)
+        const multiGroups = groupBreakdownForDisplay(multiplicativeBreakdown);
+        const multiGroup = multiGroups.find(g => g.id === 'multipliers')!;
+        expect(multiGroup.operation).toBe('multiply');
+        expect(multiGroup.combinedValue).toBeCloseTo(3, 12);
+
+        const unlikeUnitBreakdown = createStatBreakdown({
+            id: 'test.unlikeUnits',
+            name: 'Unlike Unit Group',
+            format: 'number',
+            pools: [
+                {
+                    id: 'flat',
+                    label: 'Flat',
+                    displayGroup: MIXED,
+                    kind: 'base',
+                    contributors: [baseContributor('f1', 'Base Flat', 100)],
+                },
+                {
+                    id: 'pct',
+                    label: 'Percent',
+                    displayGroup: MIXED,
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [percentContributor('p1', 'Pct', 50)],
+                },
+            ],
+        });
+
+        const unlikeGroups = groupBreakdownForDisplay(unlikeUnitBreakdown);
+        expect(unlikeGroups[0].combinedValue).toBeUndefined();
+
+        // Base + addFlat + cappedAddFlat share the same additive unit and sum using the actual capped delta.
+        const BASE_GROUP = { id: 'base', label: 'Base' } as const;
+        const cappedBaseBreakdown = createStatBreakdown({
+            id: 'test.cappedBase',
+            name: 'Drop Rate Base',
+            format: 'multiplier',
+            pools: [
+                {
+                    id: 'luck',
+                    label: 'Luck',
+                    displayGroup: BASE_GROUP,
+                    kind: 'base',
+                    contributors: [baseContributor('luck', 'Luck', 3)],
+                },
+                {
+                    id: 'baseOne',
+                    label: 'Base',
+                    displayGroup: BASE_GROUP,
+                    kind: 'addFlat',
+                    contributors: [flatContributor('one', 'Base drop rate', 1)],
+                },
+                {
+                    id: 'chip',
+                    label: 'Lab Chip',
+                    displayGroup: BASE_GROUP,
+                    kind: 'cappedAddFlat',
+                    ceiling: 5,
+                    contributors: [flatContributor('chip', 'Lab Chip', 2)],
+                },
+            ],
+        });
+        expect(cappedBaseBreakdown.value).toBe(5);
+        const cappedGroups = groupBreakdownForDisplay(cappedBaseBreakdown);
+        expect(cappedGroups[0].combinedValue).toBe(5);
+    });
+
+    it('sorts base groups by contribution by default and resolves feature tags when labels omit their system', () => {
+        const breakdown = createStatBreakdown({
+            id: 'test.baseSort',
+            name: 'Base Sort',
+            format: 'number',
+            pools: [
+                {
+                    id: 'base',
+                    label: 'Base',
+                    kind: 'base',
+                    contributors: [
+                        baseContributor('small', 'Base Start', 20, { sourceDomain: 'playerStats' }),
+                        flatContributor('huge', 'Weapon Power', 29_600_000, { sourceDomain: 'equipment' }),
+                    ],
+                },
+            ],
+        });
+
+        const groups = groupBreakdownForDisplay(breakdown);
+        expect(groups[0].preserveOrder).toBe(false);
+        const partitioned = partitionContributorsForDisplay(groups[0].contributors, groups[0].preserveOrder);
+        expect(partitioned.active.map(c => c.id)).toEqual(['huge', 'small']);
+
+        expect(resolveContributorFeatureTag(groups[0].contributors[1], 'Weapon Power')).toBe('Equipment');
+        expect(resolveContributorFeatureTag(
+            percentContributor('stamp1', 'Stamp — Sword Stamp', 10, { sourceDomain: 'stamps' }),
+            'Stamp — Sword Stamp',
+        )).toBeUndefined();
+        expect(resolveContributorFeatureTag(groups[0].contributors[1], 'Weapon Power', true)).toBeUndefined();
+    });
+
+    it('applies search and filter together across nested contributors and counts inspectable sources consistently', () => {
+        const parent = compositeContributor(
+            'parent.cards',
+            'Card Bonuses',
+            'addPercent',
+            [
+                percentContributor('child.activeMatch', 'Crystal Mob Card', 25, { sourceDomain: 'cards' }),
+                percentContributor('child.activeSibling', 'Bop Box Card', 15, { sourceDomain: 'cards' }),
+                percentContributor('child.inactiveMatch', 'Crystal Carrot Card', 0, {
+                    sourceDomain: 'cards',
+                    active: false,
+                    potentialValue: 10,
+                }),
+                percentContributor('child.zeroOnly', 'Locked Zero Card', 0, {
+                    sourceDomain: 'cards',
+                    active: false,
+                }),
+            ],
+            items => sumContributors(items),
+            { sourceDomain: 'cards' },
+        );
+
+        const groups = groupBreakdownForDisplay(createStatBreakdown({
+            id: 'test.nested',
+            name: 'Nested Stat',
+            format: 'percent',
+            pools: [{ id: 'p', label: 'Bonuses', kind: 'addPercent', percentMode: 'raw', contributors: [parent] }],
+        }));
+
+        const summary = summarizeBreakdownSources(groups);
+        // Top-level parent + 2 active children = 3; +1 unlockable child = 4; +1 zero child = 5
+        expect(summary.activeCount).toBe(3);
+        expect(summary.unlockableIncludedCount).toBe(4);
+        expect(summary.totalCount).toBe(5);
+
+        // Searching for 'Crystal' under 'active' prunes non-matching sibling AND inactive match
+        const activeCrystal = filterContributorTree([parent], 'active', 'Crystal');
+        expect(activeCrystal).toHaveLength(1);
+        expect(activeCrystal[0].components?.map(c => c.id)).toEqual(['child.activeMatch']);
+        expect(countContributorTree(activeCrystal)).toBe(2);
+
+        // Searching for 'Carrot' under 'active' excludes the parent because the matching child is inactive
+        const activeCarrot = filterContributorTree([parent], 'active', 'Carrot');
+        expect(activeCarrot).toHaveLength(0);
+        expect(countContributorTree(activeCarrot)).toBe(0);
+
+        // Searching for 'Carrot' under 'unlockable' keeps parent with only the unlockable matching child
+        const unlockableCarrot = filterContributorTree([parent], 'unlockable', 'Carrot');
+        expect(unlockableCarrot).toHaveLength(1);
+        expect(unlockableCarrot[0].components?.map(c => c.id)).toEqual(['child.inactiveMatch']);
+        expect(countContributorTree(unlockableCarrot)).toBe(2);
+
+        // Matching a parent on its sourceDomain still filters descendants by the query.
+        const goldBucket = compositeContributor(
+            'well.gold',
+            'Gold Buckets (1)',
+            'base',
+            [
+                multiplierContributor('well.bell', 'Hole — The Bell', 10, { sourceDomain: 'hole' }),
+                multiplierContributor('well.gaming', 'Gaming — Well Speed', 2, { sourceDomain: 'gaming' }),
+            ],
+            () => 20,
+            { sourceDomain: 'hole' },
+        );
+        const holeMatches = filterContributorTree([goldBucket], 'active', 'Hole');
+        expect(holeMatches).toHaveLength(1);
+        expect(holeMatches[0].components?.map(c => c.id)).toEqual(['well.bell']);
     });
 });

@@ -107,4 +107,27 @@ describe('Refinery fuel projection', () => {
       }
     });
   });
+
+  it('matches live Refinery cycle durations', () => {
+    const sustainabilityResults = loadExtractionResults('construction-refinery-sustainability-data.json');
+    validateExtractionHealth(sustainabilityResults);
+    const inputs = sustainabilityResults.extractions.refinery_sustainability_inputs.result as {
+      cycles: number[];
+    };
+    const data = loadGameDataFromSave('latest');
+    const refinery = data.get('refinery') as Refinery;
+
+    expect(refinery.cycleInfo.Combustion.cycleTime).toMatchLiveGameWithDetails(inputs.cycles[0], {
+      tolerance: 0,
+      context: 'Combustion cycle duration',
+    });
+    expect(refinery.cycleInfo.Synthesis.cycleTime).toMatchLiveGameWithDetails(inputs.cycles[1], {
+      tolerance: 0,
+      context: 'Synthesis cycle duration',
+    });
+    expect(refinery.cycleInfo.Polymerization.cycleTime).toMatchLiveGameWithDetails(inputs.cycles[2], {
+      tolerance: 0,
+      context: 'Polymerization cycle duration',
+    });
+  });
 });

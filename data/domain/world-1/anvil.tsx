@@ -26,7 +26,13 @@ import { Summoning } from '../world-6/summoning';
 import { Guild } from '../guild';
 import type { GoldenFood } from '../golden-food';
 import { UpgradeVault } from '../upgradeVault';
-import { getStatCards } from '../player-stats';
+import {
+    baseContributor,
+    createStatBreakdown,
+    multiplierContributor,
+    percentContributor,
+    type StatBreakdown,
+} from '../base/statBreakdown';
 
 
 // if ("Costs2TypeAnvilPA" == t) {}
@@ -83,6 +89,20 @@ export class Anvil {
     anvilSpeed: number = 0;
     anvilXP: number = 0;
     productCapacity: number = 0;
+    anvilSpeedBreakdown: StatBreakdown = createStatBreakdown({
+        id: 'anvil.speed',
+        name: 'Anvil Production Speed',
+        format: 'ratePerHour',
+        suffix: '/HR',
+        pools: [],
+    });
+    smithingExpBreakdown: StatBreakdown = createStatBreakdown({
+        id: 'anvil.smithingExp',
+        name: 'Smithing EXP Multiplier',
+        format: 'multiplier',
+        suffix: 'x',
+        pools: [],
+    });
 
     constructor(public playerID: number) {
         this.production = AnvilProduct.fromBase(initAnvilRepo());
@@ -96,25 +116,165 @@ export class Anvil {
         return this.totalPoints - this.availablePoints;
     }
 
+    getProductionSpeedPerSecond = (): number => {
+        return this.anvilSpeed / 3600;
+    };
+
+    getProdExpBonus = (): number => {
+        return 1 + this.anvilXP / 100;
+    };
+
     setCapacity = (bagCapacity: number = 0) => {
         this.productCapacity = Math.round(Math.min(2e9, bagCapacity * (2 + 0.1 * this.capPoints)));
     };
 
     setSpeed = (agility: number = 0, stampBonus: number = 0, poBoxBonus: number = 0, hammerHammerBonus: number = 0, statueBonus: number = 0, starSignTownSpeed: number = 0, talentTownSpeed: number = 0, vaultBonus: number = 0) => {
-        const boxAndStatueMath = 1 + (poBoxBonus + (statueBonus + vaultBonus)) / 100;
         const agilityBonus = this.getSpeedBonusFromAgility(agility);
-        this.anvilSpeed = 3600 * (1 + (stampBonus + (2 * this.speedPoints)) / 100) * boxAndStatueMath * (1 + (hammerHammerBonus / 100)) * agilityBonus * (1 + (starSignTownSpeed + talentTownSpeed) / 100);
+        this.anvilSpeedBreakdown = createStatBreakdown({
+            id: 'anvil.speed',
+            name: 'Anvil Production Speed',
+            format: 'ratePerHour',
+            suffix: '/HR',
+            pools: [
+                {
+                    id: 'anvil.speed.base',
+                    label: 'Base',
+                    kind: 'base',
+                    contributors: [
+                        baseContributor('anvil.speed.baseRate', 'Base Production Rate', 3600, { sourceDomain: 'anvil' }),
+                    ],
+                },
+                {
+                    id: 'anvil.speed.stampAndPoints',
+                    label: 'Stamp & Anvil Points',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('anvil.speed.stamp', 'Anvil Zoomer Stamp', stampBonus, { sourceDomain: 'stamps' }),
+                        percentContributor('anvil.speed.points', 'Anvil Speed Points', 2 * this.speedPoints, { sourceDomain: 'anvil' }),
+                    ],
+                },
+                {
+                    id: 'anvil.speed.boxStatueVault',
+                    label: 'Post Office, Statue & Vault',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    reductionOrder: 'right',
+                    contributors: [
+                        percentContributor('anvil.speed.postOffice', 'Blacksmith Box', poBoxBonus, { sourceDomain: 'postOffice' }),
+                        percentContributor('anvil.speed.statue', 'Anvil Statue', statueBonus, { sourceDomain: 'statues' }),
+                        percentContributor('anvil.speed.vault', 'Upgrade Vault', vaultBonus, { sourceDomain: 'upgradeVault' }),
+                    ],
+                },
+                {
+                    id: 'anvil.speed.bubble',
+                    label: 'Alchemy Bubble',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('anvil.speed.hammerHammer', 'Hammer Hammer', hammerHammerBonus, { sourceDomain: 'alchemy' }),
+                    ],
+                },
+                {
+                    id: 'anvil.speed.agility',
+                    label: 'Agility Multiplier',
+                    kind: 'multiply',
+                    contributors: [
+                        multiplierContributor('anvil.speed.agilityMulti', 'Agility Speed Bonus', agilityBonus, { sourceDomain: 'playerStats' }),
+                    ],
+                },
+                {
+                    id: 'anvil.speed.townSpeed',
+                    label: 'Town Skill Speed',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('anvil.speed.starSign', 'Bob Build Guy Star Sign', starSignTownSpeed, { sourceDomain: 'starSigns' }),
+                        percentContributor('anvil.speed.talent269', 'Broken Time Talent', talentTownSpeed, { sourceDomain: 'talents' }),
+                    ],
+                },
+            ],
+        });
+        this.anvilSpeed = this.anvilSpeedBreakdown.value;
     };
 
-    getXPMulti = (player: Player, allSkillsXP: number, mmanBonus: number, riftBonus: number, stampBonus: number = 0) => {
-        const focusedSoulBonus = player.talents.find(talent => talent.skillIndex == 265)?.getBonus() ?? 0;
-        const happyDudeBonus = player.talents.find(talent => talent.skillIndex == 75)?.getBonus() ?? 0;
-        const math1 = 1 + ((focusedSoulBonus + stampBonus + happyDudeBonus + riftBonus) / 100);
-        const smithingCardBonus = 1 + Card.GetTotalBonusForId(getStatCards(player), 49) / 100;
+    getXPMulti = (player: Player, allSkillsXP: number, mmanBonus: number, riftBonus: number, stampBonus: number = 0, cards: Card[] = []) => {
+        const focusedSoulBonus = player.getTalentBonusAtInputs(265, player.finalTalentInputs);
+        const happyDudeBonus = player.getTalentBonusAtInputs(75, player.finalTalentInputs);
+        const forgeACard = cards.find(card => card.id === 'ForgeA')!;
+        const forgeBCard = cards.find(card => card.id === 'ForgeB')!;
+        const forgeACardBonus = 4 * forgeACard.getLevels();
+        const forgeBCardBonus = 7 * forgeBCard.getLevels();
         const blackSmithBox = player.postOffice[PostOfficeConst.BlacksmithBoxIndex];
         const postOfficeBonus = blackSmithBox.level > 0 ? blackSmithBox.bonuses[0].getBonus(blackSmithBox.level, 0) : 0;
 
-        return Math.max(0.1, math1 * smithingCardBonus * (1 + (postOfficeBonus / 100)) + (allSkillsXP + mmanBonus) / 100);
+        this.smithingExpBreakdown = createStatBreakdown({
+            id: 'anvil.smithingExp',
+            name: 'Smithing EXP Multiplier',
+            format: 'multiplier',
+            suffix: 'x',
+            pools: [
+                {
+                    id: 'anvil.smithingExp.base',
+                    label: 'Base',
+                    kind: 'base',
+                    contributors: [
+                        baseContributor('anvil.smithingExp.baseValue', 'Base EXP Multiplier', 1, { sourceDomain: 'anvil' }),
+                    ],
+                },
+                {
+                    id: 'anvil.smithingExp.talentsAndStamp',
+                    label: 'Talents, Stamp & Skill Mastery',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    reductionOrder: 'right',
+                    contributors: [
+                        percentContributor('anvil.smithingExp.talent265', 'Focused Soul', focusedSoulBonus, { sourceDomain: 'talents' }),
+                        percentContributor('anvil.smithingExp.stamp', 'Smithing EXP Stamp', stampBonus, { sourceDomain: 'stamps' }),
+                        percentContributor('anvil.smithingExp.talent75', 'Happy Dude', happyDudeBonus, { sourceDomain: 'talents' }),
+                        percentContributor('anvil.smithingExp.rift', 'Skill Mastery', riftBonus, { sourceDomain: 'rift' }),
+                    ],
+                },
+                {
+                    id: 'anvil.smithingExp.cards',
+                    label: 'Smithing Cards',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('anvil.smithingExp.forgeA', `${forgeACard.displayName} Card`, forgeACardBonus, { sourceDomain: 'cards' }),
+                        percentContributor('anvil.smithingExp.forgeB', `${forgeBCard.displayName} Card`, forgeBCardBonus, { sourceDomain: 'cards' }),
+                    ],
+                },
+                {
+                    id: 'anvil.smithingExp.postOffice',
+                    label: 'Post Office',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('anvil.smithingExp.poBox', 'Blacksmith Box', postOfficeBonus, { sourceDomain: 'postOffice' }),
+                    ],
+                },
+                {
+                    id: 'anvil.smithingExp.shared',
+                    label: 'Shared Skill EXP',
+                    kind: 'addPercent',
+                    percentMode: 'direct',
+                    contributors: [
+                        percentContributor('anvil.smithingExp.allSkillXp', 'All Skill EXP', allSkillsXP, { sourceDomain: 'playerStats' }),
+                        percentContributor('anvil.smithingExp.leftHand', 'Left Hand of Learning', mmanBonus, { sourceDomain: 'talents' }),
+                    ],
+                },
+                {
+                    id: 'anvil.smithingExp.min',
+                    label: 'Minimum Multiplier',
+                    kind: 'clamp',
+                    min: 0.1,
+                    contributors: [],
+                },
+            ],
+        });
+
+        return this.smithingExpBreakdown.value;
     };
 
     setXP = (xpMulti: number) => {
@@ -354,8 +514,8 @@ export const updateAnvil = (data: Map<string, any>) => {
                 mmanBonus = leftHandBonus;
             }
         }
-        const riftBonus = skillMastery.getSkillBonus(SkillsIndex.Smithing, 1);
-        const xpMulti = playerAnvil.getXPMulti(player, allSkillXP, mmanBonus, riftBonus, getStampBonusForKey(stampData, "SmithExp", player));
+        const riftBonus = skillMastery.getSkillBonus(SkillsIndex.Smithing, 0);
+        const xpMulti = playerAnvil.getXPMulti(player, allSkillXP, mmanBonus, riftBonus, getStampBonusForKey(stampData, "SmithExp", player), cards);
         playerAnvil.setXP(xpMulti);
 
         // Capacity

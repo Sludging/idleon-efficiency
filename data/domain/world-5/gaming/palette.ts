@@ -14,6 +14,15 @@ import type { Farming } from "../../world-6/farming";
 import type { Sneaking } from "../../world-6/sneaking";
 import type { Arcade } from "../../world-2/arcade";
 import type { KingRatImport, SnailImport, SquirrelImport } from "./imports";
+import {
+    baseContributor,
+    compositeContributor,
+    createStatBreakdown,
+    multiplierContributor,
+    percentContributor,
+    sumContributors,
+    type StatBreakdown,
+} from "../../base/statBreakdown";
 
 export class Superbit {
     superbitId: number;
@@ -243,6 +252,13 @@ export class PaletteProgress {
     totalLevels = 0;
     totalLevelsBonus = 0;
     bonusLuck = 1;
+    bonusLuckBreakdown: StatBreakdown = createStatBreakdown({
+        id: "gaming.paletteLuck",
+        name: "Palette Luck",
+        format: "multiplier",
+        suffix: "x",
+        pools: [{ id: "base", label: "Base", kind: "base", contributors: [baseContributor("base", "Base", 1)] }],
+    });
     bonusMultiplier = 1;
     stageLuckMultipliers: PaletteStageLuck[] = [];
     loreBonusUnlocked = false;
@@ -306,26 +322,117 @@ export class PaletteProgress {
             .map(color => color.index);
 
         // Keep these nested sums in the native order. Reassociation changes large-number results.
-        const arcadeAndResearchLuck =
-            arcade.bonuses.find(bonus => bonus.index === 58)!.getBonus() + research.getBonusForId(107, 2);
-        const emporiumLuck = 100 * emporium41 + arcadeAndResearchLuck;
-        const squirrelAndFarmingLuck =
-            squirrel.shop.find(upgrade => upgrade.index === 2)!.bonusPercent! +
-            farming.getExoticMarketBonusValue(44) + emporiumLuck;
-        const snailLuck =
-            20 * Math.max(0, snail.currentLevel - 25) * superbit(28) + squirrelAndFarmingLuck;
-        const advancedGamingLuck = Math.max(0, 3 * (gaming.level - 200) * superbit(45)) + snailLuck;
-        const totalLevelLuck =
-            (4 * gaming.level * Number(this.loreBonusUnlocked) + this.totalLevelsBonus + tome.getEpilogueBonus(5)) *
-            superbit(38) + advancedGamingLuck;
-
-        this.bonusLuck =
-            (1 + superbit(42)) *
-            (1 + sushi.getBonusFromIndex(42) / 100) *
-            (1 + meritocraty.getCurrentBonus(8) / 100) *
-            (1 + ratLuck / 100) *
-            (1 + 0.3 * superbit(65)) *
-            (1 + (gaming.getPaletteBonus(3) + totalLevelLuck) / 100);
+        const arcadeAndResearchComp = compositeContributor(
+            "palette.luck.arcadeResearch",
+            "Arcade & Research",
+            "addPercent",
+            [
+                percentContributor("palette.luck.arcade58", "Arcade — Palette Luck", arcade.bonuses.find(bonus => bonus.index === 58)!.getBonus(), { sourceDomain: "arcade" }),
+                percentContributor("palette.luck.research107", "Research Grid — Palette Luck", research.getBonusForId(107, 2), { sourceDomain: "research" }),
+            ],
+            sumContributors,
+            { transparent: true },
+        );
+        const emporiumComp = compositeContributor(
+            "palette.luck.emporiumGroup",
+            "Emporium, Arcade & Research",
+            "addPercent",
+            [
+                percentContributor("palette.luck.emporium41", "Sneaking Emporium — Palette Luck", 100 * emporium41, { sourceDomain: "sneaking" }),
+                arcadeAndResearchComp,
+            ],
+            sumContributors,
+            { transparent: true },
+        );
+        const squirrelFarmingComp = compositeContributor(
+            "palette.luck.squirrelFarmingGroup",
+            "Squirrel, Exotic & Emporium",
+            "addPercent",
+            [
+                percentContributor("palette.luck.squirrel2", "Gaming Squirrel — Palette Luck", squirrel.shop.find(upgrade => upgrade.index === 2)!.bonusPercent!, { sourceDomain: "gaming" }),
+                percentContributor("palette.luck.exotic44", "Farming Exotic Market — Palette Luck", farming.getExoticMarketBonusValue(44), { sourceDomain: "farming" }),
+                emporiumComp,
+            ],
+            sumContributors,
+            { transparent: true },
+        );
+        const snailComp = compositeContributor(
+            "palette.luck.snailGroup",
+            "Snail & Account Palette Luck",
+            "addPercent",
+            [
+                percentContributor("palette.luck.snail", "Gaming Superbit — Snail Palette Luck", 20 * Math.max(0, snail.currentLevel - 25) * superbit(28), { sourceDomain: "gaming" }),
+                squirrelFarmingComp,
+            ],
+            sumContributors,
+            { transparent: true },
+        );
+        const advancedGamingComp = compositeContributor(
+            "palette.luck.advancedGamingGroup",
+            "Gaming Level & Snail Palette Luck",
+            "addPercent",
+            [
+                percentContributor("palette.luck.gamingLv200", "Gaming Superbit — Lv200+ Palette Luck", Math.max(0, 3 * (gaming.level - 200) * superbit(45)), { sourceDomain: "gaming" }),
+                snailComp,
+            ],
+            sumContributors,
+            { transparent: true },
+        );
+        const totalLevelComp = compositeContributor(
+            "palette.luck.totalLevelGroup",
+            "Palette Level & Account Luck",
+            "addPercent",
+            [
+                percentContributor(
+                    "palette.luck.superbit38",
+                    "Gaming Superbit — Total Palette Levels & Tome",
+                    (4 * gaming.level * Number(this.loreBonusUnlocked) + this.totalLevelsBonus + tome.getEpilogueBonus(5)) * superbit(38),
+                    { sourceDomain: "gaming" },
+                ),
+                advancedGamingComp,
+            ],
+            sumContributors,
+            { transparent: true },
+        );
+        const MULTI = { id: "multipliers", label: "Multipliers" } as const;
+        this.bonusLuckBreakdown = createStatBreakdown({
+            id: "gaming.paletteLuck",
+            name: "Palette Luck",
+            format: "multiplier",
+            suffix: "x",
+            pools: [
+                {
+                    id: "palette.luck.base",
+                    label: "Base",
+                    kind: "base",
+                    contributors: [baseContributor("palette.luck.base1", "Base", 1, { maxed: true })],
+                },
+                {
+                    id: "palette.luck.multipliers",
+                    label: "Multipliers",
+                    displayGroup: MULTI,
+                    kind: "multiply",
+                    contributors: [
+                        multiplierContributor("palette.luck.superbit42", "Gaming Superbit — Palette Luck I", 1 + superbit(42), { sourceDomain: "gaming" }),
+                        multiplierContributor("palette.luck.sushi42", "Sushi Station — Palette Luck", 1 + sushi.getBonusFromIndex(42) / 100, { sourceDomain: "sushi" }),
+                        multiplierContributor("palette.luck.meritocraty8", "Meritocracy — Palette Luck", 1 + meritocraty.getCurrentBonus(8) / 100, { sourceDomain: "meritocraty" }),
+                        multiplierContributor("palette.luck.kingRat", "Gaming King Rat — Palette Luck", 1 + ratLuck / 100, { sourceDomain: "gaming" }),
+                        multiplierContributor("palette.luck.superbit65", "Gaming Superbit — Palette Luck II", 1 + 0.3 * superbit(65), { sourceDomain: "gaming" }),
+                    ],
+                },
+                {
+                    id: "palette.luck.additive",
+                    label: "Additive Bonuses",
+                    kind: "addPercent",
+                    percentMode: "factor",
+                    contributors: [
+                        percentContributor("palette.luck.palette3", "Gaming Palette — Palette Luck", gaming.getPaletteBonus(3), { sourceDomain: "gaming" }),
+                        totalLevelComp,
+                    ],
+                },
+            ],
+        });
+        this.bonusLuck = this.bonusLuckBreakdown.value;
 
         this.stageLuckMultipliers = gaming.metadata.plantStagePaletteLuck.map(row => ({
             stage: row.plantStage + 1,

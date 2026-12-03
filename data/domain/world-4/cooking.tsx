@@ -595,6 +595,13 @@ export class CookingMastery {
     experienceBreakdown: CookingMasteryExperienceBreakdown = {
         base: 2, factors: [], additiveBonuses: [], additivePercent: 0, additiveMultiplier: 1, total: 2,
     };
+    experienceStatBreakdown: StatBreakdown = createStatBreakdown({
+        id: 'cooking.mastery.experienceRate',
+        name: 'Cooking Mastery EXP',
+        format: 'ratePerHour',
+        suffix: ' / hour',
+        pools: [],
+    });
     private purpleAllocations: number[] = [];
     private yellowAllocations: number[] = [];
 
@@ -665,6 +672,21 @@ export class CookingMastery {
         this.purplePoints = { total: purpleTotal, spent: purpleSpent, available: Math.max(0, purpleTotal - purpleSpent) };
         this.yellowPoints = { total: yellowTotal, spent: yellowSpent, available: Math.max(0, yellowTotal - yellowSpent) };
 
+        const factorMeta: Record<
+            CookingMasteryExperienceBreakdown['factors'][number]['source'],
+            { label: string; sourceDomain: string; note?: string }
+        > = {
+            salty: { label: 'Cooking Mastery: Salty', sourceDomain: 'cooking', note: `Lv ${this.upgrades[0].level} (${commaNotation(this.totalLadles)} ladles)` },
+            spicy: { label: 'Cooking Mastery: Spicy', sourceDomain: 'cooking', note: `Lv ${this.upgrades[1].level} (${commaNotation(Math.max(0, inputs.totalCookingLevels - 1000))} levels over 1,000)` },
+            sweet: { label: 'Cooking Mastery: Sweet', sourceDomain: 'cooking', note: `Lv ${this.upgrades[2].level} (Divorce Cake Lv ${inputs.divorceCakeLevel})` },
+            menagerie: { label: 'Menagerie: Cooking Mastery EXP', sourceDomain: 'menagerie' },
+            sour: { label: 'Cooking Mastery: Sour', sourceDomain: 'cooking', note: `Lv ${this.upgrades[4].level} (${commaNotation(inputs.totalRibbonRanks)} ribbon ranks)` },
+            research: { label: 'Research: Masterius Cookerius', sourceDomain: 'research' },
+            superbit: { label: 'Gaming Superbit: Cooking Master', sourceDomain: 'gaming' },
+            savory: { label: 'Cooking Mastery: Savory', sourceDomain: 'cooking', note: `Lv ${this.upgrades[5].level} (Rank ${this.getNativeRank()})` },
+            companion: { label: 'Companion: Rift Spooker', sourceDomain: 'companions' },
+            fountain: { label: 'The Hole Fountain: Cook Maxxing', sourceDomain: 'hole' },
+        };
         const factorInputs: Pick<CookingMasteryExperienceBreakdown['factors'][number], 'source' | 'percent'>[] = [
             { source: 'salty', percent: this.upgrades[0].getContextualBonus() },
             { source: 'spicy', percent: this.upgrades[1].getContextualBonus() },
@@ -692,7 +714,50 @@ export class CookingMastery {
             source, percent, active: percent !== 0, share: additivePercent === 0 ? 0 : percent / additivePercent,
         }));
         const additiveMultiplier = 1 + additivePercent / 100;
-        const total = factors.reduce((rate, factor) => rate * factor.multiplier, 2) * additiveMultiplier;
+        this.experienceStatBreakdown = createStatBreakdown({
+            id: 'cooking.mastery.experienceRate',
+            name: 'Cooking Mastery EXP',
+            format: 'ratePerHour',
+            suffix: ' / hour',
+            pools: [
+                {
+                    id: 'cooking.mastery.experienceRate.base',
+                    label: 'Base',
+                    kind: 'base',
+                    contributors: [
+                        baseContributor('cooking.mastery.experienceRate.baseValue', 'Base Mastery EXP', 2, { sourceDomain: 'cooking' }),
+                    ],
+                },
+                {
+                    id: 'cooking.mastery.experienceRate.factors',
+                    label: 'Multipliers',
+                    kind: 'multiply',
+                    contributors: factors.map(factor => multiplierContributor(
+                        `cooking.mastery.experienceRate.${factor.source}`,
+                        factorMeta[factor.source].label,
+                        factor.multiplier,
+                        {
+                            sourceDomain: factorMeta[factor.source].sourceDomain,
+                            active: factor.active,
+                            note: factorMeta[factor.source].note,
+                        },
+                    )),
+                },
+                {
+                    id: 'cooking.mastery.experienceRate.additive',
+                    label: 'Additive Bonuses',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    reductionOrder: 'right',
+                    contributors: [
+                        percentContributor('cooking.mastery.experienceRate.vial', 'Alchemy Vial: Canteen Read', inputs.vialBonus, { sourceDomain: 'alchemy' }),
+                        percentContributor('cooking.mastery.experienceRate.arcade', 'Arcade: Cooking Mastery EXP', inputs.arcadeBonus, { sourceDomain: 'arcade' }),
+                        percentContributor('cooking.mastery.experienceRate.saltLick', 'Salt Lick: Cooking Mastery EXP', inputs.saltLickBonus, { sourceDomain: 'saltLick' }),
+                    ],
+                },
+            ],
+        });
+        const total = this.experienceStatBreakdown.value;
         this.experienceBreakdown = { base: 2, factors, additiveBonuses, additivePercent, additiveMultiplier, total };
     }
 
@@ -1550,7 +1615,7 @@ export const updateCooking = (data: Map<string, any>) => {
                 const speed = selectSpeed(kitchen);
                 return baseContributor(
                     `cooking.kitchen.${kitchen.index}`,
-                    `Kitchen #${kitchen.index + 1} (Speed Lv. ${kitchen.mealLevels})`,
+                    `Kitchen #${kitchen.index + 1} (Speed Level ${kitchen.mealLevels})`,
                     isCookingMeal ? speed : 0,
                     {
                         sourceDomain: 'cooking',
@@ -1598,28 +1663,28 @@ export const updateCooking = (data: Map<string, any>) => {
     );
 
     cooking.cookingSpeedFactors = [
-        percentContributor('cooking.factor.bloodMarrow', `Talent — Blood Marrow (Lv. ${bestBloodMarrowTalent?.level ?? 0})`, bestBloodMarrowTalent?.getBonus() ?? 0, { sourceDomain: 'talents' }),
+        percentContributor('cooking.factor.bloodMarrow', `Talent — Blood Marrow (Level ${bestBloodMarrowTalent?.level ?? 0})`, bestBloodMarrowTalent?.getBonus() ?? 0, { sourceDomain: 'talents' }),
         multiplierContributor('cooking.factor.cropScientist', 'Farming — Crop Scientist', Math.max(1, cookingSpeedParameters.cropScientistBonus), { sourceDomain: 'farming' }),
         ...(bestApocalypseChowTalent
-            ? [multiplierContributor('cooking.factor.superChow', `Talent — Super Chow (Lv. ${bestApocalypseChowTalent.level})`, Math.max(1, cookingSpeedParameters.superChowBonus), { sourceDomain: 'talents' })]
+            ? [multiplierContributor('cooking.factor.superChow', `Talent — Super Chow (Level ${bestApocalypseChowTalent.level})`, Math.max(1, cookingSpeedParameters.superChowBonus), { sourceDomain: 'talents' })]
             : []),
         percentContributor('cooking.factor.votes', 'Weekly Ballot — Cooking Speed', cookingSpeedParameters.votingBonus13, { sourceDomain: 'votes' }),
-        multiplierContributor('cooking.factor.vault', `Upgrade Vault — ${vaultUpgrade54?.data.name ?? 'Kitchen Dream-mare'}`, 1 + upgradeVaultBonus / 100, { sourceDomain: 'upgradeVault' }),
-        percentContributor('cooking.factor.burnedMarshmallow', `Cooking Meal — Burned Marshmallow (Farming Lv. ${cookingSpeedParameters.farmingLevel})`, cookingSpeedParameters.meal63Bonus * Math.ceil((cookingSpeedParameters.farmingLevel + 1) / 50), { sourceDomain: 'cooking' }),
+        multiplierContributor('cooking.factor.vault', `Upgrade Vault — ${vaultUpgrade54!.data.name}`, 1 + upgradeVaultBonus / 100, { sourceDomain: 'upgradeVault' }),
+        percentContributor('cooking.factor.burnedMarshmallow', `Cooking Meal — Burned Marshmallow (Farming Level ${cookingSpeedParameters.farmingLevel})`, cookingSpeedParameters.meal63Bonus * Math.ceil((cookingSpeedParameters.farmingLevel + 1) / 50), { sourceDomain: 'cooking' }),
         multiplierContributor('cooking.factor.diamondChef', 'Alchemy Bubble — Diamond Chef', Math.max(1, cookingSpeedParameters.diamonChef), { sourceDomain: 'alchemy' }),
         percentContributor('cooking.factor.fluorideAtom', 'Atom Collider — Fluoride', Math.max(0, 100 * (cookingSpeedParameters.atom8Bonus - 1)), { sourceDomain: 'collider' }),
         percentContributor('cooking.factor.totalizer', 'Worship — Totalizer', cookingSpeedParameters.totalizerBonus, { sourceDomain: 'worship' }),
         percentContributor('cooking.factor.triagulonArtifact', 'Sailing Artifact — Triagulon', cookingSpeedParameters.artifact13Bonus, { sourceDomain: 'sailing' }),
         percentContributor('cooking.factor.arcade', 'Arcade — Cooking Speed', cookingSpeedParameters.arcadeBonus, { sourceDomain: 'arcade' }),
         percentContributor('cooking.factor.turtleVial', 'Alchemy Vial — Turtle Tisane', cookingSpeedParameters.turtleVialBonus, { sourceDomain: 'alchemy' }),
-        percentContributor('cooking.factor.dreadnogVial', 'Alchemy Vial — Dreadnog', alchemy.vials.find(vial => vial.data.name === "Dreadnog")?.getBonus() ?? 0, { sourceDomain: 'alchemy' }),
-        percentContributor('cooking.factor.longIslandTeaVial', 'Alchemy Vial — Long Island Tea', alchemy.vials.find(vial => vial.data.name === "Long Island Tea")?.getBonus() ?? 0, { sourceDomain: 'alchemy' }),
+        percentContributor('cooking.factor.dreadnogVial', 'Alchemy Vial — Dreadnog', alchemy.vials.find(vial => vial.data.name === "Dreadnog")!.getBonus(), { sourceDomain: 'alchemy' }),
+        percentContributor('cooking.factor.longIslandTeaVial', 'Alchemy Vial — Long Island Tea', alchemy.vials.find(vial => vial.data.name === "Long Island Tea")!.getBonus(), { sourceDomain: 'alchemy' }),
         percentContributor('cooking.factor.cookedMealStamp', 'Stamp — Cooked Meal', cookingSpeedParameters.stampBonus, { sourceDomain: 'stamps' }),
         percentContributor('cooking.factor.emeraldPyramite', 'Lab Jewel — Emerald Pyramite', Math.max(0, cookingSpeedParameters.jewel14Bonus), { sourceDomain: 'lab' }),
         ...mcookMealContributors,
         percentContributor('cooking.factor.starSign', 'Star Sign — Gordonius Major', cookingSpeedParameters.starsign58bonus, { sourceDomain: 'starSigns' }),
-        percentContributor('cooking.factor.summoningWinner', 'Summoning Winner — Cooking Speed', summonBonus?.getBonus() ?? 0, { sourceDomain: 'summoning' }),
-        percentContributor('cooking.factor.braveryMonument', 'Hole Monument — Bravery', holeBraveyCookingSpeedBonus?.getBonus() ?? 0, { sourceDomain: 'hole' }),
+        percentContributor('cooking.factor.summoningWinner', 'Summoning Winner — Cooking Speed', summonBonus!.getBonus(), { sourceDomain: 'summoning' }),
+        percentContributor('cooking.factor.braveryMonument', 'Hole Monument — Bravery', holeBraveyCookingSpeedBonus!.getBonus(), { sourceDomain: 'hole' }),
         multiplierContributor('cooking.factor.holeSchematic56', 'Hole Schematic — Heavy Redstone Seasoning', Math.max(1, cookingSpeedParameters.holeSchematic56), { sourceDomain: 'hole' }),
         percentContributor('cooking.factor.ceramicCard', 'Card — Ceramic Spirit', cookingSpeedParameters.ceramicCardBonus, { sourceDomain: 'cards' }),
         percentContributor('cooking.factor.lampBonus', 'Hole — Lamp Wish', cookingSpeedParameters.lampBonus00, { sourceDomain: 'hole' }),

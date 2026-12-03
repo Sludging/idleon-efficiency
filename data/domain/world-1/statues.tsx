@@ -1,5 +1,12 @@
 import { range, round } from '../../utility';
 import { Domain, RawData } from '../base/domain';
+import {
+    baseContributor,
+    createStatBreakdown,
+    multiplierContributor,
+    type BreakdownContributor,
+    type StatBreakdown,
+} from '../base/statBreakdown';
 import { initStatueRepo, StatueDataBase } from '../data/StatueRepo';
 import { EventShop } from '../eventShop';
 import { ImageData } from '../imageData';
@@ -57,68 +64,100 @@ export class Statue {
         return 0;
     }
 
-    getBonus = (player: Player | undefined = undefined): number => {
+    getBonusBreakdown = (player: Player | undefined = undefined): StatBreakdown => {
         const talentFactor = (skillIndex: number) => Math.max(1,
             1 + (player?.talents.find(talent => talent.skillIndex == skillIndex)?.getBonus() ?? 0) / 100);
-        let bonus = this.level * this.statueData.bonus;
+        const baseValue = this.level * this.statueData.bonus;
+        const multipliers: BreakdownContributor[] = [];
 
-        // Calculate statue bonus based on talents
+        const pushTalent = (skillIndex: number, label: string) => {
+            multipliers.push(
+                multiplierContributor(`statue.${this.index}.talent.${skillIndex}`, label, talentFactor(skillIndex), {
+                    sourceDomain: 'talents',
+                }),
+            );
+        };
+
         switch (this.displayName) {
             case "Power Statue":
             case "Mining Statue":
-                bonus *= talentFactor(112);
-                bonus *= talentFactor(127);
+                pushTalent(112, "Strongest Statues");
+                pushTalent(127, "Shieldiest Statues");
                 break;
             case "Thicc Skin Statue":
-                bonus *= talentFactor(127);
+                pushTalent(127, "Shieldiest Statues");
                 break;
             case "Oceanman Statue":
-                bonus *= talentFactor(112);
+                pushTalent(112, "Strongest Statues");
                 break;
             case "Speed Statue":
             case "Anvil Statue":
-                bonus *= talentFactor(292);
-                bonus *= talentFactor(307);
+                pushTalent(292, "Shwifty Statues");
+                pushTalent(307, "Straightshot Statues");
                 break;
             case "Bullseye Statue":
-                bonus *= talentFactor(307);
+                pushTalent(307, "Straightshot Statues");
                 break;
             case "Ol Reliable Statue":
-                bonus *= talentFactor(292);
+                pushTalent(292, "Shwifty Statues");
                 break;
             case "Exp Statue":
             case "Lumberbob Statue":
-                bonus *= talentFactor(487);
-                bonus *= talentFactor(472);
+                pushTalent(487, "Stupendous Statues");
+                pushTalent(472, "Staring Statues");
                 break;
             case "Beholder Statue":
-                bonus *= talentFactor(472);
+                pushTalent(472, "Staring Statues");
                 break;
             case "Cauldron Statue":
-                bonus *= talentFactor(487);
+                pushTalent(487, "Stupendous Statues");
                 break;
             case "Ehexpee Statue":
             case "Kachow Statue":
             case "Feasty Statue":
-                bonus *= talentFactor(37);
+                pushTalent(37, "Skilliest Statue");
                 break;
         }
 
-        // Match StatueBonusGiven's multiplication order: base, talents, artifact,
+        // Preserve statue bonus multiplication order: base, talents, artifact,
         // Zenith, Vault, Dragon, Event Shop, Voodoo, then Meritocracy.
-        if (this.type >= StatusType.Onyx) {
-            bonus *= this.onyxStatueBonus;
-        }
-        if (this.type >= StatusType.Zenith) {
-            bonus *= this.zenithStatueBonus;
-        }
-        bonus *= this.upgradeVaultStatueBonus;
-        bonus *= this.dragonStatueBonus;
-        bonus *= this.eventShopStatueBonus;
-        bonus *= this.voodooStatueBonus;
-        bonus *= this.meritocratyStatueBonus;
+        multipliers.push(
+            multiplierContributor(`statue.${this.index}.onyx`, 'Onyx Statue & Artifact', this.type >= StatusType.Onyx ? this.onyxStatueBonus : 1, { sourceDomain: 'statues' }),
+            multiplierContributor(`statue.${this.index}.zenith`, 'Zenith Statue', this.type >= StatusType.Zenith ? this.zenithStatueBonus : 1, { sourceDomain: 'zenithMarket' }),
+            multiplierContributor(`statue.${this.index}.vault`, 'Upgrade Vault', this.upgradeVaultStatueBonus, { sourceDomain: 'upgradeVault' }),
+            multiplierContributor(`statue.${this.index}.dragon`, 'Dragon Warrior Statue', this.dragonStatueBonus, { sourceDomain: 'statues' }),
+            multiplierContributor(`statue.${this.index}.eventShop`, 'Event Shop', this.eventShopStatueBonus, { sourceDomain: 'eventShop' }),
+            multiplierContributor(`statue.${this.index}.voodoo`, 'Voodoo Statufication (Account)', this.voodooStatueBonus, { sourceDomain: 'talents' }),
+            multiplierContributor(`statue.${this.index}.meritocraty`, 'Meritocracy', this.meritocratyStatueBonus, { sourceDomain: 'meritocraty' }),
+        );
 
-        return bonus;
+        const isPercent = this.bonus.includes('%@');
+        return createStatBreakdown({
+            id: `statue.${this.index}`,
+            name: this.displayName,
+            format: isPercent ? 'percent' : 'number',
+            suffix: isPercent ? '%' : '',
+            pools: [
+                {
+                    id: `statue.${this.index}.base`,
+                    label: 'Base',
+                    kind: 'base',
+                    contributors: [
+                        baseContributor(`statue.${this.index}.levelBase`, `Level ${this.level} Base`, baseValue, { sourceDomain: 'statues' }),
+                    ],
+                },
+                {
+                    id: `statue.${this.index}.multipliers`,
+                    label: 'Statue Multipliers',
+                    kind: 'multiply',
+                    contributors: multipliers,
+                },
+            ],
+        });
+    }
+
+    getBonus = (player: Player | undefined = undefined): number => {
+        return this.getBonusBreakdown(player).value;
     }
 
     getBonusText = (player: Player | undefined = undefined) => {

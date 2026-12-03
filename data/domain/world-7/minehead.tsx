@@ -1,4 +1,12 @@
 import { Domain, RawData } from "../base/domain";
+import {
+    baseContributor,
+    createStatBreakdown,
+    flatContributor,
+    multiplierContributor,
+    percentContributor,
+    type StatBreakdown,
+} from "../base/statBreakdown";
 import { getCompanionActiveBonus, isCompanionLevelTwo, type Companion } from "../companions";
 import { MineheadMetadataBase, initMineheadMetadataRepo } from "../data/MineheadMetadataRepo";
 import { MineheadOpponentBase, initMineheadOpponentRepo } from "../data/MineheadOpponentRepo";
@@ -203,6 +211,19 @@ export class Minehead extends Domain {
     dailyTries = 0;
     maxLives = 0;
     baseDamage = 0;
+    baseDamageBreakdown: StatBreakdown = createStatBreakdown({
+        id: "minehead.baseDamage",
+        name: "Minehead Base Damage",
+        format: "number",
+        pools: [],
+    });
+    currencyGainBreakdown: StatBreakdown = createStatBreakdown({
+        id: "minehead.currencyGain",
+        name: "Minehead Currency Rate",
+        format: "ratePerHour",
+        suffix: " / hr",
+        pools: [],
+    });
     currencyGain = 0;
     mineCurrencyLogScaling = 0;
     mineHpScaling = 1;
@@ -297,13 +318,57 @@ export class Minehead extends Domain {
         this.dailyTries = Math.round(3 + research.getBonusForId(147, 1));
     }
 
+    private upgradeLabel(index: number): string {
+        return this.upgrades.find(u => u.index === index)!.data.name;
+    }
+
     setBaseDamage(research: ResearchGrid, sailingBonus: number, dancingCoralBonus: number,
         legendTalentBonus: number, jellyBonus: number): void {
-        this.baseDamage = (1 + this.getUpgradeBonus(0) + this.getUpgradeBonus(7)
-            + this.getUpgradeBonus(25) + dancingCoralBonus)
-            * (1 + (this.getUpgradeBonus(4) + this.getUpgradeBonus(21) + this.getUpgradeBonus(27)) / 100)
-            * (1 + research.getBonusForId(167) / 100)
-            * (1 + 50 * sailingBonus / 100) * (1 + legendTalentBonus / 100) * (1 + jellyBonus / 100);
+        const MULTI = { id: "multipliers", label: "Multipliers" } as const;
+        this.baseDamageBreakdown = createStatBreakdown({
+            id: "minehead.baseDamage",
+            name: "Minehead Base Damage",
+            format: "number",
+            pools: [
+                {
+                    id: "minehead.dmg.base",
+                    label: "Base Damage",
+                    kind: "base",
+                    contributors: [
+                        baseContributor("minehead.dmg.base1", "Base Damage", 1, { maxed: true }),
+                        flatContributor("minehead.dmg.upg0", `Minehead Upgrade — ${this.upgradeLabel(0)}`, this.getUpgradeBonus(0), { sourceDomain: "minehead" }),
+                        flatContributor("minehead.dmg.upg7", `Minehead Upgrade — ${this.upgradeLabel(7)}`, this.getUpgradeBonus(7), { sourceDomain: "minehead" }),
+                        flatContributor("minehead.dmg.upg25", `Minehead Upgrade — ${this.upgradeLabel(25)}`, this.getUpgradeBonus(25), { sourceDomain: "minehead" }),
+                        flatContributor("minehead.dmg.dancingCoral", "Dancing Coral — Minehead Damage", dancingCoralBonus, { sourceDomain: "dancingCoral" }),
+                    ],
+                },
+                {
+                    id: "minehead.dmg.upgradesPct",
+                    label: "Minehead Damage Upgrades",
+                    displayGroup: MULTI,
+                    kind: "addPercent",
+                    percentMode: "factor",
+                    contributors: [
+                        percentContributor("minehead.dmg.upg4", `Minehead Upgrade — ${this.upgradeLabel(4)}`, this.getUpgradeBonus(4), { sourceDomain: "minehead" }),
+                        percentContributor("minehead.dmg.upg21", `Minehead Upgrade — ${this.upgradeLabel(21)}`, this.getUpgradeBonus(21), { sourceDomain: "minehead" }),
+                        percentContributor("minehead.dmg.upg27", `Minehead Upgrade — ${this.upgradeLabel(27)}`, this.getUpgradeBonus(27), { sourceDomain: "minehead" }),
+                    ],
+                },
+                {
+                    id: "minehead.dmg.multipliers",
+                    label: "Multipliers",
+                    displayGroup: MULTI,
+                    kind: "multiply",
+                    contributors: [
+                        multiplierContributor("minehead.dmg.research167", "Research Grid — Minehead Damage", 1 + research.getBonusForId(167) / 100, { sourceDomain: "research" }),
+                        multiplierContributor("minehead.dmg.sailing", "Sailing Artifact — Minehead Damage", 1 + 50 * sailingBonus / 100, { sourceDomain: "sailing" }),
+                        multiplierContributor("minehead.dmg.legendTalent", "Legend Talent — Minehead Damage", 1 + legendTalentBonus / 100, { sourceDomain: "legendTalents" }),
+                        multiplierContributor("minehead.dmg.jelly", "Jelly Operator — Minehead Damage", 1 + jellyBonus / 100, { sourceDomain: "jellyOperator" }),
+                    ],
+                },
+            ],
+        });
+        this.baseDamage = this.baseDamageBreakdown.value;
     }
 
     setCurrencyGain(data: Map<string, any>): void {
@@ -321,31 +386,84 @@ export class Minehead extends Domain {
         const tasks = data.get("taskboard") as TaskBoard;
         const legend = data.get("legendTalents") as { getBonusFromIndex(index: number): number };
         const taskLevel = tasks.merits.find(merit => merit.index === 52)!.level;
+        const companion143 = companions.find(c => c.id === 143)!;
         const companionBonus = Math.max(1, Math.min(2, getCompanionActiveBonus(companions, 143))
             + Number(isCompanionLevelTwo(companions, 143)));
-        const upgradeBonus = this.getUpgradeBonus(5) + this.getUpgradeBonus(22)
-            + this.getUpgrade28CurrencyBonus()
-            + dancingCoral.getBonusFromIndex(5);
-        const arcadeBonus = arcade.bonuses.find(bonus => bonus.index === 62)?.getBonus() ?? 0;
-        const colliderBonus = collider.atoms.find(atom => atom.index === 13)?.getBonus() ?? 0;
+        const arcadeBonus = arcade.bonuses.find(bonus => bonus.index === 62)!.getBonus();
+        const colliderBonus = collider.atoms.find(atom => atom.index === 13)!.getBonus();
 
-        this.currencyGain = research.getBonusForId(129)
-            * (1 + Number(eventShop.isBonusOwned(44)))
-            * (1 + research.getBonusForId(148) / 100)
-            * Math.max(1, armory.getMineheadCurrencyOutpostMultiplier())
-            * (1 + sushi.getBonusFromIndex(12) / 100)
-            * (1 + jelly.getObstructionBonus(8) / 100)
-            * (1 + Number(sushi.bundleBanJ))
-            * (1 + 10 * taskLevel / 100)
-            * companionBonus
-            * Math.min(3, 1 + this.getBonusFromIndex(6) / 100)
-            * (1 + upgradeBonus / 100)
-            * (1 + button.getBonusForIndex(1) / 100)
-            * (1 + arcadeBonus / 100)
-            * (1 + colliderBonus / 100)
-            * (1 + legend.getBonusFromIndex(40) / 100)
-            * (1 + (research.getBonusForId(147) + research.getBonusForId(166)
-                + cooking.getMealBonusForKey("MineCurr")) / 100);
+        const MULTI = { id: "multipliers", label: "Multipliers" } as const;
+        this.currencyGainBreakdown = createStatBreakdown({
+            id: "minehead.currencyGain",
+            name: "Minehead Currency Rate",
+            format: "ratePerHour",
+            suffix: " / hr",
+            pools: [
+                {
+                    id: "minehead.curr.base",
+                    label: "Base",
+                    kind: "base",
+                    contributors: [
+                        baseContributor("minehead.curr.research129", "Research Grid — Base Minehead Currency", research.getBonusForId(129), { sourceDomain: "research" }),
+                    ],
+                },
+                {
+                    id: "minehead.curr.earlyMulti",
+                    label: "Multipliers",
+                    displayGroup: MULTI,
+                    kind: "multiply",
+                    contributors: [
+                        multiplierContributor("minehead.curr.eventShop44", "Event Shop — Minehead Currency", 1 + Number(eventShop.isBonusOwned(44)), { sourceDomain: "eventShop" }),
+                        multiplierContributor("minehead.curr.research148", "Research Grid — Minehead Currency Boost", 1 + research.getBonusForId(148) / 100, { sourceDomain: "research" }),
+                        multiplierContributor("minehead.curr.royalArmory", "Royal Armory — Minehead Outpost", Math.max(1, armory.getMineheadCurrencyOutpostMultiplier()), { sourceDomain: "royalArmory" }),
+                        multiplierContributor("minehead.curr.sushi12", "Sushi Station — Minehead Currency", 1 + sushi.getBonusFromIndex(12) / 100, { sourceDomain: "sushi" }),
+                        multiplierContributor("minehead.curr.jelly8", "Jelly Operator — Fatbone", 1 + jelly.getObstructionBonus(8) / 100, { sourceDomain: "jellyOperator" }),
+                        multiplierContributor("minehead.curr.bundleBanJ", "Gem Shop — Companion Bundle", 1 + Number(sushi.bundleBanJ), { sourceDomain: "bundles" }),
+                        multiplierContributor("minehead.curr.merit52", "World 7 Merit — Minehead Currency", 1 + 10 * taskLevel / 100, { sourceDomain: "taskBoard" }),
+                        multiplierContributor("minehead.curr.companion143", `Companion — ${companion143.name}`, companionBonus, { sourceDomain: "companions" }),
+                        multiplierContributor("minehead.curr.opponent6", "Minehead Opponent — Currency Multi", Math.min(3, 1 + this.getBonusFromIndex(6) / 100), { sourceDomain: "minehead", cap: 3 }),
+                    ],
+                },
+                {
+                    id: "minehead.curr.upgradePool",
+                    label: "Minehead Currency Upgrades",
+                    displayGroup: MULTI,
+                    kind: "addPercent",
+                    percentMode: "factor",
+                    contributors: [
+                        percentContributor("minehead.curr.upg5", `Minehead Upgrade — ${this.upgradeLabel(5)}`, this.getUpgradeBonus(5), { sourceDomain: "minehead" }),
+                        percentContributor("minehead.curr.upg22", `Minehead Upgrade — ${this.upgradeLabel(22)}`, this.getUpgradeBonus(22), { sourceDomain: "minehead" }),
+                        percentContributor("minehead.curr.upg28", `Minehead Upgrade — ${this.upgradeLabel(28)}`, this.getUpgrade28CurrencyBonus(), { sourceDomain: "minehead" }),
+                        percentContributor("minehead.curr.dancingCoral5", "Dancing Coral — Minehead Currency", dancingCoral.getBonusFromIndex(5), { sourceDomain: "dancingCoral" }),
+                    ],
+                },
+                {
+                    id: "minehead.curr.lateMulti",
+                    label: "Multipliers",
+                    displayGroup: MULTI,
+                    kind: "multiply",
+                    contributors: [
+                        multiplierContributor("minehead.curr.button1", "The Button — Minehead Currency", 1 + button.getBonusForIndex(1) / 100, { sourceDomain: "button" }),
+                        multiplierContributor("minehead.curr.arcade62", "Arcade — Minehead Currency", 1 + arcadeBonus / 100, { sourceDomain: "arcade" }),
+                        multiplierContributor("minehead.curr.atom13", "Atom Collider — Minehead Currency", 1 + colliderBonus / 100, { sourceDomain: "collider" }),
+                        multiplierContributor("minehead.curr.legend40", "Legend Talent — Minehead Currency", 1 + legend.getBonusFromIndex(40) / 100, { sourceDomain: "legendTalents" }),
+                    ],
+                },
+                {
+                    id: "minehead.curr.researchMealPool",
+                    label: "Research & Cooking",
+                    displayGroup: MULTI,
+                    kind: "addPercent",
+                    percentMode: "factor",
+                    contributors: [
+                        percentContributor("minehead.curr.research147", "Research Grid — Minehead Currency I", research.getBonusForId(147), { sourceDomain: "research" }),
+                        percentContributor("minehead.curr.research166", "Research Grid — Minehead Currency II", research.getBonusForId(166), { sourceDomain: "research" }),
+                        percentContributor("minehead.curr.meal", "Cooking Meal — Minehead Currency", cooking.getMealBonusForKey("MineCurr"), { sourceDomain: "cooking" }),
+                    ],
+                },
+            ],
+        });
+        this.currencyGain = this.currencyGainBreakdown.value;
     }
     getCurrencyLogScalingFactor(): number {
         return lavaLog(this.mineCurrencyLogScaling);

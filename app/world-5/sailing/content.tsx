@@ -6,11 +6,13 @@ import {
     Grid,
     Heading,
     ResponsiveContext,
+    Select,
     Text,
 } from 'grommet'
 import { CircleInformation, FormNext, Lock } from 'grommet-icons';
 import { useContext, useMemo, useState } from 'react';
 import IconImage from '../../../components/base/IconImage';
+import BreakdownDisplay from '../../../components/base/BreakdownDisplay';
 import ShadowBox, { ShadowHoverBox } from '../../../components/base/ShadowBox';
 
 import ContentTabs from '../../../components/base/ContentTabs';
@@ -18,6 +20,8 @@ import TextAndLabel, { ComponentAndLabel } from '../../../components/base/TextAn
 import { TimeDisplaySize, TimeDown } from '../../../components/base/TimeDisplay';
 import TipDisplay, { TipDirection } from '../../../components/base/TipDisplay';
 import { BoatUpgradeType, CaptainTrait, IslandStatus, Sailing as SailingDomain } from '../../../data/domain/world-5/sailing/sailing';
+import { buildBoatArtifactFindBreakdown } from '../../../data/domain/world-5/sailing/artifactChance';
+import type { Player } from '../../../data/domain/player';
 import { ArtifactStatus } from '../../../data/domain/world-5/sailing/artifacts';
 import { nFormatter, range } from '../../../data/utility';
 import styled from 'styled-components';
@@ -342,18 +346,47 @@ function OverviewDisplay({ silkRodeChip, starSignEquipped }: { silkRodeChip: boo
     ));
 
     const sailing = theData.get("sailing") as SailingDomain;
+    const players = (theData.get("players") as Player[]) ?? [];
+    const [selectedPlayerId, setSelectedPlayerId] = useState<number>(0);
 
     if (!sailing) {
         return null;
     }
 
+    const selectedPlayer = players.find(player => player.playerID === selectedPlayerId) ?? players[0];
+
     return (
         <Box pad="small">
-            <Box margin={{ bottom: 'xsmall' }}>
-                <Text size="xsmall">* Boat values are shown ignoring captain traits, to allow comparing them without captain influence.</Text>
+            <Box direction="row" justify="between" align="center" wrap gap="small" margin={{ bottom: 'xsmall' }}>
+                <Text size="xsmall">* Boat Loot and Speed values exclude captain traits so boats can be compared independently. Artifact Find includes the assigned captain.</Text>
+                {players.length > 0 && selectedPlayer && (
+                    <Box direction="row" align="center" gap="xsmall">
+                        <Text size="xsmall" color="accent-2">Artifact Find Character (Artifosho):</Text>
+                        <Box width="180px">
+                            <Select
+                                size="xsmall"
+                                a11yTitle="Artifact Find Character (Artifosho)"
+                                options={players}
+                                labelKey="playerName"
+                                valueKey={{ key: 'playerID', reduce: false }}
+                                value={selectedPlayer}
+                                onChange={({ option }) => setSelectedPlayerId(option.playerID)}
+                            />
+                        </Box>
+                    </Box>
+                )}
             </Box>
             {
-                sailing.boats.map((boat, index) => (
+                sailing.boats.map((boat, index) => {
+                    const speedBreakdown = boat.getSpeedBreakdown({
+                        starSignEquipped,
+                        silkRodeEquipped: silkRodeChip,
+                        includeCaptain: false,
+                    });
+                    const artifactFind = selectedPlayer
+                        ? buildBoatArtifactFindBreakdown(theData, boat.index, selectedPlayer)
+                        : undefined;
+                    return (
                     <ShadowBox key={index} background="dark-1" pad="small" margin={{ bottom: 'small' }} wrap>
                         <Grid columns={["5%", "15%", "15%", "30%", "35%"]} align="center" fill>
                             <Box title={boat.assignIsland?.data.name ?? "Dock"} border={{ side: 'right', color: 'grey-3', size: '1px' }} pad={{ horizontal: 'small' }} fill align="center" justify='center'>
@@ -369,7 +402,14 @@ function OverviewDisplay({ silkRodeChip, starSignEquipped }: { silkRodeChip: boo
                                         </Box>
                                         <Box direction="row" gap="xsmall" align='center'>
                                             <IconImage data={CaptainTrait.getSpeedImageData()} scale={0.8} />
-                                            <Text size="xsmall">{nFormatter(Math.round(boat.getSpeedValue({ starSignEquipped: starSignEquipped, silkRodeEquipped: silkRodeChip, includeCaptain: false })))}</Text>
+                                            <BreakdownDisplay
+                                                breakdown={speedBreakdown}
+                                                trigger={
+                                                    <Text size="xsmall" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '3px' }}>
+                                                        {nFormatter(Math.round(speedBreakdown.value))}
+                                                    </Text>
+                                                }
+                                            />
                                         </Box>
                                     </Box>
                                 </Box>
@@ -394,7 +434,24 @@ function OverviewDisplay({ silkRodeChip, starSignEquipped }: { silkRodeChip: boo
                                 }
                             </Box>
                             <Box border={{ side: 'right', color: 'grey-3', size: '1px' }} pad={{ horizontal: 'small' }} fill align="center" justify='center'>
-                                Some Summary
+                                {artifactFind && selectedPlayer ? (
+                                    <ComponentAndLabel
+                                        label={`Artifact Find (${selectedPlayer.playerName})`}
+                                        labelSize="xsmall"
+                                        component={
+                                            <BreakdownDisplay
+                                                breakdown={artifactFind}
+                                                trigger={
+                                                    <Text size="xsmall" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '3px' }}>
+                                                        {nFormatter(artifactFind.value, "MultiplierInfo")}x
+                                                    </Text>
+                                                }
+                                            />
+                                        }
+                                    />
+                                ) : (
+                                    <Text size="xsmall">Artifact Find</Text>
+                                )}
                             </Box>
                             <Box pad={{ horizontal: 'small', bottom: 'small' }} fill align="start" direction="row" gap="medium">
                                 <TextAndLabel
@@ -428,7 +485,8 @@ function OverviewDisplay({ silkRodeChip, starSignEquipped }: { silkRodeChip: boo
 
                         </Grid>
                     </ShadowBox>
-                ))
+                    );
+                })
             }
         </Box>
     )
@@ -553,7 +611,9 @@ function Sailing() {
                 <TextAndLabel
                     label="Minimum Travel Time"
                     text={`${sailing.boats.length > 0 ? Math.round(sailing.boats[0].minTravelTime) : 120} min`}
+                    margin={{ right: 'small' }}
                 />
+                <BreakdownDisplay breakdown={sailing.captainExpMultiplierBreakdown} textSize="small" />
             </Box>
             <Box margin={{ bottom: 'medium' }} gap="small">
                 <Text>Loot pile</Text>

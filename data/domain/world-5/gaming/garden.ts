@@ -30,6 +30,13 @@ import { getCompanionActiveBonus, type Companion } from "../../companions";
 import { TotalizerBonus, type Worship } from "../../world-3/worship";
 import { SkillsIndex } from "../../SkillsIndex";
 import { Talent } from "../../talents";
+import {
+    baseContributor,
+    createStatBreakdown,
+    multiplierContributor,
+    percentContributor,
+    type StatBreakdown,
+} from "../../base/statBreakdown";
 
 export class Plant {
     speciesId: number;
@@ -172,8 +179,22 @@ export class Garden {
     readonly maximumCapacity = 24;
     maximumStage = 4;
     growthCycleSeconds = 5000;
+    growthSpeedMultiplierBreakdown: StatBreakdown = createStatBreakdown({
+        id: "gaming.plantGrowthSpeed",
+        name: "Plant Growth Speed",
+        format: "multiplier",
+        suffix: "x",
+        pools: [{ id: "base", label: "Base", kind: "base", contributors: [baseContributor("base", "Base", 1)] }],
+    });
     harvestBits = 1;
     nonPlantBitsMultiplier = 1;
+    nonPlantBitsMultiplierBreakdown: StatBreakdown = createStatBreakdown({
+        id: "gaming.bitsMultiplier",
+        name: "Gaming Bits Multiplier",
+        format: "multiplier",
+        suffix: "x",
+        pools: [{ id: "base", label: "Base", kind: "base", contributors: [baseContributor("base", "Base", 1)] }],
+    });
     bitsTalent = 0;
     initialAppearanceProbability = 0.13;
     evolutionUpgradeLevel = 0;
@@ -253,17 +274,61 @@ export class Garden {
         const paletteMode = gaming.palette.active ? 1 : 0;
 
         // Initial appearance is a probability per cycle, not part of the cycle duration.
-        this.growthCycleSeconds = (5000 * (1 + 99 * paletteMode)) /
-            ((1 + 2 * speedUpgrade.level / 100) * (1 + gaming.getPaletteBonus(8) / 100) * (1 + gaming.getPaletteBonus(11) / 100)
-                * (1 + (squirrel.shop.find(upgrade => upgrade.index === 1)!.bonusPercent! + divinity.getGamingGrowthMinorLinkBonus()) / 100)
-                * kitsune.growthMultiplier);
+        const GROWTH_MULTI = { id: "multipliers", label: "Multipliers" } as const;
+        this.growthSpeedMultiplierBreakdown = createStatBreakdown({
+            id: "gaming.plantGrowthSpeed",
+            name: "Plant Growth Speed",
+            format: "multiplier",
+            suffix: "x",
+            pools: [
+                {
+                    id: "gaming.growth.base",
+                    label: "Base",
+                    kind: "base",
+                    contributors: [baseContributor("gaming.growth.base1", "Base Growth Speed", 1, { maxed: true })],
+                },
+                {
+                    id: "gaming.growth.earlyMulti",
+                    label: "Multipliers",
+                    displayGroup: GROWTH_MULTI,
+                    kind: "multiply",
+                    contributors: [
+                        multiplierContributor("gaming.growth.fertilizer", `Fertilizer — ${speedUpgrade.name}`, 1 + 2 * speedUpgrade.level / 100, { sourceDomain: "gaming" }),
+                        multiplierContributor("gaming.growth.palette8", "Gaming Palette — Growth Speed I", 1 + gaming.getPaletteBonus(8) / 100, { sourceDomain: "gaming" }),
+                        multiplierContributor("gaming.growth.palette11", "Gaming Palette — Growth Speed II", 1 + gaming.getPaletteBonus(11) / 100, { sourceDomain: "gaming" }),
+                    ],
+                },
+                {
+                    id: "gaming.growth.squirrelDivinity",
+                    label: "Squirrel & Divinity",
+                    displayGroup: GROWTH_MULTI,
+                    kind: "addPercent",
+                    percentMode: "factor",
+                    contributors: [
+                        percentContributor("gaming.growth.squirrel", "Gaming Squirrel — Growth Speed", squirrel.shop.find(upgrade => upgrade.index === 1)!.bonusPercent!, { sourceDomain: "gaming" }),
+                        percentContributor("gaming.growth.divinity", "Divinity — Minor Link Growth Speed", divinity.getGamingGrowthMinorLinkBonus(), { sourceDomain: "divinity" }),
+                    ],
+                },
+                {
+                    id: "gaming.growth.kitsune",
+                    label: "Kitsune",
+                    displayGroup: GROWTH_MULTI,
+                    kind: "multiply",
+                    contributors: [
+                        multiplierContributor("gaming.growth.kitsune", "Gaming Import — Kitsune Roxie", kitsune.growthMultiplier, { sourceDomain: "gaming" }),
+                    ],
+                },
+            ],
+        });
+        this.growthCycleSeconds = (5000 * (1 + 99 * paletteMode)) / this.growthSpeedMultiplierBreakdown.value;
 
         // Imports and Logbook must be updated before these factors are read.
-        this.nonPlantBitsMultiplier = this.getNonPlantBitsMultiplier(data);
+        this.nonPlantBitsMultiplierBreakdown = this.buildNonPlantBitsMultiplierBreakdown(data);
+        this.nonPlantBitsMultiplier = this.nonPlantBitsMultiplierBreakdown.value;
         this.harvestBits = valueUpgrade.getHarvestBits() * this.nonPlantBitsMultiplier * kitsune.rewardMultiplier;
     }
 
-    private getNonPlantBitsMultiplier(data: Map<string, any>): number {
+    private buildNonPlantBitsMultiplierBreakdown(data: Map<string, any>): StatBreakdown {
         const gaming = data.get("gaming") as Gaming;
         const research = data.get("research") as ResearchGrid;
         const sushi = data.get("sushi") as SushiStation;
@@ -299,37 +364,79 @@ export class Garden {
         const card = cards.find(card => card.id === "w7b2")!;
         // Skill Mastery supplies the complete Bits percentage.
         const masteryBits = skillMastery.getSkillBonus(SkillsIndex.Gaming, 1);
+        const companion53 = companions.find(c => c.id === 53)!;
+        const ach296 = achievements.find(achievement => achievement.index === 296)!;
+        const ach307 = achievements.find(achievement => achievement.index === 307)!;
+        const MULTI = { id: "multipliers", label: "Multipliers" } as const;
 
         // Preserve native factor order. Additive bonuses inside a factor stay grouped.
-        return (1 + 99 * Number(gaming.palette.active))
-            * (1 + research.getBonusForId(87, 0) / 100)
-            * (1 + sushi.getBonusFromIndex(29) / 100)
-            * (1 + sailing.artifacts[20].getBonus() / 100)
-            * Math.max(1, 1 + getCompanionActiveBonus(companions, 53))
-            * (1 + alchemy.getVialBonusForKey("7bits") / 100)
-            * (1 + sailing.artifacts[23].getBonus() / 100)
-            * (1 + hole.getMonumentBonus("Bravery", 4) / 100)
-            * (1 + masteryBits / 100)
-            * (1 + worship.totalizer.getBonus(TotalizerBonus.BitValue) / 100)
-            * Math.max(1, snail.bitsMultiplier)
-            * (1 + card.getBonus() / 100)
-            * Math.max(1, squirrel.shop.find(upgrade => upgrade.index === 0)!.multiplier!)
-            * Math.max(1, shovel.bestNugget)
-            * shell.earnedBitsMultiplier
-            * Math.max(1, gaming.logbook.bitsMultiplier * log.bitsMultiplier * rat.bitsMultiplier)
-            * (1 + (cooking.getMealBonusForKey("GamingBits") + alchemy.getVialBonusForKey("GameBits")) / 100)
-            * (1 + this.bitsTalent * gaming.level / 100)
-            * Math.max(1, Math.min(25, pong.bitsMultiplier))
-            * (1 + (Number(achievements.find(achievement => achievement.index === 296)!.completed)
-                + Number(achievements.find(achievement => achievement.index === 307)!.completed)) / 20)
-            * (1 + summoning.getSummoningWinnerBonusFromIndex(16) / 100)
-            * (1 + hole.lamp.getBonus(false, 1, 1) / 100)
-            * (1 + emperor.getEffectiveBonus(7) / 100)
-            * (1 + gaming.getPaletteBonus(7) / 100)
-            * (1 + gaming.getPaletteBonus(18) / 100)
-            * (1 + meritocraty.getCurrentBonus(1) / 100)
-            * (1 + farming.getStickerBonus(3) / 100)
-            * (1 + vault.getBonusForId(68) / 100);
+        return createStatBreakdown({
+            id: "gaming.bitsMultiplier",
+            name: "Gaming Bits Multiplier",
+            format: "multiplier",
+            suffix: "x",
+            pools: [
+                {
+                    id: "gaming.bits.base",
+                    label: "Base",
+                    kind: "base",
+                    contributors: [baseContributor("gaming.bits.paletteActive", "Palette Mode Active", 1 + 99 * Number(gaming.palette.active), { sourceDomain: "gaming" })],
+                },
+                {
+                    id: "gaming.bits.earlyMulti",
+                    label: "Multipliers",
+                    displayGroup: MULTI,
+                    kind: "multiply",
+                    contributors: [
+                        multiplierContributor("gaming.bits.research87", "Research Grid — Gaming Bits", 1 + research.getBonusForId(87, 0) / 100, { sourceDomain: "research" }),
+                        multiplierContributor("gaming.bits.sushi29", "Sushi Station — Gaming Bits", 1 + sushi.getBonusFromIndex(29) / 100, { sourceDomain: "sushi" }),
+                        multiplierContributor("gaming.bits.artifact20", `Sailing Artifact — ${sailing.artifacts[20].data.name}`, 1 + sailing.artifacts[20].getBonus() / 100, { sourceDomain: "sailing" }),
+                        multiplierContributor("gaming.bits.companion53", `Companion — ${companion53.name}`, Math.max(1, 1 + getCompanionActiveBonus(companions, 53)), { sourceDomain: "companions" }),
+                        multiplierContributor("gaming.bits.vial7bits", `Alchemy Vial — ${alchemy.vials.find(vial => vial.data.bonusKey === "7bits")!.data.name}`, 1 + alchemy.getVialBonusForKey("7bits") / 100, { sourceDomain: "alchemy" }),
+                        multiplierContributor("gaming.bits.artifact23", `Sailing Artifact — ${sailing.artifacts[23].data.name}`, 1 + sailing.artifacts[23].getBonus() / 100, { sourceDomain: "sailing" }),
+                        multiplierContributor("gaming.bits.bravery4", "Hole — Bravery Monument", 1 + hole.getMonumentBonus("Bravery", 4) / 100, { sourceDomain: "hole" }),
+                        multiplierContributor("gaming.bits.mastery", "Rift — Skill Mastery Gaming", 1 + masteryBits / 100, { sourceDomain: "rift" }),
+                        multiplierContributor("gaming.bits.totalizer", "Worship Totalizer — Bit Value", 1 + worship.totalizer.getBonus(TotalizerBonus.BitValue) / 100, { sourceDomain: "worship" }),
+                        multiplierContributor("gaming.bits.snail", "Gaming Import — Snail", Math.max(1, snail.bitsMultiplier), { sourceDomain: "gaming" }),
+                        multiplierContributor("gaming.bits.cardW7b2", `Card — ${card.displayName}`, 1 + card.getBonus() / 100, { sourceDomain: "cards" }),
+                        multiplierContributor("gaming.bits.squirrel", "Gaming Squirrel — Bits Multi", Math.max(1, squirrel.shop.find(upgrade => upgrade.index === 0)!.multiplier!), { sourceDomain: "gaming" }),
+                        multiplierContributor("gaming.bits.nugget", "Gaming Shovel — Best Nugget", Math.max(1, shovel.bestNugget), { sourceDomain: "gaming" }),
+                        multiplierContributor("gaming.bits.shell", "Gaming Import — Acorn Shell", shell.earnedBitsMultiplier, { sourceDomain: "gaming" }),
+                        multiplierContributor("gaming.bits.logbookLogRat", "Gaming — Logbook, Bog Log & King Rat", Math.max(1, gaming.logbook.bitsMultiplier * log.bitsMultiplier * rat.bitsMultiplier), { sourceDomain: "gaming" }),
+                    ],
+                },
+                {
+                    id: "gaming.bits.mealVial",
+                    label: "Cooking Meal & Alchemy Vial",
+                    displayGroup: MULTI,
+                    kind: "addPercent",
+                    percentMode: "factor",
+                    contributors: [
+                        percentContributor("gaming.bits.meal", "Cooking Meal — Gaming Bits", cooking.getMealBonusForKey("GamingBits"), { sourceDomain: "cooking" }),
+                        percentContributor("gaming.bits.vialGameBits", "Alchemy Vial — Gaming Bits", alchemy.getVialBonusForKey("GameBits"), { sourceDomain: "alchemy" }),
+                    ],
+                },
+                {
+                    id: "gaming.bits.lateMulti",
+                    label: "Multipliers",
+                    displayGroup: MULTI,
+                    kind: "multiply",
+                    contributors: [
+                        multiplierContributor("gaming.bits.talent177", "Talent — Bits per Gaming Level", 1 + this.bitsTalent * gaming.level / 100, { sourceDomain: "talents", note: `Gaming Level ${gaming.level}` }),
+                        multiplierContributor("gaming.bits.pong", "Gaming Import — Pong High Score", Math.max(1, Math.min(25, pong.bitsMultiplier)), { sourceDomain: "gaming", cap: 25 }),
+                        multiplierContributor("gaming.bits.achievements", `Achievements — ${ach296.data.name} & ${ach307.data.name}`, 1 + (Number(ach296.completed) + Number(ach307.completed)) / 20, { sourceDomain: "achievements" }),
+                        multiplierContributor("gaming.bits.summoning16", "Summoning — Gaming Bits", 1 + summoning.getSummoningWinnerBonusFromIndex(16) / 100, { sourceDomain: "summoning" }),
+                        multiplierContributor("gaming.bits.lamp", "Hole Lamp — Gaming Bits", 1 + hole.lamp.getBonus(false, 1, 1) / 100, { sourceDomain: "hole" }),
+                        multiplierContributor("gaming.bits.emperor7", "Emperor Showdown — Gaming Bits", 1 + emperor.getEffectiveBonus(7) / 100, { sourceDomain: "emperor" }),
+                        multiplierContributor("gaming.bits.palette7", "Gaming Palette — Bits Multi I", 1 + gaming.getPaletteBonus(7) / 100, { sourceDomain: "gaming" }),
+                        multiplierContributor("gaming.bits.palette18", "Gaming Palette — Bits Multi II", 1 + gaming.getPaletteBonus(18) / 100, { sourceDomain: "gaming" }),
+                        multiplierContributor("gaming.bits.meritocraty1", "Meritocracy — Gaming Bits", 1 + meritocraty.getCurrentBonus(1) / 100, { sourceDomain: "meritocraty" }),
+                        multiplierContributor("gaming.bits.sticker3", "Farming Sticker — Gaming Bits", 1 + farming.getStickerBonus(3) / 100, { sourceDomain: "farming" }),
+                        multiplierContributor("gaming.bits.vault68", "Upgrade Vault — Gaming Bits", 1 + vault.getBonusForId(68) / 100, { sourceDomain: "upgradeVault" }),
+                    ],
+                },
+            ],
+        });
     }
 }
 

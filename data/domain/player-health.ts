@@ -11,6 +11,16 @@ import type { PlayerStatues } from './world-1/statues';
 import { ShrineConstants, type Shrine } from './world-3/construction/shrines';
 import type { Quests } from './quests';
 import type { Storage } from './storage';
+import {
+    baseContributor,
+    compositeContributor,
+    createStatBreakdown,
+    flatContributor,
+    multiplierContributor,
+    percentContributor,
+    sumContributors,
+    type StatBreakdown,
+} from './base/statBreakdown';
 
 
 interface HealthInputs {
@@ -56,6 +66,26 @@ export class PlayerHealth {
     private alchemyGoldenHP: number = 1;
     private normalMaxHP: number = 0;
     private alchemyMaxHP: number = 0;
+    private preparedMaxHPBreakdown: StatBreakdown = createStatBreakdown({
+        id: 'player.maxHP',
+        name: 'Maximum HP',
+        format: 'number',
+        pools: [],
+    });
+    private preparedMaxMPBreakdown: StatBreakdown = createStatBreakdown({
+        id: 'player.maxMP',
+        name: 'Maximum MP',
+        format: 'number',
+        pools: [],
+    });
+
+    get maxHPBreakdown(): StatBreakdown {
+        return this.preparedMaxHPBreakdown;
+    }
+
+    get maxMPBreakdown(): StatBreakdown {
+        return this.preparedMaxMPBreakdown;
+    }
 
     updateGoldenHP(normal: number, beforeHealthAndManaBubbles: number): void {
         this.goldenHP = normal;
@@ -63,27 +93,127 @@ export class PlayerHealth {
     }
 
 
-    private calculateHP(player: Player, inputs: HealthInputs, talents: HealthTalentBonuses, goldenFood: number, foodHP: number): number {
+    private buildHPBreakdown(player: Player, inputs: HealthInputs, talents: HealthTalentBonuses, goldenFood: number, foodHP: number): StatBreakdown {
         if (inputs.elderlyPeanutOverride) {
-            return 1;
+            return createStatBreakdown({
+                id: 'player.maxHP',
+                name: 'Maximum HP',
+                format: 'number',
+                pools: [
+                    {
+                        id: 'player.maxHP.override',
+                        label: 'Quest Override',
+                        kind: 'base',
+                        contributors: [
+                            baseContributor('player.maxHP.elderlyPeanut', 'Elderly Peanut Quest Override', 1, { sourceDomain: 'quests' }),
+                        ],
+                    },
+                ],
+            });
         }
-        const flatHP = 15 + inputs.cardsBaseHP + inputs.alchemyBaseHP
-            + (inputs.stampsBaseHP + (foodHP + inputs.statueBaseHP))
-            + (inputs.postOfficeBaseHP + (talents.baseHP + talents.additionalBaseHP)
-                + Math.pow(player.stats.strength * (1 + talents.strengthPercent / 100), 1.05));
-        // Keep the ordered percentage factors separate from the nested flat-health sum.
-        const percentMultiplier = (1 + (talents.healthPercent + (talents.healthAndManaPercent + this.miscHPPercent)) / 100)
-            * (1 + inputs.shrinePercentHP / 100) * goldenFood
-            * (1 + inputs.postOfficePercentHP / 100) * (1 - talents.activeBuffPenalty / 100)
-            * (1 + (inputs.familyPercentHP + inputs.cardsPercentHP) / 100)
-            * (1 + inputs.starSignsPercentHP / 100);
-        // The four Colosseum maps apply their normal-character health multiplier after all other factors.
+        const stampsFoodStatue = compositeContributor(
+            'player.maxHP.group.stampsFoodStatue',
+            'Stamps, Food & Statue',
+            'addFlat',
+            [
+                flatContributor('player.maxHP.stampsBase', 'Health Stamps', inputs.stampsBaseHP, { sourceDomain: 'stamps' }),
+                compositeContributor(
+                    'player.maxHP.group.foodStatue',
+                    'Food & Statue',
+                    'addFlat',
+                    [
+                        flatContributor('player.maxHP.food', 'Health Food', foodHP, { sourceDomain: 'food' }),
+                        flatContributor('player.maxHP.statue', 'Health Statue', inputs.statueBaseHP, { sourceDomain: 'statues' }),
+                    ],
+                    sumContributors,
+                    { transparent: true },
+                ),
+            ],
+            sumContributors,
+            { transparent: true },
+        );
+        const postOfficeTalentsStr = compositeContributor(
+            'player.maxHP.group.poTalentsStr',
+            'Post Office, Talents & STR',
+            'addFlat',
+            [
+                flatContributor('player.maxHP.postOfficeBase', 'Post Office Base HP', inputs.postOfficeBaseHP, { sourceDomain: 'postOffice' }),
+                compositeContributor(
+                    'player.maxHP.group.talentsBase',
+                    'Base HP Talents',
+                    'addFlat',
+                    [
+                        flatContributor('player.maxHP.talent0', 'Health Booster', talents.baseHP, { sourceDomain: 'talents' }),
+                        flatContributor('player.maxHP.talent642', 'Bonus Base HP Talent', talents.additionalBaseHP, { sourceDomain: 'talents' }),
+                    ],
+                    sumContributors,
+                    { transparent: true },
+                ),
+                flatContributor(
+                    'player.maxHP.strengthScaling',
+                    'STR Health Scaling',
+                    Math.pow(player.stats.strength * (1 + talents.strengthPercent / 100), 1.05),
+                    { sourceDomain: 'playerStats' },
+                ),
+            ],
+            sumContributors,
+            { transparent: true },
+        );
         const mapMultiplier = player.currentMapId > 19 && player.currentMapId < 24 ? 164 : 1;
-        return flatHP * percentMultiplier * mapMultiplier;
+
+        return createStatBreakdown({
+            id: 'player.maxHP',
+            name: 'Maximum HP',
+            format: 'number',
+            pools: [
+                {
+                    id: 'player.maxHP.flat',
+                    label: 'Base & Flat HP',
+                    kind: 'base',
+                    contributors: [
+                        baseContributor('player.maxHP.base', 'Base HP', 15, { sourceDomain: 'playerStats' }),
+                        flatContributor('player.maxHP.cardsBase', 'Base HP Cards', inputs.cardsBaseHP, { sourceDomain: 'cards' }),
+                        flatContributor('player.maxHP.alchemyBase', 'Base HP Bubble', inputs.alchemyBaseHP, { sourceDomain: 'alchemy' }),
+                        stampsFoodStatue,
+                        postOfficeTalentsStr,
+                    ],
+                },
+                {
+                    id: 'player.maxHP.percentTalentsGear',
+                    label: 'Talents & Equipment %',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    reductionOrder: 'right',
+                    contributors: [
+                        percentContributor('player.maxHP.talent92', 'Meat Shank / HP % Talent', talents.healthPercent, { sourceDomain: 'talents' }),
+                        percentContributor('player.maxHP.talent272', 'HP & MP % Talent', talents.healthAndManaPercent, { sourceDomain: 'talents' }),
+                        percentContributor('player.maxHP.equipmentPct', 'Equipment & Obols', this.miscHPPercent, { sourceDomain: 'equipment' }),
+                    ],
+                },
+                {
+                    id: 'player.maxHP.multipliers',
+                    label: 'HP Multipliers',
+                    kind: 'multiply',
+                    contributors: [
+                        multiplierContributor('player.maxHP.shrine', 'Woodular Shrine', 1 + inputs.shrinePercentHP / 100, { sourceDomain: 'shrines' }),
+                        multiplierContributor('player.maxHP.goldenFood', 'Golden Food HP', goldenFood, { sourceDomain: 'goldenFood' }),
+                        multiplierContributor('player.maxHP.postOfficePct', 'Post Office HP %', 1 + inputs.postOfficePercentHP / 100, { sourceDomain: 'postOffice' }),
+                        multiplierContributor('player.maxHP.activeBuffPenalty', 'Active Buff Penalty', 1 - talents.activeBuffPenalty / 100, { sourceDomain: 'talents' }),
+                        multiplierContributor('player.maxHP.familyAndCards', 'Squire Family & HP % Cards', 1 + (inputs.familyPercentHP + inputs.cardsPercentHP) / 100, { sourceDomain: 'family' }),
+                        multiplierContributor('player.maxHP.starSigns', 'HP Star Signs', 1 + inputs.starSignsPercentHP / 100, { sourceDomain: 'starSigns' }),
+                        multiplierContributor('player.maxHP.colosseum', 'Colosseum Map Multiplier', mapMultiplier, { sourceDomain: 'playerStats' }),
+                    ],
+                },
+            ],
+        });
+    }
+
+    private calculateHP(player: Player, inputs: HealthInputs, talents: HealthTalentBonuses, goldenFood: number, foodHP: number): number {
+        return this.buildHPBreakdown(player, inputs, talents, goldenFood, foodHP).value;
     }
 
     updateHP(player: Player, inputs: HealthInputs): void {
-        this.normalMaxHP = this.calculateHP(player, inputs, {
+        this.preparedMaxHPBreakdown = this.buildHPBreakdown(player, inputs, {
             baseHP: player.getTalentBonus(0),
             additionalBaseHP: player.getTalentBonus(642),
             strengthPercent: player.getTalentBonus(95),
@@ -91,6 +221,7 @@ export class PlayerHealth {
             healthAndManaPercent: player.getTalentBonus(272),
             activeBuffPenalty: inputs.activeBuffPenalty,
         }, this.goldenHP, this.foodHP);
+        this.normalMaxHP = this.preparedMaxHPBreakdown.value;
         this.alchemyMaxHP = this.calculateHP(player, inputs, {
             baseHP: player.getTalentBonusAtInputs(0, player.beforeActiveBubbleMultiplierTalentInputs),
             additionalBaseHP: player.getTalentBonusAtInputs(642, player.beforeActiveBubbleMultiplierTalentInputs),
@@ -163,12 +294,69 @@ export class PlayerHealth {
             this.postOfficeMPPercent += boxMPPercent;
         }
 
-        // Preserve the normal mana formula's nested flat sum and combined percentage factor.
-        const flatMP = 10 + this.baseMPFromCards + this.baseMPFromAlchemy + this.baseMPFromStamps
-            + (this.baseMPFromTalent + (this.totalWisdom + this.baseMPFromPostOffice));
-        const percentMultiplier = (1 + (this.manaTalentPercent + this.healthAndManaTalentPercent) / 100)
-            * (1 + (this.postOfficeMPPercent + this.cardMPPercent) / 100);
-        this.normalMaxMP = flatMP * percentMultiplier;
+        const wisAndPostOffice = compositeContributor(
+            'player.maxMP.group.wisAndPo',
+            'WIS & Post Office',
+            'addFlat',
+            [
+                flatContributor('player.maxMP.wisdom', 'Total WIS', this.totalWisdom, { sourceDomain: 'playerStats' }),
+                flatContributor('player.maxMP.postOfficeBase', 'Post Office Base MP', this.baseMPFromPostOffice, { sourceDomain: 'postOffice' }),
+            ],
+            sumContributors,
+            { transparent: true },
+        );
+        const talentWisPo = compositeContributor(
+            'player.maxMP.group.talentWisPo',
+            'Talent, WIS & Post Office',
+            'addFlat',
+            [
+                flatContributor('player.maxMP.talent1', 'Mana Booster', this.baseMPFromTalent, { sourceDomain: 'talents' }),
+                wisAndPostOffice,
+            ],
+            sumContributors,
+            { transparent: true },
+        );
+
+        this.preparedMaxMPBreakdown = createStatBreakdown({
+            id: 'player.maxMP',
+            name: 'Maximum MP',
+            format: 'number',
+            pools: [
+                {
+                    id: 'player.maxMP.flat',
+                    label: 'Base & Flat MP',
+                    kind: 'base',
+                    contributors: [
+                        baseContributor('player.maxMP.base', 'Base MP', 10, { sourceDomain: 'playerStats' }),
+                        flatContributor('player.maxMP.cardsBase', 'Base MP Cards', this.baseMPFromCards, { sourceDomain: 'cards' }),
+                        flatContributor('player.maxMP.alchemyBase', 'Base MP Bubble', this.baseMPFromAlchemy, { sourceDomain: 'alchemy' }),
+                        flatContributor('player.maxMP.stampsBase', 'Mana Stamps', this.baseMPFromStamps, { sourceDomain: 'stamps' }),
+                        talentWisPo,
+                    ],
+                },
+                {
+                    id: 'player.maxMP.talentPct',
+                    label: 'Talent MP %',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('player.maxMP.talent452', 'Mana % Talent', this.manaTalentPercent, { sourceDomain: 'talents' }),
+                        percentContributor('player.maxMP.talent272', 'HP & MP % Talent', this.healthAndManaTalentPercent, { sourceDomain: 'talents' }),
+                    ],
+                },
+                {
+                    id: 'player.maxMP.poAndCardsPct',
+                    label: 'Post Office & Cards MP %',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('player.maxMP.postOfficePct', 'Post Office MP %', this.postOfficeMPPercent, { sourceDomain: 'postOffice' }),
+                        percentContributor('player.maxMP.cardsPct', 'MP % Cards', this.cardMPPercent, { sourceDomain: 'cards' }),
+                    ],
+                },
+            ],
+        });
+        this.normalMaxMP = this.preparedMaxMPBreakdown.value;
     }
 
     updateAlchemyMP(player: Player): void {

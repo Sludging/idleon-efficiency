@@ -1,0 +1,45 @@
+{
+  "extractions": {
+    "worship_charge_rate": {
+      "expression": "idleon.callFunction(\"skillstats2\", \"WorshipSpeed\")",
+      "result": 34.75065739258947
+    },
+    "worship_max_charge": {
+      "expression": "idleon.callFunction(\"skillstats2\", \"WorshipChargeMax\")",
+      "result": 16766
+    },
+    "worship_stamp_charge": {
+      "expression": "idleon.callFunction(\"StampBonusOfTypeX\", \"WorshipCharge\")",
+      "result": 155
+    },
+    "worship_stamp_max": {
+      "expression": "idleon.callFunction(\"StampBonusOfTypeX\", \"WorshipMax\")",
+      "result": 0
+    },
+    "worship_po_max_charge_18b": {
+      "expression": "(() => { const m = idleon.getDNSM(\"BoxRewards\").h; return Object.prototype.hasOwnProperty.call(m, \"18b\") ? Number(m[\"18b\"]) : 0; })()",
+      "result": 130.43478260869566
+    },
+    "worship_bubble_pope": {
+      "expression": "(() => { const m = idleon.getDNSM(\"AlchBubbles\").h; return Object.prototype.hasOwnProperty.call(m, \"worshipACTIVE\") ? Number(m.worshipACTIVE) : 0; })()",
+      "result": 3.2023529411764704
+    },
+    "worship_bubble_max_charge": {
+      "expression": "(() => { const m = idleon.getDNSM(\"AlchBubbles\").h; return Object.prototype.hasOwnProperty.call(m, \"maxCharge\") ? Number(m.maxCharge) : 0; })()",
+      "result": 462.953167997315
+    },
+    "worship_card_54_charge_rate": {
+      "expression": "idleon.callFunction(\"CardBonusREAL\", 54)",
+      "result": 53
+    },
+    "worship_card_52_max_charge": {
+      "expression": "idleon.callFunction(\"CardBonusREAL\", 52)",
+      "result": 85
+    },
+    "worship_buff_475_2": {
+      "expression": "idleon.callFunction(\"GetBuffBonuses\", 475, 2)",
+      "result": 0
+    }
+  },
+  "errors": {}
+}

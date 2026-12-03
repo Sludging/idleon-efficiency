@@ -3,6 +3,7 @@
 import { Box, Grid, Heading, ResponsiveContext, Text } from "grommet";
 import { CircleInformation } from "grommet-icons";
 import { useContext } from "react";
+import BreakdownDisplay from "../../base/BreakdownDisplay";
 import IconImage from "../../base/IconImage";
 import TextAndLabel, { ComponentAndLabel } from "../../base/TextAndLabel";
 import TipDisplay from "../../base/TipDisplay";
@@ -76,7 +77,14 @@ const SushiOverview = ({ station }: { station: SushiStation }) => {
                             <Text size="xsmall" color="accent-2">Balance</Text>
                         </Box>
                         <Box style={{ minWidth: 0 }}>
-                            <Text size="large" color="status-ok" weight="normal" style={{ overflowWrap: "anywhere" }}>{bucksPerHour >= 0 ? "+" : ""}{bucksPerHour < 1e8 ? commaNotation(bucksPerHour) : notateNumber(bucksPerHour, "Big")}/hr</Text>
+                            <BreakdownDisplay
+                                breakdown={station.getBucksPerHourBreakdown()}
+                                trigger={
+                                    <Text size="large" color="status-ok" weight="normal" style={{ overflowWrap: "anywhere", textDecoration: "underline dotted", textUnderlineOffset: "4px" }}>
+                                        {bucksPerHour >= 0 ? "+" : ""}{bucksPerHour < 1e8 ? commaNotation(bucksPerHour) : notateNumber(bucksPerHour, "Big")}/hr
+                                    </Text>
+                                }
+                            />
                             <Text size="xsmall" color="accent-2">Rate</Text>
                         </Box>
                     </Box>
@@ -89,10 +97,27 @@ const SushiOverview = ({ station }: { station: SushiStation }) => {
                     <Box direction="row" wrap gap="medium" style={{ alignItems: "baseline", minWidth: 0 }}>
                         <Box style={{ minWidth: 0 }}>
                             <Text size="xxlarge" weight="normal" style={{ overflowWrap: "anywhere" }}>{formatAmount(station.fuel)}</Text>
-                            <Text size="xsmall" color="accent-2" style={{ overflowWrap: "anywhere" }}>Balance, of {formatAmount(station.getFuelCapacity())} capacity</Text>
+                            <Box direction="row" wrap gap="xxsmall" align="baseline">
+                                <Text size="xsmall" color="accent-2">Balance, of</Text>
+                                <BreakdownDisplay
+                                    breakdown={station.getFuelCapacityBreakdown()}
+                                    trigger={
+                                        <Text size="xsmall" color="accent-2" style={{ textDecoration: "underline dotted", textUnderlineOffset: "3px" }}>
+                                            {formatAmount(station.getFuelCapacity())} capacity
+                                        </Text>
+                                    }
+                                />
+                            </Box>
                         </Box>
                         <Box style={{ minWidth: 0 }}>
-                            <Text size="large" color="status-warning" weight="normal" style={{ overflowWrap: "anywhere" }}>{fuelPerHour >= 0 ? "+" : ""}{formatAmount(fuelPerHour)}/hr</Text>
+                            <BreakdownDisplay
+                                breakdown={station.getFuelPerHourBreakdown()}
+                                trigger={
+                                    <Text size="large" color="status-warning" weight="normal" style={{ overflowWrap: "anywhere", textDecoration: "underline dotted", textUnderlineOffset: "4px" }}>
+                                        {fuelPerHour >= 0 ? "+" : ""}{formatAmount(fuelPerHour)}/hr
+                                    </Text>
+                                }
+                            />
                             <Text size="xsmall" color="accent-2">Rate</Text>
                         </Box>
                         <Box style={{ minWidth: 0 }}>

@@ -9,6 +9,7 @@ import { CircleInformation } from 'grommet-icons';
 import styled from 'styled-components';
 import RoundedShadowBox from '../../../components/base/RoundedShadowBox';
 import TipDisplay from '../../../components/base/TipDisplay';
+import BreakdownDisplay from '../../../components/base/BreakdownDisplay';
 import type { ReactNode } from 'react';
 import ContentTabs from '../../../components/base/ContentTabs';
 import IconImage from '../../../components/base/IconImage';
@@ -16,8 +17,6 @@ import type { Gallery, GalleryNametag, GalleryTrophy } from '../../../data/domai
 import { Item } from '../../../data/domain/items';
 import { initGemShopRepo } from '../../../data/domain/data/GemShopRepo';
 import type { Player } from '../../../data/domain/player';
-import type { CoralReef } from '../../../data/domain/world-7/coralReef';
-import type { Clamworks } from '../../../data/domain/world-7/clamworks';
 import type { EventShop } from '../../../data/domain/eventShop';
 import type { LegendTalents } from '../../../data/domain/world-7/legendTalents';
 import type { Sailing } from '../../../data/domain/world-5/sailing/sailing';
@@ -49,19 +48,15 @@ type GallerySourceMetadata = {
 };
 
 function getSourceMetadata(data: Map<string, unknown>): Record<string, GallerySourceMetadata> {
-    const coralReef = data.get('coralReef') as CoralReef;
     const sneaking = data.get('sneaking') as Sneaking;
     const spelunking = data.get('spelunking') as Spelunking;
     const sailing = data.get('sailing') as Sailing;
     const eventShop = data.get('eventShop') as EventShop;
-    const clamworks = data.get('clamworks') as Clamworks;
     const companions = data.get('companions') as Companion[];
     const legendTalents = data.get('legendTalents') as LegendTalents;
-    const coralUpgrade = coralReef.upgrades.find(upgrade => upgrade.index === 4)!;
     const jadeUpgrade = sneaking.jadeUpgrades.find(upgrade => upgrade.index === 42)!;
     const tunnel = spelunking.tunnels[5];
     const artifact = sailing.artifacts.find(entry => entry.index === 33)!;
-    const clamBonus = clamworks.workBonuses.find(bonus => bonus.index === 0)!;
     const legendTalent = legendTalents.talents.find(talent => talent.index === 9)!;
     const eventBonus26 = eventShop.bonuses.find(bonus => bonus.index === 26)!;
     const eventBonus29 = eventShop.bonuses.find(bonus => bonus.index === 29)!;
@@ -315,7 +310,6 @@ function CollectionTabs({
     setSilkrodeMotherboard,
     hideZeroBonuses,
     setHideZeroBonuses,
-    sourceMetadata,
     playersWearingChip,
 }: {
     gallery: Gallery;
@@ -326,7 +320,6 @@ function CollectionTabs({
     setSilkrodeMotherboard: (checked: boolean) => void;
     hideZeroBonuses: boolean;
     setHideZeroBonuses: (checked: boolean) => void;
-    sourceMetadata: Record<string, GallerySourceMetadata>;
     playersWearingChip: Player[];
 }) {
     const itemByName = useMemo(() => new Map(items.map(item => [item.internalName, item])), [items]);
@@ -378,6 +371,7 @@ function CollectionTabs({
             </Grid>
         </Box>
     );
+    const bonusMultiplierBreakdown = gallery.getBonusMultiplierBreakdownForChip(silkrodeMotherboard);
     return (
         <Box gap="medium">
             <ContentTabs<GalleryTab>
@@ -392,7 +386,17 @@ function CollectionTabs({
             {tab === 'Bonuses' ? (
                 <Box gap="medium">
                     <Box direction="row" wrap align="center" gap="medium">
-                        <SummaryValue label="Bonus Multiplier" value={`${gallery.getBonusMultiplierForChip(silkrodeMotherboard).toFixed(2)}x`} />
+                        <Box gap="xsmall" style={{ minWidth: 0 }}>
+                            <BreakdownDisplay
+                                breakdown={bonusMultiplierBreakdown}
+                                trigger={
+                                    <Text size="large" weight="bold" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px' }}>
+                                        {`${bonusMultiplierBreakdown.value.toFixed(2)}x`}
+                                    </Text>
+                                }
+                            />
+                            <Text size="xsmall" color="accent-2">Bonus Multiplier</Text>
+                        </Box>
                         <Box direction="row" align="center" gap="small">
                             <CheckBox checked={silkrodeMotherboard} label="Silkrode Motherboard Equipped" onChange={event => setSilkrodeMotherboard(event.target.checked)} />
                             <TipDisplay heading="Silkrode Motherboard" body={playersWearingChip.length > 0
@@ -442,7 +446,7 @@ export default function GalleryContent() {
         <Box gap="medium">
             <Heading level="2" size="medium" style={{ fontWeight: 'normal' }}>Gallery</Heading>
             <GallerySummary gallery={gallery} sourceMetadata={sourceMetadata} />
-            <CollectionTabs gallery={gallery} items={items} tab={tab} setTab={setTab} silkrodeMotherboard={silkrodeMotherboard} setSilkrodeMotherboard={setSilkrodeMotherboard} hideZeroBonuses={hideZeroBonuses} setHideZeroBonuses={setHideZeroBonuses} sourceMetadata={sourceMetadata} playersWearingChip={playersWearingChip} />
+            <CollectionTabs gallery={gallery} items={items} tab={tab} setTab={setTab} silkrodeMotherboard={silkrodeMotherboard} setSilkrodeMotherboard={setSilkrodeMotherboard} hideZeroBonuses={hideZeroBonuses} setHideZeroBonuses={setHideZeroBonuses} playersWearingChip={playersWearingChip} />
         </Box>
     );
 }

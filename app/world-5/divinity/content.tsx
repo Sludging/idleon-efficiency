@@ -8,6 +8,7 @@ import {
 } from 'grommet'
 import { useState } from 'react';
 import IconImage from '../../../components/base/IconImage';
+import BreakdownDisplay from '../../../components/base/BreakdownDisplay';
 import ShadowBox from '../../../components/base/ShadowBox';
 import ContentTabs from '../../../components/base/ContentTabs';
 import DataRow from '../../../components/base/DataRow';
@@ -69,6 +70,18 @@ function AlignmentDisplay({ divinity, players: playerData }: { divinity: Divinit
                                         margin={{ bottom: 'small', right: 'small' }}
                                     />
                                 }
+                                <Box direction="row" gap="small" wrap>
+                                    <BreakdownDisplay
+                                        breakdown={divinity.playerInfo[player.playerID].expPerHourBreakdown}
+                                        textSize="xsmall"
+                                        labelSize="xsmall"
+                                    />
+                                    <BreakdownDisplay
+                                        breakdown={divinity.playerInfo[player.playerID].pointsPerHourBreakdown}
+                                        textSize="xsmall"
+                                        labelSize="xsmall"
+                                    />
+                                </Box>
                             </Box>
                         </Box>
                     </ShadowBox>

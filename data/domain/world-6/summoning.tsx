@@ -9,7 +9,7 @@ import { SkillsIndex } from "../SkillsIndex";
 import { Player } from "../player";
 import { SummonEnemyBonusModel } from "../model/summonEnemyBonusModel";
 import { Sneaking } from "./sneaking";
-import { nFormatter, notateNumber } from "../../utility";
+import { nFormatter } from "../../utility";
 import { deathNoteMobOrder } from '../world-3/construction/deathnote';
 import { SummonEnemyModel } from "../model/summonEnemyModel";
 import { Sailing } from "../world-5/sailing/sailing";
@@ -42,6 +42,15 @@ import { Slab } from "../world-5/slab";
 import { Lab } from "../world-4/lab";
 import { Worship, TotalizerBonus } from "../world-3/worship";
 import { EventShop } from "../eventShop";
+import {
+    baseContributor,
+    createStatBreakdown,
+    multiplierContributor,
+    percentContributor,
+    type BreakdownContributor,
+    type ContributionPool,
+    type StatBreakdown,
+} from "../base/statBreakdown";
 
 const WhiteBattleOrder = [
     "Pet1", "Pet2", "Pet3", "Pet0", "Pet4", "Pet6", "Pet5", "Pet10", "Pet11"
@@ -230,6 +239,13 @@ export class SummonBonus {
 export class SummonEssence {
     quantity: number = 0;
     generationPerHour: number = 0;
+    generationBreakdown: StatBreakdown = createStatBreakdown({
+        id: 'summoning.essence.generation',
+        name: 'Essence Generation',
+        format: 'ratePerHour',
+        suffix: ' / hr',
+        pools: [],
+    });
     displayBattles: boolean = false;
     displayEssence: boolean = false;
     unlocked: boolean = false;
@@ -267,13 +283,22 @@ export class SummonEssence {
 
     updateGeneration(
         summoning: Summoning,
-        allEssenceMultiplier: number,
-        alchemyBonus: number,
-        additiveBonus: number,
-        stampBonus: number,
+        allEssenceBreakdown: StatBreakdown,
+        alchemyInfo: { label: string; value: number },
+        colorContributors: BreakdownContributor[],
+        stampInfo: { label: string; value: number },
     ): void {
+        const colorName = SummonEssenceColor[this.color];
+        const breakdownId = `summoning.essence.${colorName.toLowerCase()}.generation`;
         this.generationPerHour = 0;
         if (!this.unlocked || !this.data) {
+            this.generationBreakdown = createStatBreakdown({
+                id: breakdownId,
+                name: `${colorName} Essence Generation`,
+                format: 'ratePerHour',
+                suffix: ' / hr',
+                pools: [],
+            });
             return;
         }
 
@@ -284,17 +309,102 @@ export class SummonEssence {
             ? summoning.summonBattles.getTotalVictories()
             : this.victories;
 
-        let generation = 10 * allEssenceMultiplier
-            * (1 + knowledgeUpgrade.getBaseBonus() * summoning.summoningLevel / 100);
-        generation *= 1 + alchemyBonus / 100;
-        generation *= 1 + victories * victoryUpgrade.getBaseBonus() / 100;
+        const pools: ContributionPool[] = [
+            {
+                id: `${breakdownId}.base`,
+                label: 'Base',
+                kind: 'base',
+                contributors: [
+                    baseContributor(`${breakdownId}.baseValue`, 'Base Generation', 10, { sourceDomain: 'summoning' }),
+                ],
+            },
+            {
+                id: `${breakdownId}.allEssence`,
+                label: 'All Essence Multiplier',
+                kind: 'multiply',
+                contributors: [],
+                subPools: allEssenceBreakdown.pools,
+            },
+            {
+                id: `${breakdownId}.knowledge`,
+                label: 'Knowledge Upgrade',
+                kind: 'addPercent',
+                percentMode: 'factor',
+                contributors: [
+                    percentContributor(
+                        `${breakdownId}.knowledgeUpgrade`,
+                        knowledgeUpgrade.data.name,
+                        knowledgeUpgrade.getBaseBonus() * summoning.summoningLevel,
+                        { sourceDomain: 'summoning', note: `Summoning Level ${summoning.summoningLevel}` },
+                    ),
+                ],
+            },
+            {
+                id: `${breakdownId}.alchemy`,
+                label: 'Alchemy Bubble',
+                kind: 'addPercent',
+                percentMode: 'factor',
+                contributors: [
+                    percentContributor(`${breakdownId}.alchemyBubble`, alchemyInfo.label, alchemyInfo.value, { sourceDomain: 'alchemy' }),
+                ],
+            },
+            {
+                id: `${breakdownId}.victory`,
+                label: 'Victory Upgrade',
+                kind: 'addPercent',
+                percentMode: 'factor',
+                contributors: [
+                    percentContributor(
+                        `${breakdownId}.victoryUpgrade`,
+                        victoryUpgrade.data.name,
+                        victories * victoryUpgrade.getBaseBonus(),
+                        { sourceDomain: 'summoning', note: `${victories} victories` },
+                    ),
+                ],
+            },
+        ];
+
         if (this.data.unlockUpgradeId !== undefined) {
-            generation *= 1 + summoning.summonUpgrades[this.data.unlockUpgradeId].getBaseBonus() / 100;
+            const unlockUpgrade = summoning.summonUpgrades[this.data.unlockUpgradeId];
+            pools.push({
+                id: `${breakdownId}.unlockUpgrade`,
+                label: 'Color Unlock Upgrade',
+                kind: 'addPercent',
+                percentMode: 'factor',
+                contributors: [
+                    percentContributor(`${breakdownId}.unlockUpgradeBonus`, unlockUpgrade.data.name, unlockUpgrade.getBaseBonus(), { sourceDomain: 'summoning' }),
+                ],
+            });
         }
-        generation *= 1 + additiveBonus / 100;
-        // White's stamp is a separate multiplier. The other colors group stamps with the Vault bonus.
-        generation *= 1 + stampBonus / 100;
-        this.generationPerHour = generation;
+
+        pools.push(
+            {
+                id: `${breakdownId}.colorAdditive`,
+                label: `${colorName} Essence Bonuses`,
+                kind: 'addPercent',
+                percentMode: 'factor',
+                reductionOrder: 'right',
+                contributors: colorContributors,
+            },
+            {
+                id: `${breakdownId}.stamp`,
+                label: 'Stamp',
+                kind: 'addPercent',
+                percentMode: 'factor',
+                contributors: [
+                    percentContributor(`${breakdownId}.stampBonus`, stampInfo.label, stampInfo.value, { sourceDomain: 'stamps' }),
+                ],
+            },
+        );
+
+        this.generationBreakdown = createStatBreakdown({
+            id: breakdownId,
+            name: `${colorName} Essence Generation`,
+            format: 'ratePerHour',
+            suffix: ' / hr',
+            pools,
+        });
+        this.generationPerHour = this.generationBreakdown.value;
     }
 }
 
@@ -372,6 +482,13 @@ export class Summoning extends Domain {
     summoningDoublersAvailable: number = 0;
     summoningDoublersUsed: number = 0;
     summoningDoublerMultiplier: number = 1;
+    allEssenceMultiplierBreakdown: StatBreakdown = createStatBreakdown({
+        id: 'summoning.allEssenceMultiplier',
+        name: 'All Essence Multiplier',
+        format: 'multiplier',
+        suffix: 'x',
+        pools: [],
+    });
     private summonEnemyLookup: SummonEnemyModel[] = [];
 
     updateUnlockedUpgrades = () => {
@@ -931,65 +1048,220 @@ const updateSummoningEssenceGeneration = (data: Map<string, any>): void => {
     const endlessVictories = summoning.summonEssences[SummonEssenceColor.Endless].victories;
 
     // Alchemy, meals, Worship Totalizer, and Slab share one additive group.
-    const additiveBonus = alchemy.getBubbleBonusForKey("M10AllCharz")
-        + (cooking.getMealBonusForKey("zSumEss") + (worship.totalizer.getBonus(TotalizerBonus.EssenceGain) + slabEssenceBonus));
-    const allEssenceMultiplier = (1 + summoning.getSummoningWinnerBonusFromIndex(5) / 100)
-        * (1 + hole.lamp.getBonus(false, 2, 2) / 100)
-        * (1 + hole.gambit.getBonus(5) / 100)
-        * (1 + menagerie.getBonusValue(14) / 100)
-        * Math.pow(1.4, essencePurchases)
-        * pristineMultiplier
-        * (1 + hole.getFountainBonus(1, 17) / 100)
-        * (1 + hole.getMonumentBonus("Justice", 4) / 100)
-        * (1 + skillMastery.getSkillBonus(SkillsIndex.Summoning, 1) / 100)
-        * (1 + summoning.summonUpgrades[62].getBaseBonus() * endlessVictories / 100)
-        * (1 + additiveBonus / 100)
-        * (1 + (5 * Number(achievements[372].completed) + 5 * Number(achievements[374].completed)) / 100)
-        * (1 + votes.getCurrentBonus(28) / 100);
+    const alchemyAllEssence = alchemy.getBubbleBonusForKey("M10AllCharz");
+    const mealAllEssence = cooking.getMealBonusForKey("zSumEss");
+    const totalizerAllEssence = worship.totalizer.getBonus(TotalizerBonus.EssenceGain);
+    const ach372 = 5 * Number(achievements[372].completed);
+    const ach374 = 5 * Number(achievements[374].completed);
+
+    summoning.allEssenceMultiplierBreakdown = createStatBreakdown({
+        id: 'summoning.allEssenceMultiplier',
+        name: 'All Essence Multiplier',
+        format: 'multiplier',
+        suffix: 'x',
+        pools: [
+            {
+                id: 'summoning.allEssence.base',
+                label: 'Base',
+                kind: 'base',
+                contributors: [
+                    baseContributor('summoning.allEssence.baseValue', 'Base Multiplier', 1, { sourceDomain: 'summoning' }),
+                ],
+            },
+            {
+                id: 'summoning.allEssence.winner',
+                label: 'Summoning Winner Bonus',
+                kind: 'addPercent',
+                percentMode: 'factor',
+                contributors: [
+                    percentContributor('summoning.allEssence.winnerBonus', 'All Essence Winner Bonus', summoning.getSummoningWinnerBonusFromIndex(5), { sourceDomain: 'summoning' }),
+                ],
+            },
+            {
+                id: 'summoning.allEssence.lamp',
+                label: 'The Hole Lamp',
+                kind: 'addPercent',
+                percentMode: 'factor',
+                contributors: [
+                    percentContributor('summoning.allEssence.lampBonus', 'Lamp Wish: Essence Gain', hole.lamp.getBonus(false, 2, 2), { sourceDomain: 'hole' }),
+                ],
+            },
+            {
+                id: 'summoning.allEssence.gambit',
+                label: 'The Hole Gambit',
+                kind: 'addPercent',
+                percentMode: 'factor',
+                contributors: [
+                    percentContributor('summoning.allEssence.gambitBonus', 'Gambit: Essence Gain', hole.gambit.getBonus(5), { sourceDomain: 'hole' }),
+                ],
+            },
+            {
+                id: 'summoning.allEssence.menagerie',
+                label: 'Menagerie',
+                kind: 'addPercent',
+                percentMode: 'factor',
+                contributors: [
+                    percentContributor('summoning.allEssence.menagerieBonus', 'Menagerie: All Essence', menagerie.getBonusValue(14), { sourceDomain: 'menagerie' }),
+                ],
+            },
+            {
+                id: 'summoning.allEssence.gemAndCharm',
+                label: 'Gem Shop & Sneaking',
+                kind: 'multiply',
+                contributors: [
+                    multiplierContributor('summoning.allEssence.gemShop', 'Gem Shop: Essence Boost', Math.pow(1.4, essencePurchases), {
+                        sourceDomain: 'gemShop',
+                        note: `${essencePurchases} purchased`,
+                    }),
+                    multiplierContributor('summoning.allEssence.pristineCharm', pristineCharm.data.name, pristineMultiplier, { sourceDomain: 'sneaking' }),
+                ],
+            },
+            {
+                id: 'summoning.allEssence.fountain',
+                label: 'The Hole Fountain',
+                kind: 'addPercent',
+                percentMode: 'factor',
+                contributors: [
+                    percentContributor('summoning.allEssence.fountainBonus', 'The Hole Fountain: Essence', hole.getFountainBonus(1, 17), { sourceDomain: 'hole' }),
+                ],
+            },
+            {
+                id: 'summoning.allEssence.monument',
+                label: 'Justice Monument',
+                kind: 'addPercent',
+                percentMode: 'factor',
+                contributors: [
+                    percentContributor('summoning.allEssence.justiceBonus', 'Justice Monument: Essence', hole.getMonumentBonus("Justice", 4), { sourceDomain: 'hole' }),
+                ],
+            },
+            {
+                id: 'summoning.allEssence.skillMastery',
+                label: 'Rift Skill Mastery',
+                kind: 'addPercent',
+                percentMode: 'factor',
+                contributors: [
+                    percentContributor('summoning.allEssence.skillMasteryBonus', 'Skill Mastery: Summoning', skillMastery.getSkillBonus(SkillsIndex.Summoning, 1), { sourceDomain: 'rift' }),
+                ],
+            },
+            {
+                id: 'summoning.allEssence.endless',
+                label: 'Endless Summoning',
+                kind: 'addPercent',
+                percentMode: 'factor',
+                contributors: [
+                    percentContributor(
+                        'summoning.allEssence.upgrade62',
+                        summoning.summonUpgrades[62].data.name,
+                        summoning.summonUpgrades[62].getBaseBonus() * endlessVictories,
+                        { sourceDomain: 'summoning', note: `${endlessVictories} endless victories` },
+                    ),
+                ],
+            },
+            {
+                id: 'summoning.allEssence.additive',
+                label: 'Shared Additive Bonuses',
+                kind: 'addPercent',
+                percentMode: 'factor',
+                reductionOrder: 'right',
+                contributors: [
+                    percentContributor('summoning.allEssence.alchemyBubble', 'Alchemy Bubble: All Essence', alchemyAllEssence, { sourceDomain: 'alchemy' }),
+                    percentContributor('summoning.allEssence.meal', 'Cooking Meals: All Essence', mealAllEssence, { sourceDomain: 'cooking' }),
+                    percentContributor('summoning.allEssence.totalizer', 'Worship Totalizer: Essence Gain', totalizerAllEssence, { sourceDomain: 'worship' }),
+                    percentContributor('summoning.allEssence.slab', 'The Slab: Essence Gain', slabEssenceBonus, { sourceDomain: 'slab' }),
+                ],
+            },
+            {
+                id: 'summoning.allEssence.achievements',
+                label: 'Achievements',
+                kind: 'addPercent',
+                percentMode: 'factor',
+                contributors: [
+                    percentContributor('summoning.allEssence.ach372', achievements[372].data.name, ach372, { sourceDomain: 'achievements' }),
+                    percentContributor('summoning.allEssence.ach374', achievements[374].data.name, ach374, { sourceDomain: 'achievements' }),
+                ],
+            },
+            {
+                id: 'summoning.allEssence.votes',
+                label: 'Ballot Bonus',
+                kind: 'addPercent',
+                percentMode: 'factor',
+                contributors: [
+                    percentContributor('summoning.allEssence.voteBonus', 'Ballot: Essence Gain', votes.getCurrentBonus(28), { sourceDomain: 'votes' }),
+                ],
+            },
+        ],
+    });
 
     const whiteStatueBonus = players.reduce((highest, player) => Math.max(
         highest,
         statues.find(record => record.playerID === player.playerID)!.statues.find(statue => statue.index === 27)!.getBonus(player),
     ), 0);
-    const whiteEssenceBonus = alchemy.getVialBonusForKey("6WhiteEss")
-        + (whiteStatueBonus + (arcade.bonuses.find(bonus => bonus.index === 34)!.getBonus() + vault.getBonusForId(83)));
+    const whiteVialBonus = alchemy.getVialBonusForKey("6WhiteEss");
+    const whiteArcadeBonus = arcade.bonuses.find(bonus => bonus.index === 34)!.getBonus();
+    const whiteVaultBonus = vault.getBonusForId(83);
     const vaultEssenceBonus = vault.getBonusForId(87);
-    const earlyEssenceBonus = getStampBonusForKey(stamps, "123Ess") + vaultEssenceBonus;
-    const lateEssenceBonus = getStampBonusForKey(stamps, "456Ess") + vaultEssenceBonus;
+    const earlyStampBonus = getStampBonusForKey(stamps, "123Ess");
+    const lateStampBonus = getStampBonusForKey(stamps, "456Ess");
     const whiteStampBonus = getStampBonusForKey(stamps, "WhiteEss");
 
     for (const essence of summoning.summonEssences) {
-        let alchemyBonus = 0;
-        let colorBonus = vaultEssenceBonus;
-        let stampBonus = 0;
+        const prefix = `summoning.essence.${SummonEssenceColor[essence.color].toLowerCase()}`;
+        let alchemyInfo = { label: 'Alchemy Bubble', value: 0 };
+        let colorContributors: BreakdownContributor[] = [
+            percentContributor(`${prefix}.vault87`, 'Upgrade Vault: Essence Gain', vaultEssenceBonus, { sourceDomain: 'upgradeVault' }),
+        ];
+        let stampInfo = { label: 'Essence Stamp', value: 0 };
         switch (essence.color) {
             case SummonEssenceColor.White:
-                colorBonus = whiteEssenceBonus;
-                stampBonus = whiteStampBonus;
+                colorContributors = [
+                    percentContributor(`${prefix}.whiteVial`, 'Alchemy Vial: White Essence', whiteVialBonus, { sourceDomain: 'alchemy' }),
+                    percentContributor(`${prefix}.whiteStatue`, statues[0].statues[27].displayName, whiteStatueBonus, { sourceDomain: 'statues' }),
+                    percentContributor(`${prefix}.whiteArcade`, 'Arcade: White Essence', whiteArcadeBonus, { sourceDomain: 'arcade' }),
+                    percentContributor(`${prefix}.whiteVault`, 'Upgrade Vault: White Essence', whiteVaultBonus, { sourceDomain: 'upgradeVault' }),
+                ];
+                stampInfo = { label: 'White Essence Stamp', value: whiteStampBonus };
                 break;
             case SummonEssenceColor.Green:
-                alchemyBonus = alchemy.getAllCharacterBubbleBonusForKey("A7AllCharz", players);
-                colorBonus = earlyEssenceBonus;
+                alchemyInfo = { label: 'Alchemy Bubble: Green Essence', value: alchemy.getAllCharacterBubbleBonusForKey("A7AllCharz", players) };
+                colorContributors = [
+                    percentContributor(`${prefix}.earlyStamp`, 'Early Essence Stamp', earlyStampBonus, { sourceDomain: 'stamps' }),
+                    percentContributor(`${prefix}.vault87`, 'Upgrade Vault: Essence Gain', vaultEssenceBonus, { sourceDomain: 'upgradeVault' }),
+                ];
                 break;
             case SummonEssenceColor.Yellow:
-                alchemyBonus = alchemy.getBubbleBonusForKey("Y7");
-                colorBonus = earlyEssenceBonus;
+                alchemyInfo = { label: 'Alchemy Bubble: Yellow Essence', value: alchemy.getBubbleBonusForKey("Y7") };
+                colorContributors = [
+                    percentContributor(`${prefix}.earlyStamp`, 'Early Essence Stamp', earlyStampBonus, { sourceDomain: 'stamps' }),
+                    percentContributor(`${prefix}.vault87`, 'Upgrade Vault: Essence Gain', vaultEssenceBonus, { sourceDomain: 'upgradeVault' }),
+                ];
                 break;
             case SummonEssenceColor.Blue:
-                colorBonus = earlyEssenceBonus;
+                colorContributors = [
+                    percentContributor(`${prefix}.earlyStamp`, 'Early Essence Stamp', earlyStampBonus, { sourceDomain: 'stamps' }),
+                    percentContributor(`${prefix}.vault87`, 'Upgrade Vault: Essence Gain', vaultEssenceBonus, { sourceDomain: 'upgradeVault' }),
+                ];
                 break;
             case SummonEssenceColor.Purple:
-                alchemyBonus = alchemy.getAllCharacterBubbleBonusForKey("M8AllCharz", players);
-                colorBonus = lateEssenceBonus;
+                alchemyInfo = { label: 'Alchemy Bubble: Purple Essence', value: alchemy.getAllCharacterBubbleBonusForKey("M8AllCharz", players) };
+                colorContributors = [
+                    percentContributor(`${prefix}.lateStamp`, 'Late Essence Stamp', lateStampBonus, { sourceDomain: 'stamps' }),
+                    percentContributor(`${prefix}.vault87`, 'Upgrade Vault: Essence Gain', vaultEssenceBonus, { sourceDomain: 'upgradeVault' }),
+                ];
                 break;
             case SummonEssenceColor.Red:
-                alchemyBonus = alchemy.getAllCharacterBubbleBonusForKey("W9AllCharz", players);
-                colorBonus = lateEssenceBonus;
+                alchemyInfo = { label: 'Alchemy Bubble: Red Essence', value: alchemy.getAllCharacterBubbleBonusForKey("W9AllCharz", players) };
+                colorContributors = [
+                    percentContributor(`${prefix}.lateStamp`, 'Late Essence Stamp', lateStampBonus, { sourceDomain: 'stamps' }),
+                    percentContributor(`${prefix}.vault87`, 'Upgrade Vault: Essence Gain', vaultEssenceBonus, { sourceDomain: 'upgradeVault' }),
+                ];
                 break;
             case SummonEssenceColor.Cyan:
-                colorBonus = lateEssenceBonus;
+                colorContributors = [
+                    percentContributor(`${prefix}.lateStamp`, 'Late Essence Stamp', lateStampBonus, { sourceDomain: 'stamps' }),
+                    percentContributor(`${prefix}.vault87`, 'Upgrade Vault: Essence Gain', vaultEssenceBonus, { sourceDomain: 'upgradeVault' }),
+                ];
                 break;
         }
-        essence.updateGeneration(summoning, allEssenceMultiplier, alchemyBonus, colorBonus, stampBonus);
+        essence.updateGeneration(summoning, summoning.allEssenceMultiplierBreakdown, alchemyInfo, colorContributors, stampInfo);
     }
 };

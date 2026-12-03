@@ -191,6 +191,28 @@ export class Deathnote extends Domain {
         return this.totalWorldRank;
     }
 
+    getMinibossRank = (): number => {
+        let rank = 0;
+        for (const monster of deathNoteMinibossesOrder) {
+            const kills = this.mobKillCount.get(monster)?.reduce((sum, count) => sum + Math.round(count), 0) ?? 0;
+            rank += this.getDeathnoteMinibossRank(kills);
+        }
+        return rank;
+    }
+
+    getWorldRank = (worldIndex: number): number => {
+        const worldMobs = deathNoteMobOrder[worldIndex];
+        if (!worldMobs) {
+            return 0;
+        }
+        let rank = 0;
+        for (const monster of worldMobs) {
+            const kills = this.mobKillCount.get(monster)?.reduce((sum, count) => sum + Math.round(count), 0) ?? 0;
+            rank += this.getNormalWorldRank(kills, this.hasRiftBonus);
+        }
+        return rank;
+    }
+
     getRawKeys(): RawData[] {
         return [
             { key: "KLA_", perPlayer: true, default: [] }

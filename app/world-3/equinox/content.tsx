@@ -13,6 +13,7 @@ import ShadowBox from '../../../components/base/ShadowBox';
 import { Equinox as EquinoxDomain, isFoodLust } from '../../../data/domain/world-3/equinox';
 
 import { TimeDown } from "../../../components/base/TimeDisplay";
+import BreakdownDisplay from '../../../components/base/BreakdownDisplay';
 import TextAndLabel, { ComponentAndLabel } from '../../../components/base/TextAndLabel';
 import { useAppDataStore } from '../../../lib/providers/appDataStoreProvider';
 import useHydrated from '../../../lib/hooks/useHydrated';
@@ -64,9 +65,18 @@ function Equinox() {
                             </Box>
                         }
                     />
-                    <TextAndLabel
-                        label='Fill Rate'
-                        text={`${equinox.bar.rate}/hr`}
+                    <ComponentAndLabel
+                        label="Fill Rate"
+                        component={
+                            <BreakdownDisplay
+                                breakdown={equinox.bar.rateBreakdown}
+                                trigger={
+                                    <Text size="small" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px' }}>
+                                        {`${equinox.bar.rate}/hr`}
+                                    </Text>
+                                }
+                            />
+                        }
                     />
                     <ComponentAndLabel
                         label={"Time till full"}

@@ -1,0 +1,86 @@
+{
+  "description": "Compare active character Fighting and Skilling AFK Gains fractions and calculated inputs.",
+  "target": "Player AFK Gains",
+  "extractions": [
+    {
+      "label": "afk_fighting",
+      "expression": "idleon.callFunction(\"AFKgainrates\", \"Fighting\")",
+      "description": "Active character Fighting AFK Gains fraction"
+    },
+    {
+      "label": "afk_mining",
+      "expression": "idleon.callFunction(\"AFKgainrates\", \"Mining\")",
+      "description": "Active character Mining AFK Gains fraction"
+    },
+    {
+      "label": "afk_chopping",
+      "expression": "idleon.callFunction(\"AFKgainrates\", \"Choppin\")",
+      "description": "Active character Chopping AFK Gains fraction"
+    },
+    {
+      "label": "afk_fishing",
+      "expression": "idleon.callFunction(\"AFKgainrates\", \"Fishing\")",
+      "description": "Active character Fishing AFK Gains fraction"
+    },
+    {
+      "label": "afk_catching",
+      "expression": "idleon.callFunction(\"AFKgainrates\", \"Catching\")",
+      "description": "Active character Catching AFK Gains fraction"
+    },
+    {
+      "label": "afk_cooking",
+      "expression": "idleon.callFunction(\"AFKgainrates\", \"Cooking\")",
+      "description": "Active character Cooking AFK Gains fraction"
+    },
+    {
+      "label": "afk_laboratory",
+      "expression": "idleon.callFunction(\"AFKgainrates\", \"Laboratory\")",
+      "description": "Active character Laboratory AFK Gains fraction"
+    },
+    {
+      "label": "afk_arcane_map_multi",
+      "expression": "idleon.callFunction(\"ArcaneType\", \"ArcaneMapMulti_bon\", 2, 0)",
+      "description": "Tesseract Arcane Map AFK Gains bonus"
+    },
+    {
+      "label": "afk_talent_calc_650",
+      "expression": "idleon.callFunction(\"TalentCalc\", 650)",
+      "description": "Rando Event Looty Star Talent AFK contribution"
+    },
+    {
+      "label": "afk_talent_enh_79",
+      "expression": "idleon.callFunction(\"TalentEnh\", 79)",
+      "description": "Enhanced Sleepin' On The Job skill AFK contribution"
+    },
+    {
+      "label": "afk_trap_mg_bonus_8",
+      "expression": "idleon.callFunction(\"TrappingStuffs\", \"TrapMGbonus\", 8)",
+      "description": "Trapping minigame skill AFK bonus"
+    },
+    {
+      "label": "afk_divinity_major_0",
+      "expression": "idleon.callFunction(\"Divinity\", \"Bonus_MAJOR\", idleon.getAttr(\"GetPlayersUsernames\").indexOf(idleon.getAttr(\"UserInfo\")[0]), 0)",
+      "description": "Snehebatu Divinity major AFK bonus flag"
+    },
+    {
+      "label": "afk_divinity_minor_5",
+      "expression": "idleon.callFunction(\"Divinity\", \"Bonus_Minor\", -1, 5)",
+      "description": "Account-wide Goharut Divinity minor AFK bonus"
+    },
+    {
+      "label": "afk_golden_food",
+      "expression": "idleon.callFunction(\"GoldFoodBonuses\", \"AllAFK\")",
+      "description": "Golden Food all-AFK Gains percentage"
+    },
+    {
+      "label": "afk_star_sign_fight",
+      "expression": "(() => { const map = idleon.getDNSM(\"StarSigns\").h; return Object.prototype.hasOwnProperty.call(map, \"FightAFK\") ? Number(map.FightAFK) : 0; })()",
+      "description": "Equipped Star Signs Fighting AFK Gains total"
+    },
+    {
+      "label": "afk_star_sign_skill",
+      "expression": "(() => { const map = idleon.getDNSM(\"StarSigns\").h; return Object.prototype.hasOwnProperty.call(map, \"SkillAFK\") ? Number(map.SkillAFK) : 0; })()",
+      "description": "Equipped Star Signs Skilling AFK Gains total"
+    }
+  ]
+}

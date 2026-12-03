@@ -49,14 +49,26 @@ import type { Votes } from './world-2/votes';
 import type { JellyOperator } from './world-7/jellyOperator';
 import type { CoralKid } from './world-7/coralKid';
 import type { Sigils } from './world-2/alchemy/sigils';
-
+import {
+    baseContributor,
+    evaluateStatBreakdown,
+    multiplierContributor,
+    percentContributor,
+    type BreakdownContributor,
+    type ContributionPool,
+    type SoftcapStage,
+} from './base/statBreakdown';
 
 const randoList2 = initRandoList2Repo();
 const getAchievementBonus = (achievements: Achievement[], index: number): number =>
     Number(achievements[index].completed);
-const damageSoftcaps: readonly [number, number][] = [
-    [20_000_000, 0.8], [500_000_000, 0.6],
-    [2_000_000_000, 0.45], [15_000_000_000, 0.36], [60_000_000_000, 0.28],
+const MULTIPLIER_DAMAGE_SOFTCAP_STAGES: readonly SoftcapStage[] = [
+    { mode: 'offset', threshold: 100, exponent: 0.86 },
+    { mode: 'ratio', threshold: 20_000_000, exponent: 0.8 },
+    { mode: 'ratio', threshold: 500_000_000, exponent: 0.6 },
+    { mode: 'ratio', threshold: 2_000_000_000, exponent: 0.45 },
+    { mode: 'ratio', threshold: 15_000_000_000, exponent: 0.36 },
+    { mode: 'ratio', threshold: 60_000_000_000, exponent: 0.28 },
 ];
 
 export const getEclecticSigilDamageMultiplier = (sigils: Sigils, researchGrid: ResearchGrid): number => {
@@ -66,8 +78,8 @@ export const getEclecticSigilDamageMultiplier = (sigils: Sigils, researchGrid: R
 };
 
 
-/** Calculates native DamageDealed("Max") component D in its source order. */
-export const getPlayerDamageTotalMultiplier = (data: Map<string, any>, player: Player, mapId: number = player.currentMapId): number => {
+/** Builds maximum damage multiplier stage pools in exact source order. */
+export const buildPlayerDamageMultiplierPools = (data: Map<string, any>, player: Player, mapId: number = player.currentMapId): ContributionPool[] => {
     const players = data.get('players') as Player[];
     const account = data.get('account') as Account;
     const alchemy = data.get('alchemy') as Alchemy;
@@ -114,83 +126,16 @@ export const getPlayerDamageTotalMultiplier = (data: Map<string, any>, player: P
     const skillMastery = rift.bonuses.find(bonus => bonus.name === 'Skill Mastery') as SkillMastery;
     const killroy = rift.bonuses.find(bonus => bonus.name === 'Killroy Prime') as KillroyPrime;
     const talentInputs = player.finalTalentInputs;
-    let component = 1;
 
-    const extraDamage = (1 + Talent.getAccountTalentBonus(players, 508, talentInputs)
-        * lavaLog(account.wormholeEmperorProgress) / 100)
-        * (1 + Talent.getAccountTalentBonus(players, 208, talentInputs)
-            * lavaLog(account.wraithOverlordProgress) / 100);
-    component *= extraDamage;
-    component *= 1 + alchemy.getVialBonusForKey('7dmg') / 100;
-    component *= 1 + deathnote.getEclipseSkullsDamageBonus() / 100;
-    component *= 1 + gaming.getPaletteBonus(34) / 100;
-    component *= 1 + equinox.upgrades.find(upgrade => upgrade.index === 4)!.level / 10;
+    const wormholeMulti = 1 + Talent.getAccountTalentBonus(players, 508, talentInputs) * lavaLog(account.wormholeEmperorProgress) / 100;
+    const wraithMulti = 1 + Talent.getAccountTalentBonus(players, 208, talentInputs) * lavaLog(account.wraithOverlordProgress) / 100;
     const totalDamageCharm = sneaking.pristineCharms.find(charm => charm.data.itemId === 0)!;
-    component *= totalDamageCharm.unlocked ? totalDamageCharm.getBonus() : 1;
-    component *= 1 + summoning.getUpgradeBonusFromIndex(79) / 100;
-    component *= 1 + account.cavernDamageUpgradeLevel * Number(randoList2[13].data.elements[19]) / 100;
-
-    component *= 1 + ((player.activeBuffs.find(buff => buff.skillIndex === 108)?.getBonus() ?? 0)
-        + friends.getFriendBonus(0)
-        + player.starSigns.reduce((sum, sign) => sum + sign.getBonus('Total Damage'), 0)
-        + divinity.godRank * Talent.getAccountTalentBonus(players, 507, talentInputs)
-        + Math.floor(Math.max(0, player.level - 200) / 50) * Talent.getAccountTalentBonus(players, 50, talentInputs)) / 100;
-
-    const monumentDamageBonus = hole.getMonumentBonus('Bravery', 6);
-    component *= 1 + (grimoire.getUpgradeBonus(35)
-        + equipmentSets.getSetBonus('LUSTRE_SET')
-        + shrines[0].getBonus(mapId)
-        + monumentDamageBonus
-        + player.getPostOfficeBonus('12c')
-        + player.getPostOfficeBonus('21c')
-        + player.getPostOfficeBonus('23c')
-        + (family.getClassBonus(ClassIndex.Blood_Berserker)?.getBonus(player) ?? 0)
-        + (sailing.artifacts.find(artifact => artifact.index === 25)! as CrystalSteakArtifact).getBonusForPlayer(player)
-        + collider.atoms[9].getBonus()
-        + breeding.shinyBonuses.find(bonus => bonus.data.index === 5)!.getBonus()
-        + worship.totalizer.getBonus(TotalizerBonus.Damage)
-        + account.damageShimmerCount * Math.max(1, Math.min(4, 1 + sailing.artifacts.find(artifact => artifact.index === 31)!.getBonus()))
-        + farming.cropScientist.getBonus(CropScientistBonusText.TotalDamage)
-        + upgradeVault.getBonusForId(41) * lavaLog(account.damageVaultProgress)) / 100;
-
-    component *= 1 + (skillMastery.getTotalBonusByIndex(4)
-        + alchemy.getBubbleBonusForKey('pctDmg1', player)
-        + alchemy.getBubbleBonusForKey('pctDmg2', player)
-        + alchemy.getBubbleBonusForKey('pctDmg3', player)
-        + sailing.artifacts.find(artifact => artifact.index === 2)!.getBonus()
-        + (sailing.artifacts.find(artifact => artifact.index === 8)! as FunHippoeteArtifact).getBonusForPlayer(player, data)
-        + alchemy.getBubbleBonusForKey('W5', player) * Math.floor(Math.max(player.stats.strength, player.stats.luck) / 250)
-        + alchemy.getBubbleBonusForKey('A5', player) * Math.floor(player.stats.agility / 250)
-        + alchemy.getBubbleBonusForKey('M5', player) * Math.floor(player.stats.wisdom / 250)
-        + constructionMastery.getBonusByIndex(2)
-        + tome.getTomeBonus(0, player)
-        + compass.getUpgradeBonus(48)
-        + farming.getExoticMarketBonusValue(41)
-        + account.damageBonusPoints) / 100;
 
     const prayer = (index: number): Prayer => prayers.find(prayer => prayer.index === index)!;
     const prayerDamage = (index: number): number => prayer(index).getBonusForPlayer(player);
     const prayerCurse = (index: number): number => prayer(index).getCurseForPlayer(player);
     const damageJewel = lab.jewels.find(jewel => jewel.index === 10)!;
-    const lateDamagePercent = player.getTalentBonusAtInputs(6, talentInputs)
-        + saltLick.getBonus(9)
-        + player.gear.getBonus(EquipmentBonus.TotalDamage)
-        + prayerDamage(15)
-        + lab.bonuses.find(bonus => bonus.index === 0)!.getBonus()
-        + lab.bonuses.find(bonus => bonus.index === 11)!.getBonus()
-        + damageJewel.getBonus()
-        + sailing.artifacts.find(artifact => artifact.index === 27)!.getBonus()
-        + sailing.artifacts.find(artifact => artifact.index === 29)!.getBonus()
-        + hole.getSchematicBonus(84, 100)
-        + arcade.bonuses[46].getBonus()
-        + account.lateDamageBonusPoints;
-    component *= 1 + lateDamagePercent / 100;
-
     const statCards = getStatCards(player);
-    component *= 1 + (getCompanionActiveBonus(companions, 10)
-        + getCompanionActiveBonus(companions, 156)
-        + Card.GetTotalBonusForId(statCards, 42)
-        + player.cardInfo!.getBonusForId(5)) / 100;
 
     const arenaBonuses = 20 * Number(breeding.hasBonus(2)) + 40 * Number(breeding.hasBonus(15));
     const achievementsBonus = 2 * getAchievementBonus(achievements, 58)
@@ -213,15 +158,8 @@ export const getPlayerDamageTotalMultiplier = (data: Map<string, any>, player: P
         + 3 * getAchievementBonus(achievements, 375);
     const godBlessing = (godIndex: number): number =>
         divinity.gods.find(god => god.index === godIndex)!.getBlessingBonus(player);
-    component *= 1 + (arenaBonuses
-        + player.getChipBonus('dmg')
-        + cooking.getMealBonusForKey('TotDmg')
-        + achievementsBonus
-        + godBlessing(7)
-        + godBlessing(8)) / 100;
 
-    const killroyDamage = Math.max(0, Math.min(2, killroy.getDamageBonus() / 100));
-    component *= Math.max(
+    const penaltyMultiplier = Math.max(
         (1 - player.getTalentBonusAtInputs(24, talentInputs) / 100)
             * (1 - (player.activeBuffs.find(buff => buff.skillIndex === 124)?.getBonus() ?? 0) / 100)
             * Math.max(0.01, 1 - (prayerCurse(6) + prayerCurse(13)) / 100),
@@ -231,68 +169,246 @@ export const getPlayerDamageTotalMultiplier = (data: Map<string, any>, player: P
     const weaponPower = player.gear.equipment[1]?.getProperty('Weapon_Power');
     const weaponPowerValue = weaponPower ? weaponPower.value + weaponPower.stone : 0;
     const wepPowDamage = minehead.getBonusFromIndex(4) * weaponPowerValue;
-    component *= (1 + minehead.getBonusFromIndex(0) / 100)
-        * (1 + wepPowDamage / 100)
-        * (1 + jellyOperator.getObstructionBonus(37) / 100)
-        * (1 + royalArmory.statues.find(statue => statue.index === 0)!.getBonus() / 100)
-        * Math.pow(1 + coralKid.getBonusFromIndex(11) / 100, Math.max(0, divinity.godRank - 25));
     const damageBonusPoints = account.weeklyBoss.getDamageBonusPoints();
-    if (damageBonusPoints !== undefined) {
-        component *= 1 + Math.min(150, damageBonusPoints) / 100;
-    }
-    if (player.classId === ClassIndex.Journeyman
+    const hasElderlyPeanutPenalty = player.classId === ClassIndex.Journeyman
         && quests.playerData[player.playerID].Cactolyte3 === 0
-        && storage.playerStorage[player.playerID].some(item => item.internalName === 'Quest47')) {
-        component *= 0.5;
-    }
+        && storage.playerStorage[player.playerID].some(item => item.internalName === 'Quest47');
 
-    if (component > 100) {
-        component = 100 + Math.max(Math.pow(component - 100, 0.86), 0);
+    const preSoftcapLateMultipliers: BreakdownContributor[] = [
+        multiplierContributor('damage.multi.penalties', 'Damage Reductions & Curses', penaltyMultiplier, { sourceDomain: 'prayers' }),
+        multiplierContributor('damage.multi.minehead0', 'Minehead Base Damage Bonus', 1 + minehead.getBonusFromIndex(0) / 100, { sourceDomain: 'minehead' }),
+        multiplierContributor('damage.multi.minehead4', 'Minehead Weapon Power Scaling', 1 + wepPowDamage / 100, { sourceDomain: 'minehead' }),
+        multiplierContributor('damage.multi.jelly37', 'Jelly Operator Damage', 1 + jellyOperator.getObstructionBonus(37) / 100, { sourceDomain: 'jellyOperator' }),
+        multiplierContributor('damage.multi.royalArmory0', 'Royal Armory Damage Statue', 1 + royalArmory.statues.find(statue => statue.index === 0)!.getBonus() / 100, { sourceDomain: 'royalArmory' }),
+        multiplierContributor('damage.multi.coralKid11', 'Coral Kid God Rank Damage', Math.pow(1 + coralKid.getBonusFromIndex(11) / 100, Math.max(0, divinity.godRank - 25)), { sourceDomain: 'coralKid' }),
+    ];
+    if (damageBonusPoints !== undefined) {
+        preSoftcapLateMultipliers.push(
+            multiplierContributor('damage.multi.weeklyBoss', 'Weekly Boss Damage', 1 + Math.min(150, damageBonusPoints) / 100, { sourceDomain: 'weeklyBoss' }),
+        );
     }
-    for (const [threshold, exponent] of damageSoftcaps) {
-        if (component > threshold) {
-            component = threshold * Math.pow(component / threshold, exponent);
-        }
+    if (hasElderlyPeanutPenalty) {
+        preSoftcapLateMultipliers.push(
+            multiplierContributor('damage.multi.elderlyPeanut', 'Elderly Peanut Quest Penalty', 0.5, { sourceDomain: 'quests' }),
+        );
     }
 
     const stickerMultiplier = farming.getStickerDamageMultiplier();
-    component *= (1 + player.gear.getBonus(EquipmentBonus.DamageMulti) / 100)
-        * (1 + player.gear.getBonus(EquipmentBonus.DamageBonus) / 100)
-        * (1 + player.gear.getBonus(EquipmentBonus.BiggerDamage) / 100)
-        * (1 + votes.getCurrentBonus(1) / 100)
-        * (1 + hole.getFountainBonus(1, 16) / 100)
-        * (1 + sushi.getBonusFromIndex(49) / 100)
-        * (1 + 0.1 * Number(gaming.isSuperbitPurchased(64)))
-        * (1 + 10 * Math.floor((96 + account.damageMultiplierFloorInput) / 100) / 100)
-        * (1 + Card.GetTotalBonusForId(statCards, 96) / 100)
-        * Math.max(1, stickerMultiplier)
-        * (1 + (tome.getTomeBonus(6, player)
-            + getAchievementBonus(achievements, 371) + getAchievementBonus(achievements, 384)) / 100)
-        * (1 + killroyDamage);
-
+    const killroyDamage = Math.max(0, Math.min(2, killroy.getDamageBonus() / 100));
     const companionDamageMultiplier = Math.max(1,
         (1 + getCompanionActiveBonus(companions, 12))
         * (1 + getCompanionActiveBonus(companions, 33))
         * (1 + 2 * getCompanionActiveBonus(companions, 160))
         * (1 + 0.5 * getCompanionActiveBonus(companions, 168))
         * (1 + getCompanionActiveBonus(companions, 170)));
-    const crystalCardLevel = player.cardInfo!.cards.find(card => card.id === 'Crystal6')!.getLevels();
-    component *= companionDamageMultiplier
-        * (1 + Math.min(1.5 * crystalCardLevel, 15) / 100)
-        * (1 + meritocraty.getCurrentBonus(5) / 100)
-        * getEclecticSigilDamageMultiplier(sigils, researchGrid);
+    const crystal6Card = player.cardInfo!.cards.find(card => card.id === 'Crystal6')!;
+    const crystalCardLevel = crystal6Card.getLevels();
+    const artifact27 = sailing.artifacts.find(artifact => artifact.index === 27)!;
+    const artifact29 = sailing.artifacts.find(artifact => artifact.index === 29)!;
+    const holeSchematic84 = hole.schematics.find(schematic => schematic.index === 84)!;
+    const companion10 = companions.find(companion => companion.id === 10)!;
+    const companion156 = companions.find(companion => companion.id === 156)!;
+    const god7 = divinity.gods.find(god => god.index === 7)!;
+    const god8 = divinity.gods.find(god => god.index === 8)!;
 
-    if (account.hasDamageMultiplierBundle) {
-        component *= 1.5;
-    }
-    // No owned Arcane Cultist or descendant means no Family entry.
-    component *= 1 + (family.getClassBonus(ClassIndex.Arcane_Cultist)?.getBonus(player) ?? 0) / 100;
+    const pools: ContributionPool[] = [
+        {
+            id: 'damage.multi.base',
+            label: 'Total Damage Multipliers',
+            kind: 'base',
+            displayGroup: { id: 'damage.preSoftcap', label: 'Damage Multipliers' },
+            contributors: [
+                baseContributor('damage.multi.baseOne', 'Base Multiplier', 1, { sourceDomain: 'playerStats' }),
+            ],
+        },
+        {
+            id: 'damage.multi.early',
+            label: 'Early Multipliers',
+            kind: 'multiply',
+            displayGroup: { id: 'damage.preSoftcap', label: 'Damage Multipliers' },
+            contributors: [
+                multiplierContributor('damage.multi.wormhole', 'Wormhole Emperor Talent', wormholeMulti, { sourceDomain: 'talents' }),
+                multiplierContributor('damage.multi.wraith', 'Wraith Overlord Talent', wraithMulti, { sourceDomain: 'talents' }),
+                multiplierContributor('damage.multi.vial7dmg', 'Damage Vial', 1 + alchemy.getVialBonusForKey('7dmg') / 100, { sourceDomain: 'alchemy' }),
+                multiplierContributor('damage.multi.eclipseSkulls', 'Death Note Eclipse Skulls', 1 + deathnote.getEclipseSkullsDamageBonus() / 100, { sourceDomain: 'deathnote' }),
+                multiplierContributor('damage.multi.palette34', 'Gaming Palette Damage', 1 + gaming.getPaletteBonus(34) / 100, { sourceDomain: 'gaming' }),
+                multiplierContributor('damage.multi.equinox4', 'Equinox Damage', 1 + equinox.upgrades.find(upgrade => upgrade.index === 4)!.level / 10, { sourceDomain: 'equinox' }),
+                multiplierContributor('damage.multi.pristine0', 'Pristine Charm: Damage', totalDamageCharm.unlocked ? totalDamageCharm.getBonus() : 1, { sourceDomain: 'sneaking' }),
+                multiplierContributor('damage.multi.summoning79', 'Summoning Damage Upgrade', 1 + summoning.getUpgradeBonusFromIndex(79) / 100, { sourceDomain: 'summoning' }),
+                multiplierContributor('damage.multi.cavernDamage', 'Hole Cavern Damage', 1 + account.cavernDamageUpgradeLevel * Number(randoList2[13].data.elements[19]) / 100, { sourceDomain: 'hole' }),
+            ],
+        },
+        {
+            id: 'damage.multi.group1',
+            label: 'Star Signs, Friends & Talents',
+            kind: 'addPercent',
+            percentMode: 'factor',
+            displayGroup: { id: 'damage.preSoftcap', label: 'Damage Multipliers' },
+            contributors: [
+                percentContributor('damage.multi.buff108', 'No Pain No Gain', player.activeBuffs.find(buff => buff.skillIndex === 108)?.getBonus() ?? 0, { sourceDomain: 'talents' }),
+                percentContributor('damage.multi.friends0', 'Friend Bonus', friends.getFriendBonus(0), { sourceDomain: 'friends' }),
+                percentContributor('damage.multi.starSigns', 'Total Damage Star Signs', player.starSigns.reduce((sum, sign) => sum + sign.getBonus('Total Damage'), 0), { sourceDomain: 'starSigns' }),
+                percentContributor('damage.multi.godRank507', 'Divinity God Rank Talent', divinity.godRank * Talent.getAccountTalentBonus(players, 507, talentInputs), { sourceDomain: 'divinity' }),
+                percentContributor('damage.multi.levelTalent50', 'High Level Talent', Math.floor(Math.max(0, player.level - 200) / 50) * Talent.getAccountTalentBonus(players, 50, talentInputs), { sourceDomain: 'talents' }),
+            ],
+        },
+        {
+            id: 'damage.multi.group2',
+            label: 'Shrine, Monuments, Sailing & Totalizer',
+            kind: 'addPercent',
+            percentMode: 'factor',
+            displayGroup: { id: 'damage.preSoftcap', label: 'Damage Multipliers' },
+            contributors: [
+                percentContributor('damage.multi.grimoire35', 'Grimoire Damage', grimoire.getUpgradeBonus(35), { sourceDomain: 'grimoire' }),
+                percentContributor('damage.multi.lustreSet', 'Lustre Equipment Set', equipmentSets.getSetBonus('LUSTRE_SET'), { sourceDomain: 'equipmentSets' }),
+                percentContributor('damage.multi.shrine0', 'Woodular Shrine', shrines[0].getBonus(mapId), { sourceDomain: 'shrines' }),
+                percentContributor('damage.multi.braveryMonument', 'Bravery Monument', hole.getMonumentBonus('Bravery', 6), { sourceDomain: 'hole' }),
+                percentContributor('damage.multi.po12c', player.postOffice[12].name, player.getPostOfficeBonus('12c'), { sourceDomain: 'postOffice' }),
+                percentContributor('damage.multi.po21c', player.postOffice[21].name, player.getPostOfficeBonus('21c'), { sourceDomain: 'postOffice' }),
+                percentContributor('damage.multi.po23c', player.postOffice[23].name, player.getPostOfficeBonus('23c'), { sourceDomain: 'postOffice' }),
+                percentContributor('damage.multi.bbFamily', 'Blood Berserker Family', family.getClassBonus(ClassIndex.Blood_Berserker)?.getBonus(player) ?? 0, { sourceDomain: 'family' }),
+                percentContributor('damage.multi.crystalSteak', 'Crystal Steak Artifact', (sailing.artifacts.find(artifact => artifact.index === 25)! as CrystalSteakArtifact).getBonusForPlayer(player), { sourceDomain: 'sailing' }),
+                percentContributor('damage.multi.atom9', 'Atom Collider Damage', collider.atoms[9].getBonus(), { sourceDomain: 'collider' }),
+                percentContributor('damage.multi.shiny5', 'Shiny Pet Damage', breeding.shinyBonuses.find(bonus => bonus.data.index === 5)!.getBonus(), { sourceDomain: 'breeding' }),
+                percentContributor('damage.multi.totalizer', 'Worship Totalizer', worship.totalizer.getBonus(TotalizerBonus.Damage), { sourceDomain: 'worship' }),
+                percentContributor('damage.multi.shimmer', 'Shimmer Island Damage', account.damageShimmerCount * Math.max(1, Math.min(4, 1 + sailing.artifacts.find(artifact => artifact.index === 31)!.getBonus())), { sourceDomain: 'shimmer' }),
+                percentContributor('damage.multi.cropScientist', 'Crop Scientist Damage', farming.cropScientist.getBonus(CropScientistBonusText.TotalDamage), { sourceDomain: 'farming' }),
+                percentContributor('damage.multi.vault41', 'Upgrade Vault Damage', upgradeVault.getBonusForId(41) * lavaLog(account.damageVaultProgress), { sourceDomain: 'upgradeVault' }),
+            ],
+        },
+        {
+            id: 'damage.multi.group3',
+            label: 'Alchemy Bubbles, Tome & Mastery',
+            kind: 'addPercent',
+            percentMode: 'factor',
+            displayGroup: { id: 'damage.preSoftcap', label: 'Damage Multipliers' },
+            contributors: [
+                percentContributor('damage.multi.skillMastery4', 'Skill Mastery Damage', skillMastery.getTotalBonusByIndex(4), { sourceDomain: 'rift' }),
+                percentContributor('damage.multi.pctDmg1', 'Damage Bubble I', alchemy.getBubbleBonusForKey('pctDmg1', player), { sourceDomain: 'alchemy' }),
+                percentContributor('damage.multi.pctDmg2', 'Damage Bubble II', alchemy.getBubbleBonusForKey('pctDmg2', player), { sourceDomain: 'alchemy' }),
+                percentContributor('damage.multi.pctDmg3', 'Damage Bubble III', alchemy.getBubbleBonusForKey('pctDmg3', player), { sourceDomain: 'alchemy' }),
+                percentContributor('damage.multi.artifact2', 'Sailing Damage Artifact', sailing.artifacts.find(artifact => artifact.index === 2)!.getBonus(), { sourceDomain: 'sailing' }),
+                percentContributor('damage.multi.funHippoete', 'Fun Hippoete Artifact', (sailing.artifacts.find(artifact => artifact.index === 8)! as FunHippoeteArtifact).getBonusForPlayer(player, data), { sourceDomain: 'sailing' }),
+                percentContributor('damage.multi.bubbleW5', 'STR Damage Bubble', alchemy.getBubbleBonusForKey('W5', player) * Math.floor(Math.max(player.stats.strength, player.stats.luck) / 250), { sourceDomain: 'alchemy' }),
+                percentContributor('damage.multi.bubbleA5', 'AGI Damage Bubble', alchemy.getBubbleBonusForKey('A5', player) * Math.floor(player.stats.agility / 250), { sourceDomain: 'alchemy' }),
+                percentContributor('damage.multi.bubbleM5', 'WIS Damage Bubble', alchemy.getBubbleBonusForKey('M5', player) * Math.floor(player.stats.wisdom / 250), { sourceDomain: 'alchemy' }),
+                percentContributor('damage.multi.constructMastery2', 'Construction Mastery', constructionMastery.getBonusByIndex(2), { sourceDomain: 'rift' }),
+                percentContributor('damage.multi.tome0', 'Tome Damage Bonus', tome.getTomeBonus(0, player), { sourceDomain: 'tome' }),
+                percentContributor('damage.multi.compass48', 'Compass Damage', compass.getUpgradeBonus(48), { sourceDomain: 'compass' }),
+                percentContributor('damage.multi.exotic41', 'Exotic Market Damage', farming.getExoticMarketBonusValue(41), { sourceDomain: 'farming' }),
+                percentContributor('damage.multi.accountBonusPts', 'Account Damage Points', account.damageBonusPoints, { sourceDomain: 'account' }),
+            ],
+        },
+        {
+            id: 'damage.multi.group4',
+            label: 'Equipment, Lab, Sailing & Arcade',
+            kind: 'addPercent',
+            percentMode: 'factor',
+            displayGroup: { id: 'damage.preSoftcap', label: 'Damage Multipliers' },
+            contributors: [
+                percentContributor('damage.multi.talent6', 'Sharpened Axe / Talent Damage', player.getTalentBonusAtInputs(6, talentInputs), { sourceDomain: 'talents' }),
+                percentContributor('damage.multi.saltLick9', 'Salt Lick Damage', saltLick.getBonus(9), { sourceDomain: 'saltLick' }),
+                percentContributor('damage.multi.equipmentTotalDmg', 'Equipment & Obols', player.gear.getBonus(EquipmentBonus.TotalDamage), { sourceDomain: 'equipment' }),
+                percentContributor('damage.multi.prayer15', 'Prayer Damage', prayerDamage(15), { sourceDomain: 'prayers' }),
+                percentContributor('damage.multi.labBonus0', 'Lab Animal Farm', lab.bonuses.find(bonus => bonus.index === 0)!.getBonus(), { sourceDomain: 'lab' }),
+                percentContributor('damage.multi.labBonus11', 'Lab Viral Connection', lab.bonuses.find(bonus => bonus.index === 11)!.getBonus(), { sourceDomain: 'lab' }),
+                percentContributor('damage.multi.labJewel10', 'Lab Damage Jewel', damageJewel.getBonus(), { sourceDomain: 'lab' }),
+                percentContributor('damage.multi.artifact27', artifact27.data.name, artifact27.getBonus(), { sourceDomain: 'sailing' }),
+                percentContributor('damage.multi.artifact29', artifact29.data.name, artifact29.getBonus(), { sourceDomain: 'sailing' }),
+                percentContributor('damage.multi.hole84', `Hole Schematic — ${holeSchematic84.data.name}`, hole.getSchematicBonus(84, 100), { sourceDomain: 'hole' }),
+                percentContributor('damage.multi.arcade46', 'Arcade Damage', arcade.bonuses[46].getBonus(), { sourceDomain: 'arcade' }),
+                percentContributor('damage.multi.accountLatePts', 'Account Late Damage Points', account.lateDamageBonusPoints, { sourceDomain: 'account' }),
+            ],
+        },
+        {
+            id: 'damage.multi.group5',
+            label: 'Companions & Cards',
+            kind: 'addPercent',
+            percentMode: 'factor',
+            displayGroup: { id: 'damage.preSoftcap', label: 'Damage Multipliers' },
+            contributors: [
+                percentContributor('damage.multi.companion10', `Companion — ${companion10.name}`, getCompanionActiveBonus(companions, 10), { sourceDomain: 'companions' }),
+                percentContributor('damage.multi.companion156', `Companion — ${companion156.name}`, getCompanionActiveBonus(companions, 156), { sourceDomain: 'companions' }),
+                percentContributor('damage.multi.cards42', 'Total Damage Cards', Card.GetTotalBonusForId(statCards, 42), { sourceDomain: 'cards' }),
+                percentContributor('damage.multi.cardSet5', 'Card Set Damage', player.cardInfo!.getBonusForId(5), { sourceDomain: 'cards' }),
+            ],
+        },
+        {
+            id: 'damage.multi.group6',
+            label: 'Arena, Meals, Achievements & Divinity',
+            kind: 'addPercent',
+            percentMode: 'factor',
+            displayGroup: { id: 'damage.preSoftcap', label: 'Damage Multipliers' },
+            contributors: [
+                percentContributor('damage.multi.arena', 'Pet Arena Bonuses', arenaBonuses, { sourceDomain: 'breeding' }),
+                percentContributor('damage.multi.chipDmg', 'Lab Damage Chip', player.getChipBonus('dmg'), { sourceDomain: 'lab' }),
+                percentContributor('damage.multi.mealTotDmg', 'Total Damage Meals', cooking.getMealBonusForKey('TotDmg'), { sourceDomain: 'cooking' }),
+                percentContributor('damage.multi.achievements', 'Damage Achievements', achievementsBonus, { sourceDomain: 'achievements' }),
+                percentContributor('damage.multi.godBlessing7', `${god7.data.name} Blessing`, godBlessing(7), { sourceDomain: 'divinity' }),
+                percentContributor('damage.multi.godBlessing8', `${god8.data.name} Blessing`, godBlessing(8), { sourceDomain: 'divinity' }),
+            ],
+        },
+        {
+            id: 'damage.multi.preSoftcapLate',
+            label: 'Late Pre-Softcap Multipliers',
+            kind: 'multiply',
+            displayGroup: { id: 'damage.preSoftcap', label: 'Damage Multipliers' },
+            contributors: preSoftcapLateMultipliers,
+        },
+        {
+            id: 'damage.multi.softcap',
+            label: 'Damage Multiplier Softcap',
+            kind: 'softcap',
+            stages: MULTIPLIER_DAMAGE_SOFTCAP_STAGES,
+            transformLabel: 'Damage Multiplier Softcap',
+            displayGroup: { id: 'damage.preSoftcap', label: 'Damage Multipliers' },
+            contributors: [],
+        },
+        {
+            id: 'damage.multi.postSoftcap',
+            label: 'Post-Softcap Multipliers',
+            kind: 'multiply',
+            displayGroup: { id: 'damage.postSoftcap', label: 'Post-Softcap Multipliers' },
+            contributors: [
+                multiplierContributor('damage.multi.gearMulti', 'Equipment Damage Multi', 1 + player.gear.getBonus(EquipmentBonus.DamageMulti) / 100, { sourceDomain: 'equipment' }),
+                multiplierContributor('damage.multi.gearBonus', 'Equipment Damage Bonus', 1 + player.gear.getBonus(EquipmentBonus.DamageBonus) / 100, { sourceDomain: 'equipment' }),
+                multiplierContributor('damage.multi.gearBigger', 'Equipment Bigger Damage', 1 + player.gear.getBonus(EquipmentBonus.BiggerDamage) / 100, { sourceDomain: 'equipment' }),
+                multiplierContributor('damage.multi.votes1', 'Weekly Ballot Damage', 1 + votes.getCurrentBonus(1) / 100, { sourceDomain: 'votes' }),
+                multiplierContributor('damage.multi.holeFountain', 'Hole Fountain Damage', 1 + hole.getFountainBonus(1, 16) / 100, { sourceDomain: 'hole' }),
+                multiplierContributor('damage.multi.sushi49', 'Sushi Damage', 1 + sushi.getBonusFromIndex(49) / 100, { sourceDomain: 'sushi' }),
+                multiplierContributor('damage.multi.superbit64', 'Gaming Superbit Damage', 1 + 0.1 * Number(gaming.isSuperbitPurchased(64)), { sourceDomain: 'gaming' }),
+                multiplierContributor('damage.multi.accountFloor', 'Account Milestone Multiplier', 1 + 10 * Math.floor((96 + account.damageMultiplierFloorInput) / 100) / 100, { sourceDomain: 'account' }),
+                multiplierContributor('damage.multi.card96', 'Damage Multiplier Cards', 1 + Card.GetTotalBonusForId(statCards, 96) / 100, { sourceDomain: 'cards' }),
+                multiplierContributor('damage.multi.stickers', 'Farming Stickers Damage', Math.max(1, stickerMultiplier), { sourceDomain: 'farming' }),
+                multiplierContributor('damage.multi.tome6AndAch', 'Tome & Achievements', 1 + (tome.getTomeBonus(6, player) + getAchievementBonus(achievements, 371) + getAchievementBonus(achievements, 384)) / 100, { sourceDomain: 'tome' }),
+                multiplierContributor('damage.multi.killroy', 'Killroy Prime Damage', 1 + killroyDamage, { sourceDomain: 'killroy' }),
+                multiplierContributor('damage.multi.companionsPost', 'Companion Multipliers', companionDamageMultiplier, { sourceDomain: 'companions' }),
+                multiplierContributor('damage.multi.crystal6', `Card — ${crystal6Card.displayName}`, 1 + Math.min(1.5 * crystalCardLevel, 15) / 100, { sourceDomain: 'cards' }),
+                multiplierContributor('damage.multi.meritocracy5', 'Meritocracy Damage', 1 + meritocraty.getCurrentBonus(5) / 100, { sourceDomain: 'meritocraty' }),
+                multiplierContributor('damage.multi.eclecticSigils', 'Eclectic Sigils (Research)', getEclecticSigilDamageMultiplier(sigils, researchGrid), { sourceDomain: 'research' }),
+                multiplierContributor('damage.multi.damageBundle', 'Damage Multiplier Bundle', account.hasDamageMultiplierBundle ? 1.5 : 1, { sourceDomain: 'gemShop' }),
+                multiplierContributor('damage.multi.arcaneCultistFamily', 'Arcane Cultist Family', 1 + (family.getClassBonus(ClassIndex.Arcane_Cultist)?.getBonus(player) ?? 0) / 100, { sourceDomain: 'family' }),
+            ],
+        },
+    ];
 
     const hasReliquarium = storage.playerStorage[player.playerID]
         .some(item => item.internalName === 'Quest105');
     if (hasReliquarium) {
-        component = Math.pow(component, 4 / (5 + account.damageExponentInput));
+        pools.push({
+            id: 'damage.multi.reliquarium',
+            label: 'Reliquarium',
+            kind: 'power',
+            exponent: 4 / (5 + account.damageExponentInput),
+            transformLabel: 'Reliquarium',
+            displayGroup: { id: 'damage.postSoftcap', label: 'Post-Softcap Multipliers' },
+            contributors: [],
+        });
     }
 
-    return component;
+    return pools;
 };
+
+/** Calculates the maximum damage multiplier stage in its source order. */
+export const getPlayerDamageTotalMultiplier = (data: Map<string, any>, player: Player, mapId: number = player.currentMapId): number =>
+    evaluateStatBreakdown(buildPlayerDamageMultiplierPools(data, player, mapId));

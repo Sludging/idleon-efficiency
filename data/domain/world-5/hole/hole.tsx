@@ -4,7 +4,16 @@ import { initLampWishRepo, LampWishBase } from "../../data/LampWishRepo";
 import { Item } from "../../items";
 import { CosmoUpgradeModel } from "../../model/cosmoUpgradeModel";
 import { LampWishModel } from "../../model/lampWishModel";
-import { HoleContributor, MAX_KAIPU_SCHEMATIC_SLOTS, Villager, VillagerAccountGrowthInputs, VillagerIndex, Villagers, VillagerSharedGrowthInputs } from "./villager";
+import { MAX_KAIPU_SCHEMATIC_SLOTS, Villager, VillagerAccountGrowthInputs, VillagerIndex, Villagers, VillagerSharedGrowthInputs } from "./villager";
+import {
+ baseContributor,
+ compositeContributor,
+ createStatBreakdown,
+ multiplierContributor,
+ percentContributor,
+ sumContributors,
+ type StatBreakdown,
+} from "../../base/statBreakdown";
 import { CosmoTypeEnum } from "../../enum/cosmoTypeEnum";
 import { HoleBuildingBase, initHoleBuildingRepo } from "../../data/HoleBuildingRepo";
 import { HoleBuildingModel } from "../../model/holeBuildingModel";
@@ -678,7 +687,7 @@ export class Study {
  access: boolean = false;
  participation: "target" | "neighbor" | "inactive" = "inactive";
  declare progressPerHour: number;
- contributors: HoleContributor[] = [];
+ rateBreakdown: StatBreakdown | null = null;
  completedLayers: number = 0;
  dailyCoveUpgradesPurchased: number = 0;
 
@@ -694,7 +703,7 @@ export class Study {
   this.access = false;
   this.unlocked = false;
   this.participation = "inactive";
-  this.contributors = [];
+  this.rateBreakdown = null;
   const resourceIndex = [1, 7, 11, 16].indexOf(this.index);
   this.completedLayers = resourceIndex < 0 ? 0 : Number(savedHoleData[11][2 * resourceIndex + 1] ?? 0);
   this.dailyCoveUpgradesPurchased = this.index === 17 ? Number(optionListAccount[604] ?? 0) : 0;
@@ -722,10 +731,10 @@ export class Study {
   return this.level * this.data.multiplier;
  }
 
- prepareRate(participation: Study["participation"], rate: number, contributors: HoleContributor[]): void {
+ prepareRate(participation: Study["participation"], rate: number, breakdown: StatBreakdown | null): void {
   this.participation = participation;
   this.progressPerHour = participation === "inactive" ? 0 : rate;
-  this.contributors = participation === "inactive" ? [] : contributors;
+  this.rateBreakdown = participation === "inactive" ? null : breakdown;
  }
 
  getEffects(): StudyEffect[] {
@@ -1787,6 +1796,13 @@ export class Lamp {
  wishes: Wish[] = [];
  wishStock: number = 0;
  wishesPerDay: number = 0;
+ wishesPerDayBreakdown: StatBreakdown = createStatBreakdown({
+  id: "hole.lamp.wishesPerDay",
+  name: "Lamp Wishes per Day",
+  format: "number",
+  suffix: " / day",
+  pools: [],
+ });
  schematicCostDiscount: number = 1;
  resetConsequences: { category: string; before: number[]; after: number[] }[] = [];
  specialBonusArray = "25,10,8;15,40,10;20,35,12;5,1,1;2,2,2".split(";");
@@ -1814,8 +1830,41 @@ export class Lamp {
   const monument = hole.getMonumentBonus("Justice", 7);
   const bell = hole.bell.bonuses[3].getBonus();
   const study = hole.getStudyBolaiaBonuses(6);
-  this.wishesPerDay = cavernCount < 6 ? 0
-   : 1 + (measurement + cosmo.getBonus() + bell + monument + 100 * study) / 100;
+  this.wishesPerDayBreakdown = createStatBreakdown({
+   id: "hole.lamp.wishesPerDay",
+   name: "Lamp Wishes per Day",
+   format: "number",
+   suffix: " / day",
+   pools: cavernCount < 6
+    ? [{
+     id: "lamp.locked",
+     label: "Locked",
+     kind: "base",
+     contributors: [baseContributor("lamp.locked", "Requires Cavern 6 (Lamp)", 0, { sourceDomain: "hole", gate: "Unlock Cavern 6" })],
+    }]
+    : [
+     {
+      id: "lamp.base",
+      label: "Base",
+      kind: "base",
+      contributors: [baseContributor("lamp.base1", "Base Wishes / day", 1, { maxed: true })],
+     },
+     {
+      id: "lamp.additive",
+      label: "Additive Bonuses",
+      kind: "addPercent",
+      percentMode: "direct",
+      contributors: [
+       percentContributor("lamp.measurement4", "Hole Measurement — Lamp Wishes", measurement, { sourceDomain: "hole" }),
+       percentContributor("lamp.cosmo2", `Hole Majik — ${cosmo.data.name}`, cosmo.getBonus(), { sourceDomain: "hole" }),
+       percentContributor("lamp.bell3", "Hole — The Bell", bell, { sourceDomain: "hole" }),
+       percentContributor("lamp.justice7", "Hole — Justice Monument", monument, { sourceDomain: "hole" }),
+       percentContributor("lamp.study6", "Hole Study — Lamp Study", 100 * study, { sourceDomain: "hole" }),
+      ],
+     },
+    ],
+  });
+  this.wishesPerDay = this.wishesPerDayBreakdown.value;
   this.schematicCostDiscount = Math.max(0.01, Math.pow(0.85, this.wishes[5].wishCount));
  }
 
@@ -1999,7 +2048,13 @@ export class Hole extends Domain {
  savedStudyLevelsForMeasurements: number[] = [];
  eligibleStudyNeighbors: number[] = [];
  declare studyRate: number;
- studyContributors: HoleContributor[] = [];
+ studyRateBreakdown: StatBreakdown = createStatBreakdown({
+  id: "hole.study.rate",
+  name: "Study Speed",
+  format: "ratePerHour",
+  suffix: " / hr",
+  pools: [],
+ });
  dailyLanternUses: number = 0;
  lanterns: LanternSummary = {
   itemId: "Quest90", name: "Blinding Lantern", locations: [],
@@ -2185,39 +2240,65 @@ export class Hole extends Domain {
    + this.getSchematicBonus(88, 5) + this.getSchematicBonus(99, 5);
   const collectible = this.jar.jarBonuses[16].getBonus();
   const majik = this.majiks.VillageUpgrades[4].getBonus();
-  this.studyContributors = [
-   { source: "Base Study rate", owner: "hole", value: 100, unit: "progress/hour", combination: "base" },
-   { source: "Bolaia level", owner: "villager:4", value: bolaia.level, unit: "count", combination: "additive" },
-   { source: "Base progress per Bolaia level", owner: "villager:4", value: 5, unit: "percent", combination: "additive" },
-   {
-    source: this.schematics[85].data.name, owner: "schematic:85", value: this.getSchematicBonus(85, 2),
-    unit: "percent", combination: "additive"
-   },
-   {
-    source: this.schematics[87].data.name, owner: "schematic:87", value: this.getSchematicBonus(87, 3),
-    unit: "percent", combination: "additive"
-   },
-   {
-    source: this.schematics[88].data.name, owner: "schematic:88", value: this.getSchematicBonus(88, 5),
-    unit: "percent", combination: "additive"
-   },
-   {
-    source: this.schematics[99].data.name, owner: "schematic:99", value: this.getSchematicBonus(99, 5),
-    unit: "percent", combination: "additive"
-   },
-   {
-    source: "Fountain Study rate", owner: "cavern:15", value: fountain,
-    unit: "percent", combination: "multiplicative"
-   },
-   {
-    source: this.jar.jarBonuses[16].data.name, owner: "jar-collectible:16", value: collectible,
-    unit: "percent", combination: "additive"
-   },
-   { source: "Study stamp", owner: "stamps", value: stampBonus, unit: "percent", combination: "additive" },
-   { source: "Study All Nighter", owner: "majik:13", value: majik, unit: "percent", combination: "additive" },
-  ];
-  this.studyRate = 100 * (1 + fountain / 100) * (1 + perLevel * bolaia.level / 100)
-   * (1 + (collectible + stampBonus + majik) / 100);
+  const MULTI = { id: "multipliers", label: "Multipliers" } as const;
+  this.studyRateBreakdown = createStatBreakdown({
+   id: "hole.study.rate",
+   name: "Study Speed",
+   format: "ratePerHour",
+   suffix: " / hr",
+   pools: [
+    {
+     id: "study.base",
+     label: "Base",
+     kind: "base",
+     contributors: [baseContributor("study.base100", "Base Study Rate", 100, { maxed: true })],
+    },
+    {
+     id: "study.fountain",
+     label: "Fountain Multiplier",
+     displayGroup: MULTI,
+     kind: "multiply",
+     contributors: [
+      multiplierContributor("study.fountain", "Hole Fountain — Study Speed", 1 + fountain / 100, { sourceDomain: "hole" }),
+     ],
+    },
+    {
+     id: "study.bolaia",
+     label: "Bolaia Level Multiplier",
+     displayGroup: MULTI,
+     kind: "multiply",
+     contributors: [
+      compositeContributor(
+       "study.bolaiaScale",
+       "Bolaia Level & Schematics",
+       "multiply",
+       [
+        percentContributor("study.bolaiaBase", "Bolaia Base per Level", 5, { sourceDomain: "hole", note: `Bolaia Level ${bolaia.level}` }),
+        percentContributor("study.schematic85", `Hole Schematic — ${this.schematics[85].data.name}`, this.getSchematicBonus(85, 2), { sourceDomain: "hole" }),
+        percentContributor("study.schematic87", `Hole Schematic — ${this.schematics[87].data.name}`, this.getSchematicBonus(87, 3), { sourceDomain: "hole" }),
+        percentContributor("study.schematic88", `Hole Schematic — ${this.schematics[88].data.name}`, this.getSchematicBonus(88, 5), { sourceDomain: "hole" }),
+        percentContributor("study.schematic99", `Hole Schematic — ${this.schematics[99].data.name}`, this.getSchematicBonus(99, 5), { sourceDomain: "hole" }),
+       ],
+       items => 1 + sumContributors(items) * bolaia.level / 100,
+       { sourceDomain: "hole", note: `+${perLevel}% per Bolaia level (Level ${bolaia.level})` },
+      ),
+     ],
+    },
+    {
+     id: "study.additive",
+     label: "Additive Bonuses",
+     displayGroup: MULTI,
+     kind: "addPercent",
+     percentMode: "factor",
+     contributors: [
+      percentContributor("study.jar16", `Hole Jar Collectible — ${this.jar.jarBonuses[16].data.name}`, collectible, { sourceDomain: "hole" }),
+      percentContributor("study.stamp", "Stamp — Study Speed", stampBonus, { sourceDomain: "stamps" }),
+      percentContributor("study.majik", "Hole Majik — Study All Nighter", majik, { sourceDomain: "hole" }),
+     ],
+    },
+   ],
+  });
+  this.studyRate = this.studyRateBreakdown.value;
   const target = this.savedStudyTarget === null ? null : this.studies[this.savedStudyTarget];
   const potentialNeighbors = target !== null && target !== undefined && target.access && bolaia.rescued
    ? [target.index - 1, target.index + 1]
@@ -2226,13 +2307,13 @@ export class Hole extends Domain {
   this.eligibleStudyNeighbors = superbitOwned ? potentialNeighbors : [];
   this.studies.forEach(study => {
    if (!study.access || !bolaia.rescued || target === null || target === undefined || !target.access) {
-    study.prepareRate("inactive", 0, []);
+    study.prepareRate("inactive", 0, null);
    } else if (study.index === target.index) {
-    study.prepareRate("target", this.studyRate, [...this.studyContributors]);
+    study.prepareRate("target", this.studyRate, this.studyRateBreakdown);
    } else if (potentialNeighbors.includes(study.index) && superbitOwned) {
-    study.prepareRate("neighbor", this.studyRate, [...this.studyContributors]);
+    study.prepareRate("neighbor", this.studyRate, this.studyRateBreakdown);
    } else {
-    study.prepareRate("inactive", 0, []);
+    study.prepareRate("inactive", 0, null);
    }
   });
  }
@@ -2333,7 +2414,6 @@ export class Hole extends Domain {
   this.savedStudyTarget = null;
   this.savedStudyLevelsForMeasurements = Array(this.studies.length).fill(0);
   this.eligibleStudyNeighbors = [];
-  this.studyContributors = [];
   this.dailyLanternUses = 0;
   this.earlyExplorerExpUpgrade = 0;
   this.villagerBundleBonus = 0;
@@ -2365,7 +2445,7 @@ export class Hole extends Domain {
    measurement.currency = this.currencies[Number(measurement.data.itemRequirement.id)];
    measurement.prepareInspection();
   });
-  this.studies.forEach(study => study.prepareRate("inactive", 0, []));
+  this.studies.forEach(study => study.prepareRate("inactive", 0, null));
   this.prepareInspection();
   this.prepareStudyProgress(false, 0);
   this.prepareVillagerGrowth([], [], {
@@ -2416,7 +2496,6 @@ export class Hole extends Domain {
    (_, index) => Number(holeData[26][index] ?? 0));
   const target = savedHoleData[11]?.[61];
   hole.savedStudyTarget = target == null || Number(target) < 0 ? null : Number(target);
-  hole.studyContributors = [];
   hole.allocationEffects = { leastUnlockedInvestment: 0, equalSpreadPercent: 0, opalEnthusiasm: [] };
   hole.anotherTry = { access: false, wishCost: 0, availableWishes: hole.wishesAvailable, affordable: false, resets: [] };
   hole.dailyLanternUses = Number(holeData[11][84] ?? 0);
@@ -2529,12 +2608,54 @@ export const updateHole = (data: Map<string, any>) => {
  // Update the gambit multiplier
  const measurementGambitBonus = hole.measurements[13].effectiveBenefit;
  const wisdomMonumentBonus = hole.getMonumentBonus("Wisdom", 7);
- const jarBonuses = [hole.jar.jarBonuses[23].getBonus(), hole.jar.jarBonuses[30].getBonus()];
- let gambitMultipliers = measurementGambitBonus + hole.getStudyBolaiaBonuses(13);
- gambitMultipliers += tesseract.getUpgradeBonus(47) + wisdomMonumentBonus;
- gambitMultipliers += hole.schematics[78].getBonus(10);
- gambitMultipliers += jarBonuses.reduce((sum, bonus) => sum + bonus, 0);
- hole.gambit.prepare(1 + gambitMultipliers / 100);
+ const gambitBreakdown = createStatBreakdown({
+  id: "hole.gambit.pointsMultiplier",
+  name: "Gambit Points Multiplier",
+  format: "multiplier",
+  suffix: "x",
+  pools: [
+   {
+    id: "gambit.base",
+    label: "Base",
+    kind: "base",
+    contributors: [baseContributor("gambit.base1", "Base", 1, { maxed: true })],
+   },
+   {
+    id: "gambit.additive",
+    label: "Additive Bonuses",
+    kind: "addPercent",
+    percentMode: "direct",
+    contributors: [
+     percentContributor("gambit.measurement13", "Hole Measurement — Gambit Points", measurementGambitBonus, { sourceDomain: "hole" }),
+     percentContributor("gambit.study13", "Hole Study — Gambit Study", hole.getStudyBolaiaBonuses(13), { sourceDomain: "hole" }),
+     compositeContributor(
+      "gambit.tesseractWisdom",
+      "Tesseract & Wisdom Monument",
+      "addPercent",
+      [
+       percentContributor("gambit.tesseract47", "Tesseract — Gambit Points", tesseract.getUpgradeBonus(47), { sourceDomain: "tesseract" }),
+       percentContributor("gambit.wisdom7", "Hole — Wisdom Monument", wisdomMonumentBonus, { sourceDomain: "hole" }),
+      ],
+      sumContributors,
+      { transparent: true },
+     ),
+     percentContributor("gambit.schematic78", `Hole Schematic — ${hole.schematics[78].data.name}`, hole.schematics[78].getBonus(10), { sourceDomain: "hole" }),
+     compositeContributor(
+      "gambit.jars",
+      "Jar Collectibles",
+      "addPercent",
+      [
+       percentContributor("gambit.jar23", `Hole Jar Collectible — ${hole.jar.jarBonuses[23].data.name}`, hole.jar.jarBonuses[23].getBonus(), { sourceDomain: "hole" }),
+       percentContributor("gambit.jar30", `Hole Jar Collectible — ${hole.jar.jarBonuses[30].data.name}`, hole.jar.jarBonuses[30].getBonus(), { sourceDomain: "hole" }),
+      ],
+      sumContributors,
+      { transparent: true },
+     ),
+    ],
+   },
+  ],
+ });
+ hole.gambit.prepare(gambitBreakdown);
  hole.bell.prepare(hole, players, gaming.bits, divinity.atomsBalance);
  const explorer = hole.villagers[VillagerIndex.Polonai];
  const cavernCount = Math.min(hole.studies.length, explorer.level);

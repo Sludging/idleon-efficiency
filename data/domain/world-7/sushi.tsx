@@ -7,6 +7,14 @@ import { Item } from "../items";
 import type { SushiModel } from "../model/sushiModel";
 import { Domain } from "../base/domain";
 import type { RawData } from "../base/domain";
+import {
+    baseContributor,
+    createStatBreakdown,
+    flatContributor,
+    multiplierContributor,
+    percentContributor,
+    type StatBreakdown,
+} from "../base/statBreakdown";
 import type { Sailing } from "../world-5/sailing/sailing";
 import { SushiUpgrade } from "./sushiUpgrade";
 
@@ -444,64 +452,299 @@ export class SushiStation extends Domain {
             * (1 + this.sushi[45].getKnowledgeBonus() / 100);
     }
 
+    private upgradeLabel(index: number): string {
+        return this.upgrades.find(u => u.index === index)!.data.name;
+    }
+
+    getFuelPerHourBreakdown(): StatBreakdown {
+        const MULTI = { id: "multipliers", label: "Multipliers" } as const;
+        return createStatBreakdown({
+            id: "sushi.fuelPerHour",
+            name: "Sushi Fuel Rate",
+            format: "ratePerHour",
+            suffix: " / hr",
+            pools: [
+                {
+                    id: "sushi.fuel.base",
+                    label: "Base",
+                    kind: "base",
+                    contributors: [baseContributor("sushi.fuel.base50", "Base Fuel Rate", 50, { maxed: true })],
+                },
+                {
+                    id: "sushi.fuel.bundle",
+                    label: "Bundle",
+                    displayGroup: MULTI,
+                    kind: "multiply",
+                    contributors: [
+                        multiplierContributor("sushi.fuel.bundleBonus", "Gem Shop — Sushi Bundle", 1 + Math.min(1, this.bundleBonus), { sourceDomain: "bundles" }),
+                    ],
+                },
+                {
+                    id: "sushi.fuel.upgradesAdditive",
+                    label: "Fuel Upgrades",
+                    displayGroup: MULTI,
+                    kind: "addPercent",
+                    percentMode: "factor",
+                    reductionOrder: "right",
+                    contributors: [
+                        percentContributor("sushi.fuel.upg8", `Sushi Upgrade — ${this.upgradeLabel(8)}`, this.getUpgradeBonus(8), { sourceDomain: "sushi" }),
+                        percentContributor("sushi.fuel.upg9", `Sushi Upgrade — ${this.upgradeLabel(9)}`, this.getUpgradeBonus(9), { sourceDomain: "sushi" }),
+                        percentContributor("sushi.fuel.upg10", `Sushi Upgrade — ${this.upgradeLabel(10)}`, this.getUpgradeBonus(10), { sourceDomain: "sushi" }),
+                        percentContributor("sushi.fuel.upg11", `Sushi Upgrade — ${this.upgradeLabel(11)}`, this.getUpgradeBonus(11), { sourceDomain: "sushi" }),
+                        percentContributor("sushi.fuel.upg12", `Sushi Upgrade — ${this.upgradeLabel(12)}`, this.getUpgradeBonus(12), { sourceDomain: "sushi" }),
+                    ],
+                },
+                {
+                    id: "sushi.fuel.multipliers",
+                    label: "Multipliers",
+                    displayGroup: MULTI,
+                    kind: "multiply",
+                    contributors: [
+                        multiplierContributor("sushi.fuel.orangeFire", "Fireplace — Orange Fire", 1 + this.getOrangeFireSum() / 100, { sourceDomain: "sushi" }),
+                        multiplierContributor("sushi.fuel.knowledgeCat4", "Sushi Knowledge — Fuel Generation", 1 + this.getKnowledgeBonusTotal(4) / 100, { sourceDomain: "sushi" }),
+                        multiplierContributor("sushi.fuel.knowledge27", `Sushi Knowledge — ${this.sushi[27].data.name}`, 1 + this.sushi[27].getKnowledgeBonus() / 100, { sourceDomain: "sushi" }),
+                        multiplierContributor("sushi.fuel.knowledge36", `Sushi Knowledge — ${this.sushi[36].data.name}`, 1 + this.sushi[36].getKnowledgeBonus() / 100, { sourceDomain: "sushi" }),
+                        multiplierContributor("sushi.fuel.knowledge45", `Sushi Knowledge — ${this.sushi[45].data.name}`, 1 + this.sushi[45].getKnowledgeBonus() / 100, { sourceDomain: "sushi" }),
+                        multiplierContributor("sushi.fuel.upg9Lvl", `Upgrade Level Bonus — ${this.upgradeLabel(9)}`, 1 + Number(this.upgradeLevels[9] ?? 0) / 100, { sourceDomain: "sushi" }),
+                        multiplierContributor("sushi.fuel.upg10Lvl", `Upgrade Level Bonus — ${this.upgradeLabel(10)}`, 1 + Number(this.upgradeLevels[10] ?? 0) / 100, { sourceDomain: "sushi" }),
+                        multiplierContributor("sushi.fuel.upg11Lvl", `Upgrade Level Bonus — ${this.upgradeLabel(11)}`, 1 + Number(this.upgradeLevels[11] ?? 0) / 100, { sourceDomain: "sushi" }),
+                        multiplierContributor("sushi.fuel.upg12Lvl", `Upgrade Level Bonus — ${this.upgradeLabel(12)}`, 1 + Number(this.upgradeLevels[12] ?? 0) / 100, { sourceDomain: "sushi" }),
+                    ],
+                },
+            ],
+        });
+    }
+
     getFuelPerHour(): number {
-        return 50
-            * (1 + Math.min(1, this.bundleBonus))
-            * (1 + (this.getUpgradeBonus(8) + (this.getUpgradeBonus(9) + (this.getUpgradeBonus(10) + (this.getUpgradeBonus(11) + this.getUpgradeBonus(12))))) / 100)
-            * (1 + this.getOrangeFireSum() / 100)
-            * (1 + this.getKnowledgeBonusTotal(4) / 100)
-            * (1 + this.sushi[27].getKnowledgeBonus() / 100)
-            * (1 + this.sushi[36].getKnowledgeBonus() / 100)
-            * (1 + this.sushi[45].getKnowledgeBonus() / 100)
-            * (1 + Number(this.upgradeLevels[9] ?? 0) / 100)
-            * (1 + Number(this.upgradeLevels[10] ?? 0) / 100)
-            * (1 + Number(this.upgradeLevels[11] ?? 0) / 100)
-            * (1 + Number(this.upgradeLevels[12] ?? 0) / 100);
+        return this.getFuelPerHourBreakdown().value;
+    }
+
+    getFuelCapacityBreakdown(): StatBreakdown {
+        const MULTI = { id: "multipliers", label: "Multipliers" } as const;
+        return createStatBreakdown({
+            id: "sushi.fuelCapacity",
+            name: "Sushi Fuel Capacity",
+            format: "number",
+            pools: [
+                {
+                    id: "sushi.fuelCap.base",
+                    label: "Base",
+                    kind: "base",
+                    contributors: [
+                        baseContributor("sushi.fuelCap.base200", "Base Capacity", 200, { maxed: true }),
+                        flatContributor("sushi.fuelCap.knowledgeCat3", "Sushi Knowledge — Base Fuel Capacity", this.getKnowledgeBonusTotal(3), { sourceDomain: "sushi" }),
+                    ],
+                },
+                {
+                    id: "sushi.fuelCap.earlyMulti",
+                    label: "Multipliers",
+                    displayGroup: MULTI,
+                    kind: "multiply",
+                    contributors: [
+                        multiplierContributor("sushi.fuelCap.bundle", "Gem Shop — Sushi Bundle", 1 + Math.min(1, this.bundleBonus), { sourceDomain: "bundles" }),
+                        multiplierContributor("sushi.fuelCap.eventShop66", "Event Shop — Full Kitchen Simmer", 1 + 9 * this.fullKitchenSimmerOwned, { sourceDomain: "eventShop" }),
+                    ],
+                },
+                {
+                    id: "sushi.fuelCap.upgradesAdditive",
+                    label: "Capacity Upgrades",
+                    displayGroup: MULTI,
+                    kind: "addPercent",
+                    percentMode: "factor",
+                    reductionOrder: "right",
+                    contributors: [
+                        percentContributor("sushi.fuelCap.upg1", `Sushi Upgrade — ${this.upgradeLabel(1)}`, this.getUpgradeBonus(1), { sourceDomain: "sushi" }),
+                        percentContributor("sushi.fuelCap.upg2", `Sushi Upgrade — ${this.upgradeLabel(2)}`, this.getUpgradeBonus(2), { sourceDomain: "sushi" }),
+                        percentContributor("sushi.fuelCap.upg3", `Sushi Upgrade — ${this.upgradeLabel(3)}`, this.getUpgradeBonus(3), { sourceDomain: "sushi" }),
+                        percentContributor("sushi.fuelCap.upg4", `Sushi Upgrade — ${this.upgradeLabel(4)}`, this.getUpgradeBonus(4), { sourceDomain: "sushi" }),
+                        percentContributor("sushi.fuelCap.upg5", `Sushi Upgrade — ${this.upgradeLabel(5)}`, this.getUpgradeBonus(5), { sourceDomain: "sushi" }),
+                    ],
+                },
+                {
+                    id: "sushi.fuelCap.levelMulti",
+                    label: "Upgrade Level Multipliers",
+                    displayGroup: MULTI,
+                    kind: "multiply",
+                    contributors: [
+                        multiplierContributor("sushi.fuelCap.upg2Lvl", `Upgrade Level Bonus — ${this.upgradeLabel(2)}`, 1 + Number(this.upgradeLevels[2] ?? 0) / 100, { sourceDomain: "sushi" }),
+                        multiplierContributor("sushi.fuelCap.upg3Lvl", `Upgrade Level Bonus — ${this.upgradeLabel(3)}`, 1 + Number(this.upgradeLevels[3] ?? 0) / 100, { sourceDomain: "sushi" }),
+                        multiplierContributor("sushi.fuelCap.upg4Lvl", `Upgrade Level Bonus — ${this.upgradeLabel(4)}`, 1 + Number(this.upgradeLevels[4] ?? 0) / 100, { sourceDomain: "sushi" }),
+                        multiplierContributor("sushi.fuelCap.upg5Lvl", `Upgrade Level Bonus — ${this.upgradeLabel(5)}`, 1 + Number(this.upgradeLevels[5] ?? 0) / 100, { sourceDomain: "sushi" }),
+                    ],
+                },
+            ],
+        });
     }
 
     getFuelCapacity(): number {
-        return (200 + this.getKnowledgeBonusTotal(3))
-            * (1 + Math.min(1, this.bundleBonus))
-            * (1 + 9 * this.fullKitchenSimmerOwned)
-            * (1 + (this.getUpgradeBonus(1) + (this.getUpgradeBonus(2) + (this.getUpgradeBonus(3) + (this.getUpgradeBonus(4) + this.getUpgradeBonus(5))))) / 100)
-            * (1 + Number(this.upgradeLevels[2] ?? 0) / 100)
-            * (1 + Number(this.upgradeLevels[3] ?? 0) / 100)
-            * (1 + Number(this.upgradeLevels[4] ?? 0) / 100)
-            * (1 + Number(this.upgradeLevels[5] ?? 0) / 100);
+        return this.getFuelCapacityBreakdown().value;
     }
 
     getBucksPerHour(): number {
-        return this.board.reduce((total, slot) => total + (slot.sushi ? this.getBucksForSlot(slot) : 0), 0);
+        return this.getBucksPerHourBreakdown().value;
     }
 
-    private getBucksForSlot(slot: SushiBoardSlot): number {
+    private getSlotTierBaseBucks(sushiTier: number): number {
+        return sushiTier < 10
+            ? [1, 3, 8, 20, 50, 115, 250, 560, 1220, 2650, 2650][sushiTier]
+            : sushiTier < 16
+                ? Math.pow(2.46 - sushiTier / 100, sushiTier) + (5 * sushiTier + Math.pow(sushiTier, 2))
+                : Math.pow(2.31, sushiTier);
+    }
+
+    private getSlotBoardBaseBucks(slot: SushiBoardSlot): {
+        baseBucks: number;
+        tierBase: number;
+        plateBonus: number;
+        fireplaceBonus: number;
+    } {
         const sushiTier = slot.sushi!.index;
+        const tierBase = this.getSlotTierBaseBucks(sushiTier);
+        const plateBonus = slot.plateKind === 1 ? this.getSlotEffect(1) : 0;
+        const fireplaceBonus = this.fireplaces[slot.index % 15]?.kind === 1 ? this.getFireplaceEffect(1) : 0;
         let slotMultiplier = 1;
-        if (slot.plateKind === 1) slotMultiplier *= 1 + this.getSlotEffect(1) / 100;
-        if (this.fireplaces[slot.index % 15]?.kind === 1) slotMultiplier *= 1 + this.getFireplaceEffect(1) / 100;
-        return slotMultiplier * this.getBucksMultiplier()
-            * (sushiTier < 10 ? [1, 3, 8, 20, 50, 115, 250, 560, 1220, 2650, 2650][sushiTier]
-                : sushiTier < 16 ? Math.pow(2.46 - sushiTier / 100, sushiTier) + (5 * sushiTier + Math.pow(sushiTier, 2))
-                    : Math.pow(2.31, sushiTier));
+        if (plateBonus > 0) slotMultiplier *= 1 + plateBonus / 100;
+        if (fireplaceBonus > 0) slotMultiplier *= 1 + fireplaceBonus / 100;
+        return {
+            baseBucks: slotMultiplier * tierBase,
+            tierBase,
+            plateBonus,
+            fireplaceBonus,
+        };
     }
 
-    private getBucksMultiplier(): number {
-        return (1 + this.arcade67 / 100)
-            * (1 + (100 * this.eventShop45) / 100)
-            * this.getComboMultiplier()
-            * Math.pow(1.1, this.getUniqueSushi())
-            * (1 + Math.min(1, this.bundleBonus))
-            * (1 + (this.getUpgradeBonus(30) + (this.getUpgradeBonus(31) + (this.getUpgradeBonus(32) + (this.getUpgradeBonus(33) + (this.getUpgradeBonus(34) + 100 * this.gaming67))))) / 100)
-            * (1 + this.getKnowledgeBonusTotal(0) / 100)
-            * (1 + this.button2 / 100)
-            * (1 + this.bundleBanJ)
-            * (1 + this.research189 / 100)
-            * (1 + this.getUpgradeBonus(40) / 100)
-            * Math.max(1, Math.min(1.25, 1 + this.minehead11 / 100))
-            * (1 + (this.getUpgradeBonus(41) + this.getUpgradeBonus(43)) / 100)
-            * this.getOvertunedBucksFactor()
-            * (1 + this.atom14 / 100)
-            * (1 + this.sailingArtifact39);
+    getBucksPerHourBreakdown(): StatBreakdown {
+        const occupiedSlots = this.board.filter(slot => slot.sushi != null);
+        if (occupiedSlots.length === 0) {
+            return createStatBreakdown({
+                id: "sushi.bucksPerHour",
+                name: "Bucks per Hour",
+                format: "ratePerHour",
+                suffix: "/hr",
+                pools: [],
+            });
+        }
+
+        // Compute the shared multiplier once for the entire board.
+        const multiplierBreakdown = this.getBucksMultiplierBreakdown();
+        const slotContributors = occupiedSlots.map(slot => {
+            const { baseBucks, plateBonus, fireplaceBonus } = this.getSlotBoardBaseBucks(slot);
+            const noteParts: string[] = [`Tier ${slot.sushi!.index + 1}`];
+            if (plateBonus > 0) {
+                noteParts.push(`+${notateNumber(plateBonus, "Smaller")}% Plate`);
+            }
+            if (fireplaceBonus > 0) {
+                noteParts.push(`+${notateNumber(fireplaceBonus, "Smaller")}% Fireplace`);
+            }
+            return baseContributor(
+                `sushi.bucksPerHour.slot.${slot.index}`,
+                `Slot ${slot.index + 1} — ${slot.sushi!.data.name}`,
+                baseBucks,
+                {
+                    sourceDomain: "sushi",
+                    note: noteParts.join(" · "),
+                },
+            );
+        });
+
+        return createStatBreakdown({
+            id: "sushi.bucksPerHour",
+            name: "Bucks per Hour",
+            format: "ratePerHour",
+            suffix: "/hr",
+            pools: [
+                {
+                    id: "sushi.bucksPerHour.board",
+                    label: "Placed Sushi (Tier, Plate & Fireplace)",
+                    kind: "base",
+                    contributors: slotContributors,
+                },
+                ...multiplierBreakdown.pools.slice(1),
+            ],
+        });
+    }
+
+    getBucksMultiplierBreakdown(): StatBreakdown {
+        const MULTI = { id: "multipliers", label: "Multipliers" } as const;
+        return createStatBreakdown({
+            id: "sushi.bucksMultiplier",
+            name: "Sushi Bucks Multiplier",
+            format: "multiplier",
+            suffix: "x",
+            pools: [
+                {
+                    id: "sushi.bucks.base",
+                    label: "Base",
+                    kind: "base",
+                    contributors: [baseContributor("sushi.bucks.base1", "Base", 1, { maxed: true })],
+                },
+                {
+                    id: "sushi.bucks.earlyMulti",
+                    label: "Multipliers",
+                    displayGroup: MULTI,
+                    kind: "multiply",
+                    contributors: [
+                        multiplierContributor("sushi.bucks.arcade67", "Arcade — Sushi Bucks", 1 + this.arcade67 / 100, { sourceDomain: "arcade" }),
+                        multiplierContributor("sushi.bucks.eventShop45", "Event Shop — Sushi Bucks", 1 + (100 * this.eventShop45) / 100, { sourceDomain: "eventShop" }),
+                        multiplierContributor("sushi.bucks.combo", "Sushi — Best Combo", this.getComboMultiplier(), { sourceDomain: "sushi", note: `Best combo: ${this.bestComboScore}` }),
+                        multiplierContributor("sushi.bucks.uniqueSushi", "Sushi — Unique Sushi Discovered", Math.pow(1.1, this.getUniqueSushi()), { sourceDomain: "sushi", note: `${this.getUniqueSushi()} unique` }),
+                        multiplierContributor("sushi.bucks.bundle", "Gem Shop — Sushi Bundle", 1 + Math.min(1, this.bundleBonus), { sourceDomain: "bundles" }),
+                    ],
+                },
+                {
+                    id: "sushi.bucks.upgradesAndSuperbit",
+                    label: "Bucks Upgrades & Superbit",
+                    displayGroup: MULTI,
+                    kind: "addPercent",
+                    percentMode: "factor",
+                    reductionOrder: "right",
+                    contributors: [
+                        percentContributor("sushi.bucks.upg30", `Sushi Upgrade — ${this.upgradeLabel(30)}`, this.getUpgradeBonus(30), { sourceDomain: "sushi" }),
+                        percentContributor("sushi.bucks.upg31", `Sushi Upgrade — ${this.upgradeLabel(31)}`, this.getUpgradeBonus(31), { sourceDomain: "sushi" }),
+                        percentContributor("sushi.bucks.upg32", `Sushi Upgrade — ${this.upgradeLabel(32)}`, this.getUpgradeBonus(32), { sourceDomain: "sushi" }),
+                        percentContributor("sushi.bucks.upg33", `Sushi Upgrade — ${this.upgradeLabel(33)}`, this.getUpgradeBonus(33), { sourceDomain: "sushi" }),
+                        percentContributor("sushi.bucks.upg34", `Sushi Upgrade — ${this.upgradeLabel(34)}`, this.getUpgradeBonus(34), { sourceDomain: "sushi" }),
+                        percentContributor("sushi.bucks.gaming67", "Gaming Superbit — Sushi Bucks", 100 * this.gaming67, { sourceDomain: "gaming" }),
+                    ],
+                },
+                {
+                    id: "sushi.bucks.midMulti",
+                    label: "Multipliers",
+                    displayGroup: MULTI,
+                    kind: "multiply",
+                    contributors: [
+                        multiplierContributor("sushi.bucks.knowledgeCat0", "Sushi Knowledge — Bucks", 1 + this.getKnowledgeBonusTotal(0) / 100, { sourceDomain: "sushi" }),
+                        multiplierContributor("sushi.bucks.button2", "The Button — Sushi Bucks", 1 + this.button2 / 100, { sourceDomain: "button" }),
+                        multiplierContributor("sushi.bucks.bundleBanJ", "Gem Shop — Companion Bundle", 1 + this.bundleBanJ, { sourceDomain: "bundles" }),
+                        multiplierContributor("sushi.bucks.research189", "Research Grid — Sushi Bucks", 1 + this.research189 / 100, { sourceDomain: "research" }),
+                        multiplierContributor("sushi.bucks.upg40", `Sushi Upgrade — ${this.upgradeLabel(40)}`, 1 + this.getUpgradeBonus(40) / 100, { sourceDomain: "sushi" }),
+                        multiplierContributor("sushi.bucks.minehead11", "Minehead — Sushi Bucks", Math.max(1, Math.min(1.25, 1 + this.minehead11 / 100)), { sourceDomain: "minehead", cap: 1.25 }),
+                    ],
+                },
+                {
+                    id: "sushi.bucks.lateUpgrades",
+                    label: "Late Bucks Upgrades",
+                    displayGroup: MULTI,
+                    kind: "addPercent",
+                    percentMode: "factor",
+                    contributors: [
+                        percentContributor("sushi.bucks.upg41", `Sushi Upgrade — ${this.upgradeLabel(41)}`, this.getUpgradeBonus(41), { sourceDomain: "sushi" }),
+                        percentContributor("sushi.bucks.upg43", `Sushi Upgrade — ${this.upgradeLabel(43)}`, this.getUpgradeBonus(43), { sourceDomain: "sushi" }),
+                    ],
+                },
+                {
+                    id: "sushi.bucks.lateMulti",
+                    label: "Multipliers",
+                    displayGroup: MULTI,
+                    kind: "multiply",
+                    contributors: [
+                        multiplierContributor("sushi.bucks.overtuned", "Sushi — Overtuned Fuel Overflow", this.getOvertunedBucksFactor(), { sourceDomain: "sushi" }),
+                        multiplierContributor("sushi.bucks.atom14", "Atom Collider — Sushi Bucks", 1 + this.atom14 / 100, { sourceDomain: "collider" }),
+                        multiplierContributor("sushi.bucks.artifact39", "Sailing Artifact — Sushi Bucks", 1 + this.sailingArtifact39, { sourceDomain: "sailing" }),
+                    ],
+                },
+            ],
+        });
     }
 
     private getOvertunedMultiplier(): number {

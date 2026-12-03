@@ -2,9 +2,10 @@ import { Box, Grid, ResponsiveContext, Text } from "grommet";
 import { useContext } from "react";
 import { Farming } from "../../../data/domain/world-6/farming";
 import ShadowBox from "../../base/ShadowBox";
+import BreakdownDisplay from "../../base/BreakdownDisplay";
 import { useAppDataStore } from "../../../lib/providers/appDataStoreProvider";
 import { useShallow } from "zustand/react/shallow";
-import TextAndLabel from "../../base/TextAndLabel";
+import TextAndLabel, { ComponentAndLabel } from "../../base/TextAndLabel";
 
 export const LandRankDisplay = () => {
     const { theData } = useAppDataStore(useShallow(
@@ -17,17 +18,27 @@ export const LandRankDisplay = () => {
         return null;
     }
 
+    const landRankExpBreakdown = farming.getLandRankExpBreakdown();
+
     return (
         <Box gap="medium" width="100%">
             <ShadowBox pad="small">
                 <Box direction="row" gap="medium">
                     <TextAndLabel label="Total Land Ranks :" text={farming.landRankPointsTotal.toString()} margin={{ bottom: 'small' }} />
                     <TextAndLabel label="Points Left to Spend :" text={(farming.landRankPointsTotal-farming.landRankPointsSpent).toString()} margin={{ bottom: 'small' }} />
-                    <TextAndLabel
+                    <ComponentAndLabel
                         label="Global Rank EXP Multiplier :"
-                        text={`${farming.getLandRankExpMultiplier().toFixed(2)}x`}
                         margin={{ bottom: 'small' }}
-                        tooltip="Global Rank EXP multiplier using the account's best talent contribution."
+                        component={
+                            <BreakdownDisplay
+                                breakdown={landRankExpBreakdown}
+                                trigger={
+                                    <Text size="small" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px' }}>
+                                        {`${landRankExpBreakdown.value.toFixed(2)}x`}
+                                    </Text>
+                                }
+                            />
+                        }
                     />
                 </Box>
                 <Grid columns={{ size: 'auto', count: (size == "small" ? 2 : 5) }} fill>

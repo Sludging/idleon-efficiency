@@ -100,6 +100,15 @@
 
 import { range } from "../utility";
 import { Domain, RawData } from "./base/domain";
+import {
+    baseContributor,
+    createStatBreakdown,
+    flatContributor,
+    multiplierContributor,
+    percentContributor,
+    type ContributionPool,
+    type StatBreakdown,
+} from "./base/statBreakdown";
 import { Bribe, BribeStatus } from "./world-1/bribes";
 import { GemStore } from "./gemPurchases";
 import { Guild } from "./guild";
@@ -355,6 +364,13 @@ export class PlayerCapacity {
 
     // Calculated
     allCapBonus: number = 0;
+    allCapBonusBreakdown: StatBreakdown = createStatBreakdown({
+        id: 'capacity.allCapBonus',
+        name: 'All Carry Capacity Multiplier',
+        format: 'multiplier',
+        suffix: 'x',
+        pools: [],
+    });
     totalInventorySlots: number = 0;
 
     constructor(public playerID: number, bagInfo: Map<string, number>) {
@@ -370,18 +386,82 @@ export class PlayerCapacity {
 
 
     setAllCapsBonus = (guildBonus: number = 0, telekineticStorageBonus: number = 0, shrineBonus: number = 0, zergPrayer: number = 0, ruckSackPrayer: number = 0, bribeCapBonus: number = 0, companionCarryBonus: number = 0, companionPrayerBonus: number = 0) => {
-        this.allCapBonus = (
-            (1 + (guildBonus + telekineticStorageBonus) / 100) *
-            (1 + companionCarryBonus / 100) *
-            (1 + (shrineBonus / 100)) *
-            Math.max(1 - zergPrayer / 100, 0.4) *
-            (1 + (ruckSackPrayer + (bribeCapBonus + companionPrayerBonus)) / 100)
-        );
+        this.allCapBonusBreakdown = createStatBreakdown({
+            id: 'capacity.allCapBonus',
+            name: 'All Carry Capacity Multiplier',
+            format: 'multiplier',
+            suffix: 'x',
+            pools: [
+                {
+                    id: 'capacity.allCap.base',
+                    label: 'Base',
+                    kind: 'base',
+                    contributors: [
+                        baseContributor('capacity.allCap.baseValue', 'Base Multiplier', 1, { sourceDomain: 'playerStats' }),
+                    ],
+                },
+                {
+                    id: 'capacity.allCap.guildAndTalent',
+                    label: 'Guild & Talent',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('capacity.allCap.guild', 'Guild Carry Capacity', guildBonus, { sourceDomain: 'guild' }),
+                        percentContributor('capacity.allCap.telekinetic', 'Telekinetic Storage', telekineticStorageBonus, { sourceDomain: 'talents' }),
+                    ],
+                },
+                {
+                    id: 'capacity.allCap.companion',
+                    label: 'Companion',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('capacity.allCap.companion18', 'Companion Carry Cap', companionCarryBonus, { sourceDomain: 'companions' }),
+                    ],
+                },
+                {
+                    id: 'capacity.allCap.shrine',
+                    label: 'Shrine',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('capacity.allCap.shrine', 'Pantheon Shrine', shrineBonus, { sourceDomain: 'shrines' }),
+                    ],
+                },
+                {
+                    id: 'capacity.allCap.zerg',
+                    label: 'Zerg Rushogen Curse',
+                    kind: 'multiply',
+                    contributors: [
+                        multiplierContributor('capacity.allCap.zergPrayer', 'Zerg Rushogen Curse', Math.max(1 - zergPrayer / 100, 0.4), { sourceDomain: 'prayers' }),
+                    ],
+                },
+                {
+                    id: 'capacity.allCap.ruckSack',
+                    label: 'Ruck Sack & Bribe',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    reductionOrder: 'right',
+                    contributors: [
+                        percentContributor('capacity.allCap.ruckSackPrayer', 'Ruck Sack Prayer', ruckSackPrayer, { sourceDomain: 'prayers' }),
+                        percentContributor('capacity.allCap.bribe', 'Bottomless Bags Bribe', bribeCapBonus, { sourceDomain: 'bribes' }),
+                        percentContributor('capacity.allCap.companionPrayer', 'Companion Prayer Bonus', companionPrayerBonus, { sourceDomain: 'companions' }),
+                    ],
+                },
+            ],
+        });
+        this.allCapBonus = this.allCapBonusBreakdown.value;
     }
 }
 
-class Bag {
+export class Bag {
     maxCarry: number = 0;
+    capacityBreakdown: StatBreakdown = createStatBreakdown({
+        id: 'capacity.bag',
+        name: 'Carry Capacity',
+        format: 'number',
+        pools: [],
+    });
 
     constructor(public name: string, public capacity: number, public displayName: string, public skill?: SkillsIndex, public stampName?: string) { }
 
@@ -410,31 +490,171 @@ class Bag {
 
     setCapacity = (props: CapacityProps) => {
         if (this.name == "bCraft") {
-            this.maxCarry = this.getMaterialCapacity(props.allCapBonuses, props.stampMatCapBonus, props.gemsCapacityBought, props.stampAllCapBonus, props.extraBagsLevel, props.starSignExtraCap, props.baseCapacityBonus);
+            this.capacityBreakdown = this.buildMaterialCapacityBreakdown(
+                props.allCapBonuses,
+                props.stampMatCapBonus,
+                props.gemsCapacityBought,
+                props.stampAllCapBonus,
+                props.extraBagsLevel,
+                props.starSignExtraCap,
+                props.baseCapacityBonus,
+            );
+            this.maxCarry = this.capacityBreakdown.value;
         }
         else if (this.skill != undefined || this.name == "Foods") {
-            this.maxCarry = this.getSkillCapacity(props.allCapBonuses, props.gemsCapacityBought, props.stampMatCapBonus, props.stampAllCapBonus, props.starSignExtraCap, props.baseCapacityBonus)
+            this.capacityBreakdown = this.buildSkillCapacityBreakdown(
+                props.allCapBonuses,
+                props.gemsCapacityBought,
+                props.stampMatCapBonus,
+                props.stampAllCapBonus,
+                props.starSignExtraCap,
+                props.baseCapacityBonus,
+            );
+            this.maxCarry = this.capacityBreakdown.value;
         }
     }
 
-
-    private getSkillCapacity = (allCapBonuses: number, gemCarryCap: number, skillCapstamp: number, allCapStamp: number, starSign: number, baseCapacityBonus: number) => {
-        return Math.floor(
-            (this.capacity + baseCapacityBonus) *
-            (1 + (25 * gemCarryCap) / 100) *
-            (1 + skillCapstamp / 100) *
-            (1 + (allCapStamp + starSign) / 100) *
-            allCapBonuses
-        );
+    private buildSkillCapacityBreakdown = (allCapBonuses: number, gemCarryCap: number, skillCapstamp: number, allCapStamp: number, starSign: number, baseCapacityBonus: number): StatBreakdown => {
+        const idPrefix = `capacity.${this.name}`;
+        return createStatBreakdown({
+            id: idPrefix,
+            name: `${this.displayName} Carry Capacity`,
+            format: 'number',
+            pools: [
+                {
+                    id: `${idPrefix}.base`,
+                    label: 'Base Bag Capacity',
+                    kind: 'base',
+                    contributors: [
+                        baseContributor(`${idPrefix}.bagBase`, `${this.displayName} Bag`, this.capacity, { sourceDomain: 'equipment' }),
+                        flatContributor(`${idPrefix}.vaultAndBundles`, 'Upgrade Vault & Bundles', baseCapacityBonus, { sourceDomain: 'upgradeVault' }),
+                    ],
+                },
+                {
+                    id: `${idPrefix}.gems`,
+                    label: 'Gem Shop',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor(`${idPrefix}.gemCap`, 'Carry Capacity Gem Upgrade', 25 * gemCarryCap, { sourceDomain: 'gemShop' }),
+                    ],
+                },
+                {
+                    id: `${idPrefix}.skillStamp`,
+                    label: 'Bag Stamp',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor(`${idPrefix}.stamp`, `${this.displayName} Capacity Stamp`, skillCapstamp, { sourceDomain: 'stamps' }),
+                    ],
+                },
+                {
+                    id: `${idPrefix}.allStampAndSign`,
+                    label: 'All Carry Stamps & Star Signs',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor(`${idPrefix}.allStamp`, 'All Carry Capacity Stamp', allCapStamp, { sourceDomain: 'stamps' }),
+                        percentContributor(`${idPrefix}.starSign`, 'Carry Cap Star Signs', starSign, { sourceDomain: 'starSigns' }),
+                    ],
+                },
+                {
+                    id: `${idPrefix}.allCapBonuses`,
+                    label: 'All Capacity Bonuses',
+                    kind: 'multiply',
+                    contributors: [
+                        multiplierContributor(`${idPrefix}.allCapMulti`, 'All Carry Capacity Multiplier', allCapBonuses, { sourceDomain: 'playerStats' }),
+                    ],
+                },
+                {
+                    id: `${idPrefix}.floor`,
+                    label: 'Floor',
+                    kind: 'floor',
+                    contributors: [],
+                },
+            ],
+        });
     }
 
-    private getMaterialCapacity = (allCapBonuses: number, stampMatCapBonus: number, gemsCapacityBought: number, stampAllCapBonus: number, extraBagsLevel: number, starSignExtraCap: number, baseCapacityBonus: number) => {
-        const stampMatCapMath = (1 + stampMatCapBonus / 100);
-        const gemPurchaseMath = (1 + (25 * gemsCapacityBought) / 100);
-        const additionalCapMath = (1 + (stampAllCapBonus + starSignExtraCap) / 100);
-        const talentBonusMath = (1 + extraBagsLevel / 100);
-        const bCraftCap = (baseCapacityBonus + this.capacity);
-        return Math.floor(Math.min(2.05e9, bCraftCap * stampMatCapMath * gemPurchaseMath * additionalCapMath * talentBonusMath * allCapBonuses));
+    private buildMaterialCapacityBreakdown = (allCapBonuses: number, stampMatCapBonus: number, gemsCapacityBought: number, stampAllCapBonus: number, extraBagsLevel: number, starSignExtraCap: number, baseCapacityBonus: number): StatBreakdown => {
+        const idPrefix = `capacity.${this.name}`;
+        const pools: ContributionPool[] = [
+            {
+                id: `${idPrefix}.base`,
+                label: 'Base Bag Capacity',
+                kind: 'base',
+                contributors: [
+                    flatContributor(`${idPrefix}.vaultAndBundles`, 'Upgrade Vault & Bundles', baseCapacityBonus, { sourceDomain: 'upgradeVault' }),
+                    baseContributor(`${idPrefix}.bagBase`, 'Material Bag', this.capacity, { sourceDomain: 'equipment' }),
+                ],
+            },
+            {
+                id: `${idPrefix}.matStamp`,
+                label: 'Material Stamp',
+                kind: 'addPercent',
+                percentMode: 'factor',
+                contributors: [
+                    percentContributor(`${idPrefix}.stamp`, 'Material Capacity Stamp', stampMatCapBonus, { sourceDomain: 'stamps' }),
+                ],
+            },
+            {
+                id: `${idPrefix}.gems`,
+                label: 'Gem Shop',
+                kind: 'addPercent',
+                percentMode: 'factor',
+                contributors: [
+                    percentContributor(`${idPrefix}.gemCap`, 'Carry Capacity Gem Upgrade', 25 * gemsCapacityBought, { sourceDomain: 'gemShop' }),
+                ],
+            },
+            {
+                id: `${idPrefix}.allStampAndSign`,
+                label: 'All Carry Stamps & Star Signs',
+                kind: 'addPercent',
+                percentMode: 'factor',
+                contributors: [
+                    percentContributor(`${idPrefix}.allStamp`, 'All Carry Capacity Stamp', stampAllCapBonus, { sourceDomain: 'stamps' }),
+                    percentContributor(`${idPrefix}.starSign`, 'Carry Cap Star Signs', starSignExtraCap, { sourceDomain: 'starSigns' }),
+                ],
+            },
+            {
+                id: `${idPrefix}.talent78`,
+                label: 'Extra Bags Talent',
+                kind: 'addPercent',
+                percentMode: 'factor',
+                contributors: [
+                    percentContributor(`${idPrefix}.extraBags`, 'Extra Bags Talent', extraBagsLevel, { sourceDomain: 'talents' }),
+                ],
+            },
+            {
+                id: `${idPrefix}.allCapBonuses`,
+                label: 'All Capacity Bonuses',
+                kind: 'multiply',
+                contributors: [
+                    multiplierContributor(`${idPrefix}.allCapMulti`, 'All Carry Capacity Multiplier', allCapBonuses, { sourceDomain: 'playerStats' }),
+                ],
+            },
+            {
+                id: `${idPrefix}.cap`,
+                label: 'Material Carry Cap',
+                kind: 'clamp',
+                max: 2.05e9,
+                contributors: [],
+            },
+            {
+                id: `${idPrefix}.floor`,
+                label: 'Floor',
+                kind: 'floor',
+                contributors: [],
+            },
+        ];
+
+        return createStatBreakdown({
+            id: idPrefix,
+            name: `${this.displayName} Carry Capacity`,
+            format: 'number',
+            max: 2.05e9,
+            pools,
+        });
     }
 }
 
@@ -511,6 +731,18 @@ export function updateCapacity(data: Map<string, any>) {
         + Number(account.bundles.getOwnership("bon_y") === "owned")
     );
     const baseCapacityBonus = upgradeVault.getBonusForId(11) + bundleCapacityBonus;
+
+    // Reset highest-capacity tracking so repeated updateCapacity calls stay idempotent.
+    capacity.maxCapacityByType = {
+        "bCraft": { maxCapacity: 0, inventorySlots: 0 },
+        "Foods": { maxCapacity: 0, inventorySlots: 0 },
+        "Mining": { maxCapacity: 0, inventorySlots: 0 },
+        "Chopping": { maxCapacity: 0, inventorySlots: 0 },
+        "Fishing": { maxCapacity: 0, inventorySlots: 0 },
+        "Bugs": { maxCapacity: 0, inventorySlots: 0 },
+        "Critters": { maxCapacity: 0, inventorySlots: 0 },
+        "Souls": { maxCapacity: 0, inventorySlots: 0 },
+    };
 
     players.forEach(player => {
         // All Cap Math

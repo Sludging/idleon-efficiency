@@ -1,5 +1,14 @@
 import type { StaticRepositories } from "../repositories";
 import { Domain, RawData } from "../base/domain";
+import {
+ baseContributor,
+ createStatBreakdown,
+ flatContributor,
+ multiplierContributor,
+ percentContributor,
+ type BreakdownContributor,
+ type StatBreakdown,
+} from "../base/statBreakdown";
 import { initResearchGridBonusRepo, ResearchGridBonusBase } from "../data/ResearchGridBonusRepo";
 import { GemStore } from "../gemPurchases";
 import { Item } from "../items";
@@ -64,6 +73,7 @@ export interface ResearchPointBalance {
  spent: number;
  available: number;
  contributors: ResearchContributor[];
+ earnedBreakdown: StatBreakdown;
  milestone: ResearchPointMilestone;
 }
 
@@ -480,6 +490,9 @@ export interface ResearchDiscoveryAllowance {
  minimumRollContributors: ResearchContributor[];
  maximumRollContributors: ResearchContributor[];
  dailyAllocationContributors: ResearchContributor[];
+ dailyAllocationBreakdown: StatBreakdown;
+ minimumRollBreakdown: StatBreakdown;
+ maximumRollBreakdown: StatBreakdown;
 }
 
 export interface ResearchLensOwnership {
@@ -493,6 +506,8 @@ export interface ResearchLensOwnership {
  capacityContributors: ResearchContributor[];
  unplacedLensCount: number;
  contributors: ResearchContributor[];
+ totalBreakdown: StatBreakdown;
+ capacityBreakdown: StatBreakdown;
 }
 
 export interface ResearchProduction {
@@ -502,13 +517,17 @@ export interface ResearchProduction {
  additiveExpPercent: number;
  additiveExpContributors: ResearchContributor[];
  expMultiplierContributors: ResearchContributor[];
+ expMultiplierBreakdown: StatBreakdown;
+ expPerHourBreakdown: StatBreakdown;
  insightAccrualPerHour: number;
  gameDisplayedInsightPerHour: number;
  insightDisplayDiscrepancy: string;
  insightMultiplier: number;
  insightContributors: ResearchContributor[];
+ insightMultiplierBreakdown: StatBreakdown;
  kaleidoscopeBoostPercent: number;
  kaleidoscopeContributors: ResearchContributor[];
+ kaleidoscopeBoostBreakdown: StatBreakdown;
  totalInsightExpBonusPercent: number;
  localInsightExpPerLevelContributor: ResearchContributor;
 }
@@ -522,6 +541,7 @@ export interface ResearchOfflineGains {
  floorPercent: number;
  capPercent: number;
  contributors: ResearchContributor[];
+ breakdown: StatBreakdown;
 }
 
 export interface ResearchShapeOwnership {
@@ -530,6 +550,7 @@ export interface ResearchShapeOwnership {
  cap: number;
  ownedShapes: { index: number; name: string }[];
  contributors: ResearchContributor[];
+ countBreakdown: StatBreakdown;
  rotationUnlocked: boolean;
  rotationRequiredLevel: number;
  rotationStepDegrees: number;
@@ -875,7 +896,81 @@ interface ResearchDisplayInputs {
 const sumContributors = (contributors: ResearchContributor[]): number =>
  contributors.reduce((total, contributor) => total + contributor.value, 0);
 
+const inferResearchSourceDomain = (source: string): string | undefined => {
+ if (source.startsWith("Research Grid:") || source.startsWith("Research level") || source.startsWith("Posty Notes:")) return "research";
+ if (source.startsWith("Farming") || source.startsWith("Crop Scientist:")) return "farming";
+ if (source.startsWith("Cooking")) return "cooking";
+ if (source.startsWith("Dancing Coral:")) return "dancingCoral";
+ if (source.startsWith("Zenith Market:")) return "zenithMarket";
+ if (source.startsWith("Gaming:")) return "gaming";
+ if (source.startsWith("Sailing")) return "sailing";
+ if (source.startsWith("Spelunking")) return "spelunking";
+ if (source.startsWith("Owned card:")) return "cards";
+ if (source.startsWith("Equipment set:")) return "equipmentSets";
+ if (source.startsWith("Crucible:")) return "breeding";
+ if (source.startsWith("Rift Skill Mastery:")) return "rift";
+ if (source.startsWith("Companion")) return "companions";
+ if (source.startsWith("The Hole")) return "hole";
+ if (source.startsWith("Royal Armory:")) return "royalArmory";
+ if (source.startsWith("Gallery:")) return "gallery";
+ if (source.startsWith("Clam Work:")) return "clamworks";
+ if (source.startsWith("Equinox:")) return "equinox";
+ if (source.startsWith("The Button:")) return "button";
+ if (source.startsWith("Arcade:")) return "arcade";
+ if (source.startsWith("Killroy:")) return "killroy";
+ if (source.startsWith("Sushi:")) return "sushi";
+ if (source.startsWith("Jelly Operator:")) return "jellyOperator";
+ if (source.startsWith("Menagerie:")) return "menagerie";
+ if (source.startsWith("Minehead:")) return "minehead";
+ if (source.startsWith("Sneaking Emporium:")) return "sneaking";
+ if (source.startsWith("Event shop:") || source.startsWith("Event Shop:")) return "eventShop";
+ if (source.startsWith("Bundle:")) return "bundles";
+ if (source.startsWith("World 7 merit:")) return "taskBoard";
+ if (source.startsWith("Base")) return "research";
+ return undefined;
+};
 
+const formatResearchNote = (contributor: ResearchContributor): string | undefined => {
+ const reward = contributor.reward;
+ if (!reward?.basis) return undefined;
+ const amount = reward.operation === "multiply"
+  ? `${Number(reward.value.toFixed(2))}x`
+  : reward.operation === "addPercent"
+   ? `+${reward.value}%`
+   : `+${reward.value}`;
+ const baseNote = `${amount} ${reward.basis}`;
+ if (reward.grid?.conditionalBasis) {
+  return `${baseNote} (Lv ${reward.grid.level}, ${reward.grid.conditionalBasis.count} ${reward.grid.conditionalBasis.unit})`;
+ }
+ return baseNote;
+};
+
+const toBreakdownContributor = (
+ prefix: string,
+ contributor: ResearchContributor,
+ index: number,
+): BreakdownContributor => {
+ const id = `${prefix}.${index}`;
+ const sourceDomain = inferResearchSourceDomain(contributor.source);
+ const note = formatResearchNote(contributor);
+ const options = {
+  sourceDomain,
+  cap: contributor.cap,
+  gate: contributor.gate,
+  note,
+  potentialValue: contributor.reward && !contributor.reward.active ? contributor.reward.value : undefined,
+  components: contributor.components?.map((child, childIdx) =>
+   toBreakdownContributor(`${id}.c`, child, childIdx)
+  ),
+ };
+ if (contributor.operation === "multiply") {
+  return multiplierContributor(id, contributor.source, contributor.value, options);
+ }
+ if (contributor.operation === "addPercent") {
+  return percentContributor(id, contributor.source, contributor.value, options);
+ }
+ return flatContributor(id, contributor.source, contributor.value, options);
+};
 
 export class ResearchGrid extends Domain {
  bonuses: ResearchGridBonus[] = [];
@@ -906,6 +1001,13 @@ export class ResearchGrid extends Domain {
  private remainingAttempts: number = 0;
  private failedRollCount: number = 0;
  private allBonusMultiplier: number = 1;
+ allBonusMultiplierBreakdown: StatBreakdown = createStatBreakdown({
+  id: "research.allBonusMultiplier",
+  name: "Research Grid Bonus Multiplier",
+  format: "multiplier",
+  suffix: "x",
+  pools: [{ id: "base", label: "Base", kind: "base", contributors: [baseContributor("base", "Base", 1)] }],
+ });
  private accumulatedFirstThreeUpgradeCostReduction: number = 0;
 
  getRawKeys(): RawData[] {
@@ -1076,13 +1178,34 @@ export class ResearchGrid extends Domain {
   );
   const sushiBonus = sushi.getBonusFromIndex(RESEARCH_GRID_ALL_MULTI_SUSHI);
 
-  this.allBonusMultiplier =
-   1 +
-   (companion55Bonus +
-    divineDesign.getGridBonusAllmultiContribution() +
-    cloudBonus +
-    sushiBonus) /
-   100;
+  const companion55 = companions.find(c => c.id === RESEARCH_GRID_ALL_MULTI_COMPANION);
+  this.allBonusMultiplierBreakdown = createStatBreakdown({
+   id: "research.allBonusMultiplier",
+   name: "Research Grid Bonus Multiplier",
+   format: "multiplier",
+   suffix: "x",
+   pools: [
+    {
+     id: "research.gridAllMulti.base",
+     label: "Base",
+     kind: "base",
+     contributors: [baseContributor("research.gridAllMulti.base1", "Base", 1, { maxed: true })],
+    },
+    {
+     id: "research.gridAllMulti.additive",
+     label: "Additive Bonuses",
+     kind: "addPercent",
+     percentMode: "direct",
+     contributors: [
+      percentContributor("research.gridAllMulti.companion55", `Companion — ${companion55!.name}`, companion55Bonus, { sourceDomain: "companions" }),
+      percentContributor("research.gridAllMulti.divineDesign", "Research Grid — Divine Design (King Doot)", divineDesign.getGridBonusAllmultiContribution(), { sourceDomain: "research" }),
+      percentContributor("research.gridAllMulti.equinox", "Equinox — Research Grid Challenges", cloudBonus, { sourceDomain: "equinox" }),
+      percentContributor("research.gridAllMulti.sushi53", "Sushi Station — Research Grid Bonus", sushiBonus, { sourceDomain: "sushi" }),
+     ],
+    },
+   ],
+  });
+  this.allBonusMultiplier = this.allBonusMultiplierBreakdown.value;
 
   // Derived counters are populated only after all raw Research data has been parsed.
   this.bonuses.forEach((bonus) => {
@@ -1097,46 +1220,196 @@ export class ResearchGrid extends Domain {
   const currentFailedRollBonus = Math.min(this.failedRollCount * smartEyeLevel, failedRollBonusCap);
   this.sources.failedRoll.cap = failedRollBonusCap;
   this.sources.failedRoll.setInput(this.failedRollCount * smartEyeLevel);
+  const dailyAllocationBreakdown = createStatBreakdown({
+   id: "research.discovery.dailyAllocation",
+   name: "Daily Discovery Attempts",
+   format: "number",
+   pools: [{
+    id: "research.dailyAllocation.base",
+    label: "Daily Attempts",
+    kind: "base",
+    contributors: inputs.dailyAllocation.map((c, idx) => toBreakdownContributor("research.dailyAlloc", c, idx)),
+   }],
+  });
+  const minimumRollBreakdown = createStatBreakdown({
+   id: "research.discovery.minimumRoll",
+   name: "Minimum Discovery Roll",
+   format: "number",
+   pools: [
+    {
+     id: "research.minRoll.base",
+     label: "Minimum Roll",
+     kind: "base",
+     contributors: this.sources.minimumRoll.map((c, idx) => toBreakdownContributor("research.minRoll", c, idx)),
+    },
+    { id: "research.minRoll.floor", label: "Floor", kind: "floor", contributors: [] },
+   ],
+  });
+  const maximumRollBreakdown = createStatBreakdown({
+   id: "research.discovery.maximumRoll",
+   name: "Maximum Discovery Roll",
+   format: "number",
+   pools: [
+    {
+     id: "research.maxRoll.base",
+     label: "Maximum Roll",
+     kind: "base",
+     contributors: inputs.maximumRoll.map((c, idx) => toBreakdownContributor("research.maxRoll", c, idx)),
+    },
+    { id: "research.maxRoll.floor", label: "Floor", kind: "floor", contributors: [] },
+   ],
+  });
   this.discoveryAllowance = {
    remainingAttempts: this.remainingAttempts,
-   dailyAllocation: Math.round(sumContributors(inputs.dailyAllocation)),
+   dailyAllocation: Math.round(dailyAllocationBreakdown.value),
    // Apply the failed-roll bonus cap before adding the Skill Mastery bonus.
-   minimumRoll: Math.floor(sumContributors(this.sources.minimumRoll)),
-   maximumRoll: Math.floor(sumContributors(inputs.maximumRoll)),
+   minimumRoll: minimumRollBreakdown.value,
+   maximumRoll: maximumRollBreakdown.value,
    inclusiveRollBounds: true,
    failedRollCount: this.failedRollCount, currentFailedRollBonus, failedRollBonusCap,
    minimumRollContributors: this.sources.minimumRoll,
    maximumRollContributors: inputs.maximumRoll,
    dailyAllocationContributors: inputs.dailyAllocation,
+   dailyAllocationBreakdown,
+   minimumRollBreakdown,
+   maximumRollBreakdown,
   };
   const ownership = inputs.ownership;
   const uncappedTotal = Math.round(sumContributors(ownership));
-  const total = Math.min(RESEARCH_LENS_CAP, uncappedTotal);
+  const lensTotalBreakdown = createStatBreakdown({
+   id: "research.lenses.total",
+   name: "Owned Lenses",
+   format: "number",
+   max: RESEARCH_LENS_CAP,
+   pools: [
+    {
+     id: "research.lenses.base",
+     label: "Owned Lenses",
+     kind: "base",
+     contributors: ownership.map((c, idx) => toBreakdownContributor("research.lenses", c, idx)),
+    },
+    { id: "research.lenses.cap", label: "Cap", kind: "clamp", max: RESEARCH_LENS_CAP, contributors: [] },
+   ],
+  });
+  const total = Math.round(lensTotalBreakdown.value);
   this.lenses = this.savedLenses.slice(0, total);
   const capacityContributors = this.sources.capacity;
-  const capacity = Math.min(4, sumContributors(capacityContributors));
+  const lensCapacityBreakdown = createStatBreakdown({
+   id: "research.lenses.capacity",
+   name: "Lens Capacity per Observation",
+   format: "number",
+   max: 4,
+   pools: [
+    {
+     id: "research.lensCap.base",
+     label: "Lens Capacity",
+     kind: "base",
+     contributors: capacityContributors.map((c, idx) => toBreakdownContributor("research.lensCap", c, idx)),
+    },
+    { id: "research.lensCap.cap", label: "Cap", kind: "clamp", max: 4, contributors: [] },
+   ],
+  });
+  const capacity = lensCapacityBreakdown.value;
   this.lensOwnership = {
    total, uncappedTotal, cap: RESEARCH_LENS_CAP,
    magnifyingGlasses: total - inputs.opticalMonocles - inputs.kaleidoscopes,
    opticalMonocles: inputs.opticalMonocles, kaleidoscopes: inputs.kaleidoscopes,
    capacityPerObservation: capacity, capacityContributors,
    unplacedLensCount: this.lenses.filter(lens => !lens.placed).length, contributors: ownership,
+   totalBreakdown: lensTotalBreakdown,
+   capacityBreakdown: lensCapacityBreakdown,
   };
   const additiveExpPercent = sumContributors(inputs.additiveExp);
-  const expMultiplier = (1 + additiveExpPercent / 100)
-   * inputs.expMultipliers.reduce((product, contributor) => product * contributor.value, 1);
+  const expAdditiveBreakdownContributors = inputs.additiveExp.map((c, idx) => toBreakdownContributor("research.expAdd", c, idx));
+  const expMultiplierBreakdownContributors = inputs.expMultipliers.map((c, idx) => toBreakdownContributor("research.expMulti", c, idx));
+  const expMultiplierBreakdown = createStatBreakdown({
+   id: "research.production.expMultiplier",
+   name: "Research EXP Multiplier",
+   format: "multiplier",
+   suffix: "x",
+   pools: [
+    {
+     id: "research.expMulti.base",
+     label: "Base",
+     kind: "base",
+     contributors: [baseContributor("research.expMulti.base1", "Base", 1, { maxed: true })],
+    },
+    {
+     id: "research.expMulti.additive",
+     label: "Additive Bonuses",
+     kind: "addPercent",
+     percentMode: "factor",
+     contributors: expAdditiveBreakdownContributors,
+    },
+    {
+     id: "research.expMulti.multipliers",
+     label: "Multipliers",
+     kind: "multiply",
+     contributors: expMultiplierBreakdownContributors,
+    },
+   ],
+  });
+  const expMultiplier = expMultiplierBreakdown.value;
+  const insightMultiplierBreakdown = createStatBreakdown({
+   id: "research.production.insightMultiplier",
+   name: "Insight Accrual Multiplier",
+   format: "multiplier",
+   suffix: "x",
+   pools: [
+    {
+     id: "research.insight.base",
+     label: "Base",
+     kind: "base",
+     contributors: [baseContributor("research.insight.base1", "Base", 1, { maxed: true })],
+    },
+    {
+     id: "research.insight.additive",
+     label: "Additive Bonuses",
+     kind: "addPercent",
+     percentMode: "factor",
+     contributors: inputs.insight
+      .filter(c => c.operation === "addPercent")
+      .map((c, idx) => toBreakdownContributor("research.insightAdd", c, idx)),
+    },
+    {
+     id: "research.insight.multipliers",
+     label: "Multipliers",
+     kind: "multiply",
+     contributors: inputs.insight
+      .filter(c => c.operation === "multiply")
+      .map((c, idx) => toBreakdownContributor("research.insightMulti", c, idx)),
+    },
+   ],
+  });
+  const kaleidoscopeBoostBreakdown = createStatBreakdown({
+   id: "research.production.kaleidoscopeBoost",
+   name: "Kaleidoscope Adjacent Boost",
+   format: "percent",
+   suffix: "%",
+   pools: [
+    {
+     id: "research.kaleidoscope.base",
+     label: "Kaleidoscope Boost",
+     kind: "addPercent",
+     percentMode: "raw",
+     contributors: inputs.kaleidoscope.map((c, idx) => toBreakdownContributor("research.kaleidoscope", c, idx)),
+    },
+   ],
+  });
   this.production = {
    expPerHour: 0, expBeforeSharedMultiplierPerHour: 0, expMultiplier, additiveExpPercent,
    additiveExpContributors: inputs.additiveExp,
    expMultiplierContributors: inputs.expMultipliers,
+   expMultiplierBreakdown,
+   expPerHourBreakdown: expMultiplierBreakdown,
    insightAccrualPerHour: 0, gameDisplayedInsightPerHour: 0,
    insightDisplayDiscrepancy: "The game displays Insight per hour multiplied by Research EXP bonuses. Actual Insight accrual does not use that multiplier.",
-   insightMultiplier: (1 + sumContributors(inputs.insight.filter(contributor => contributor.operation === "addPercent")) / 100)
-    * inputs.insight.filter(contributor => contributor.operation === "multiply")
-     .reduce((product, contributor) => product * contributor.value, 1),
+   insightMultiplier: insightMultiplierBreakdown.value,
    insightContributors: inputs.insight,
-   kaleidoscopeBoostPercent: sumContributors(inputs.kaleidoscope),
+   insightMultiplierBreakdown,
+   kaleidoscopeBoostPercent: kaleidoscopeBoostBreakdown.value,
    kaleidoscopeContributors: inputs.kaleidoscope,
+   kaleidoscopeBoostBreakdown,
    totalInsightExpBonusPercent: this.getBonusForId(94, 2),
    localInsightExpPerLevelContributor: inputs.localInsight,
   };
@@ -1148,22 +1421,87 @@ export class ResearchGrid extends Domain {
    this.production.insightAccrualPerHour += observation.insightAccrualPerHour;
    this.production.gameDisplayedInsightPerHour += observation.gameDisplayedInsightPerHour;
   });
-  this.production.expPerHour = this.production.expBeforeSharedMultiplierPerHour * this.production.expMultiplier;
+  this.production.expPerHourBreakdown = createStatBreakdown({
+   id: "research.production.expPerHour",
+   name: "Research EXP Rate",
+   format: "ratePerHour",
+   suffix: " / hr",
+   pools: [
+    {
+     id: "research.expRate.base",
+     label: "Base Observation Rate",
+     kind: "base",
+     contributors: [
+      baseContributor("research.expRate.obsBase", "Observations — Base EXP / hr", this.production.expBeforeSharedMultiplierPerHour, { sourceDomain: "research" }),
+     ],
+    },
+    {
+     id: "research.expRate.sharedMulti",
+     label: "Research EXP Multiplier",
+     kind: "multiply",
+     subPools: expMultiplierBreakdown.pools,
+     contributors: [],
+    },
+   ],
+  });
+  this.production.expPerHour = this.production.expPerHourBreakdown.value;
   const offlineBonusPercent = sumContributors(inputs.offline);
   const unclampedPercent = 1 + offlineBonusPercent;
-  const fraction = Math.max(0.01, Math.min(1, 0.01 + offlineBonusPercent / 100));
+  const offlineBreakdown = createStatBreakdown({
+   id: "research.offlineGains",
+   name: "Research Offline Gains",
+   format: "percent",
+   suffix: "%",
+   max: 100,
+   pools: [
+    {
+     id: "research.offline.base",
+     label: "Base",
+     kind: "base",
+     contributors: [baseContributor("research.offline.base1", "Base Offline Rate", 1, { sourceDomain: "research", maxed: true })],
+    },
+    {
+     id: "research.offline.additive",
+     label: "Additive Bonuses",
+     kind: "addPercent",
+     percentMode: "raw",
+     contributors: inputs.offline.map((c, idx) => toBreakdownContributor("research.offline", c, idx)),
+    },
+    { id: "research.offline.clamp", label: "Limits", kind: "clamp", min: 1, max: 100, contributors: [] },
+   ],
+  });
+  const offlinePercent = offlineBreakdown.value;
+  const fraction = offlinePercent / 100;
   this.offlineGains = {
-   onlinePercent: 100, percent: 100 * fraction, fraction, unclampedPercent,
+   onlinePercent: 100, percent: offlinePercent, fraction, unclampedPercent,
    baselinePercent: 1, floorPercent: 1, capPercent: 100,
    contributors: inputs.offline,
+   breakdown: offlineBreakdown,
   };
   const shapeContributors = inputs.shapeOwnership;
   const uncappedCount = Math.round(sumContributors(shapeContributors));
-  const count = Math.min(RESEARCH_SHAPE_CAP, uncappedCount);
+  const shapeCountBreakdown = createStatBreakdown({
+   id: "research.shapes.count",
+   name: "Owned Research Shapes",
+   format: "number",
+   max: RESEARCH_SHAPE_CAP,
+   pools: [
+    {
+     id: "research.shapes.base",
+     label: "Owned Shapes",
+     kind: "base",
+     contributors: shapeContributors.map((c, idx) => toBreakdownContributor("research.shapes", c, idx)),
+    },
+    { id: "research.shapes.cap", label: "Cap", kind: "clamp", max: RESEARCH_SHAPE_CAP, contributors: [] },
+   ],
+  });
+  const count = Math.round(shapeCountBreakdown.value);
   this.shapeOwnership = {
    count, uncappedCount, cap: RESEARCH_SHAPE_CAP,
    ownedShapes: this.shapes.slice(0, count).map(shape => ({ index: shape.index, name: shape.data.name })),
-   contributors: shapeContributors, rotationUnlocked: level >= this.metadata.shapeRotationResearchLevel,
+   contributors: shapeContributors,
+   countBreakdown: shapeCountBreakdown,
+   rotationUnlocked: level >= this.metadata.shapeRotationResearchLevel,
    rotationRequiredLevel: this.metadata.shapeRotationResearchLevel, rotationStepDegrees: this.metadata.shapeRotationStepDegrees,
   };
   const level60Reached = level >= this.postyNotes.find(note => note.index === 5)!.data.requiredResearchLevel;
@@ -1181,7 +1519,21 @@ export class ResearchGrid extends Domain {
 
  prepareGridDisplay(contributors: ResearchContributor[], linkedInputs: ResearchLinkedInputs): void {
   this.sources.pointMilestone.setInput(this.pointMilestone.cumulativeMilestonePoints);
-  const earned = Math.floor(sumContributors(contributors));
+  const earnedBreakdown = createStatBreakdown({
+   id: "research.points.earned",
+   name: "Earned Research Grid Points",
+   format: "number",
+   pools: [
+    {
+     id: "research.points.base",
+     label: "Earned Points",
+     kind: "base",
+     contributors: contributors.map((c, idx) => toBreakdownContributor("research.points", c, idx)),
+    },
+    { id: "research.points.floor", label: "Floor", kind: "floor", contributors: [] },
+   ],
+  });
+  const earned = earnedBreakdown.value;
   // Every purchased rank costs one Point. The game rounds each running addition.
   let spent = 0;
   for (const purchasedLevel of this.purchasedLevels) {
@@ -1189,7 +1541,7 @@ export class ResearchGrid extends Domain {
   }
   spent = Math.round(spent);
   this.points = {
-   earned, spent, available: Math.round(earned - spent), contributors, milestone: this.pointMilestone,
+   earned, spent, available: Math.round(earned - spent), contributors, earnedBreakdown, milestone: this.pointMilestone,
   };
   this.upgrades.forEach(upgrade => {
    upgrade.affordable = this.points.available > 0;

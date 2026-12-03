@@ -17,6 +17,7 @@ import {
     SquirrelImport,
 } from '../../../data/domain/world-5/gaming/imports';
 import { commaNotation, nFormatter } from '../../../data/utility';
+import BreakdownDisplay from '../../base/BreakdownDisplay';
 import IconImage from '../../base/IconImage';
 import ShadowBox from '../../base/ShadowBox';
 import TextAndLabel, { ComponentAndLabel } from '../../base/TextAndLabel';
@@ -266,7 +267,19 @@ function ImportProgress({ importItem, gaming }: { importItem: Import; gaming: Ga
                     <ComponentAndLabel label="Crowns found" component={<Box direction="row" gap="xsmall" align="center"><IconImage data={importItem.getCrownImageData()} /><Text size="small">{importItem.crownCount} / 100</Text></Box>} />
                     <TextAndLabel label="Crowns remaining" text={commaNotation(importItem.remainingCrowns)} textSize="small" />
                     <ComponentAndLabel label="King Tokens" component={<ResourceDisplay cost={importItem.tokens} resourceImageData={importItem.getCurrencyImageData()} resourceImageScale={1} textSize="small" />} />
-                    <TextAndLabel label="King Tokens per hour" text={nFormatter(importItem.tokensPerHour)} textSize="small" />
+                    <ComponentAndLabel
+                        label="King Tokens per hour"
+                        component={
+                            <BreakdownDisplay
+                                breakdown={importItem.tokensPerHourBreakdown}
+                                trigger={
+                                    <Text size="small" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px' }}>
+                                        {nFormatter(importItem.tokensPerHour)}
+                                    </Text>
+                                }
+                            />
+                        }
+                    />
                 </Box>
                 <ImportShop name="King Token Shop" upgrades={importItem.shop} />
                 <details>

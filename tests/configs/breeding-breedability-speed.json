@@ -1,0 +1,36 @@
+{
+  "description": "Compare Breeding breedability speed multiplier and its direct parameter inputs.",
+  "target": "Breeding Breedability Speed",
+  "extractions": [
+    {
+      "label": "breedability_speed",
+      "expression": "idleon.callFunction(\"Breeding\", \"BreedabilitySpdMulti\", \"0\", 0, 0)",
+      "description": "Total Breeding breedability speed multiplier"
+    },
+    {
+      "label": "breedability_upgrade_3",
+      "expression": "idleon.callFunction(\"Breeding\", \"PetUpgBONUS\", \"0\", 3, 0)",
+      "description": "Breeding upgrade 3 (Breeding) bonus"
+    },
+    {
+      "label": "breedability_meal_breed",
+      "expression": "idleon.callFunction(\"MealBonus\", \"Breed\")",
+      "description": "Cooking Eggplant meal breedability speed bonus"
+    },
+    {
+      "label": "breedability_crop_scientist_5",
+      "expression": "idleon.callFunction(\"FarmingStuffs\", \"CropSCbonus\", 5, 0)",
+      "description": "Farming Crop Scientist breeding speed bonus"
+    },
+    {
+      "label": "breedability_hole_lamp_0_1",
+      "expression": "idleon.callFunction(\"Holes\", \"LampBonuses\", 0, 1)",
+      "description": "Hole Lamp breeding speed wish bonus"
+    },
+    {
+      "label": "breedability_arcade_49",
+      "expression": "idleon.callFunction(\"ArcadeBonus\", 49)",
+      "description": "Arcade Shop breedability rate bonus"
+    }
+  ]
+}

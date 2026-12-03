@@ -1,4 +1,12 @@
 import { Domain, RawData } from "../base/domain";
+import {
+    baseContributor,
+    createStatBreakdown,
+    flatContributor,
+    multiplierContributor,
+    type ContributionPool,
+    type StatBreakdown,
+} from "../base/statBreakdown";
 import { ImageData } from "../imageData";
 import { Companion, getCompanionActiveBonus } from "../companions";
 import { initPoppyUpgradeRepo, PoppyUpgradeBase } from "../data/PoppyUpgradeRepo";
@@ -185,28 +193,103 @@ export class Poppy extends Domain {
         return reduction * (1 / Math.max(1, this.getFisherooBonus(2))) * menagerieCostReduction * upgrade.data.x0 * Math.pow(upgrade.data.x1, upgrade.level);
     }
 
-    getFishPerCatch(): number {
-
+    getFishPerCatchBreakdown(): StatBreakdown {
         const fishLevel = this.getUpgradeLevel(7);
-        let shinyMultiplier = 1;
-        for (let index = 0; index < this.shinyFishes.length; index += 1) {
-            shinyMultiplier *= 1 + PoppyShinyFishMultipliers[index] * Math.log(Math.max(1, this.shinyFishes[index])) / 100;
-        }
+        const MULTI = { id: "multipliers", label: "Multipliers" } as const;
+        const baseCatchSubPools: ContributionPool[] = [
+            {
+                id: "poppy.baseCatch",
+                label: "Base Fish per Catch",
+                kind: "base",
+                contributors: [
+                    flatContributor("poppy.upg0", `Poppy Upgrade — ${this.upgrades[0].data.name}`, 10 * this.getUpgradeLevel(0), { sourceDomain: "poppy" }),
+                    flatContributor("poppy.tarpit0", `Tar Pit — ${this.tarpitUpgrades[0].data.name}`, 100 * this.getTarpitUpgradeLevel(0), { sourceDomain: "poppy" }),
+                    flatContributor("poppy.tarpit7", `Tar Pit — ${this.tarpitUpgrades[7].data.name}`, 1000 * this.getTarpitUpgradeLevel(7), { sourceDomain: "poppy" }),
+                    flatContributor("poppy.upg5", `Poppy Upgrade — ${this.upgrades[5].data.name}`, 50 * this.getUpgradeLevel(5), { sourceDomain: "poppy" }),
+                    flatContributor("poppy.upg10", `Poppy Upgrade — ${this.upgrades[10].data.name}`, 200 * this.getUpgradeLevel(10), { sourceDomain: "poppy" }),
+                ],
+            },
+        ];
+        const shinySubPools: ContributionPool[] = [
+            {
+                id: "poppy.shinyBase",
+                label: "Base",
+                kind: "base",
+                contributors: [baseContributor("poppy.shinyBase1", "Base", 1)],
+            },
+            {
+                id: "poppy.shinyMulti",
+                label: "Shiny Fish Multipliers",
+                displayGroup: MULTI,
+                kind: "multiply",
+                contributors: this.shinyFishes.map((count, index) =>
+                    multiplierContributor(
+                        `poppy.shiny.${index}`,
+                        `Shiny Fish Tier ${index + 1}`,
+                        1 + PoppyShinyFishMultipliers[index] * Math.log(Math.max(1, count)) / 100,
+                        { sourceDomain: "poppy", note: `${count} caught` },
+                    )
+                ),
+            },
+        ];
+        return createStatBreakdown({
+            id: "poppy.fishPerCatch",
+            name: "Poppy Fish per Catch",
+            format: "number",
+            pools: [
+                {
+                    id: "poppy.fishLvlBase",
+                    label: "Multipliers",
+                    displayGroup: MULTI,
+                    kind: "base",
+                    contributors: [baseContributor("poppy.upg7Base", `Poppy Upgrade — ${this.upgrades[7].data.name}`, 1 + Math.min(5, fishLevel), { sourceDomain: "poppy" })],
+                },
+                {
+                    id: "poppy.earlyMulti",
+                    label: "Multipliers",
+                    displayGroup: MULTI,
+                    kind: "multiply",
+                    contributors: [
+                        multiplierContributor("poppy.upg7Mega5", "Megafish #6 — Extra Fish Multiplier", Math.max(1, 1 + 0.5 * (fishLevel - 5) * this.getMegafishQuantity(5)), { sourceDomain: "poppy" }),
+                        multiplierContributor("poppy.fisheroo0", "Fisheroo Reset — Fish Multi", this.getFisherooBonus(0), { sourceDomain: "poppy" }),
+                        multiplierContributor("poppy.vault45", "Upgrade Vault — Fish Rate", 1 + this.vaultUpgrade45 / 100, { sourceDomain: "upgradeVault" }),
+                        multiplierContributor("poppy.crucible7", "Breeding Crucible — Fish Rate", 1 + 3 * this.petArenaCrucBonus7, { sourceDomain: "breeding" }),
+                        multiplierContributor("poppy.gambit8", "Hole Gambit — Clicker Rate", 1 + this.gambitBonus8 / 100, { sourceDomain: "hole" }),
+                        multiplierContributor("poppy.jelly20", "Jelly Operator — Stud Pendant", 1 + this.jellyBonus20 / 100, { sourceDomain: "jellyOperator" }),
+                        multiplierContributor("poppy.fountain", "Hole Fountain — Fish Rate", 1 + this.fountainWater1Upgrade18 / 100, { sourceDomain: "hole" }),
+                        multiplierContributor("poppy.meritocraty12", "Meritocracy — Clicker Rate", 1 + this.meritoBonus12 / 100, { sourceDomain: "meritocraty" }),
+                        multiplierContributor("poppy.eventShop52", "Event Shop — Poppy Fish Rate", 1 + 4 * this.eventShopBonus52, { sourceDomain: "eventShop" }),
+                    ],
+                },
+                {
+                    id: "poppy.baseSumFactor",
+                    label: "Base Fish per Catch",
+                    kind: "multiply",
+                    subPools: baseCatchSubPools,
+                    contributors: [],
+                },
+                {
+                    id: "poppy.shinyGroup",
+                    label: "Shiny Fish",
+                    kind: "multiply",
+                    subPools: shinySubPools,
+                    contributors: [],
+                },
+                {
+                    id: "poppy.tarpit2Multi",
+                    label: "Tar Pit Multiplier",
+                    displayGroup: MULTI,
+                    kind: "multiply",
+                    contributors: [
+                        multiplierContributor("poppy.tarpit2", `Tar Pit — ${this.tarpitUpgrades[2].data.name}`, 1 + 8 * this.getTarpitUpgradeLevel(2) / 100, { sourceDomain: "poppy" }),
+                    ],
+                },
+            ],
+        });
+    }
 
-        return (1 + Math.min(5, fishLevel))
-            * Math.max(1, 1 + 0.5 * (fishLevel - 5) * this.getMegafishQuantity(5))
-            * this.getFisherooBonus(0)
-            * (1 + this.vaultUpgrade45 / 100)
-            * (1 + 3 * this.petArenaCrucBonus7)
-            * (1 + this.gambitBonus8 / 100)
-            * (1 + this.jellyBonus20 / 100)
-            * (1 + this.fountainWater1Upgrade18 / 100)
-            * (1 + this.meritoBonus12 / 100)
-            * (1 + 4 * this.eventShopBonus52)
-            * (10 * this.getUpgradeLevel(0) + 100 * this.getTarpitUpgradeLevel(0) + 1000 * this.getTarpitUpgradeLevel(7)
-                + 50 * this.getUpgradeLevel(5) + 200 * this.getUpgradeLevel(10))
-            * shinyMultiplier
-            * (1 + 8 * this.getTarpitUpgradeLevel(2) / 100);
+    getFishPerCatch(): number {
+        return this.getFishPerCatchBreakdown().value;
     }
 
     getNextGlobalBonusUpgrade(): {

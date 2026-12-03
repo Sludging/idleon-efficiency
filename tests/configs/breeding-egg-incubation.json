@@ -1,0 +1,31 @@
+{
+  "description": "Compare Breeding egg incubation duration and its direct parameter inputs.",
+  "target": "Breeding Egg Incubation Time",
+  "extractions": [
+    {
+      "label": "total_time_for_egg",
+      "expression": "idleon.callFunction(\"Breeding\", \"TotalTimeForEgg\", \"0\", 0, 0)",
+      "description": "Seconds required to incubate one Breeding egg"
+    },
+    {
+      "label": "egg_lab_jewel_11",
+      "expression": "idleon.callFunction(\"MainframeBonus\", 111)",
+      "description": "Lab jewel egg incubation speed bonus"
+    },
+    {
+      "label": "egg_meal_time_egg",
+      "expression": "idleon.callFunction(\"MealBonus\", \"TimeEgg\")",
+      "description": "Cooking meal egg incubation speed bonus"
+    },
+    {
+      "label": "egg_bubble_egg_inc",
+      "expression": "Number(idleon.getDNSM(\"AlchBubbles\").h.EggInc || 0)",
+      "description": "Alchemy Egg Ink bubble bonus"
+    },
+    {
+      "label": "egg_voting_16",
+      "expression": "idleon.callFunction(\"Summoning\", \"VotingBonusz\", 16, 0)",
+      "description": "Weekly Ballot egg incubation bonus"
+    }
+  ]
+}

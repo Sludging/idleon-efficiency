@@ -8,6 +8,7 @@ import ShadowBox from '../../../components/base/ShadowBox'
 import DataRow from '../../../components/base/DataRow'
 import IconImage from '../../../components/base/IconImage'
 import TipDisplay from '../../../components/base/TipDisplay'
+import BreakdownDisplay from '../../../components/base/BreakdownDisplay'
 import { Item } from '../../../data/domain/items'
 import TextAndLabel, { ComponentAndLabel } from '../../../components/base/TextAndLabel'
 import { useAppDataStore } from '../../../lib/providers/appDataStoreProvider'
@@ -26,23 +27,6 @@ function Metric({ label, value, tooltip }: { label: string, value: string, toolt
         <ShadowBox background="dark-1" pad="small">
             <TextAndLabel label={label} text={value} textSize="small" labelSize="xsmall" tooltip={tooltip} />
         </ShadowBox>
-    )
-}
-
-function DailyGainBreakdown({ reef }: { reef: CoralReef }) {
-    const breakdown = reef.dailyCoralGainBreakdown
-    if (!breakdown) return undefined
-
-    return (
-        <Box gap="xsmall">
-            <Text size="xsmall">Base: {formatNumber(breakdown.base)} Coral per day</Text>
-            {breakdown.multipliers.map((bonus, index) => (
-                <Text key={`multiplier-${index}`} size="xsmall">{bonus.label}: ×{formatNumber(bonus.factor)}</Text>
-            ))}
-            {breakdown.additiveBonuses.map((bonus, index) => (
-                <Text key={`additive-${index}`} size="xsmall">{bonus.label}: +{formatNumber(bonus.percent)}%</Text>
-            ))}
-        </Box>
     )
 }
 
@@ -84,7 +68,22 @@ function CoralContent() {
                             }
                         />
                     </ShadowBox>
-                    <Metric label="Daily Reef Coral" value={`${formatNumber(reef.dailyCoralGains)} / day`} tooltip={reef.dailyCoralGainBreakdown ? <DailyGainBreakdown reef={reef} /> : undefined} />
+                    <ShadowBox background="dark-1" pad="small">
+                        <ComponentAndLabel
+                            label="Daily Reef Coral"
+                            labelSize="xsmall"
+                            component={
+                                <BreakdownDisplay
+                                    breakdown={reef.dailyCoralGainBreakdown}
+                                    trigger={
+                                        <Text size="small" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px' }}>
+                                            {`${formatNumber(reef.dailyCoralGains)} / day`}
+                                        </Text>
+                                    }
+                                />
+                            }
+                        />
+                    </ShadowBox>
                     <Metric label="Reef upgrades unlocked" value={`${unlockedCount} / ${reefUpgrades.length}`} />
                     <Metric label="Dancing Coral purchased" value={`${purchasedCount} / ${dancingBonuses.length}`} />
                 </Grid>

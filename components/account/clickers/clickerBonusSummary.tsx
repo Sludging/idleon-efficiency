@@ -1,10 +1,11 @@
 'use client';
 
 import { Box, Grid, Heading, Text } from 'grommet';
-import { useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import ShadowBox from '../../base/ShadowBox';
+import BreakdownDisplay from '../../base/BreakdownDisplay';
 import IconImage from '../../base/IconImage';
+import type { StatBreakdown } from '../../../data/domain/base/statBreakdown';
 import { ImageData } from '../../../data/domain/imageData';
 import { commaNotation, notateNumber } from '../../../data/utility';
 import { Orion } from '../../../data/domain/world-1/orion';
@@ -127,20 +128,32 @@ function getNextBonusUpgrade(theData: Map<string, any>, clicker: ClickerKind): C
 }
 
 
+function getRateBreakdown(theData: Map<string, any>, clicker: ClickerKind): StatBreakdown {
+    if (clicker === 'owl') {
+        return (theData.get('orion') as Orion).getFeatherRateBreakdown();
+    }
+    if (clicker === 'kangaroo') {
+        return (theData.get('poppy') as Poppy).getFishPerCatchBreakdown();
+    }
+    return (theData.get('bubba') as Bubba).getMeatSliceRateBreakdown();
+}
+
 export default function ClickerBonusSummary({ clicker, title }: { clicker: ClickerKind; title: string }) {
     const hydrated = useHydrated();
-    const { theData, lastUpdated } = useAppDataStore(useShallow(state => ({
+    const { theData } = useAppDataStore(useShallow(state => ({
         lastUpdated: state.lastUpdated,
         theData: state.data.getData(),
     })));
 
-    const bonuses = useMemo(() => getBonusRows(theData, clicker), [theData, clicker, lastUpdated]);
-    const nextUpgrade = useMemo(() => getNextBonusUpgrade(theData, clicker), [theData, clicker, lastUpdated]);
+    const bonuses = getBonusRows(theData, clicker);
+    const nextUpgrade = getNextBonusUpgrade(theData, clicker);
     const nextBonus = bonuses?.find(bonus => bonus.index === nextUpgrade?.bonusIndex);
 
     if (!hydrated || !bonuses || !nextUpgrade || !nextBonus) {
         return <Box><Text>Loading...</Text></Box>;
     }
+
+    const rateBreakdown = getRateBreakdown(theData, clicker);
 
 
     const activeCount = bonuses.filter(bonus => bonus.value > 0).length;
@@ -159,6 +172,11 @@ export default function ClickerBonusSummary({ clicker, title }: { clicker: Click
                             <IconImage data={nextUpgrade.currencyImage} scale={1 / 3} />
                             <Text size="small">{notateNumber(nextUpgrade.resourceBalance, 'Small')}</Text>
                         </Box>
+                        {rateBreakdown && (
+                            <Box margin={{ top: 'xxsmall' }}>
+                                <BreakdownDisplay breakdown={rateBreakdown} textSize="xsmall" labelSize="xsmall" />
+                            </Box>
+                        )}
                     </ShadowBox>
                     <ShadowBox background="dark-1" pad="small" gap="xxsmall">
                         <Text size="xsmall">Next upgrade</Text>

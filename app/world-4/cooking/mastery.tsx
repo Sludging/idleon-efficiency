@@ -1,12 +1,11 @@
 "use client";
 
 import { Box, Grid, Text } from "grommet";
+import BreakdownDisplay from "../../../components/base/BreakdownDisplay";
 import IconImage from "../../../components/base/IconImage";
-import TipDisplay from "../../../components/base/TipDisplay";
 import type {
     Cooking as CookingDomain,
     CookingMastery,
-    CookingMasteryExperienceBreakdown,
     CookingMasteryPointPool,
     CookingMasteryUpgrade,
 } from "../../../data/domain/world-4/cooking";
@@ -14,71 +13,24 @@ import { commaNotation, notateNumber, toTime } from "../../../data/utility";
 
 const amount = (value: number) => notateNumber(value, "Smaller");
 const signedPercent = (value: number) => `${value >= 0 ? "+" : ""}${amount(value)}%`;
-const sourceNames: Record<
-    CookingMasteryExperienceBreakdown["factors"][number]["source"]
-    | CookingMasteryExperienceBreakdown["additiveBonuses"][number]["source"],
-    string
-> = {
-    salty: "Cooking Mastery: Salty",
-    spicy: "Cooking Mastery: Spicy",
-    sweet: "Cooking Mastery: Sweet",
-    menagerie: "Menagerie: Cooking Mastery EXP",
-    sour: "Cooking Mastery: Sour",
-    research: "Research: Masterius Cookerius",
-    superbit: "Gaming Superbit: Cooking Master",
-    savory: "Cooking Mastery: Savory",
-    companion: "Companion: Rift Spooker",
-    fountain: "The Hole Fountain: Cook Maxxing",
-    vial: "Alchemy vial: Canteen Read",
-    arcade: "Arcade: Cooking Mastery EXP",
-    saltLick: "Salt Lick: Cooking Mastery EXP",
-};
-
-function MasteryExperienceSources({ mastery }: { mastery: CookingMastery }) {
-    const breakdown = mastery.experienceBreakdown;
-
-    return <Box gap="small" style={{ maxHeight: "40vh", overflowY: "auto", overflowWrap: "anywhere" }}>
-        <Box gap="xxsmall">
-            <Text size="xsmall" weight="bold">Base</Text>
-            <Text size="xsmall">{amount(breakdown.base)} EXP / hour</Text>
-        </Box>
-        <Grid columns={["minmax(0, 1fr)", "minmax(0, 1fr)"]} gap="medium">
-            <Box gap="xsmall">
-                <Text size="xsmall" weight="bold">Multipliers</Text>
-                <Box gap="xxsmall">
-                    {breakdown.factors.map(factor => <Text key={factor.source} size="xsmall" style={{ opacity: factor.active ? 1 : 0.6 }}>
-                        {sourceNames[factor.source]}: ×{amount(factor.multiplier)}
-                    </Text>)}
-                </Box>
-            </Box>
-            <Box gap="xsmall">
-                <Text size="xsmall" weight="bold">Additive bonuses</Text>
-                <Box gap="xxsmall">
-                    {breakdown.additiveBonuses.map(bonus => <Text key={bonus.source} size="xsmall" style={{ opacity: bonus.active ? 1 : 0.6 }}>
-                        {sourceNames[bonus.source]}: {signedPercent(bonus.percent)}
-                    </Text>)}
-                    <Text size="xsmall">Combined: {signedPercent(breakdown.additivePercent)} (×{amount(breakdown.additiveMultiplier)})</Text>
-                </Box>
-            </Box>
-        </Grid>
-    </Box>;
-}
 
 function MasteryExperienceValue({ mastery }: { mastery: CookingMastery }) {
     if (!mastery.unlocked) {
         return <Text size="large" weight="normal">Locked</Text>;
     }
 
-    return <TipDisplay heading="Cooking Mastery EXP" body={<MasteryExperienceSources mastery={mastery} />} maxWidth="620px" size="small">
-        <Text
-            tabIndex={0}
-            size="large"
-            weight="normal"
-            style={{ textDecoration: "underline dotted", textUnderlineOffset: "4px", cursor: "help" }}
-        >
-            {amount(mastery.getExperienceRate())} / hour
-        </Text>
-    </TipDisplay>;
+    return <BreakdownDisplay
+        breakdown={mastery.experienceStatBreakdown}
+        trigger={
+            <Text
+                size="large"
+                weight="normal"
+                style={{ textDecoration: "underline dotted", textUnderlineOffset: "4px" }}
+            >
+                {amount(mastery.getExperienceRate())} / hour
+            </Text>
+        }
+    />;
 }
 
 function MasteryPointValue({ mastery, kind, pool }: {

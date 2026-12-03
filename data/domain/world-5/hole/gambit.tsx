@@ -7,6 +7,7 @@ import { Skilling } from "../../skilling";
 import { SkillsIndex } from "../../SkillsIndex";
 import { Summoning } from "../../world-6/summoning";
 import { AtomCollider } from "../../world-3/construction/atomCollider";
+import { baseContributor, createStatBreakdown, type StatBreakdown } from "../../base/statBreakdown";
 
 export enum GambitChallengeIndex {
     King = 0,
@@ -156,6 +157,13 @@ export class Gambit {
     challenges: GambitChallenge[] = [];
     bonuses: GambitBonus[] = [];
     gambitPointsMulti: number = 1;
+    gambitPointsMultiBreakdown: StatBreakdown = createStatBreakdown({
+        id: "hole.gambit.pointsMultiplier",
+        name: "Gambit Points Multiplier",
+        format: "multiplier",
+        suffix: "x",
+        pools: [{ id: "base", label: "Base", kind: "base", contributors: [baseContributor("base", "Base", 1)] }],
+    });
 
     constructor() {
         this.challenges = GambitChallenges.getChallenges();
@@ -172,8 +180,9 @@ export class Gambit {
         });
     }
 
-    prepare(pointsMultiplier: number): void {
-        this.gambitPointsMulti = pointsMultiplier;
+    prepare(breakdown: StatBreakdown): void {
+        this.gambitPointsMultiBreakdown = breakdown;
+        this.gambitPointsMulti = breakdown.value;
         this.updateUnlockedBonuses();
     }
 

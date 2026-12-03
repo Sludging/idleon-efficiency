@@ -1,4 +1,12 @@
 import { Domain, RawData } from "../base/domain";
+import {
+    baseContributor,
+    createStatBreakdown,
+    flatContributor,
+    multiplierContributor,
+    type ContributionPool,
+    type StatBreakdown,
+} from "../base/statBreakdown";
 import { ImageData } from "../imageData";
 import { Companion, getCompanionActiveBonus } from "../companions";
 import { initOrionUpgradeRepo, OrionUpgradeBase } from "../data/OrionUpgradeRepo";
@@ -57,7 +65,7 @@ export class Orion extends Domain {
     // Feather rate boost
     vaultUpgrade21: number = 0;
     meritoBonus12: number = 0;
-    gambitBonus8: number | null = 0;
+    gambitBonus8: number = 0;
     fountainWater0Upgrade18 = 0;
     petArenaCrucBonus1 = 0;
     menagerieCostReduction: number = 1;
@@ -90,19 +98,84 @@ export class Orion extends Domain {
         });
     }
 
-    // This rate is per second
-    getFeatherRate(): number | null {
+    getFeatherRateBreakdown(): StatBreakdown {
         const baseRate = this.getUpgradeLevel(0) + 5 * this.getUpgradeLevel(5)
             + 2 * this.getMegafeatherQuantity(4) * this.getUpgradeLevel(3)
             + 4 * this.getMegafeatherQuantity(4) * this.getUpgradeLevel(7);
-        if (baseRate === 0) return 0;
-        if (this.gambitBonus8 === null) return null;
-        return (1 + 9 * this.getMegafeatherQuantity(0))
-            * (1 + this.fountainWater0Upgrade18 / 100) * (1 + 4 * this.petArenaCrucBonus1)
-            * (1 + this.vaultUpgrade21 / 100) * (1 + this.meritoBonus12 / 100) * (1 + this.gambitBonus8 / 100)
-            * baseRate
-            * (1 + 5 * this.getUpgradeLevel(2) / 100) * Math.pow(3 + 2 * this.getMegafeatherQuantity(6), this.getUpgradeLevel(4))
-            * (1 + this.ownedShinyFeather * this.getUpgradeLevel(6) / 100);
+        if (baseRate === 0) {
+            return createStatBreakdown({
+                id: "orion.featherRate",
+                name: "Orion Feather Rate",
+                format: "number",
+                suffix: " / sec",
+                pools: [{ id: "orion.base", label: "Base", kind: "base", contributors: [baseContributor("orion.base0", "No Feather Upgrades", 0, { sourceDomain: "orion" })] }],
+            });
+        }
+        const MULTI = { id: "multipliers", label: "Multipliers" } as const;
+        const baseSubPools: ContributionPool[] = [
+            {
+                id: "orion.baseRate",
+                label: "Base Feather Rate",
+                kind: "base",
+                contributors: [
+                    flatContributor("orion.upg0", `Orion Upgrade — ${this.upgrades[0].data.name}`, this.getUpgradeLevel(0), { sourceDomain: "orion" }),
+                    flatContributor("orion.upg5", `Orion Upgrade — ${this.upgrades[5].data.name}`, 5 * this.getUpgradeLevel(5), { sourceDomain: "orion" }),
+                    flatContributor("orion.upg3Mega4", `Orion Upgrade — ${this.upgrades[3].data.name} (Megafeather 5)`, 2 * this.getMegafeatherQuantity(4) * this.getUpgradeLevel(3), { sourceDomain: "orion" }),
+                    flatContributor("orion.upg7Mega4", `Orion Upgrade — ${this.upgrades[7].data.name} (Megafeather 5)`, 4 * this.getMegafeatherQuantity(4) * this.getUpgradeLevel(7), { sourceDomain: "orion" }),
+                ],
+            },
+        ];
+        return createStatBreakdown({
+            id: "orion.featherRate",
+            name: "Orion Feather Rate",
+            format: "number",
+            suffix: " / sec",
+            pools: [
+                {
+                    id: "orion.mega0Base",
+                    label: "Multipliers",
+                    displayGroup: MULTI,
+                    kind: "base",
+                    contributors: [baseContributor("orion.mega0", "Megafeather — Megafeather #1", 1 + 9 * this.getMegafeatherQuantity(0), { sourceDomain: "orion" })],
+                },
+                {
+                    id: "orion.earlyMulti",
+                    label: "Multipliers",
+                    displayGroup: MULTI,
+                    kind: "multiply",
+                    contributors: [
+                        multiplierContributor("orion.fountain", "Hole Fountain — Feather Rate", 1 + this.fountainWater0Upgrade18 / 100, { sourceDomain: "hole" }),
+                        multiplierContributor("orion.crucible1", "Breeding Crucible — Feather Rate", 1 + 4 * this.petArenaCrucBonus1, { sourceDomain: "breeding" }),
+                        multiplierContributor("orion.vault21", "Upgrade Vault — Feather Rate", 1 + this.vaultUpgrade21 / 100, { sourceDomain: "upgradeVault" }),
+                        multiplierContributor("orion.meritocraty12", "Meritocracy — Clicker Rate", 1 + this.meritoBonus12 / 100, { sourceDomain: "meritocraty" }),
+                        multiplierContributor("orion.gambit8", "Hole Gambit — Feather Rate", 1 + this.gambitBonus8 / 100, { sourceDomain: "hole" }),
+                    ],
+                },
+                {
+                    id: "orion.baseSumFactor",
+                    label: "Base Feather Rate",
+                    kind: "multiply",
+                    subPools: baseSubPools,
+                    contributors: [],
+                },
+                {
+                    id: "orion.lateMulti",
+                    label: "Multipliers",
+                    displayGroup: MULTI,
+                    kind: "multiply",
+                    contributors: [
+                        multiplierContributor("orion.upg2", `Orion Upgrade — ${this.upgrades[2].data.name}`, 1 + 5 * this.getUpgradeLevel(2) / 100, { sourceDomain: "orion" }),
+                        multiplierContributor("orion.upg4", `Orion Upgrade — ${this.upgrades[4].data.name}`, Math.pow(3 + 2 * this.getMegafeatherQuantity(6), this.getUpgradeLevel(4)), { sourceDomain: "orion" }),
+                        multiplierContributor("orion.shinyFeathers", "Orion — Shiny Feathers", 1 + this.ownedShinyFeather * this.getUpgradeLevel(6) / 100, { sourceDomain: "orion", note: `${this.ownedShinyFeather} Shiny Feathers` }),
+                    ],
+                },
+            ],
+        });
+    }
+
+    // This rate is per second
+    getFeatherRate(): number {
+        return this.getFeatherRateBreakdown().value;
     }
 
     getUpgradeCost(index: number): number {

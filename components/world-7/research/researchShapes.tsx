@@ -2,10 +2,11 @@ import { Box, Button, Grid, Select, Text, TextInput } from "grommet";
 import { useState } from "react";
 import type { ResearchGrid, ResearchShape } from "../../../data/domain/world-7/research";
 import { commaNotation, notateNumber } from "../../../data/utility";
+import BreakdownDisplay from "../../base/BreakdownDisplay";
 import IconImage from "../../base/IconImage";
 import TextAndLabel, { ComponentAndLabel } from "../../base/TextAndLabel";
 import TipDisplay from "../../base/TipDisplay";
-import ResearchSources, { ResearchSourceValue, useResearchTooltipScroll } from "./researchSources";
+import { useResearchTooltipScroll } from "./researchSources";
 
 const signedCount = (value: number) => value < 0 ? `-${commaNotation(Math.abs(value))}` : commaNotation(value);
 const shapeStates = ["All", "Owned", "Not owned"] as const;
@@ -56,12 +57,20 @@ export default function ResearchShapes({ research }: { research: ResearchGrid })
     const changed = query !== "" || state !== "All";
     return <Box as="section" id="research-shapes" gap="small" aria-label="Shapes">
         <Box direction="row" wrap gap="medium" align="end">
-            <ResearchSourceValue label="Owned Shapes" value={`${commaNotation(ownership.count)}/${commaNotation(ownership.cap)}`}>
-                <Box flex={false} gap="small">
-                    <ResearchSources entries={ownership.contributors} unit="Shape" />
-                    <Text size="small">Supported sources do not show every way to obtain Shapes.</Text>
-                </Box>
-            </ResearchSourceValue>
+            <ComponentAndLabel
+                label="Owned Shapes"
+                labelSize="xsmall"
+                component={
+                    <BreakdownDisplay
+                        breakdown={ownership.countBreakdown}
+                        trigger={
+                            <Text size="small" data-research-source-value="Owned Shapes" style={{ textDecoration: "underline dotted", textUnderlineOffset: "4px" }}>
+                                {`${commaNotation(ownership.count)}/${commaNotation(ownership.cap)}`}
+                            </Text>
+                        }
+                    />
+                }
+            />
             <Text size="small">Rotation requires Research level {commaNotation(ownership.rotationRequiredLevel)}</Text>
         </Box>
         <Box direction="row" wrap gap="small" align="end">

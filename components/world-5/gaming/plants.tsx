@@ -7,6 +7,7 @@ import { useContext, useState } from "react";
 import styled from "styled-components";
 import type { Gaming } from "../../../data/domain/world-5/gaming";
 import { notateNumber, toTime } from "../../../data/utility";
+import BreakdownDisplay from "../../base/BreakdownDisplay";
 import IconImage from "../../base/IconImage";
 import ShadowBox from "../../base/ShadowBox";
 import TextAndLabel, { ComponentAndLabel } from "../../base/TextAndLabel";
@@ -53,15 +54,27 @@ export function GamingPlants({ gaming }: { gaming: Gaming }) {
                 <Heading level={3} size="small" margin="none">Garden</Heading>
                 <ShadowBox background="dark-1" pad="medium" gap="small">
                     <Box direction="row" wrap gap="large">
-                        <TextAndLabel
+                        <ComponentAndLabel
                             label="Growth cycle"
-                            text={toTime(garden.growthCycleSeconds, true)}
-                            textSize="small"
-                            tooltip="Each growth cycle gives plants a chance to appear or reach the next stage. This is not a countdown for each plant."
+                            component={
+                                <BreakdownDisplay
+                                    breakdown={garden.growthSpeedMultiplierBreakdown}
+                                    trigger={
+                                        <Text size="small" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px' }}>
+                                            {toTime(garden.growthCycleSeconds, true)}
+                                        </Text>
+                                    }
+                                />
+                            }
                         />
                         <ComponentAndLabel
                             label="Sprout harvest value"
-                            component={<BitsDisplay value={garden.harvestBits} />}
+                            component={
+                                <BreakdownDisplay
+                                    breakdown={garden.nonPlantBitsMultiplierBreakdown}
+                                    trigger={<BitsDisplay value={garden.harvestBits} />}
+                                />
+                            }
                         />
                         <TextAndLabel
                             label="Current capacity"

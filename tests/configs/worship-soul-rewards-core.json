@@ -1,0 +1,16 @@
+{
+  "description": "Compare active character Worship soul rewards on the active trial totem.",
+  "target": "Worship Soul Rewards",
+  "extractions": [
+    {
+      "label": "worship_current_trial_type",
+      "expression": "idleon.callFunction(\"WorshipStuff\", \"TrialType\", Number(idleon.getAttr(\"CurrentMap\")))",
+      "description": "Active trial totem index for the current map"
+    },
+    {
+      "label": "worship_soul_rewards",
+      "expression": "idleon.callFunction(\"WorshipStuff\", \"SoulRewards\", 0)",
+      "description": "Active character Worship soul rewards for the active trial totem"
+    }
+  ]
+}

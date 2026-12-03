@@ -1,0 +1,49 @@
+{
+  "extractions": {
+    "anvil_production_speed": {
+      "expression": "idleon.callFunction(\"AnvilProduceStats\", \"ProductionSpeed\")",
+      "result": 218218952.81954873
+    },
+    "anvil_prod_exp_bonus": {
+      "expression": "idleon.callFunction(\"AnvilProduceStats\", \"ProdExpBonus\")",
+      "result": 69.60588096080744
+    },
+    "smithing_exp_multi": {
+      "expression": "idleon.callFunction(\"SkillStats\", \"SmithingEXPmulti\")",
+      "result": 1718.0088805999994
+    },
+    "anvil_stamp_speed": {
+      "expression": "idleon.callFunction(\"StampBonusOfTypeX\", \"AnvilPAspd\")",
+      "result": 350
+    },
+    "anvil_po_prod_spd": {
+      "expression": "(() => { const m = idleon.getDNSM(\"BoxRewards\").h; return Object.prototype.hasOwnProperty.call(m, \"ProdSpd\") ? Number(m.ProdSpd) : 0; })()",
+      "result": 48.91304347826087
+    },
+    "anvil_statue_11": {
+      "expression": "idleon.callFunction(\"ArbitraryCode\", \"StatueBonusGiven11\")",
+      "result": 960842.8086264814
+    },
+    "anvil_vault_24": {
+      "expression": "idleon.callFunction(\"Summoning\", \"VaultUpgBonus\", 24, 0)",
+      "result": 825
+    },
+    "anvil_bubble_active": {
+      "expression": "(() => { const m = idleon.getDNSM(\"AlchBubbles\").h; return Object.prototype.hasOwnProperty.call(m, \"AnvilACTIVE\") ? Number(m.AnvilACTIVE) : 0; })()",
+      "result": 14379
+    },
+    "smithing_stamp_exp": {
+      "expression": "idleon.callFunction(\"StampBonusOfTypeX\", \"SmithExp\")",
+      "result": 0
+    },
+    "smithing_po_exp": {
+      "expression": "(() => { const m = idleon.getDNSM(\"BoxRewards\").h; return Object.prototype.hasOwnProperty.call(m, \"SmithExp\") ? Number(m.SmithExp) : 0; })()",
+      "result": 33.333333333333336
+    },
+    "all_skill_xp_multi": {
+      "expression": "idleon.callFunction(\"SkillStats\", \"AllSkillxpMULTI\")",
+      "result": 11.875
+    }
+  },
+  "errors": {}
+}
