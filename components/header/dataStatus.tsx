@@ -12,8 +12,13 @@ import { useShallow } from 'zustand/react/shallow'
 export const DataStatusDisplay = () => {
     const theme = useContext<ThemeType>(ThemeContext);
 
-    const { dataStatus, lastUpdated } = useAppDataStore(
-        useShallow((state) => ({ dataStatus: state.dataStatus, lastUpdated : state.data.getLastUpdated() as string }))
+    const { dataStatus, lastUpdated, failedSteps, errorMessage } = useAppDataStore(
+        useShallow((state) => ({
+            dataStatus: state.dataStatus,
+            lastUpdated: state.data.getLastUpdated() as string,
+            failedSteps: state.data.failedSteps,
+            errorMessage: state.errorMessage,
+        }))
     )
 
     if ([DataStatus.Init, DataStatus.Loading].includes(dataStatus)) {
@@ -22,8 +27,42 @@ export const DataStatusDisplay = () => {
         )
     }
     if ([DataStatus.LiveData, DataStatus.StaticData].includes(dataStatus)) {
+        const warningMessage = errorMessage
+            ?? (failedSteps.length > 0
+                ? `Some calculations failed to update (${failedSteps.join(", ")}).`
+                : undefined);
+
         return (
-            <TextAndLabel textColor='accent-3' textSize='xsmall' labelSize='xsmall' label='Last Updated' text={lastUpdated} />
+            <Box direction="row" gap="small" align="center">
+                {warningMessage && (
+                    <>
+                        <Notification
+                            toast
+                            title="Partial data"
+                            message={warningMessage}
+                            status="warning"
+                        />
+                        <Text size="xsmall" color="status-warning">
+                            {errorMessage ? "Update failed" : `Partial data (${failedSteps.length})`}
+                        </Text>
+                    </>
+                )}
+                <TextAndLabel textColor='accent-3' textSize='xsmall' labelSize='xsmall' label='Last Updated' text={lastUpdated} />
+            </Box>
+        )
+    }
+
+    if ([DataStatus.Error].includes(dataStatus)) {
+        return (
+            <Box align="center" justify="center">
+                <Notification
+                    toast
+                    title="Data error"
+                    message={errorMessage ?? "Failed to load account data."}
+                    status="critical"
+                />
+                <Text size="small" color="accent-1">Failed to load account data.</Text>
+            </Box>
         )
     }
 

@@ -35,3 +35,12 @@ export class StaticRepositories {
         return this.cache[name] as DeepReadonly<RepositoryRecords<K>>;
     }
 }
+
+let sharedStaticRepositories: StaticRepositories | undefined;
+
+export function getSharedStaticRepositories(): StaticRepositories {
+    if (!sharedStaticRepositories) {
+        sharedStaticRepositories = new StaticRepositories();
+    }
+    return sharedStaticRepositories;
+}

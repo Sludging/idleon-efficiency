@@ -8,9 +8,8 @@
 import fs from 'fs';
 import path from 'path';
 import { Cloudsave } from '../../data/domain/cloudsave';
-import { initAllItems } from '../../data/domain/items';
-import { initAccountDataKeys, updateIdleonData } from '../../data/domain/idleonData';
-import { StaticRepositories } from '../../data/domain/repositories';
+import { buildSnapshot, type AccountSnapshot } from '../../data/domain/idleonData';
+import { getSharedStaticRepositories } from '../../data/domain/repositories';
 import { normalizeCompanionStates } from '../../data/domain/companions/companionState';
 import { guardAndFreeze } from './readonly-game-data';
 const accountDataset = require('../helpers/account-dataset.cjs') as {
@@ -18,7 +17,7 @@ const accountDataset = require('../helpers/account-dataset.cjs') as {
 };
 
 // Each Jest runtime owns its prepared accounts. Grouped suites share this module.
-const preparedGameDataBySavePath = new Map<string, Map<string, unknown>>();
+const preparedSnapshotBySavePath = new Map<string, AccountSnapshot>();
 
 // Mock localStorage for Node.js environment
 if (typeof global !== 'undefined' && !global.localStorage) {
@@ -42,34 +41,36 @@ const loadTestSaveFromPath = (savePath: string): Cloudsave => {
 export const loadTestSave = (saveName: string): Cloudsave =>
   loadTestSaveFromPath(accountDataset.resolveTestSavePath(saveName));
 
-export const loadGameDataFromSave = (saveName: string): Map<string, any> => {
+export const loadAccountSnapshotFromSave = (saveName: string): AccountSnapshot => {
   const savePath = path.resolve(accountDataset.resolveTestSavePath(saveName));
-  const cachedGameData = preparedGameDataBySavePath.get(savePath);
-  if (cachedGameData) {
-    return cachedGameData;
+  const cachedSnapshot = preparedSnapshotBySavePath.get(savePath);
+  if (cachedSnapshot) {
+    return cachedSnapshot;
   }
 
   const cloudSave = loadTestSaveFromPath(savePath);
-  
-  // Initialize all items data (needed for domain calculations)
-  const allItems = initAllItems();
-  
-  // Initialize account data structure
-  const accountData = initAccountDataKeys(allItems, new StaticRepositories());
-  
-  // Parse player names and other required data
   const charNames = cloudSave.get("playerNames");
   const serverVars = cloudSave.get("servervars");
   const companions = normalizeCompanionStates(cloudSave.get("companions"));
 
-  // Update account data with parsed cloudsave
-  const idleonData = updateIdleonData(accountData, cloudSave, charNames, companions, serverVars, true);
-  
-  const gameData = idleonData.getData();
+  const snapshot = buildSnapshot(cloudSave, {
+    charNames,
+    companions,
+    serverVars,
+    isStatic: true,
+    companionOverrides: [],
+    failOnStepError: true,
+  }, getSharedStaticRepositories());
+
+  const gameData = snapshot.getData();
   validateGameDataStructure(gameData);
   guardAndFreeze(gameData);
-  preparedGameDataBySavePath.set(savePath, gameData);
-  return gameData;
+  preparedSnapshotBySavePath.set(savePath, snapshot);
+  return snapshot;
+};
+
+export const loadGameDataFromSave = (saveName: string): Map<string, any> => {
+  return loadAccountSnapshotFromSave(saveName).getData();
 };
 
 export const validateGameDataStructure = (gameData: Map<string, any>): void => {

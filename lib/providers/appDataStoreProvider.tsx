@@ -1,13 +1,12 @@
 'use client'
 
-import { StaticRepositories } from '../../data/domain/repositories'
 import { type ReactNode, createContext, useState, useContext } from 'react'
 import { type StoreApi, useStore } from 'zustand'
 
 import { AppDataStore, DataStatus, createAppDataStore, initAppDataStore } from '../stores/appDataStore'
 import { useAuthStore } from './authStoreProvider'
-import { initAllItems } from '../../data/domain/items'
-import { initAccountDataKeys } from '../../data/domain/idleonData'
+import { buildEmptySnapshot } from '../../data/domain/idleonData'
+import { getSharedStaticRepositories } from '../../data/domain/repositories'
 import { AuthStatus } from '../../data/firebase/authContext'
 import { isSubDomain } from '../../data/utility'
 import { useShallow } from 'zustand/react/shallow'
@@ -24,10 +23,8 @@ export const AppDataStoreProvider = ({
   children,
 }: AppDataStoreProviderProps) => {
   const [store] = useState(() => {
-    const allItems = initAllItems();
-    const repositories = new StaticRepositories()
-    const initData = initAccountDataKeys(allItems, repositories)
-    return createAppDataStore(initAppDataStore(initData))
+    const emptySnapshot = buildEmptySnapshot(getSharedStaticRepositories());
+    return createAppDataStore(initAppDataStore(emptySnapshot));
   })
 
   return (

@@ -76,10 +76,17 @@ export class Companions extends Domain {
         const companions = data.get(this.getDataKey()) as Companion[];
         const ownedCompanions = mergeCompanionStates(data.get("ownedCompanions") as CompanionState[]);
 
-        const localCompanions = readScopedCompanions();
         const editedCompanions: Companion[] = [];
-        if (localCompanions) {
-            editedCompanions.push(...JSON.parse(localCompanions) as Companion[]);
+        if (data.has("companionOverrides")) {
+            const explicitOverrides = data.get("companionOverrides") as Companion[] | undefined;
+            if (explicitOverrides) {
+                editedCompanions.push(...explicitOverrides);
+            }
+        } else {
+            const localCompanions = readScopedCompanions();
+            if (localCompanions) {
+                editedCompanions.push(...JSON.parse(localCompanions) as Companion[]);
+            }
         }
 
         const sourceCompanions = new Map(ownedCompanions.map(companion => [companion.id, companion]));

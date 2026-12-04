@@ -46,39 +46,71 @@ const CompanionBox = ({ companion, editable = false, setOwned }: { companion: Co
 }
 
 
+const cloneCompanion = (companion: Companion): Companion => {
+    const copy = new Companion(companion.id, companion.name, companion.data, companion.imageData);
+    copy.owned = companion.owned;
+    copy.real = companion.real;
+    copy.level = companion.level;
+    copy.bonusTokenActive = companion.bonusTokenActive;
+    return copy;
+};
+
+
 function CompanionDisplay() {
     const [allowEditing, setAllowEditing] = useState<boolean>(false);
-    const { theData } = useAppDataStore(useShallow(
-        (state) => ({ theData: state.data.getData(), lastUpdated: state.lastUpdated })
+    const [draftCompanions, setDraftCompanions] = useState<Companion[] | null>(null);
+    const { theData, rebuildSnapshot } = useAppDataStore(useShallow(
+        (state) => ({
+            theData: state.data.getData(),
+            lastUpdated: state.lastUpdated,
+            rebuildSnapshot: state.rebuildSnapshot,
+        })
     ));
 
-    const companions = theData.get("companions") as Companion[];
+    const companions = theData.get("companions") as Companion[] | undefined;
+    const displayedCompanions = allowEditing && draftCompanions ? draftCompanions : companions;
 
-    const [, setCompanionRevision] = useState(0);
-
-    const setOwned = (companion: Companion, owned: boolean) => {
-        if (companion.real) {
+    const setOwned = (target: Companion, owned: boolean) => {
+        if (target.real) {
             return;
         }
 
-        companion.owned = owned;
-        if (owned) {
-            companion.level = 2;
-        }
-        setCompanionRevision((revision) => revision + 1);
+        setDraftCompanions((previous) => {
+            const source = previous ?? companions ?? [];
+            return source.map((companion) => {
+                if (companion.id !== target.id) {
+                    return companion;
+                }
+                const next = cloneCompanion(companion);
+                next.owned = owned;
+                if (owned) {
+                    next.level = 2;
+                }
+                return next;
+            });
+        });
     }
 
     const editCompanions = () => {
+        if (!companions) {
+            return;
+        }
+        setDraftCompanions(companions.map(cloneCompanion));
         setAllowEditing(true);
     }
 
     const saveEdits = () => {
+        const editedCompanions = draftCompanions ?? companions;
         setAllowEditing(false);
+        setDraftCompanions(null);
 
-        writeScopedCompanions(JSON.stringify(companions));
+        if (editedCompanions) {
+            writeScopedCompanions(JSON.stringify(editedCompanions));
+            rebuildSnapshot();
+        }
     }
 
-    if (!companions) {
+    if (!displayedCompanions) {
         return null;
     }
 
@@ -89,16 +121,21 @@ function CompanionDisplay() {
                 {!allowEditing && <Button style={{ color: "white" }} primary color="brand" label="Edit Companions" onClick={() => editCompanions()} />}
                 {allowEditing && <Button style={{ color: "white" }} primary color="brand" label="Save edits" onClick={() => saveEdits()} />}
                 {allowEditing && <Button style={{ color: "white" }} primary color="brand" label="Enable all" onClick={() => {
-                    companions
-                        .filter((companion) => companion.data.desc !== 'Not officially in the game and may never be')
-                        .forEach((companion) => {
-                            if (!companion.real) {
-                                companion.owned = true;
+                    setDraftCompanions((previous) => {
+                        const source = previous ?? companions ?? [];
+                        return source.map((companion) => {
+                            if (companion.data.desc === 'Not officially in the game and may never be') {
+                                return companion;
+                            }
+                            const next = cloneCompanion(companion);
+                            if (!next.real) {
+                                next.owned = true;
                             }
                             // Set all companions to level 2 regardless of whether they are owned or not.
-                            companion.level = 2;
+                            next.level = 2;
+                            return next;
                         });
-                    setCompanionRevision((revision) => revision + 1);
+                    });
                 }} />}
                 <TipDisplay
                     body={<Box gap="xsmall">
@@ -108,7 +145,7 @@ function CompanionDisplay() {
                         <Text></Text>
                         <Text size="small">Use 'Enable all' to enable every listed companion that you don't own.</Text>
                         <Text></Text>
-                        <Text size="small">Click 'Save edits' and reload the page to activate the companions.</Text>
+                        <Text size="small">Click 'Save edits' to apply the companion changes immediately.</Text>
                         <Text size="small">You can edit again to turn them off at any time. (You can't deactivate owned companions.)</Text>
                     </Box>}
                     size="medium"
@@ -121,7 +158,7 @@ function CompanionDisplay() {
             </Box>
             <Grid columns={{ size: 'auto', count: 4 }} gap="medium">
                 {
-                    companions
+                    displayedCompanions
                         .filter((companion) => companion.data.desc !== 'Not officially in the game and may never be')
                         .map((companion, index) =>
                             <CompanionBox key={index} companion={companion} editable={allowEditing} setOwned={setOwned} />

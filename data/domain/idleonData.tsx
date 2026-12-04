@@ -1,4 +1,5 @@
-import type { StaticRepositories } from './repositories';
+import { getSharedStaticRepositories, type StaticRepositories } from './repositories';
+import { initAllItems, Item } from './items';
 import { Traps, updateShinyCritterRewardMultiplier, updateTrapDisplayData } from './world-3/traps';
 import { StampAutomaticProgression, Stamps, updateStampMaxCarry, updateStamps } from './world-1/stamps';
 import { Statues, updateStatueBonuses } from './world-1/statues';
@@ -17,7 +18,6 @@ import { Bribes } from './world-1/bribes';
 import { GemStore } from './gemPurchases';
 import { Achievements } from './achievements';
 import { Shrines, updateShrines } from './world-3/construction/shrines';
-import { Item } from './items';
 import { Storage, updateStorage, updateStorageGreenstacks } from './storage';
 import { Quests } from './quests';
 import { Prayers, updatePrayerPlayerBonuses } from './world-3/prayers';
@@ -51,7 +51,7 @@ import { Constellations } from './constellations';
 import { Slab, updateSlabBonusDisplay, updateSlabBonusMultiplier } from './world-5/slab';
 import { Capacity, updateCapacity } from './capacity';
 import { Deathnote, updateDeathnote, updateDeathnoteMiniboss, updateDeathnoteWorldRanks } from './world-3/construction/deathnote';
-import { Companions, updateCompanionImpact } from './companions';
+import { Companion, Companions, updateCompanionImpact } from './companions';
 import type { CompanionState } from './companions/companionState';
 import { HandleRawDataKey } from './base/domain';
 import type { Domain } from './base/domain';
@@ -112,11 +112,8 @@ export interface IParser {
     (raw: Cloudsave, data: Map<string, any>): void
 }
 
-// The full list of data domains that we initilize and parse.
-// The string passed to the constructor is the "data key" that the front-end components
-// will use to read that information, it should only be defined here and init / parse / update functions should use 
-// the 'getDataKey' function instead.
-const domainList: Domain[] = [
+// Create fresh domain instances for each snapshot so state never leaks across builds.
+export const createDomainList = (): Domain[] => [
     new Stamps("stamps"),
     new StampAutomaticProgression('stampAutomaticProgression'),
     new Traps("traps"),
@@ -209,21 +206,38 @@ const domainList: Domain[] = [
     new CapeVine("capeVine"),
     new Skilling("skilling"),
     new Menagerie("menagerie"),
-]
+];
+
+export interface BuildSnapshotInputs {
+    charNames: string[];
+    companions: CompanionState[];
+    serverVars: Record<string, any>;
+    isStatic?: boolean;
+    nowMs?: number;
+    companionOverrides?: Companion[];
+    failOnStepError?: boolean;
+    onStepError?: (stepKey: string, error: unknown) => void;
+}
 
 export class IdleonData {
     private data: Map<string, any>
     private lastUpdated: Date
+    public readonly failedSteps: readonly string[];
 
     public initialized: boolean = false;
 
-    constructor(data: Map<string, any>, lastUpdated: Date) {
+    constructor(data: Map<string, any>, lastUpdated: Date, failedSteps: readonly string[] = []) {
         this.data = data;
         this.lastUpdated = lastUpdated;
+        this.failedSteps = failedSteps;
     }
 
     public getData = () => {
         return this.data;
+    }
+
+    public getDomain = <T = unknown,>(key: string): T => {
+        return this.data.get(key) as T;
     }
 
     public getLastUpdated = (raw: boolean = false) => {
@@ -249,10 +263,16 @@ export class IdleonData {
     }
 }
 
-export const initAccountDataKeys = (allItems: Item[], repositories: StaticRepositories) => {
+export type AccountSnapshot = IdleonData;
+
+const initAccountDataForDomains = (
+    domains: readonly Domain[],
+    allItems: Item[],
+    repositories: StaticRepositories,
+): Map<string, any> => {
     const accountData: Map<string, any> = new Map();
     accountData.set("itemsData", allItems);
-    domainList.forEach(dataDomain => {
+    domains.forEach(dataDomain => {
         if (!dataDomain.initialized) {
             const key = dataDomain.getDataKey();
             const domainData = dataDomain.init(allItems, 0, repositories);
@@ -264,10 +284,26 @@ export const initAccountDataKeys = (allItems: Item[], repositories: StaticReposi
                 accountData.set(key, domainData);
             }
         }
-    })
+    });
 
     return accountData;
-}
+};
+
+export const initAccountDataKeys = (
+    allItems: Item[],
+    repositories: StaticRepositories = getSharedStaticRepositories(),
+) => {
+    return initAccountDataForDomains(createDomainList(), allItems, repositories);
+};
+
+export const buildEmptySnapshot = (
+    repositories: StaticRepositories = getSharedStaticRepositories(),
+): AccountSnapshot => {
+    const initData = initAccountDataKeys(initAllItems(repositories), repositories);
+    const snapshot = new IdleonData(initData, new Date());
+    snapshot.initialized = true;
+    return snapshot;
+};
 
 
 // ORDER IS IMPORTANT, the keys are not relevant as data doesn't get persisted.
@@ -549,37 +585,61 @@ const postPostProcessingMap: Record<string, Function> = {
     "alerts": (_doc: Cloudsave, accountData: Map<string, any>) => updateAlerts(accountData),
 }
 
-export const updateIdleonData = (accountData: Map<string, any>, data: Cloudsave, charNames: string[], companions: CompanionState[], serverVars: Record<string, any>, isStatic: boolean = false) => {
+const runPipeline = (
+    domains: readonly Domain[],
+    accountData: Map<string, any>,
+    data: Cloudsave,
+    inputs: BuildSnapshotInputs,
+): AccountSnapshot => {
+    const {
+        charNames,
+        companions,
+        serverVars,
+        isStatic = false,
+        nowMs = Date.now(),
+        companionOverrides,
+        failOnStepError = process.env.NODE_ENV !== "production",
+        onStepError,
+    } = inputs;
+
+    const rawJson = data.toJSON();
+    const timeAway = data.getJson<Record<string, number>>("TimeAway", {});
+
     accountData.set("playerNames", charNames);
     accountData.set("servervars", serverVars);
     accountData.set("OptLacc", data.get("OptLacc"));
-    accountData.set("rawData", data.toJSON())
-    accountData.set("timeAway", JSON.parse(data.get('TimeAway')));
+    accountData.set("rawData", rawJson);
+    accountData.set("timeAway", timeAway);
     accountData.set("ownedCompanions", companions);
+    accountData.set("buildNowMs", nowMs);
 
-    // Do some time math, useful for adjusting AFK timers if needed.
-    const saveGlobalTime = JSON.parse(data.get("TimeAway"))["GlobalTime"] as number;
-    const lastUpdated = isStatic ? new Date(saveGlobalTime * 1000) : new Date()
+    // Validate raw save timestamp and Date range before committing lastUpdated.
+    const saveGlobalTime = timeAway["GlobalTime"];
+    const saveTimestampDate =
+        typeof saveGlobalTime === "number" && Number.isFinite(saveGlobalTime)
+            ? new Date(saveGlobalTime * 1000)
+            : new Date(Number.NaN);
+    if (Number.isNaN(saveTimestampDate.getTime())) {
+        throw new Error("Missing or invalid TimeAway.GlobalTime in save data.");
+    }
+    const lastUpdated = isStatic ? saveTimestampDate : new Date(nowMs);
+    if (Number.isNaN(lastUpdated.getTime())) {
+        throw new Error("Invalid snapshot timestamp.");
+    }
     accountData.set("lastUpdated", lastUpdated);
 
     const validCharCount = [...Array(charNames.length)].map((_, i) => data.get(`Lv0_${i}`) as number[]).filter(notUndefined).length;
     accountData.set("charCount", validCharCount);
 
-    // Foreach of our data domains
-    domainList.forEach(dataDomain => {
-        // Get the raw keys
+    // Parse each domain into its fresh instance.
+    domains.forEach(dataDomain => {
         const rawKeys = dataDomain.getRawKeys();
-
-        // Safely parse the json from the cloudsave data and store in the map
         const parseData = new Map<string, any>();
         rawKeys.forEach(raw => {
             HandleRawDataKey(raw, parseData, data, validCharCount);
         });
 
-        // Add the data from the init into the map to be used in the parse.
         parseData.set(dataDomain.getDataKey(), accountData.get(dataDomain.getDataKey()));
-
-        // Add commonly used data pieces
         parseData.set("charCount", validCharCount);
         parseData.set("OptLacc", accountData.get("OptLacc"));
         parseData.set("lastUpdated", accountData.get("lastUpdated"));
@@ -587,43 +647,57 @@ export const updateIdleonData = (accountData: Map<string, any>, data: Cloudsave,
         parseData.set("playerNames", charNames);
         parseData.set("servervars", serverVars);
         parseData.set("ownedCompanions", companions);
-        // TODO: Get rid of this. It's only used for players since it's a very unique one.
-        parseData.set("rawData", data.toJSON())
+        parseData.set("cloudsave", data);
+        parseData.set("rawData", rawJson);
+        if (companionOverrides !== undefined) {
+            parseData.set("companionOverrides", companionOverrides);
+        }
 
-        // Execute the parse function.
         dataDomain.parse(parseData);
     });
 
-    // Do post parse processing
+    const failedSteps: string[] = [];
+    const executeStep = (phaseLabel: string, key: string, toExecute: Function, persistResult: boolean) => {
+        try {
+            const result = toExecute(data, accountData);
+            if (persistResult && result !== undefined) {
+                accountData.set(key, result);
+            }
+        }
+        catch (error) {
+            if (failOnStepError) {
+                throw error;
+            }
+            failedSteps.push(key);
+            console.error(`Failed ${phaseLabel} ${key}`, error);
+            onStepError?.(key, error);
+        }
+    };
+
     Object.entries(postProcessingMap).forEach(([key, toExecute]) => {
-        try {
-            toExecute(data, accountData);
-        }
-        catch (e) {
-            console.debug(e);
-            console.log(`Failed post-processing ${key}`);
-            //accountData.set(key, undefined);
-        }
-    })
+        executeStep("post-processing", key, toExecute, false);
+    });
 
-    // Do post post parse processing
     Object.entries(postPostProcessingMap).forEach(([key, toExecute]) => {
-        try {
-            accountData.set(key, toExecute(data, accountData));
-        }
-        catch (e) {
-            console.debug(e);
-            console.log(`Failed post-post-processing ${key}`);
-            //accountData.set(key, undefined);
-        }
-    })
+        executeStep("post-post-processing", key, toExecute, true);
+    });
 
-    // I sometimes forget that sorting has implication, fix sorting in the end incase I screwed something up in the post processing functions.
-    // TODO: Need to think of a safe way to handle this longer term.
+    // Keep player roster ordered by playerID after calculations finish.
     const players = accountData.get("players") as Player[];
     players.sort((playera, playerb) => playera.playerID > playerb.playerID ? 1 : -1);
 
-    const newData = new IdleonData(accountData, lastUpdated);
+    const snapshot = new IdleonData(accountData, lastUpdated, failedSteps);
+    snapshot.initialized = true;
+    return snapshot;
+};
 
-    return newData;
-}
+export const buildSnapshot = (
+    data: Cloudsave,
+    inputs: BuildSnapshotInputs,
+    repositories: StaticRepositories = getSharedStaticRepositories(),
+): AccountSnapshot => {
+    const domains = createDomainList();
+    const allItems = initAllItems(repositories);
+    const accountData = initAccountDataForDomains(domains, allItems, repositories);
+    return runPipeline(domains, accountData, data, inputs);
+};

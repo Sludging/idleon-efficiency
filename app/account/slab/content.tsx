@@ -142,7 +142,7 @@ function Slab() {
                             <Box key={index}>
                                 <TipDisplay
                                     heading={`${item.displayName} (${item.type})`}
-                                    body={<ItemSourcesDisplay sources={item.sources} notes={item.data.notes} />}
+                                    body={<ItemSourcesDisplay sources={item.sources} notes={item.notes} />}
                                     size={"large"}
                                     direction={TipDirection.Down}
                                     maxWidth="large"
