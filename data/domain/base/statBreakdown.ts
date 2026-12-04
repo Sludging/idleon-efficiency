@@ -1000,6 +1000,82 @@ export function resolveBreakdownOwningDomain(breakdown: StatBreakdown): SourceDo
 
 const GENERIC_REMAINDERS = new Set(['base', 'bonus', 'bonuses', 'total', 'speed', 'rate', 'multiplier', 'multipliers']);
 
+const EXACT_SYSTEM_ALIASES: Readonly<Record<string, readonly string[]>> = {
+    'Atom Collider': ['Atom'],
+    'Emperor Showdown': ['Emperor'],
+    'Orion Owl': ['Orion'],
+    'Poppy Kangaroo': ['Poppy'],
+    'Research Grid': ['Research'],
+    'Sushi Station': ['Sushi'],
+    'The Button': ['Button'],
+    'Upgrade Vault': ['Vault'],
+    'Weekly Ballot': ['Ballot'],
+};
+
+function getSystemAliasCandidates(systemLabel: string): string[] {
+    const candidates = [systemLabel];
+    if (systemLabel.endsWith('s') && systemLabel.length > 3) {
+        candidates.push(systemLabel.slice(0, -1));
+    }
+    const extra = EXACT_SYSTEM_ALIASES[systemLabel];
+    if (extra) {
+        candidates.push(...extra);
+    }
+    return candidates;
+}
+
+function isExactSystemAlias(text: string, systemLabel: string): boolean {
+    const normalized = text.trim().toLowerCase();
+    return getSystemAliasCandidates(systemLabel).some(candidate => candidate.toLowerCase() === normalized);
+}
+
+function stripLeadingSystemAlias(text: string, systemLabel: string): string | undefined {
+    const lowerText = text.toLowerCase();
+    for (const candidate of getSystemAliasCandidates(systemLabel)) {
+        const prefix = `${candidate} `;
+        if (lowerText.startsWith(prefix.toLowerCase())) {
+            const remainder = text.slice(prefix.length).trim();
+            if (remainder.length > 0 && !/^set\b/i.test(remainder)) {
+                return remainder;
+            }
+        }
+    }
+    return undefined;
+}
+
+function stripOwningDomainPrefix(label: string, systemLabel: string): string {
+    const separatorIndex = label.indexOf(' — ');
+    if (separatorIndex > 0) {
+        const prefix = label.slice(0, separatorIndex).trim();
+        const rest = label.slice(separatorIndex + 3).trim();
+        if (isExactSystemAlias(prefix, systemLabel)) {
+            if (rest.length > 0 && !GENERIC_REMAINDERS.has(rest.toLowerCase())) {
+                return rest;
+            }
+            return label;
+        }
+        const systemPrefix = `${systemLabel} `;
+        if (prefix.toLowerCase().startsWith(systemPrefix.toLowerCase())) {
+            const qualifier = prefix.slice(systemPrefix.length).trim();
+            if (qualifier.length > 0 && rest.length > 0) {
+                return `${qualifier} — ${rest}`;
+            }
+        }
+        return label;
+    }
+
+    const colonIndex = label.indexOf(': ');
+    if (colonIndex > 0) {
+        const prefix = label.slice(0, colonIndex).trim();
+        const rest = label.slice(colonIndex + 2).trim();
+        if (isExactSystemAlias(prefix, systemLabel) && rest.length > 0 && !GENERIC_REMAINDERS.has(rest.toLowerCase())) {
+            return rest;
+        }
+    }
+
+    return label;
+}
+
 function stripTrailingSystemWord(label: string, systemLabel: string): string {
     const candidates = [systemLabel];
     if (systemLabel.endsWith('s') && systemLabel.length > 3) {
@@ -1020,9 +1096,10 @@ function stripTrailingSystemWord(label: string, systemLabel: string): string {
 /**
  * Formats a contributor's player-facing label consistently across all breakdowns:
  * - Inside a grouped system block (`suppressSystemLabel`): strips redundant prefix -> `<Name>`.
- * - Same-domain contributor (`sourceDomain === owningDomain`): keeps clean `<Name>` without
- *   redundant owning-domain noise.
- * - Cross-domain contributor: normalizes to `<Domain> — <Name>` (never trailing `· <Domain>`).
+ * - Same-domain contributor (`sourceDomain === owningDomain`): strips redundant owning-domain
+ *   prefixes while preserving meaningful sub-system qualifiers.
+ * - Cross-domain contributor: normalizes recognized system aliases to canonical
+ *   `<Domain> — <Name>` while preserving meaningful qualifiers (never trailing `· <Domain>`).
  */
 export function formatContributorDisplayLabel(
     contributor: BreakdownContributor,
@@ -1039,43 +1116,44 @@ export function formatContributorDisplayLabel(
         return rawLabel;
     }
 
-    if (owningDomain && contributor.sourceDomain === owningDomain) {
-        return rawLabel;
-    }
-
     const systemLabel = SOURCE_SYSTEM_LABELS[contributor.sourceDomain];
     if (!systemLabel) {
         return rawLabel;
     }
 
-    // Already uses canonical "<System> — <Name>" formatting.
-    if (rawLabel.includes(' — ')) {
+    if (owningDomain && contributor.sourceDomain === owningDomain) {
+        return stripOwningDomainPrefix(rawLabel, systemLabel);
+    }
+
+    // Normalize recognized aliases before " — " while preserving meaningful qualifiers.
+    const separatorIndex = rawLabel.indexOf(' — ');
+    if (separatorIndex > 0) {
+        const prefix = rawLabel.slice(0, separatorIndex).trim();
+        const rest = rawLabel.slice(separatorIndex + 3).trim();
+        if (isExactSystemAlias(prefix, systemLabel) && rest.length > 0) {
+            return `${systemLabel} — ${rest}`;
+        }
         return rawLabel;
     }
 
-    // Exact match to system name (e.g. "Upgrade Vault") should not duplicate itself.
-    if (rawLabel.toLowerCase() === systemLabel.toLowerCase()) {
+    const colonIndex = rawLabel.indexOf(': ');
+    if (colonIndex > 0) {
+        const prefix = rawLabel.slice(0, colonIndex).trim();
+        const rest = rawLabel.slice(colonIndex + 2).trim();
+        if (isExactSystemAlias(prefix, systemLabel) && rest.length > 0) {
+            return `${systemLabel} — ${rest}`;
+        }
+    }
+
+    // Exact match to system name or alias (e.g. "Upgrade Vault") should not duplicate itself.
+    if (isExactSystemAlias(rawLabel, systemLabel)) {
         return systemLabel;
     }
 
-    // Leading "<System> <Name>" (e.g. "Arcade Base Damage") -> "Arcade — Base Damage".
-    const leadingPrefix = `${systemLabel} `;
-    if (rawLabel.toLowerCase().startsWith(leadingPrefix.toLowerCase())) {
-        const remainder = rawLabel.slice(leadingPrefix.length).trim();
-        if (remainder.length > 0) {
-            return `${systemLabel} — ${remainder}`;
-        }
-    }
-
-    // Singular leading "<Singular> <Name>" (e.g. "Companion Multipliers" -> "Companions — Multipliers").
-    if (systemLabel.endsWith('s') && systemLabel.length > 3) {
-        const singularPrefix = `${systemLabel.slice(0, -1)} `;
-        if (rawLabel.toLowerCase().startsWith(singularPrefix.toLowerCase())) {
-            const remainder = rawLabel.slice(singularPrefix.length).trim();
-            if (remainder.length > 0) {
-                return `${systemLabel} — ${remainder}`;
-            }
-        }
+    // Leading "<System> <Name>" or "<Alias> <Name>" -> "<System> — <Name>".
+    const strippedLeading = stripLeadingSystemAlias(rawLabel, systemLabel);
+    if (strippedLeading) {
+        return `${systemLabel} — ${strippedLeading}`;
     }
 
     const cleaned = stripTrailingSystemWord(rawLabel, systemLabel);
@@ -1101,11 +1179,15 @@ function contributorPassesOwnFilter(
 function contributorMatchesOwnSearch(
     contributor: BreakdownContributor,
     normalizedQuery: string,
+    owningDomain?: SourceDomainKey,
 ): boolean {
     if (!normalizedQuery) {
         return true;
     }
     if (contributor.label.toLowerCase().includes(normalizedQuery)) {
+        return true;
+    }
+    if (formatContributorDisplayLabel(contributor, owningDomain).toLowerCase().includes(normalizedQuery)) {
         return true;
     }
     if (getContributorSystemLabel(contributor).toLowerCase().includes(normalizedQuery)) {
@@ -1130,6 +1212,7 @@ export function filterContributorTree(
     contributors: readonly BreakdownContributor[],
     filterMode: BreakdownSourceFilterMode,
     searchQuery: string,
+    owningDomain?: SourceDomainKey,
 ): BreakdownContributor[] {
     const normalizedQuery = searchQuery.trim().toLowerCase();
     const flattened = flattenTransparentContributors(contributors);
@@ -1137,7 +1220,7 @@ export function filterContributorTree(
 
     for (const contributor of flattened) {
         const hasChildren = contributor.components !== undefined && contributor.components.length > 0;
-        const ownSearchMatches = contributorMatchesOwnSearch(contributor, normalizedQuery);
+        const ownSearchMatches = contributorMatchesOwnSearch(contributor, normalizedQuery, owningDomain);
         const ownFilterPasses = contributorPassesOwnFilter(contributor, filterMode);
 
         if (!hasChildren) {
@@ -1147,7 +1230,7 @@ export function filterContributorTree(
             continue;
         }
 
-        const prunedChildren = filterContributorTree(contributor.components!, filterMode, normalizedQuery);
+        const prunedChildren = filterContributorTree(contributor.components!, filterMode, normalizedQuery, owningDomain);
 
         if (prunedChildren.length > 0 || (ownSearchMatches && ownFilterPasses)) {
             result.push({

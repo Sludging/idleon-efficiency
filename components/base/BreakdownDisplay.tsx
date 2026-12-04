@@ -424,7 +424,7 @@ function BreakdownSections({
     const visibleGroups = groups
         .map(group => ({
             ...group,
-            visibleContributors: filterContributorTree(group.contributors, filterMode, searchQuery),
+            visibleContributors: filterContributorTree(group.contributors, filterMode, searchQuery, owningDomain),
         }))
         .filter(group => group.visibleContributors.length > 0);
 
@@ -435,6 +435,7 @@ function BreakdownSections({
                 section.contributors,
                 filterMode,
                 searchQuery,
+                owningDomain,
             ),
         }))
         .filter(section => section.visibleContributors.length > 0);
@@ -616,15 +617,15 @@ export default function BreakdownDisplay({
     const visibleDialogRowCount = useMemo(() => {
         let count = 0;
         for (const group of displayGroups) {
-            count += countContributorTree(filterContributorTree(group.contributors, filterMode, searchQuery));
+            count += countContributorTree(filterContributorTree(group.contributors, filterMode, searchQuery, owningDomain));
         }
         if (extraSections) {
             for (const section of extraSections) {
-                count += countContributorTree(filterContributorTree(section.contributors, filterMode, searchQuery));
+                count += countContributorTree(filterContributorTree(section.contributors, filterMode, searchQuery, owningDomain));
             }
         }
         return count;
-    }, [displayGroups, extraSections, filterMode, searchQuery]);
+    }, [displayGroups, extraSections, filterMode, searchQuery, owningDomain]);
 
     const updateScrollCue = useCallback(() => {
         if (!scrollEl) {

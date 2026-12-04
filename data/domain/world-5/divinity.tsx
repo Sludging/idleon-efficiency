@@ -385,15 +385,27 @@ export class Divinity extends Domain {
         const companion16 = companions.find(c => c.id === 16)!;
         const MULTI = { id: "multipliers" } as const;
         const pointsMultiplierFromCoralReef = 1 + coralReefUpgradeLevels * coralKid.getBonusFromIndex(4) / 100;
-        const samplePlayer = players[0];
-        const sampleTalent505 = samplePlayer ? Talent.getAccountTalentBonus(players, 505, samplePlayer.finalTalentInputs) : 0;
-        const sampleTalent506 = samplePlayer ? Talent.getAccountTalentBonus(players, 506, samplePlayer.finalTalentInputs) : 0;
 
         const sharedPointsEarlyMultipliers: BreakdownContributor[] = [
             multiplierContributor("divinity.pts.gemShop", "Gem Shop — Divinity Points", 1 + gemPurchaseCount / 4, { sourceDomain: "gemShop" }),
             multiplierContributor("divinity.pts.dootLv2", "Companion — King Doot (Level 2)", 1 + 0.25 * getCompanionBonus(companions, 0, 2), { sourceDomain: "companions" }),
             multiplierContributor("divinity.pts.sushi46", "Sushi Station — Divinity Points", 1 + sushi.getBonusFromIndex(46) / 100, { sourceDomain: "sushi" }),
             multiplierContributor("divinity.pts.coralKid6", "Coral Kid — Divinity Points", 1 + coralKid.getBonusFromIndex(6) / 100, { sourceDomain: "coralKid" }),
+        ];
+        const sharedPointsLateMultipliers: BreakdownContributor[] = [
+            multiplierContributor("divinity.pts.major6", "Purrmep Major Link", majorBonus6Multiplier, { sourceDomain: "divinity" }),
+            multiplierContributor("divinity.pts.votes23", "Weekly Ballot — Divinity", 1 + votingBonus23 / 100, { sourceDomain: "votes" }),
+            multiplierContributor("divinity.pts.lamp", "Hole Lamp — Divinity Points", 1 + hole.lamp.getBonus(false, 1, 2) / 100, { sourceDomain: "hole" }),
+            multiplierContributor("divinity.pts.coralReef", "Coral Kid & Reef Levels — Divinity Points", pointsMultiplierFromCoralReef, { sourceDomain: "coralKid", note: `${coralReefUpgradeLevels} reef levels` }),
+        ];
+        const sharedExpMultipliers: BreakdownContributor[] = [
+            multiplierContributor("divinity.exp.gemShop", "Gem Shop — Divinity EXP", 1 + gemPurchaseCount / 4, { sourceDomain: "gemShop" }),
+            multiplierContributor("divinity.exp.legend15", "Legend Talent — Divinity EXP", 1 + legendTalents.getBonusFromIndex(15) / 100, { sourceDomain: "legendTalents" }),
+            multiplierContributor("divinity.exp.allSkillExp", "Account — All Skill EXP Multiplier", skilling.getAllSkillExperienceMultiplier(), { sourceDomain: "account" }),
+            multiplierContributor("divinity.exp.coralKid0", "Coral Kid — Divinity EXP I", 1 + coralKid.getBonusFromIndex(0) / 100, { sourceDomain: "coralKid" }),
+            multiplierContributor("divinity.exp.coralKid8", "Coral Kid — Divinity EXP II", 1 + coralKid.getBonusFromIndex(8) / 100, { sourceDomain: "coralKid" }),
+            multiplierContributor("divinity.exp.major6", "Purrmep Major Link", majorBonus6Multiplier, { sourceDomain: "divinity" }),
+            multiplierContributor("divinity.exp.companion16", `Companion — ${companion16.name}`, 1 + getCompanionActiveBonus(companions, 16), { sourceDomain: "companions" }),
         ];
         const sharedPointsAdditive: BreakdownContributor[] = [
             percentContributor("divinity.pts.ach298", `Achievement — ${achievements[298].data.name}`, 10 * Number(achievements[298].completed), { sourceDomain: "achievements" }),
@@ -418,6 +430,12 @@ export class Divinity extends Domain {
             percentContributor("divinity.exp.vault72", "Upgrade Vault — Divinity EXP", upgradeVault.getBonusForId(72), { sourceDomain: "upgradeVault" }),
         ];
         const blessingsFactor = evaluateStatBreakdown(pointsMultiSubPools);
+        const sharedPointsMultiTotal = multiplyContributors(sharedPointsEarlyMultipliers)
+            * blessingsFactor
+            * multiplyContributors(sharedPointsLateMultipliers);
+        const sharedPointsAdditiveTotal = sumContributors(sharedPointsAdditive);
+        const sharedExpMultiTotal = multiplyContributors(sharedExpMultipliers);
+        const sharedExpAdditiveTotal = sumContributors(sharedExpAdditive);
 
         this.sharedPointsMultiplierBreakdown = createStatBreakdown({
             id: "divinity.shared.pointsMultiplier",
@@ -450,13 +468,7 @@ export class Divinity extends Domain {
                     label: "Multipliers",
                     displayGroup: MULTI,
                     kind: "multiply",
-                    contributors: [
-                        multiplierContributor("divinity.shared.pts.talent505", "Talent — Divinity Points", 1 + sampleTalent505 / 100, { sourceDomain: "talents" }),
-                        multiplierContributor("divinity.shared.pts.major6", "Purrmep Major Link", majorBonus6Multiplier, { sourceDomain: "divinity" }),
-                        multiplierContributor("divinity.shared.pts.votes23", "Weekly Ballot — Divinity", 1 + votingBonus23 / 100, { sourceDomain: "votes" }),
-                        multiplierContributor("divinity.shared.pts.lamp", "Hole Lamp — Divinity Points", 1 + hole.lamp.getBonus(false, 1, 2) / 100, { sourceDomain: "hole" }),
-                        multiplierContributor("divinity.shared.pts.coralReef", "Coral Kid & Reef Levels — Divinity Points", pointsMultiplierFromCoralReef, { sourceDomain: "coralKid", note: `${coralReefUpgradeLevels} reef levels` }),
-                    ],
+                    contributors: sharedPointsLateMultipliers,
                 },
                 {
                     id: "divinity.shared.pts.additive",
@@ -485,16 +497,7 @@ export class Divinity extends Domain {
                     label: "Multipliers",
                     displayGroup: MULTI,
                     kind: "multiply",
-                    contributors: [
-                        multiplierContributor("divinity.shared.exp.gemShop", "Gem Shop — Divinity EXP", 1 + gemPurchaseCount / 4, { sourceDomain: "gemShop" }),
-                        multiplierContributor("divinity.shared.exp.legend15", "Legend Talent — Divinity EXP", 1 + legendTalents.getBonusFromIndex(15) / 100, { sourceDomain: "legendTalents" }),
-                        multiplierContributor("divinity.shared.exp.allSkillExp", "Account — All Skill EXP Multiplier", skilling.getAllSkillExperienceMultiplier(), { sourceDomain: "account" }),
-                        multiplierContributor("divinity.shared.exp.coralKid0", "Coral Kid — Divinity EXP I", 1 + coralKid.getBonusFromIndex(0) / 100, { sourceDomain: "coralKid" }),
-                        multiplierContributor("divinity.shared.exp.coralKid8", "Coral Kid — Divinity EXP II", 1 + coralKid.getBonusFromIndex(8) / 100, { sourceDomain: "coralKid" }),
-                        multiplierContributor("divinity.shared.exp.major6", "Purrmep Major Link", majorBonus6Multiplier, { sourceDomain: "divinity" }),
-                        multiplierContributor("divinity.shared.exp.talent506", "Talent — Divinity EXP", 1 + sampleTalent506 / 100, { sourceDomain: "talents" }),
-                        multiplierContributor("divinity.shared.exp.companion16", `Companion — ${companion16.name}`, 1 + getCompanionActiveBonus(companions, 16), { sourceDomain: "companions" }),
-                    ],
+                    contributors: sharedExpMultipliers,
                 },
                 {
                     id: "divinity.shared.exp.additive",
@@ -519,11 +522,8 @@ export class Divinity extends Domain {
             const statueBonus23 = statue23.getBonus(player);
 
             const latePointsMultipliers: BreakdownContributor[] = [
-                multiplierContributor("divinity.pts.talent505", "Talent — Divinity Points", 1 + maxTalent505 / 100, { sourceDomain: "talents" }),
-                multiplierContributor("divinity.pts.major6", "Purrmep Major Link", majorBonus6Multiplier, { sourceDomain: "divinity" }),
-                multiplierContributor("divinity.pts.votes23", "Weekly Ballot — Divinity", 1 + votingBonus23 / 100, { sourceDomain: "votes" }),
-                multiplierContributor("divinity.pts.lamp", "Hole Lamp — Divinity Points", 1 + hole.lamp.getBonus(false, 1, 2) / 100, { sourceDomain: "hole" }),
-                multiplierContributor("divinity.pts.coralReef", "Coral Kid & Reef Levels — Divinity Points", pointsMultiplierFromCoralReef, { sourceDomain: "coralKid", note: `${coralReefUpgradeLevels} reef levels` }),
+                multiplierContributor("divinity.pts.talent505", "Talents — Polytheism", 1 + maxTalent505 / 100, { sourceDomain: "talents" }),
+                ...sharedPointsLateMultipliers,
             ];
 
             playerInfo.pointsPerHourBreakdown = createStatBreakdown({
@@ -572,10 +572,6 @@ export class Divinity extends Domain {
                 ],
             });
 
-            const sharedPointsMultiTotal = multiplyContributors(sharedPointsEarlyMultipliers)
-                * blessingsFactor
-                * multiplyContributors(latePointsMultipliers);
-            const sharedPointsAdditiveTotal = sumContributors(sharedPointsAdditive);
             playerInfo.pointsPerHourSummaryBreakdown = createStatBreakdown({
                 id: `divinity.player.${player.playerID}.pointsPerHour.summary`,
                 name: "Divinity Points Rate",
@@ -594,6 +590,7 @@ export class Divinity extends Domain {
                         displayGroup: MULTI,
                         kind: "multiply",
                         contributors: [
+                            multiplierContributor("divinity.pts.summary.talent505", "Talents — Polytheism", 1 + maxTalent505 / 100, { sourceDomain: "talents" }),
                             multiplierContributor("divinity.pts.summary.sharedMulti", "Account — Shared Multipliers", sharedPointsMultiTotal, { sourceDomain: "account" }),
                         ],
                     },
@@ -611,14 +608,9 @@ export class Divinity extends Domain {
             });
 
             const expMultipliers: BreakdownContributor[] = [
-                multiplierContributor("divinity.exp.gemShop", "Gem Shop — Divinity EXP", 1 + gemPurchaseCount / 4, { sourceDomain: "gemShop" }),
-                multiplierContributor("divinity.exp.legend15", "Legend Talent — Divinity EXP", 1 + legendTalents.getBonusFromIndex(15) / 100, { sourceDomain: "legendTalents" }),
-                multiplierContributor("divinity.exp.allSkillExp", "Account — All Skill EXP Multiplier", skilling.getAllSkillExperienceMultiplier(), { sourceDomain: "account" }),
-                multiplierContributor("divinity.exp.coralKid0", "Coral Kid — Divinity EXP I", 1 + coralKid.getBonusFromIndex(0) / 100, { sourceDomain: "coralKid" }),
-                multiplierContributor("divinity.exp.coralKid8", "Coral Kid — Divinity EXP II", 1 + coralKid.getBonusFromIndex(8) / 100, { sourceDomain: "coralKid" }),
-                multiplierContributor("divinity.exp.major6", "Purrmep Major Link", majorBonus6Multiplier, { sourceDomain: "divinity" }),
-                multiplierContributor("divinity.exp.talent506", "Talent — Divinity EXP", 1 + maxTalent506 / 100, { sourceDomain: "talents" }),
-                multiplierContributor("divinity.exp.companion16", `Companion — ${companion16.name}`, 1 + getCompanionActiveBonus(companions, 16), { sourceDomain: "companions" }),
+                ...sharedExpMultipliers.slice(0, -1),
+                multiplierContributor("divinity.exp.talent506", "Talents — Shared Beliefs", 1 + maxTalent506 / 100, { sourceDomain: "talents" }),
+                sharedExpMultipliers[sharedExpMultipliers.length - 1],
             ];
             const charExpAdditive: BreakdownContributor[] = [
                 percentContributor("divinity.exp.postOffice", "Post Office — Divinity", boxReward22c, { sourceDomain: "postOffice" }),
@@ -678,8 +670,6 @@ export class Divinity extends Domain {
                 ],
             });
 
-            const sharedExpMultiTotal = multiplyContributors(expMultipliers);
-            const sharedExpAdditiveTotal = sumContributors(sharedExpAdditive);
             playerInfo.expPerHourSummaryBreakdown = createStatBreakdown({
                 id: `divinity.player.${player.playerID}.expPerHour.summary`,
                 name: "Divinity EXP Rate",
@@ -698,6 +688,7 @@ export class Divinity extends Domain {
                         displayGroup: MULTI,
                         kind: "multiply",
                         contributors: [
+                            multiplierContributor("divinity.exp.summary.talent506", "Talents — Shared Beliefs", 1 + maxTalent506 / 100, { sourceDomain: "talents" }),
                             multiplierContributor("divinity.exp.summary.sharedMulti", "Account — Shared Multipliers", sharedExpMultiTotal, { sourceDomain: "account" }),
                         ],
                     },

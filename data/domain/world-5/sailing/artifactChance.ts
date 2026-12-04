@@ -55,7 +55,6 @@ interface SharedArtifactFindParts {
 const collectSharedArtifactFindParts = (
     data: Map<string, any>,
     player: Player,
-    daveyJonesBonus: number,
 ): SharedArtifactFindParts => {
     const sailing = data.get('sailing') as Sailing;
     const account = data.get('account') as Account;
@@ -130,7 +129,7 @@ const collectSharedArtifactFindParts = (
         multiplierContributor('sailing.arti.sushi7', 'Sushi Station — Artifact Find', 1 + sushi.getBonusFromIndex(7) / 100, { sourceDomain: 'sushi' }),
         multiplierContributor('sailing.arti.summoning3', 'Summoning — Artifact Find', 1 + summoning.getSummoningWinnerBonusFromIndex(3) / 100, { sourceDomain: 'summoning' }),
         multiplierContributor('sailing.arti.jelly19', `Jelly Operator — ${jellyOperator.obstructions[19].data.name}`, 1 + jellyOperator.getObstructionBonus(19) / 100, { sourceDomain: 'jellyOperator' }),
-        multiplierContributor('sailing.arti.daveyJones', 'Davey Jones & Legend Talent', daveyJonesBonus, { sourceDomain: 'sailing' }),
+        multiplierContributor('sailing.arti.daveyJones', 'Davey Jones & Legend Talent', sailing.daveyJonesAccountBonus, { sourceDomain: 'sailing' }),
         multiplierContributor('sailing.arti.lab14', 'Lab — Artifact Find Mainframe', 1 + lab.bonuses[14].getBonus() / 100, { sourceDomain: 'lab' }),
         multiplierContributor('sailing.arti.tomeEpilogue3', 'Tome Epilogue — Artifact Find', 1 + tome.getEpilogueBonus(3) / 100, { sourceDomain: 'tome' }),
         multiplierContributor('sailing.arti.pristine2', `Sneaking Pristine Charm — ${pristineCharm2.data.name}`, 1 + (pristineCharm2.unlocked ? pristineCharm2.data.x1 : 0) / 100, { sourceDomain: 'sneaking' }),
@@ -155,14 +154,28 @@ const collectSharedArtifactFindParts = (
     return { sharedAdditive, sharedMultipliers };
 };
 
-/** Builds the shared account-wide Artifact Find breakdown (excluding per-boat captain traits). */
+const buildBoatResearchContributor = (
+    id: string,
+    lootUpgrades: number,
+    speedUpgrades: number,
+    researchBonus: number,
+): BreakdownContributor => multiplierContributor(
+    id,
+    'Research Grid — Revival of the Undead Battalion',
+    researchBonus,
+    {
+        sourceDomain: 'research',
+        note: `${lootUpgrades + speedUpgrades} total boat upgrades`,
+        gate: researchBonus > 1 ? undefined : 'Requires Lv 400+ total boat upgrades & Research',
+    },
+);
+
+/** Builds the shared account-wide Artifact Find breakdown (excluding per-boat traits and Research upgrades). */
 export const buildAccountArtifactFindBreakdown = (
     data: Map<string, any>,
     player: Player,
 ): StatBreakdown => {
-    const sailing = data.get('sailing') as Sailing;
-    const daveyJonesBonus = sailing.boats[0]?.daveyJonesBonus ?? 1;
-    const { sharedAdditive, sharedMultipliers } = collectSharedArtifactFindParts(data, player, daveyJonesBonus);
+    const { sharedAdditive, sharedMultipliers } = collectSharedArtifactFindParts(data, player);
 
     return createStatBreakdown({
         id: 'sailing.account.artifactFind',
@@ -202,7 +215,7 @@ export const buildBoatArtifactFindSummaryBreakdown = (
 ): StatBreakdown => {
     const sailing = data.get('sailing') as Sailing;
     const boat = sailing.boats.find(candidate => candidate.index === boatIndex)!;
-    const { sharedAdditive, sharedMultipliers } = collectSharedArtifactFindParts(data, player, boat.daveyJonesBonus);
+    const { sharedAdditive, sharedMultipliers } = collectSharedArtifactFindParts(data, player);
     const sharedAdditiveTotal = sumContributors(sharedAdditive);
     const sharedMultiplierTotal = multiplyContributors(sharedMultipliers);
     const captainTraitBonus = boat.captain?.traits.find(trait => trait.traitIndex === 3)?.currentBonus ?? 0;
@@ -234,6 +247,7 @@ export const buildBoatArtifactFindSummaryBreakdown = (
                 label: 'Multipliers',
                 kind: 'multiply',
                 contributors: [
+                    buildBoatResearchContributor('sailing.arti.boat.research105', boat.lootUpgrades, boat.speedUpgrades, boat.daveyJonesResearchBonus),
                     multiplierContributor('sailing.arti.boat.sharedMultipliers', 'Account — Shared Multipliers', sharedMultiplierTotal, { sourceDomain: 'account', note: `Best Artifosho: ${player.playerName}` }),
                 ],
             },
@@ -250,13 +264,25 @@ export const buildBoatArtifactFindBreakdown = (
 ): StatBreakdown => {
     const sailing = data.get('sailing') as Sailing;
     const boat = sailing.boats.find(candidate => candidate.index === boatIndex)!;
-    const { sharedAdditive, sharedMultipliers } = collectSharedArtifactFindParts(data, player, boat.daveyJonesBonus);
+    const { sharedAdditive, sharedMultipliers } = collectSharedArtifactFindParts(data, player);
     const captainTrait = percentContributor(
         'sailing.arti.captainTrait',
         'Captain Artifact Find Trait',
         boat.captain?.traits.find(trait => trait.traitIndex === 3)?.currentBonus ?? 0,
         { sourceDomain: 'sailing' },
     );
+    const daveyJonesIdx = sharedMultipliers.findIndex(c => c.id === 'sailing.arti.daveyJones');
+    const boatResearchContributor = buildBoatResearchContributor(
+        'sailing.arti.boatResearch105',
+        boat.lootUpgrades,
+        boat.speedUpgrades,
+        boat.daveyJonesResearchBonus,
+    );
+    const boatMultipliers = [
+        ...sharedMultipliers.slice(0, daveyJonesIdx + 1),
+        boatResearchContributor,
+        ...sharedMultipliers.slice(daveyJonesIdx + 1),
+    ];
 
     return createStatBreakdown({
         id: `sailing.boat.${boatIndex}.artifactFind`,
@@ -285,7 +311,7 @@ export const buildBoatArtifactFindBreakdown = (
                 id: 'sailing.arti.multipliers',
                 label: 'Multipliers',
                 kind: 'multiply',
-                contributors: sharedMultipliers,
+                contributors: boatMultipliers,
             },
             { id: 'sailing.arti.floor', label: 'Floor', kind: 'clamp', min: 1, contributors: [] },
         ],

@@ -168,12 +168,7 @@ export default function HoleContent() {
         const first = rows[0];
         return rows.length === characters.length && first !== undefined && rows.every(rate => equalRate(first, rate));
     });
-    const selectedSharedRate = equal
-        ? rates[0]?.[0]
-        : characterId === null
-            ? rates[0]?.[0]
-            : rates[0]?.find(rate => rate.playerId === characterId) ?? rates[0]?.[0];
-    const sharedVillagerExpBreakdown = selectedSharedRate?.sharedBreakdown;
+    const sharedVillagerExpBreakdown = rates[0]?.[0]?.sharedBreakdown;
     const ledger = hole.opalLedger;
     const usefulLocations = hole.lanterns.locations.filter(location => location.quantity !== 0);
     const usefulOpalSources = ledger.sources.filter(source => source.opals === null || source.opals !== 0);

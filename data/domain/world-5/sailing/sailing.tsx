@@ -145,6 +145,7 @@ export class Boat {
     holeLampBonus: number = 0;
     unendingSearchBonus: number = 0;
     daveyJonesBonus: number = 1;
+    daveyJonesResearchBonus: number = 1;
     arcadeBonus: number = 0;
     activeEnderCaptains: number = 0;
     menagerieMultiplier: number = 1;
@@ -378,6 +379,7 @@ export class Sailing extends Domain {
     artifacts: Artifact[] = Artifact.fromBase(initArtifactRepo());
     islands: Island[] = Island.fromBase(initIslandInfoRepo());
     boats: Boat[] = [];
+    daveyJonesAccountBonus: number = 1;
     captains: Captain[] = [];
     shopCaptains: Captain[] = [];
     loot: number[] = [];
@@ -617,6 +619,7 @@ export const updateSailing = (data: Map<string, any>) => {
     const gemShopDaveyPurchases = gemStore.purchases.find(upgrade => upgrade.no == 8)?.pucrhased ?? 0;
     const legendTalentBonus = legendTalents.getBonusFromIndex(11);
     const daveyJonesBonus = 1 + (50 * gemShopDaveyPurchases + legendTalentBonus) / 100;
+    sailing.daveyJonesAccountBonus = daveyJonesBonus;
     const researchUnlock = research.bonuses[105].getLevel();
 
     // Various loot bonuses
@@ -633,8 +636,10 @@ export const updateSailing = (data: Map<string, any>) => {
     sailing.boats.forEach(boat => {
         boat.genieLampBonus = genieLampBonus;
         boat.sigilBonus = sigils.sigils[21].getBonus();
-        boat.daveyJonesBonus = daveyJonesBonus * (1 + 2 * Math.max(0, Math.min(1,
-            Math.floor((boat.lootUpgrades + boat.speedUpgrades + 99600) / 100000) * researchUnlock)));
+        const boatResearchBonus = 1 + 2 * Math.max(0, Math.min(1,
+            Math.floor((boat.lootUpgrades + boat.speedUpgrades + 99600) / 100000) * researchUnlock));
+        boat.daveyJonesResearchBonus = boatResearchBonus;
+        boat.daveyJonesBonus = daveyJonesBonus * boatResearchBonus;
         boat.holeLampBonus = holeLampLootBonus;
         boat.arcadeBonus = arcadeBonus;
         boat.activeEnderCaptains = activeEnderCaptains;

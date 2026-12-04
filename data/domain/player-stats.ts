@@ -1083,6 +1083,14 @@ export class PlayerStats {
             () => this.preparedBaseAccuracy,
             { sourceDomain: 'playerStats' },
         );
+        const accuracyBaseRoot = compositeContributor(
+            'accuracy.baseRoot',
+            'Base',
+            'base',
+            [accuracyStatBonus, accuracyBaseSummary],
+            () => Math.pow(accuracyStat / 4, 1.4) + (accuracyStat + this.preparedBaseAccuracy),
+            { transparent: true },
+        );
         const accuracyStatAndCardSetComponents = cardSetAccuracy > 0
             ? [
                 percentContributor('accuracy.cardSet', 'Card Set — Accuracy', cardSetAccuracy, { sourceDomain: 'cards' }),
@@ -1098,10 +1106,7 @@ export class PlayerStats {
                     label: 'Base',
                     displayGroup: { id: 'base' },
                     kind: 'base',
-                    contributors: [
-                        accuracyStatBonus,
-                        accuracyBaseSummary,
-                    ],
+                    contributors: [accuracyBaseRoot],
                 },
                 {
                     id: 'accuracyStatAndCardSetMulti',

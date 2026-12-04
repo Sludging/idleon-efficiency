@@ -23,6 +23,7 @@ import type { Divinity } from '../../../data/domain/world-5/divinity';
 import type { Gaming } from '../../../data/domain/world-5/gaming';
 import type { KingRatImport } from '../../../data/domain/world-5/gaming/imports';
 import type { Hole } from '../../../data/domain/world-5/hole/hole';
+import { Villager } from '../../../data/domain/world-5/hole/villager';
 import { Well } from '../../../data/domain/world-5/hole/well';
 import {
   buildAccountArtifactFindBreakdown,
@@ -395,7 +396,7 @@ describe('World 1 to World 7 stat breakdowns', () => {
     for (const villager of hole.villagers) {
       for (const rate of villager.characterRates) {
         expect(rate.villagerSummaryBreakdown.value).toMatchLiveGame(rate.breakdown.value);
-        expect(flattenBreakdownContributors(rate.villagerSummaryBreakdown).length).toBeLessThan(8);
+        expect(flattenBreakdownContributors(rate.villagerSummaryBreakdown).length).toBeLessThan(12);
         expect(flattenBreakdownContributors(rate.sharedBreakdown).length).toBeGreaterThan(15);
       }
     }
@@ -414,5 +415,136 @@ describe('World 1 to World 7 stat breakdowns', () => {
       expect(breeding.getBreedingSpeedBreakdown(starSign, silkrode).value)
         .toBe(breeding.getBreedingSpeed(starSign, silkrode));
     }
+  });
+
+  it('keeps shared account breakdowns invariant when entity-specific inputs change', () => {
+    const cloneInstance = <T extends object>(source: T, overrides: Partial<T> = {}): T =>
+      Object.assign(Object.create(Object.getPrototypeOf(source)), source, overrides);
+
+    const sailing = gameData.get('sailing') as Sailing;
+    const divinity = gameData.get('divinity') as Divinity;
+    const bestArtifactPlayer = selectBestArtifactFindPlayer(players)!;
+
+    // Sailing: toggling boat 0's Research upgrade multiplier changes boat 0's totals
+    // without changing the shared account Artifact Find breakdown.
+    const accountBreakdownBefore = buildAccountArtifactFindBreakdown(gameData, bestArtifactPlayer);
+    const accountBefore = accountBreakdownBefore.value;
+    const boat0SummaryBefore = buildBoatArtifactFindSummaryBreakdown(gameData, 0, bestArtifactPlayer);
+    const boat0Before = boat0SummaryBefore.value;
+    expect(flattenBreakdownContributors(accountBreakdownBefore).some(c => /research105/i.test(c.id))).toBe(false);
+    expect(flattenBreakdownContributors(boat0SummaryBefore).some(c => c.id === 'sailing.arti.boat.research105')).toBe(true);
+    expect(flattenBreakdownContributors(buildBoatArtifactFindBreakdown(gameData, 0, bestArtifactPlayer)).some(c => c.id === 'sailing.arti.boatResearch105')).toBe(true);
+    const nextResearchBonus = sailing.boats[0].daveyJonesResearchBonus === 3 ? 1 : 3;
+    const clonedBoat0 = cloneInstance(sailing.boats[0], {
+      daveyJonesResearchBonus: nextResearchBonus,
+      daveyJonesBonus: sailing.daveyJonesAccountBonus * nextResearchBonus,
+    });
+    const clonedSailing = cloneInstance(sailing, {
+      boats: [clonedBoat0, ...sailing.boats.slice(1)],
+    });
+    const sailingData = new Map(gameData);
+    sailingData.set('sailing', clonedSailing);
+    const accountAfter = buildAccountArtifactFindBreakdown(sailingData, bestArtifactPlayer).value;
+    const boat0SummaryAfter = buildBoatArtifactFindSummaryBreakdown(sailingData, 0, bestArtifactPlayer).value;
+    const boat0FullAfter = buildBoatArtifactFindBreakdown(sailingData, 0, bestArtifactPlayer).value;
+    expect(accountAfter).toBe(accountBefore);
+    expect(boat0SummaryAfter).not.toBe(boat0Before);
+    expect(boat0SummaryAfter).toMatchLiveGame(boat0FullAfter);
+
+    // Divinity: changing player 0's talent modifier inputs (Shared Beliefs) and Post Office bonus
+    // changes player 0's totals without changing the shared Divinity Points or EXP breakdowns.
+    expect(flattenBreakdownContributors(divinity.sharedPointsMultiplierBreakdown).some(c => c.id.includes('talent505'))).toBe(false);
+    expect(flattenBreakdownContributors(divinity.sharedExpMultiplierBreakdown).some(c => c.id.includes('talent506'))).toBe(false);
+    expect(flattenBreakdownContributors(divinity.playerInfo[0].pointsPerHourSummaryBreakdown).some(c => c.id === 'divinity.pts.summary.talent505')).toBe(true);
+    expect(flattenBreakdownContributors(divinity.playerInfo[0].expPerHourSummaryBreakdown).some(c => c.id === 'divinity.exp.summary.talent506')).toBe(true);
+    const sharedPtsBefore = divinity.sharedPointsMultiplierBreakdown.value;
+    const sharedExpBefore = divinity.sharedExpMultiplierBreakdown.value;
+    const p0PtsBefore = divinity.playerInfo[0].pointsPerHourSummaryBreakdown.value;
+    const p0ExpBefore = divinity.playerInfo[0].expPerHourSummaryBreakdown.value;
+    const clonedDivinity = cloneInstance(divinity, {
+      playerInfo: divinity.playerInfo.map(info => cloneInstance(info)),
+      pointsPerHourByPlayerIndex: [...divinity.pointsPerHourByPlayerIndex],
+    });
+    const clonedPlayer0 = cloneInstance(players[0], {
+      finalTalentInputs: {
+        ...players[0].finalTalentInputs,
+        equipmentTalentLevels: players[0].finalTalentInputs.equipmentTalentLevels + 50,
+      },
+      getPostOfficeBonus: (key: string) =>
+        key === '22c' ? players[0].getPostOfficeBonus(key) + 100 : players[0].getPostOfficeBonus(key),
+    });
+    const divinityData = new Map(gameData);
+    divinityData.set('divinity', clonedDivinity);
+    divinityData.set('players', [clonedPlayer0, ...players.slice(1)]);
+    clonedDivinity.updateRates(divinityData);
+    expect(clonedDivinity.sharedPointsMultiplierBreakdown.value).toBe(sharedPtsBefore);
+    expect(clonedDivinity.sharedExpMultiplierBreakdown.value).toBe(sharedExpBefore);
+    expect(clonedDivinity.playerInfo[0].pointsPerHourSummaryBreakdown.value).not.toBe(p0PtsBefore);
+    expect(clonedDivinity.playerInfo[0].expPerHourSummaryBreakdown.value).not.toBe(p0ExpBefore);
+    expect(clonedDivinity.playerInfo[0].pointsPerHourSummaryBreakdown.value)
+      .toMatchLiveGame(clonedDivinity.playerInfo[0].pointsPerHourBreakdown.value);
+    expect(clonedDivinity.playerInfo[0].expPerHourSummaryBreakdown.value)
+      .toMatchLiveGame(clonedDivinity.playerInfo[0].expPerHourBreakdown.value);
+
+    // Hole Villagers: varying character statue bonuses changes only the character's summary & full rate,
+    // keeps the shared breakdown invariant, and preserves the account-multiplier floor at 1x.
+    const villager = new Villager(0, 'Polonai', 'Explorer of the Hole');
+    villager.opals = 50;
+    villager.level = 15;
+    villager.purchasedExpUpgrade = 1;
+    const baseSharedInputs = {
+      opalExp: 100,
+      earlyExplorerExpUpgrade: 0,
+      cosmoFountainPercent: 0,
+      enthusiasmPerTen: 10,
+      compassPercent: 0,
+      legendPercent: 0,
+      pristinePercent: 0,
+      companionBonus: 0,
+      jarPercent: 0,
+      eventShopOwned: false,
+      lorePercent: 0,
+      bundleBonus: 0,
+      exoticPercent: 0,
+      arcadePercent: 0,
+      grimoirePercent: 0,
+      arcanePercent: 0,
+      equalSpreadPercent: 0,
+      bravery: 0,
+      justice: 0,
+      wisdom: 0,
+      slabItemsMeasurement: 0,
+      contentedCreator: 0,
+      enhancedMajik: 0,
+      gloomieSchematic: 0,
+      gloomieCardPercent: 0,
+      bell: 0,
+      tomeMeasurement: 0,
+      summoningPercent: 0,
+      vaultPercent: 0,
+    };
+    villager.prepareCharacterRates(
+      [
+        { playerId: 0, playerName: 'Alpha', statueBonus: 200 },
+        { playerId: 1, playerName: 'Beta', statueBonus: -50 },
+      ],
+      baseSharedInputs,
+    );
+    const [alphaRate, betaRate] = villager.characterRates;
+    expect(flattenBreakdownContributors(alphaRate.sharedBreakdown).some(c => c.id === 'villager.statue')).toBe(false);
+    expect(flattenBreakdownContributors(alphaRate.villagerSummaryBreakdown).some(c => c.id === 'villager.statue')).toBe(true);
+    expect(alphaRate.sharedBreakdown.value).toBe(betaRate.sharedBreakdown.value);
+    expect(alphaRate.villagerSummaryBreakdown.value).toBeCloseTo(alphaRate.breakdown.value, 10);
+    expect(betaRate.villagerSummaryBreakdown.value).toBeCloseTo(betaRate.breakdown.value, 10);
+    expect(alphaRate.villagerSummaryBreakdown.value).toBeGreaterThan(betaRate.villagerSummaryBreakdown.value);
+    // Floor at 1x prevents negative statueBonus (-50%) from dropping accountMultiplier below 1
+    // and exposes the floor adjustment on the Multipliers display group.
+    expect(betaRate.villagerSummaryBreakdown.value).toBeCloseTo(villager.calculateExpRate(betaRate.inputs), 10);
+    expect(betaRate.villagerSummaryBreakdown.value).toBeGreaterThan(0);
+    const betaMultiGroup = groupBreakdownForDisplay(betaRate.villagerSummaryBreakdown).find(g => g.id === 'multipliers')!;
+    expect(betaMultiGroup.softcapApplied).toBe(true);
+    expect(betaMultiGroup.preSoftcapValue).toBeCloseTo(0.5, 10);
+    expect(betaMultiGroup.postSoftcapValue).toBe(1);
+    expect(betaMultiGroup.transformLabel).toBe('Account Multiplier Floor');
   });
 });

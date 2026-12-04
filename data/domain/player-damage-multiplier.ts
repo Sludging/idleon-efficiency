@@ -360,7 +360,7 @@ export const buildPlayerDamageMultiplierPools = (data: Map<string, any>, player:
             label: 'Damage Multiplier Softcap',
             kind: 'softcap',
             stages: MULTIPLIER_DAMAGE_SOFTCAP_STAGES,
-            transformLabel: 'Damage Multiplier Softcap',
+            transformLabel: 'Damage Multiplier Diminishing Returns',
             displayGroup: { id: 'multipliers' },
             contributors: [],
         },

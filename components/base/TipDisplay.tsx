@@ -59,8 +59,7 @@ export default function TipDisplay({ heading, body, children, size, direction = 
             {inline ? (
                 <Box
                     as="span"
-                    alignSelf="start"
-                    style={{ display: 'inline-flex', alignItems: 'center', width: 'fit-content' }}
+                    style={{ display: 'inline-flex', alignItems: 'center', width: 'fit-content', maxWidth: '100%' }}
                 >
                     {children}
                 </Box>

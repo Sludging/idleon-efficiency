@@ -527,14 +527,44 @@ describe('StatBreakdown primitive', () => {
         expect(owningDomain).toBe('anvil');
         // Same-domain contributor stays clean without redundant "Anvil" prefix or suffix.
         expect(formatContributorDisplayLabel(groups[0].contributors[0], owningDomain)).toBe('Base Production Rate');
-        // Cross-domain contributors normalize consistently to "<Domain> — <Name>".
+        // Cross-domain contributors normalize recognized aliases to canonical "<Domain> — <Name>"
+        // while preserving meaningful sub-system qualifiers.
         expect(formatContributorDisplayLabel(groups[0].contributors[1], owningDomain)).toBe('Post Office — Blacksmith Box');
         expect(formatContributorDisplayLabel(groups[1].contributors[0], owningDomain)).toBe('Stamps — Anvil Zoomer');
         expect(formatContributorDisplayLabel(groups[1].contributors[1], owningDomain)).toBe('Alchemy — Hammer Hammer');
         expect(formatContributorDisplayLabel(
             percentContributor('stamp1', 'Stamp — Sword Stamp', 10, { sourceDomain: 'stamps' }),
             owningDomain,
-        )).toBe('Stamp — Sword Stamp');
+        )).toBe('Stamps — Sword Stamp');
+        expect(formatContributorDisplayLabel(
+            multiplierContributor('comp1', 'Companion — King Doot', 2, { sourceDomain: 'companions' }),
+            owningDomain,
+        )).toBe('Companions — King Doot');
+        expect(formatContributorDisplayLabel(
+            multiplierContributor('compMulti', 'Companion Multipliers', 2, { sourceDomain: 'companions' }),
+            owningDomain,
+        )).toBe('Companions — Multipliers');
+        expect(formatContributorDisplayLabel(
+            percentContributor('cardSet1', 'Card Set — Amarok', 20, { sourceDomain: 'cards' }),
+            owningDomain,
+        )).toBe('Card Set — Amarok');
+        expect(formatContributorDisplayLabel(
+            percentContributor('starTalent1', 'Star Talent — Speed Accuracy', 20, { sourceDomain: 'talents' }),
+            owningDomain,
+        )).toBe('Star Talent — Speed Accuracy');
+        // Same-domain owning prefix is stripped without dropping meaningful qualifiers.
+        expect(formatContributorDisplayLabel(
+            multiplierContributor('eq1', 'Equinox — Dream Fill Boost', 2, { sourceDomain: 'equinox' }),
+            'equinox',
+        )).toBe('Dream Fill Boost');
+        expect(formatContributorDisplayLabel(
+            percentContributor('sailArt', 'Sailing Artifact — Moai Head', 50, { sourceDomain: 'sailing' }),
+            'sailing',
+        )).toBe('Artifact — Moai Head');
+        expect(formatContributorDisplayLabel(
+            percentContributor('eqGen', 'Equinox — Bonus', 10, { sourceDomain: 'equinox' }),
+            'equinox',
+        )).toBe('Equinox — Bonus');
         expect(formatContributorDisplayLabel(groups[0].contributors[1], owningDomain, true)).toBe('Blacksmith Box');
     });
 
@@ -605,5 +635,12 @@ describe('StatBreakdown primitive', () => {
         const holeMatches = filterContributorTree([goldBucket], 'active', 'Hole');
         expect(holeMatches).toHaveLength(1);
         expect(holeMatches[0].components?.map(c => c.id)).toEqual(['well.bell']);
+
+        // Searching by formatted display label matches both normalized cross-domain aliases
+        // and stripped same-domain labels.
+        const statueRow = multiplierContributor('villager.statue', 'Statue — Villager EXP', 2, { sourceDomain: 'statues' });
+        expect(filterContributorTree([statueRow], 'active', 'Statues — Villager EXP', 'hole')).toHaveLength(1);
+        const eqRow = multiplierContributor('eq.dream', 'Equinox — Dream Fill Boost', 2, { sourceDomain: 'equinox' });
+        expect(filterContributorTree([eqRow], 'active', 'Dream Fill Boost', 'equinox')).toHaveLength(1);
     });
 });
