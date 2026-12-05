@@ -6,17 +6,18 @@ import { EquipmentBonus } from './equipment-effects';
 import type { Family } from './family';
 import type { Friends } from './friends';
 import type { Player } from './player';
+import { countUnlockedOnyxStatues, diminishMultikill } from './player-multikill';
 import { getStatCards } from './player-stats';
 import { ClassIndex } from './talents';
 import type { UpgradeVault } from './upgradeVault';
 import { getStampBonusForKey, type Stamp } from './world-1/stamps';
-import { StatusType, type PlayerStatues } from './world-1/statues';
+import type { PlayerStatues } from './world-1/statues';
 import type { Alchemy } from './world-2/alchemy/alchemy';
 import type { Arcade } from './world-2/arcade';
 import type { Votes } from './world-2/votes';
 import type { Bubba } from './world-3/bubba';
 import type { Construction } from './world-3/construction/construction';
-import { deathNoteMinibossesOrder, deathNoteMobOrder, type Deathnote } from './world-3/construction/deathnote';
+import { deathNoteMobOrder, type Deathnote } from './world-3/construction/deathnote';
 import type { SaltLick } from './world-3/construction/saltLick';
 import type { Prayer } from './world-3/prayers';
 import type { Breeding } from './world-4/breeding';
@@ -36,16 +37,6 @@ export interface SpeedrunTargetKillCredit {
     killPerKill: number;
     portalProgressPerKill: number;
 }
-
-const diminishMultikill = (percent: number): number => {
-    if (percent >= 250) return 98.14 + (percent - 250) / 50;
-    if (percent >= 200) return 95.6 + (percent - 200) / 20;
-    if (percent >= 150) return 90.6 + (percent - 150) / 10;
-    if (percent >= 100) return 80.6 + (percent - 100) / 5;
-    if (percent >= 50) return 47.3 + (percent - 50) / 1.5;
-    if (percent >= 20) return 20 + (percent - 20) / 1.1;
-    return percent;
-};
 
 /** Prepares multikill and active portal credit without changing the saved character. */
 export class SpeedrunKillCredit {
@@ -100,14 +91,7 @@ export class SpeedrunKillCredit {
         this.accuracy = player.stats.accuracy;
         this.deathNoteUnlocked = deathNoteLevel > 0.5;
 
-        const onyxStatueIds = new Set<number>();
-        if (account.onyxStatuesUnlocked) {
-            for (const playerStatues of statues) {
-                for (const statue of playerStatues.statues) {
-                    if (statue.type >= StatusType.Onyx) onyxStatueIds.add(statue.index);
-                }
-            }
-        }
+        const onyxStatueCount = countUnlockedOnyxStatues(account, statues);
         this.baseMultikillPercent = player.starSigns.reduce((sum, sign) => sum + sign.getBonus('Total Multikill'), 0)
             + saltLick.getBonus(8)
             + (getStampBonusForKey(stamps, 'Overkill') + 2 * deathNoteLevel)
@@ -115,21 +99,10 @@ export class SpeedrunKillCredit {
                 + (Math.min(5, Number(achievements[148].completed))
                     + (6 * Number(achievements[122].completed)
                         + (2 * Number(achievements[123].completed)
-                            + onyxStatueIds.size * player.getTalentBonusAtInputs(654, talentInputs)))));
+                            + onyxStatueCount * player.getTalentBonusAtInputs(654, talentInputs)))));
 
-        let minibossRank = 0;
-        for (const monster of deathNoteMinibossesOrder) {
-            const kills = deathnote.mobKillCount.get(monster)!.reduce((sum, count) => sum + Math.round(count), 0);
-            minibossRank += deathnote.getDeathnoteMinibossRank(kills);
-        }
-        this.worldRanks = deathNoteMobOrder.map(world => {
-            let rank = minibossRank;
-            for (const monster of world) {
-                const kills = deathnote.mobKillCount.get(monster)!.reduce((sum, count) => sum + Math.round(count), 0);
-                rank += deathnote.getNormalWorldRank(kills, deathnote.hasRiftBonus);
-            }
-            return rank;
-        });
+        const minibossRank = deathnote.getMinibossRank();
+        this.worldRanks = deathNoteMobOrder.map((_, worldIndex) => minibossRank + deathnote.getWorldRank(worldIndex));
 
         // Radius comes only from the scenario argument. Keep other saved buffs, including Mana Is Life.
         const manaIsLife = player.activeBuffs.some(buff => buff.skillIndex === 469)

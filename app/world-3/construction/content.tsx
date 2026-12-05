@@ -16,6 +16,7 @@ import {
 import React, { useContext, useState, useMemo } from 'react';
 
 import ShadowBox from '../../../components/base/ShadowBox';
+import BreakdownDisplay from '../../../components/base/BreakdownDisplay';
 import DataRow from '../../../components/base/DataRow';
 import ContentTabs from '../../../components/base/ContentTabs';
 import { Refinery } from '../../../data/domain/world-3/construction/refinery';
@@ -135,7 +136,14 @@ function RefineryDisplay() {
                             ? <TimeDown addSeconds={cycle.cycleTime - cycle.timePast} resetToSeconds={cycle.cycleTime} />
                             : <StaticTime fromSeconds={cycle.cycleTime - cycle.timePast} />}
                         <Text margin={{ top: 'small' }} color="accent-3" size="small">May be off by a few seconds.</Text>
-                        <Text color="accent-3" size="small">Max cycle: {toTime(cycle.cycleTime)}</Text>
+                        <BreakdownDisplay
+                            breakdown={cycle.name === 'Polymerization' ? refineryData.polymerizationSpeedBreakdown : refineryData.speedBreakdown}
+                            trigger={
+                                <Text color="accent-3" size="small" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px' }}>
+                                    Max cycle: {toTime(cycle.cycleTime)}
+                                </Text>
+                            }
+                        />
                     </ShadowBox>
                 ))}
                 {squireInfo.map(squire => {
@@ -400,6 +408,9 @@ function PrinterDisplay() {
                         </Box>
                     </ShadowBox>
                 }
+                <ShadowBox key={"printer_total_boost"} background="dark-1" pad="medium" align="center" margin={{ right: 'large', bottom: 'small' }}>
+                    <BreakdownDisplay breakdown={printerData.printingTotalBoostBreakdown} textSize="small" />
+                </ShadowBox>
             </Box>
             <ShadowBox background="dark-1" pad="large" width={{ min: "780px" }}>
                 <Table>
@@ -414,9 +425,22 @@ function PrinterDisplay() {
                         {
                             Object.entries(printerData.samples).map(([playerIndex, samples]) => {
                                 const indexAsNumber = Number.parseInt(playerIndex);
+                                const sampleRateBreakdown = printerData.getSampleRateBreakdown(indexAsNumber);
                                 return (
                                     <TableRow key={`player_${indexAsNumber}`}>
-                                        <TableCell>{playerData && playerData[indexAsNumber] && playerData[indexAsNumber].playerName}</TableCell>
+                                        <TableCell>
+                                            <Box gap="xxsmall">
+                                                <Text size="small">{playerData && playerData[indexAsNumber] && playerData[indexAsNumber].playerName}</Text>
+                                                <BreakdownDisplay
+                                                    breakdown={sampleRateBreakdown}
+                                                    trigger={
+                                                        <Text size="xsmall" color="accent-2" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '3px' }}>
+                                                            Sample: {sampleRateBreakdown.value.toFixed(1)}%
+                                                        </Text>
+                                                    }
+                                                />
+                                            </Box>
+                                        </TableCell>
                                         <TableCell>
                                             <Box direction="row" wrap>
                                                 {

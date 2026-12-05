@@ -1,6 +1,13 @@
 import { lavaLog, lavaLog2, range } from "../../utility";
 import { ImageData } from "../imageData";
 import { Domain, RawData } from "../base/domain";
+import {
+    createStatBreakdown,
+    flatContributor,
+    multiplierContributor,
+    percentContributor,
+    type StatBreakdown,
+} from "../base/statBreakdown";
 import { BubbaUpgradeBase, initBubbaUpgradeRepo } from "../data/BubbaUpgradeRepo";
 import { Item } from "../items";
 import { BubbaUpgradeModel } from "../model/bubbaUpgradeModel";
@@ -198,16 +205,69 @@ export class Bubba extends Domain {
         return Math.max(0, happiness);
     }
 
-    getMeatSliceRate(happinessRank?: number): number {
+    getMeatSliceRateBreakdown(happinessRank?: number): StatBreakdown {
         const happiness = happinessRank === undefined ? this.happiness : this.getHappinessForRank(happinessRank);
+        const upgradeName = (index: number) => this.upgrades.find(u => u.index === index)!.data.name;
+        const MULTI = { id: "multipliers", label: "Multipliers" } as const;
 
-        return (this.getUpgradeBonus(0) + (this.getUpgradeBonus(7) + this.getUpgradeBonus(23))) *
-            (1 + (this.getUpgradeBonus(2) + (this.getUpgradeBonus(11) + (this.getUpgradeBonus(19) + this.getUpgradeBonus(24) * lavaLog(this.someValue)))) / 100) *
-            this.getHappinessBonus(happiness) * (1 + 2 * this.meatmaxxingOwned) *
-            this.getDicesMulti() * this.getSmokedMeatMulti() * (1 + this.getCharismaBonus(0) / 100) *
-            (1 + 2 * this.petArenaCrucBonus10) * (1 + this.sushiBonus39 / 100) * (1 + this.jellyBonus58 / 100) *
-            (1 + this.getMegafleshQuantity(0) * this.getTotalUpgradeLevel() / 100) * (1 + this.getGiftPassiveBonus(0) / 100) *
-            this.getSpareCoinsMulti() * (1 + this.vaultUpgrade65 / 100) * (1 + this.fountainWater2Upgrade18 / 100);
+        return createStatBreakdown({
+            id: "bubba.meatSliceRate",
+            name: "Bubba Meat Slice Rate",
+            format: "number",
+            suffix: " / sec",
+            pools: [
+                {
+                    id: "bubba.base",
+                    label: "Base Meat Slices",
+                    kind: "base",
+                    reductionOrder: "right",
+                    contributors: [
+                        flatContributor("bubba.upg0", `Bubba Upgrade — ${upgradeName(0)}`, this.getUpgradeBonus(0), { sourceDomain: "bubba" }),
+                        flatContributor("bubba.upg7", `Bubba Upgrade — ${upgradeName(7)}`, this.getUpgradeBonus(7), { sourceDomain: "bubba" }),
+                        flatContributor("bubba.upg23", `Bubba Upgrade — ${upgradeName(23)}`, this.getUpgradeBonus(23), { sourceDomain: "bubba" }),
+                    ],
+                },
+                {
+                    id: "bubba.additiveUpgrades",
+                    label: "Bubba Percentage Upgrades",
+                    displayGroup: MULTI,
+                    kind: "addPercent",
+                    percentMode: "factor",
+                    reductionOrder: "right",
+                    contributors: [
+                        percentContributor("bubba.upg2", `Bubba Upgrade — ${upgradeName(2)}`, this.getUpgradeBonus(2), { sourceDomain: "bubba" }),
+                        percentContributor("bubba.upg11", `Bubba Upgrade — ${upgradeName(11)}`, this.getUpgradeBonus(11), { sourceDomain: "bubba" }),
+                        percentContributor("bubba.upg19", `Bubba Upgrade — ${upgradeName(19)}`, this.getUpgradeBonus(19), { sourceDomain: "bubba" }),
+                        percentContributor("bubba.upg24", `Bubba Upgrade — ${upgradeName(24)}`, this.getUpgradeBonus(24) * lavaLog(this.someValue), { sourceDomain: "bubba" }),
+                    ],
+                },
+                {
+                    id: "bubba.multipliers",
+                    label: "Multipliers",
+                    displayGroup: MULTI,
+                    kind: "multiply",
+                    contributors: [
+                        multiplierContributor("bubba.happiness", "Bubba — Happiness", this.getHappinessBonus(happiness), { sourceDomain: "bubba" }),
+                        multiplierContributor("bubba.meatmaxxing", "Gem Shop — Meatmaxxing", 1 + 2 * this.meatmaxxingOwned, { sourceDomain: "gemShop" }),
+                        multiplierContributor("bubba.dices", "Bubba — Dice Roll Multiplier", this.getDicesMulti(), { sourceDomain: "bubba" }),
+                        multiplierContributor("bubba.smokedMeat", "Bubba — Smoked Meat", this.getSmokedMeatMulti(), { sourceDomain: "bubba" }),
+                        multiplierContributor("bubba.charisma0", "Bubba Charisma — Meat Slices", 1 + this.getCharismaBonus(0) / 100, { sourceDomain: "bubba" }),
+                        multiplierContributor("bubba.crucible10", "Breeding Crucible — Meat Slices", 1 + 2 * this.petArenaCrucBonus10, { sourceDomain: "breeding" }),
+                        multiplierContributor("bubba.sushi39", "Sushi Station — Meat Slices", 1 + this.sushiBonus39 / 100, { sourceDomain: "sushi" }),
+                        multiplierContributor("bubba.jelly58", "Jelly Operator — Jagged Mineral", 1 + this.jellyBonus58 / 100, { sourceDomain: "jellyOperator" }),
+                        multiplierContributor("bubba.megaflesh0", "Bubba — Megaflesh Upgrade Scaling", 1 + this.getMegafleshQuantity(0) * this.getTotalUpgradeLevel() / 100, { sourceDomain: "bubba", note: `${this.getTotalUpgradeLevel()} total levels` }),
+                        multiplierContributor("bubba.gift0", "Bubba Gift — Meat Slices", 1 + this.getGiftPassiveBonus(0) / 100, { sourceDomain: "bubba" }),
+                        multiplierContributor("bubba.spareCoins", "Bubba — Spare Coins", this.getSpareCoinsMulti(), { sourceDomain: "bubba" }),
+                        multiplierContributor("bubba.vault65", "Upgrade Vault — Meat Slices", 1 + this.vaultUpgrade65 / 100, { sourceDomain: "upgradeVault" }),
+                        multiplierContributor("bubba.fountain", "Hole Fountain — Meat Slices", 1 + this.fountainWater2Upgrade18 / 100, { sourceDomain: "hole" }),
+                    ],
+                },
+            ],
+        });
+    }
+
+    getMeatSliceRate(happinessRank?: number): number {
+        return this.getMeatSliceRateBreakdown(happinessRank).value;
     }
     getTotalUpgradeLevel(): number {
         return this.upgrades.reduce((sum, upgrade) => sum += upgrade.getRealLevel(), 0);

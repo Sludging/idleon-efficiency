@@ -3,6 +3,7 @@ import type { Card } from './cards';
 import { EnemyInfo } from './enemies';
 import { MapInfo } from './maps';
 import { initDreamChallengeRepo } from './data/DreamChallengeRepo';
+import { initRandoListRepo } from './data/RandoListRepo';
 import type { Player } from './player';
 import { SkillsIndex } from './SkillsIndex';
 import { Talent } from './talents';
@@ -11,10 +12,13 @@ import type { Account } from './account';
 import type { Deathnote } from './world-3/construction/deathnote';
 import type { Refinery } from './world-3/construction/refinery';
 import type { Stamp } from './world-1/stamps';
+import type { Slab } from './world-5/slab';
 
 const DREAM_CHALLENGE_COUNT = initDreamChallengeRepo().length;
+const RANDO_LIST_REPO = initRandoListRepo();
+const TALENT_650_ITEM_IDS = [82, 83, 84, 85, 86].flatMap(index => RANDO_LIST_REPO[index].data.elements);
 
-const getSecondCurveTalentBonus = (player: Player, skillIndex: number): number => {
+export const getSecondCurveTalentBonus = (player: Player, skillIndex: number): number => {
     const talent = player.getTalent(skillIndex);
     if (!talent || talent.pointsSpent <= 0.5) {
         return 0;
@@ -73,7 +77,7 @@ const getTalentCalculationMap110 = (player: Player, deathnote: Deathnote): numbe
     return Math.min(fightingMapsWithAtLeast100KRemainingKills, getSecondCurveTalentBonus(player, 110));
 };
 
-export type TalentCalculationSelector = 31 | 57 | 110 | 125 | 305 | 470 | 485 | 656;
+export type TalentCalculationSelector = 31 | 57 | 110 | 125 | 305 | 470 | 485 | 650 | 656;
 
 export const getTalentCalculationBonus = (data: Map<string, unknown>, player: Player, selector: TalentCalculationSelector): number => {
 
@@ -143,6 +147,16 @@ export const getTalentCalculationBonus = (data: Map<string, unknown>, player: Pl
                 }
             }
             return player.getTalentBonusAtInputs(485, player.finalTalentInputs) * cauldronVialsAboveLevel3;
+        }
+        case 650: {
+            const slab = data.get('slab') as Slab;
+            let obtainedRareItemCount = 0;
+            for (const itemId of TALENT_650_ITEM_IDS) {
+                if (slab.hasObtainedItem(itemId)) {
+                    obtainedRareItemCount++;
+                }
+            }
+            return player.getTalentBonusAtInputs(650, player.finalTalentInputs) * obtainedRareItemCount;
         }
         case 656: {
             const account = data.get('account') as Account;

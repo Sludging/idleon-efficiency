@@ -3,9 +3,11 @@
 import { Box, Heading, Text } from 'grommet';
 import { useMemo, useState } from 'react';
 import { AnvilWrapper } from '../../../data/domain/world-1/anvil';
+import { baseContributor, createStatBreakdown } from '../../../data/domain/base/statBreakdown';
 import { Player } from '../../../data/domain/player';
 import { CircleInformation } from 'grommet-icons';
 import { Storage } from '../../../data/domain/storage';
+import BreakdownDisplay from '../../../components/base/BreakdownDisplay';
 import IconImage from '../../../components/base/IconImage';
 import ShadowBox from '../../../components/base/ShadowBox';
 import TextAndLabel, { ComponentAndLabel } from '../../../components/base/TextAndLabel';
@@ -90,14 +92,36 @@ function PointsDisplay({ anvilWrapper, players, storage, lastUpdated }: {
 
 function AnvilProductionDisplay({ anvilWrapper, players }: { anvilWrapper: AnvilWrapper; players: Player[] }) {
     const anvils = Object.values(anvilWrapper.playerAnvils);
-    const totalSpeed = anvils.reduce((sum, anvil) => sum + anvil.anvilSpeed, 0);
+    const totalSpeedBreakdown = useMemo(() => createStatBreakdown({
+        id: 'anvil.totalSpeed',
+        name: 'Total Anvil Speed',
+        format: 'number',
+        suffix: '/hr',
+        pools: [
+            {
+                id: 'anvil.totalSpeed.characters',
+                label: 'Contributing Characters',
+                displayGroup: { id: 'entities', label: 'Contributing Characters' },
+                kind: 'base',
+                contributors: anvils.map(anvil => baseContributor(
+                    `anvil.totalSpeed.player.${anvil.playerID}`,
+                    players[anvil.playerID]?.playerName || `Character ${anvil.playerID}`,
+                    anvil.anvilSpeed,
+                    { sourceDomain: 'anvil' },
+                )),
+            },
+        ],
+    }), [anvils, players]);
     const unusedHammers = anvils.filter(anvil => anvil.currentlySelect.includes(-1));
 
     return (
         <Box>
             <Box direction="row">
-                <ShadowBox background="dark-1" pad="medium" margin={{ bottom: 'medium', right: 'medium' }} width="200px">
-                    <TextAndLabel label="Total anvil speed" text={nFormatter(totalSpeed)} />
+                <ShadowBox background="dark-1" pad="medium" margin={{ bottom: 'medium', right: 'medium' }} width="220px">
+                    <BreakdownDisplay
+                        breakdown={totalSpeedBreakdown}
+                        formatDisplayValue={(breakdown) => nFormatter(breakdown.value)}
+                    />
                 </ShadowBox>
                 {unusedHammers.length > 0 &&
                     <ShadowBox background="dark-1" pad="medium" margin={{ bottom: 'medium' }} direction="row" gap="small">
@@ -133,6 +157,18 @@ function AnvilProductionDisplay({ anvilWrapper, players }: { anvilWrapper: Anvil
                                                 <IconImage data={players[anvil.playerID].getClassImageData()} scale={0.6} />
                                             </Box>
                                             {players[anvil.playerID].playerName || `Character ${anvil.playerID}`}
+                                        </Box>
+                                        <Box direction="row" justify="between" gap="small" wrap>
+                                            <BreakdownDisplay
+                                                breakdown={anvil.anvilSpeedBreakdown}
+                                                textSize="xsmall"
+                                                labelSize="xsmall"
+                                            />
+                                            <BreakdownDisplay
+                                                breakdown={anvil.smithingExpBreakdown}
+                                                textSize="xsmall"
+                                                labelSize="xsmall"
+                                            />
                                         </Box>
                                         <AnvilProductProgress anvil={anvil} product={anvil.production[product.index]} />
                                     </Box>

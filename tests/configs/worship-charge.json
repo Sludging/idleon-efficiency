@@ -1,0 +1,56 @@
+{
+  "description": "Compare active character Worship charge rate, max charge, and direct parameter inputs.",
+  "target": "Worship Charge Rate and Max Charge",
+  "extractions": [
+    {
+      "label": "worship_charge_rate",
+      "expression": "idleon.callFunction(\"skillstats2\", \"WorshipSpeed\")",
+      "description": "Active character Worship charge rate per hour"
+    },
+    {
+      "label": "worship_max_charge",
+      "expression": "idleon.callFunction(\"skillstats2\", \"WorshipChargeMax\")",
+      "description": "Active character maximum Worship charge"
+    },
+    {
+      "label": "worship_stamp_charge",
+      "expression": "idleon.callFunction(\"StampBonusOfTypeX\", \"WorshipCharge\")",
+      "description": "Worship charge rate stamp bonus"
+    },
+    {
+      "label": "worship_stamp_max",
+      "expression": "idleon.callFunction(\"StampBonusOfTypeX\", \"WorshipMax\")",
+      "description": "Worship max charge stamp bonus"
+    },
+    {
+      "label": "worship_po_max_charge_18b",
+      "expression": "(() => { const m = idleon.getDNSM(\"BoxRewards\").h; return Object.prototype.hasOwnProperty.call(m, \"18b\") ? Number(m[\"18b\"]) : 0; })()",
+      "description": "Post Office Worship max charge bonus"
+    },
+    {
+      "label": "worship_bubble_pope",
+      "expression": "(() => { const m = idleon.getDNSM(\"AlchBubbles\").h; return Object.prototype.hasOwnProperty.call(m, \"worshipACTIVE\") ? Number(m.worshipACTIVE) : 0; })()",
+      "description": "Call Me Pope active bubble bonus"
+    },
+    {
+      "label": "worship_bubble_max_charge",
+      "expression": "(() => { const m = idleon.getDNSM(\"AlchBubbles\").h; return Object.prototype.hasOwnProperty.call(m, \"maxCharge\") ? Number(m.maxCharge) : 0; })()",
+      "description": "Gospel Leader bubble max charge bonus"
+    },
+    {
+      "label": "worship_card_54_charge_rate",
+      "expression": "idleon.callFunction(\"CardBonusREAL\", 54)",
+      "description": "Equipped cards Worship charge rate bonus"
+    },
+    {
+      "label": "worship_card_52_max_charge",
+      "expression": "idleon.callFunction(\"CardBonusREAL\", 52)",
+      "description": "Equipped cards Worship max charge bonus"
+    },
+    {
+      "label": "worship_buff_475_2",
+      "expression": "idleon.callFunction(\"GetBuffBonuses\", 475, 2)",
+      "description": "Active Charge Siphon buff max charge bonus"
+    }
+  ]
+}

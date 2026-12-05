@@ -8,6 +8,7 @@ import {
 } from 'grommet'
 import { useState } from 'react';
 import IconImage from '../../../components/base/IconImage';
+import BreakdownDisplay from '../../../components/base/BreakdownDisplay';
 import ShadowBox from '../../../components/base/ShadowBox';
 import ContentTabs from '../../../components/base/ContentTabs';
 import DataRow from '../../../components/base/DataRow';
@@ -28,54 +29,80 @@ import { CoralKid } from '../../../data/domain/world-7/coralKid';
 function AlignmentDisplay({ divinity, players: playerData }: { divinity: DivinityDomain; players: Player[] }) {
 
     return (
-        <Grid columns={{ size: 'small' }}>
-            {playerData.map((player, index) => {
-                return (
-                    <ShadowBox style={{ opacity: divinity.playerInfo[player.playerID].active ? 1 : 0.6 }} key={index} background="dark-1" pad="medium" align="start" margin={{ right: 'medium', bottom: 'small' }}>
-                        <Box gap="small">
-                            <Box direction="row" gap="xsmall" align="center">
-                                <IconImage data={player.getClassImageData()} scale={0.8} />
-                                <Text size="small">{player.playerName}</Text>
-                            </Box>
-                            <Box justify="between" wrap>
-                                <ComponentAndLabel
-                                    label="Level"
-                                    component={
-                                        <Box direction="row" gap="xsmall" align="center">
-                                            <IconImage data={Skilling.getSkillImageData(SkillsIndex.Divinity)} scale={0.5} />
-                                            <Text>{player.skills.get(SkillsIndex.Divinity)?.level.toString() ?? "0"}</Text>
-                                        </Box>
-                                    }
-                                    margin={{ bottom: 'small', right: 'small' }}
-                                />
-                                {
-                                    divinity.playerInfo[player.playerID] &&
-                                    <TextAndLabel
-                                        label="Style"
-                                        text={divinity.playerInfo[player.playerID].style.name ?? "Not Linked"}
-                                        margin={{ bottom: 'small', right: 'small' }}
-                                    />
-                                }
-                                {
-                                    divinity.playerInfo[player.playerID].gods.length >= 1 &&
+        <Box gap="small">
+            <Box direction="row" gap="large" wrap pad={{ vertical: 'xsmall' }}>
+                <BreakdownDisplay
+                    breakdown={divinity.sharedExpMultiplierBreakdown}
+                    labelSize="xsmall"
+                    textSize="small"
+                />
+                <BreakdownDisplay
+                    breakdown={divinity.sharedPointsMultiplierBreakdown}
+                    labelSize="xsmall"
+                    textSize="small"
+                />
+            </Box>
+            <Grid columns={{ size: 'small' }}>
+                {playerData.map((player, index) => {
+                    return (
+                        <ShadowBox style={{ opacity: divinity.playerInfo[player.playerID].active ? 1 : 0.6 }} key={index} background="dark-1" pad="medium" align="start" margin={{ right: 'medium', bottom: 'small' }}>
+                            <Box gap="small">
+                                <Box direction="row" gap="xsmall" align="center">
+                                    <IconImage data={player.getClassImageData()} scale={0.8} />
+                                    <Text size="small">{player.playerName}</Text>
+                                </Box>
+                                <Box justify="between" wrap>
                                     <ComponentAndLabel
-                                        label="God"
+                                        label="Level"
                                         component={
                                             <Box direction="row" gap="xsmall" align="center">
-                                                <IconImage data={divinity.playerInfo[player.playerID].gods[0].getImageData()} scale={0.3} />
-                                                <Text>{divinity.playerInfo[player.playerID].gods[0].data.name}</Text>
+                                                <IconImage data={Skilling.getSkillImageData(SkillsIndex.Divinity)} scale={0.5} />
+                                                <Text>{player.skills.get(SkillsIndex.Divinity)?.level.toString() ?? "0"}</Text>
                                             </Box>
                                         }
                                         margin={{ bottom: 'small', right: 'small' }}
                                     />
-                                }
+                                    {
+                                        divinity.playerInfo[player.playerID] &&
+                                        <TextAndLabel
+                                            label="Style"
+                                            text={divinity.playerInfo[player.playerID].style.name ?? "Not Linked"}
+                                            margin={{ bottom: 'small', right: 'small' }}
+                                        />
+                                    }
+                                    {
+                                        divinity.playerInfo[player.playerID].gods.length >= 1 &&
+                                        <ComponentAndLabel
+                                            label="God"
+                                            component={
+                                                <Box direction="row" gap="xsmall" align="center">
+                                                    <IconImage data={divinity.playerInfo[player.playerID].gods[0].getImageData()} scale={0.3} />
+                                                    <Text>{divinity.playerInfo[player.playerID].gods[0].data.name}</Text>
+                                                </Box>
+                                            }
+                                            margin={{ bottom: 'small', right: 'small' }}
+                                        />
+                                    }
+                                    <Box direction="row" gap="small" wrap>
+                                        <BreakdownDisplay
+                                            breakdown={divinity.playerInfo[player.playerID].expPerHourSummaryBreakdown}
+                                            textSize="xsmall"
+                                            labelSize="xsmall"
+                                        />
+                                        <BreakdownDisplay
+                                            breakdown={divinity.playerInfo[player.playerID].pointsPerHourSummaryBreakdown}
+                                            textSize="xsmall"
+                                            labelSize="xsmall"
+                                        />
+                                    </Box>
+                                </Box>
                             </Box>
-                        </Box>
-                    </ShadowBox>
-                )
-            })
-            }
-        </Grid>
+                        </ShadowBox>
+                    )
+                })
+                }
+            </Grid>
+        </Box>
     )
 };
 

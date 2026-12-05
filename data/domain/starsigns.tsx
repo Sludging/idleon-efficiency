@@ -42,6 +42,26 @@ export class StarSign {
         return this.getBonus('Class EXP Gain');
     }
 
+    getFightAfkRawBonus = (playerLevel: number): number => {
+        if (this.name === 'S. Snoozer Major' && playerLevel < 100) {
+            return 0;
+        }
+        if (this.name === 'Mr No Sleep') {
+            return this.bonuses.find(bonus => bonus.text === 'AFK Gain')?.bonus ?? 0;
+        }
+        return this.bonuses.find(bonus => bonus.text.toLowerCase().includes('fight afk gain'))?.bonus ?? 0;
+    }
+
+    getSkillAfkRawBonus = (playerLevel: number): number => {
+        if (this.name === 'Comatose Major' && playerLevel < 90) {
+            return 0;
+        }
+        if (this.name === 'Mr No Sleep') {
+            return this.bonuses.find(bonus => bonus.text === 'AFK Gain')?.bonus ?? 0;
+        }
+        return this.bonuses.find(bonus => bonus.text.toLowerCase().includes('skill afk gain'))?.bonus ?? 0;
+    }
+
     duplicate(noDownside: boolean = false) {
         let bonuses = this.bonuses;
         if (noDownside) {
@@ -171,6 +191,37 @@ export const updateStarSignMeritocracyBonus = (data: Map<string, any>) => {
         }
     }
 }
+
+export const getStarSignAfkBonus = (player: Player, kind: 'fight' | 'skill'): number => {
+    let rawTotal = 0;
+    let seraphCosmosBonus = 1;
+    let meritocratyBonus = 0;
+    let hasChip = false;
+
+    for (const sign of player.starSigns) {
+        rawTotal += kind === 'fight'
+            ? sign.getFightAfkRawBonus(player.level)
+            : sign.getSkillAfkRawBonus(player.level);
+        if (sign.seraphCosmosBonus > seraphCosmosBonus) {
+            seraphCosmosBonus = sign.seraphCosmosBonus;
+        }
+        if (sign.meritocratyBonus > meritocratyBonus) {
+            meritocratyBonus = sign.meritocratyBonus;
+        }
+        if (sign.hasChip) {
+            hasChip = true;
+        }
+    }
+
+    if (rawTotal <= 0) {
+        return rawTotal;
+    }
+
+    return rawTotal
+        * (hasChip ? 2 : 1)
+        * (1 + meritocratyBonus / 100)
+        * seraphCosmosBonus;
+};
 
 export const StarSignMap: Record<number, StarSign> = {
     0: new StarSign("The Buff Guy", [{ text: "Total Damage", bonus: 1, percent: true }, { text: "STR", bonus: 3, percent: false }]),

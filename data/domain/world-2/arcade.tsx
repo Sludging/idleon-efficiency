@@ -2,6 +2,13 @@ import { lavaFunc, nFormatter, range } from "../../utility"
 import { Achievement } from "../achievements";
 import { Alchemy } from "./alchemy/alchemy";
 import { Domain, RawData } from "../base/domain";
+import {
+    baseContributor,
+    createStatBreakdown,
+    multiplierContributor,
+    percentContributor,
+    type StatBreakdown,
+} from "../base/statBreakdown";
 import { Bribe } from "../world-1/bribes";
 import { initArcadeBonusRepo } from "../data/ArcadeBonusRepo";
 import { ImageData } from "../imageData";
@@ -166,16 +173,51 @@ export class Arcade extends Domain {
         return this.goldBallGainSources;
     }
 
+    /** Builds the verified Arcade Gold Ball multiplier breakdown. */
+    getGoldBallGainBreakdown(): StatBreakdown {
+        const sources = this.goldBallGainSources;
+        return createStatBreakdown({
+            id: "arcade.goldBallGain",
+            name: "Arcade Gold Ball Multiplier",
+            format: "multiplier",
+            suffix: "x",
+            pools: [
+                {
+                    id: "arcade.gold.base",
+                    label: "Base",
+                    kind: "base",
+                    contributors: [baseContributor("arcade.gold.base1", "Base", 1, { maxed: true })],
+                },
+                {
+                    id: "arcade.gold.additive",
+                    label: "Additive Bonuses",
+                    kind: "addPercent",
+                    percentMode: "factor",
+                    reductionOrder: "right",
+                    contributors: [
+                        percentContributor("arcade.gold.goldenYellow", "Gaming Palette — Golden Yellow", sources.goldenYellowPercent, { sourceDomain: "gaming" }),
+                        percentContributor("arcade.gold.arcadeShop", "Arcade Shop — Gold Ball Bonus", sources.arcadeShopPercent, { sourceDomain: "arcade" }),
+                        percentContributor("arcade.gold.spheresOfGold", "Tesseract — Spheres of Gold", sources.spheresOfGoldPercent, { sourceDomain: "tesseract" }),
+                        percentContributor("arcade.gold.goldFigleaf", "Farming Exotic Market — Gold Figleaf", sources.goldFigleafPercent, { sourceDomain: "farming" }),
+                        percentContributor("arcade.gold.ballthezar", "Coral Kid & King Doot — Ballthezar", sources.ballthezarPercent, { sourceDomain: "coralKid" }),
+                        percentContributor("arcade.gold.hedgehog", "Companion — Hedgehog", sources.hedgehogPercent, { sourceDomain: "companions" }),
+                    ],
+                },
+                {
+                    id: "arcade.gold.event",
+                    label: "Event Multiplier",
+                    kind: "multiply",
+                    contributors: [
+                        multiplierContributor("arcade.gold.event", "Server Event — Gold Ball Boost", sources.eventMultiplier, { sourceDomain: "account" }),
+                    ],
+                },
+            ],
+        });
+    }
+
     /** Return the ordinary reward multiplier. The event does not apply to jackpots. */
     getGoldBallGainMultiplier(): number {
-        const sources = this.goldBallGainSources;
-        // Preserve the game's nested addition order.
-        const accountBonusPercent = sources.goldenYellowPercent
-            + (sources.arcadeShopPercent
-                + (sources.spheresOfGoldPercent
-                    + (sources.goldFigleafPercent
-                        + (sources.ballthezarPercent + sources.hedgehogPercent))));
-        return (1 + accountBonusPercent / 100) * sources.eventMultiplier;
+        return this.getGoldBallGainBreakdown().value;
     }
 
     setMaxClaimTime = (stampBonus: number = 0) => {
@@ -250,7 +292,7 @@ export class Arcade extends Domain {
 
 export const updateArcade = (data: Map<string, any>) => {
     const arcade = data.get("arcade") as Arcade;
-    const timeAway = JSON.parse((data.get("rawData") as { [k: string]: any })["TimeAway"]);
+    const timeAway = data.get("timeAway") as { [k: string]: number };
     const alchemyData = data.get("alchemy") as Alchemy;
     const stampData = data.get("stamps") as Stamp[][];
     const achievementData = data.get("achievements") as Achievement[];

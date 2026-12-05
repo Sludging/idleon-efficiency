@@ -1,11 +1,47 @@
+import { createStatBreakdown, type StatBreakdown } from './base/statBreakdown';
 import type { Player } from './player';
-import { getDamageAttributeContribution, getPlayerDamageBaseComponent } from './player-damage-base';
-import { getPlayerDamagePercentComponent } from './player-damage-percent';
-import { getPlayerDamageTotalMultiplier } from './player-damage-multiplier';
-export const getMaximumDamage = (data: Map<string, any>, player: Player, mapId: number = player.currentMapId): number => {
+import { buildPlayerDamageBasePools, getDamageAttributeContribution } from './player-damage-base';
+import { buildPlayerDamagePercentPools } from './player-damage-percent';
+import { buildPlayerDamageMultiplierPools } from './player-damage-multiplier';
+
+export const buildMaximumDamageBreakdown = (
+    data: Map<string, any>,
+    player: Player,
+    mapId: number = player.currentMapId,
+): StatBreakdown => {
     const damageAttribute = getDamageAttributeContribution(data, player);
-    const base = getPlayerDamageBaseComponent(data, player, damageAttribute);
-    const percent = getPlayerDamagePercentComponent(data, player, damageAttribute);
-    const totalMultiplier = getPlayerDamageTotalMultiplier(data, player, mapId);
-    return base * percent * totalMultiplier;
+    return createStatBreakdown({
+        id: 'player.maxDamage',
+        name: 'Maximum Damage',
+        format: 'number',
+        pools: [
+            {
+                id: 'damage.stage.base',
+                label: 'Base Damage',
+                kind: 'base',
+                subPools: buildPlayerDamageBasePools(data, player, damageAttribute),
+                contributors: [],
+            },
+            {
+                id: 'damage.stage.percent',
+                label: 'Percent Damage',
+                kind: 'multiply',
+                subPools: buildPlayerDamagePercentPools(data, player, damageAttribute),
+                contributors: [],
+            },
+            {
+                id: 'damage.stage.multiplier',
+                label: 'Damage Multipliers',
+                kind: 'multiply',
+                subPools: buildPlayerDamageMultiplierPools(data, player, mapId),
+                contributors: [],
+            },
+        ],
+    });
 };
+
+export const getMaximumDamage = (
+    data: Map<string, any>,
+    player: Player,
+    mapId: number = player.currentMapId,
+): number => buildMaximumDamageBreakdown(data, player, mapId).value;

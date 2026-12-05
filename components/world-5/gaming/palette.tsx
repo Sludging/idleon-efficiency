@@ -6,6 +6,7 @@ import type { Gaming } from "../../../data/domain/world-5/gaming";
 import type { PaletteColor } from "../../../data/domain/world-5/gaming/palette";
 import { Menagerie } from "../../../data/domain/menagerie";
 import { commaNotation, notateNumber } from "../../../data/utility";
+import BreakdownDisplay from "../../base/BreakdownDisplay";
 import TextAndLabel, { ComponentAndLabel } from "../../base/TextAndLabel";
 import TipDisplay from "../../base/TipDisplay";
 import { DoublerBadge, DoublerSummary } from "../../base/DoublerStatus";
@@ -85,11 +86,7 @@ export function GamingPalette({ gaming, menagerie }: { gaming: Gaming; menagerie
                     textSize="small"
                     tooltip="Palette mode gives 100x Bits and slows growth 100x. Change the mode in game."
                 />
-                <TextAndLabel
-                    label="Palette Luck"
-                    text={`${notateNumber(palette.bonusLuck, "MultiplierInfo").replace("#", "")}x`}
-                    textSize="small"
-                />
+                <BreakdownDisplay breakdown={palette.bonusLuckBreakdown} textSize="small" />
                 <TextAndLabel label="Total color levels" text={commaNotation(palette.totalLevels)} textSize="small" />
                 <DoublerSummary
                     label="Black Stars"

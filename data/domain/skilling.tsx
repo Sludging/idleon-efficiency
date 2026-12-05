@@ -45,8 +45,32 @@ import { Meritocraty } from "./world-7/meritocraty";
 import { LegendTalents } from "./world-7/legendTalents";
 import { Arcade } from "./world-2/arcade";
 import { Orion } from "./world-1/orion";
+import {
+    baseContributor,
+    compositeContributor,
+    createStatBreakdown,
+    flatContributor,
+    multiplierContributor,
+    percentContributor,
+    sumContributors,
+    type BreakdownContributor,
+    type ContributionPool,
+    type StatBreakdown,
+} from "./base/statBreakdown";
+
 export type SkillingSkill = SkillStatsDNSkill | SkillsIndex.Worship;
 
+const sumLeft = (items: readonly BreakdownContributor[]): number => sumContributors(items, "left");
+const sumRight = (items: readonly BreakdownContributor[]): number => sumContributors(items, "right");
+
+const createEmptySkillingBreakdown = (id: string, name: string, format: StatBreakdown["format"] = "number", suffix?: string, baseValue = 0): StatBreakdown =>
+    createStatBreakdown({
+        id,
+        name,
+        format,
+        suffix,
+        pools: baseValue !== 0 ? [{ id: "base", label: "Base", kind: "base", contributors: [baseContributor(`${id}.base`, "Base", baseValue)] }] : [],
+    });
 
 const getStarSignEfficiency = (player: Player, bonusText: string): number =>
     player.starSigns.reduce((total, sign) => total + sign.getBonus(bonusText), 0);
@@ -55,21 +79,29 @@ const getStarSignEfficiency = (player: Player, bonusText: string): number =>
 
 export class Skilling extends Domain {
     private allEfficiencies = new Map<number, number>();
+    private allEfficienciesBreakdowns = new Map<number, StatBreakdown>();
     private skillEfficiencies = new Map<number, Record<SkillingSkill, number>>();
+    private skillEfficiencyBreakdowns = new Map<number, Record<SkillingSkill, StatBreakdown>>();
     private allBaseSkillEfficiencies = new Map<number, number>();
+    private allBaseSkillEfficiencyBreakdowns = new Map<number, StatBreakdown>();
     private preparedSkillExperienceBonuses = new Map<number, number>();
 
     private allSkillExperienceMultiplier = 1;
 
     private resetEfficiencies(charCount: number): void {
         this.allEfficiencies.clear();
+        this.allEfficienciesBreakdowns.clear();
         this.skillEfficiencies.clear();
+        this.skillEfficiencyBreakdowns.clear();
         this.allBaseSkillEfficiencies.clear();
+        this.allBaseSkillEfficiencyBreakdowns.clear();
         this.preparedSkillExperienceBonuses.clear();
 
         for (let playerID = 0; playerID < charCount; playerID++) {
             this.allEfficiencies.set(playerID, 1);
+            this.allEfficienciesBreakdowns.set(playerID, createEmptySkillingBreakdown(`player.${playerID}.allEfficiencies`, "All Skill Efficiency", "multiplier", "x", 1));
             this.allBaseSkillEfficiencies.set(playerID, 0);
+            this.allBaseSkillEfficiencyBreakdowns.set(playerID, createEmptySkillingBreakdown(`player.${playerID}.allBaseSkillEfficiency`, "All Base Skill Efficiency"));
             this.preparedSkillExperienceBonuses.set(playerID, 0);
             this.skillEfficiencies.set(playerID, {
                 [SkillsIndex.Mining]: 0,
@@ -77,6 +109,13 @@ export class Skilling extends Domain {
                 [SkillsIndex.Fishing]: 0,
                 [SkillsIndex.Catching]: 0,
                 [SkillsIndex.Worship]: 0,
+            });
+            this.skillEfficiencyBreakdowns.set(playerID, {
+                [SkillsIndex.Mining]: createEmptySkillingBreakdown(`player.${playerID}.efficiency.mining`, "Mining Efficiency"),
+                [SkillsIndex.Chopping]: createEmptySkillingBreakdown(`player.${playerID}.efficiency.chopping`, "Chopping Efficiency"),
+                [SkillsIndex.Fishing]: createEmptySkillingBreakdown(`player.${playerID}.efficiency.fishing`, "Fishing Efficiency"),
+                [SkillsIndex.Catching]: createEmptySkillingBreakdown(`player.${playerID}.efficiency.catching`, "Catching Efficiency"),
+                [SkillsIndex.Worship]: createEmptySkillingBreakdown(`player.${playerID}.efficiency.worship`, "Worship Efficiency"),
             });
         }
     }
@@ -159,8 +198,16 @@ export class Skilling extends Domain {
         return this.skillEfficiencies.get(playerID)![skill];
     }
 
+    getSkillEfficiencyBreakdown(playerID: number, skill: SkillingSkill): StatBreakdown {
+        return this.skillEfficiencyBreakdowns.get(playerID)![skill];
+    }
+
     getAllBaseSkillEfficiency(player: Player): number {
         return this.allBaseSkillEfficiencies.get(player.playerID)!;
+    }
+
+    getAllBaseSkillEfficiencyBreakdown(player: Player): StatBreakdown {
+        return this.allBaseSkillEfficiencyBreakdowns.get(player.playerID)!;
     }
 
     updateSkillEfficiencies(data: Map<string, any>): void {
@@ -186,16 +233,45 @@ export class Skilling extends Domain {
         const fishingRooBonus = (data.get("poppy") as Poppy).getGlobalBonus(0);
         const fishingBribe = bribes.find(bribe => bribe.bribeIndex === 29)!.getBonus();
 
+        const BASE_GROUP = { id: "base", label: "Base Efficiency" } as const;
+        const MULTI_GROUP = { id: "multipliers", label: "Multipliers" } as const;
+
         for (const player of players) {
             // Toilet Paper Postage applies character-specific efficiency stamp bonuses.
             const efficiencyStampMultiplier = Math.max(player.getTalentBonus(625), 1);
             const postOfficeBox = player.postOffice.find(box => box.index === 20)!;
-            const allBaseSkillEfficiency = breeding.shinyBonuses.find(bonus => bonus.data.index === 22)!.getBonus()
-                + getStampBonusForKey(stamps, "BaseAllEff", player) * efficiencyStampMultiplier
-                + divinity.gods.find(god => god.index === 2)!.getBlessingBonus(player)
-                + (postOfficeBox.bonuses[1].getBonus(postOfficeBox.level, 1)
-                    + (player.getChipBonus("eff") + (player.getTalentBonus(636)
-                        + lab.jewels[12].getBonus())));
+            const allBaseBreakdown = createStatBreakdown({
+                id: `player.${player.playerID}.allBaseSkillEfficiency`,
+                name: "All Base Skill Efficiency",
+                format: "number",
+                pools: [
+                    {
+                        id: "allBaseSkillEfficiency",
+                        label: "Base Efficiency",
+                        kind: "base",
+                        contributors: [
+                            flatContributor("allBaseEff.shiny22", "Breeding Shiny Pet — Base Skill Efficiency", breeding.shinyBonuses.find(bonus => bonus.data.index === 22)!.getBonus(), { sourceDomain: "breeding" }),
+                            flatContributor("allBaseEff.stamps", "Stamps — Base All Efficiency", getStampBonusForKey(stamps, "BaseAllEff", player) * efficiencyStampMultiplier, { sourceDomain: "stamps" }),
+                            flatContributor("allBaseEff.divinity", "Divinity — God Blessing Base Efficiency", divinity.gods.find(god => god.index === 2)!.getBlessingBonus(player), { sourceDomain: "divinity" }),
+                            compositeContributor(
+                                "allBaseEff.poChipTalentJewel",
+                                "Post Office, Chip, Talent & Jewel",
+                                "addFlat",
+                                [
+                                    flatContributor("allBaseEff.postOffice", "Post Office — Base Skill Efficiency", postOfficeBox.bonuses[1].getBonus(postOfficeBox.level, 1), { sourceDomain: "postOffice" }),
+                                    flatContributor("allBaseEff.chip", "Lab Chip — Base Skill Efficiency", player.getChipBonus("eff"), { sourceDomain: "lab" }),
+                                    flatContributor("allBaseEff.talent636", "Star Talent — Base Skill Efficiency", player.getTalentBonus(636), { sourceDomain: "talents" }),
+                                    flatContributor("allBaseEff.jewel12", "Lab Jewel — Base Skill Efficiency", lab.jewels[12].getBonus(), { sourceDomain: "lab" }),
+                                ],
+                                sumRight,
+                                { transparent: true },
+                            ),
+                        ],
+                    },
+                ],
+            });
+            this.allBaseSkillEfficiencyBreakdowns.set(player.playerID, allBaseBreakdown);
+            const allBaseSkillEfficiency = allBaseBreakdown.value;
             this.allBaseSkillEfficiencies.set(player.playerID, allBaseSkillEfficiency);
 
             const miningLevel = player.skills.get(SkillsIndex.Mining)!.level;
@@ -254,78 +330,395 @@ export class Skilling extends Domain {
             const fishingRiftBonus = skillMastery.getSkillBonus(SkillsIndex.Fishing, 1);
             const catchingRiftBonus = skillMastery.getSkillBonus(SkillsIndex.Catching, 1);
 
-            const miningEfficiency = 12 + (Math.pow(miningPower, 1.3) +
-                (Math.pow(strength + 1, 0.6) * (1 + miningTalent142 / 100) +
-                    (baseMiningStamp + allBaseSkillEfficiency))) *
-                (1 + miningLevel / 200) *
-                (1 + (miningSkillEffPct + rightHandMining) / 100) *
-                (1 + Math.pow(strength / 100, 0.35) * (1 + miningTalent142 / 100)) *
-                miningGoldFood *
-                (1 + (player.getTalentBonus(85) +
-                    (player.gear.getBonus(EquipmentBonus.MiningEfficiency) +
-                        (miningRiftBonus + (votes.getCurrentBonus(7) + copperSet)))) / 100) *
-                (1 + (cardBonus(24) +
-                    (starSignMining + (miningVial + miningMonument))) / 100) *
-                (1 + miningPower / 100) *
-                miningExtraEfficiency *
-                (1 + miningBubble / 100) *
-                (1 + (miningTalent101 * (atomEfficiency + miningAtomLog)) / 100) *
-                allEfficiencies;
+            const miningCorePools: ContributionPool[] = [
+                {
+                    id: "mining.baseCore",
+                    label: "Base Mining Efficiency",
+                    displayGroup: BASE_GROUP,
+                    kind: "base",
+                    reductionOrder: "right",
+                    contributors: [
+                        baseContributor("mining.powerBase", "Mining Power Curve", Math.pow(miningPower, 1.3), { sourceDomain: "playerStats" }),
+                        flatContributor("mining.strBase", "STR Scaling", Math.pow(strength + 1, 0.6) * (1 + miningTalent142 / 100), { sourceDomain: "playerStats" }),
+                        compositeContributor("mining.baseStampsAndAll", "Base Stamps & All Efficiency", "addFlat", [
+                            flatContributor("mining.baseStamp", "Stamps — Base Mining Efficiency", baseMiningStamp, { sourceDomain: "stamps" }),
+                            flatContributor("mining.allBaseEff", "All Base Skill Efficiency", allBaseSkillEfficiency, { sourceDomain: "playerStats" }),
+                        ], sumLeft, { transparent: true }),
+                    ],
+                },
+                {
+                    id: "mining.levelMulti",
+                    label: "Skill Level",
+                    displayGroup: MULTI_GROUP,
+                    kind: "multiply",
+                    contributors: [
+                        multiplierContributor("mining.level", "Mining Level", 1 + miningLevel / 200, { sourceDomain: "playerStats", note: `Lv ${miningLevel}` }),
+                    ],
+                },
+                {
+                    id: "mining.poRightHand",
+                    label: "Post Office & Maestro",
+                    displayGroup: MULTI_GROUP,
+                    kind: "addPercent",
+                    percentMode: "factor",
+                    contributors: [
+                        percentContributor("mining.postOffice", "Post Office — Mining Efficiency", miningSkillEffPct, { sourceDomain: "postOffice" }),
+                        percentContributor("mining.rightHand", "Talent — Right Hand of Action", rightHandMining, { sourceDomain: "talents" }),
+                    ],
+                },
+                {
+                    id: "mining.strAndFoodMulti",
+                    label: "STR & Golden Food",
+                    displayGroup: MULTI_GROUP,
+                    kind: "multiply",
+                    contributors: [
+                        multiplierContributor("mining.strMulti", "STR Efficiency Multiplier", 1 + Math.pow(strength / 100, 0.35) * (1 + miningTalent142 / 100), { sourceDomain: "playerStats" }),
+                        multiplierContributor("mining.goldenFood", "Golden Food — Mining Efficiency", miningGoldFood, { sourceDomain: "goldenFood" }),
+                    ],
+                },
+                {
+                    id: "mining.gearRiftVotesSet",
+                    label: "Talent, Gear, Rift & Ballot",
+                    displayGroup: MULTI_GROUP,
+                    kind: "addPercent",
+                    percentMode: "factor",
+                    reductionOrder: "right",
+                    contributors: [
+                        percentContributor("mining.talent85", "Talent — Mining Efficiency", player.getTalentBonus(85), { sourceDomain: "talents" }),
+                        percentContributor("mining.gear", "Equipment — Mining Efficiency", player.gear.getBonus(EquipmentBonus.MiningEfficiency), { sourceDomain: "equipment" }),
+                        percentContributor("mining.rift", "Rift — Skill Mastery Mining", miningRiftBonus, { sourceDomain: "rift" }),
+                        percentContributor("mining.votes", "Weekly Ballot — Mining Efficiency", votes.getCurrentBonus(7), { sourceDomain: "votes" }),
+                        percentContributor("mining.copperSet", "Equipment Set — Copper Set", copperSet, { sourceDomain: "equipmentSets" }),
+                    ],
+                },
+                {
+                    id: "mining.cardsSignsVialMonument",
+                    label: "Cards, Signs, Vial & Monument",
+                    displayGroup: MULTI_GROUP,
+                    kind: "addPercent",
+                    percentMode: "factor",
+                    reductionOrder: "right",
+                    contributors: [
+                        percentContributor("mining.cards", "Cards — Mining Efficiency", cardBonus(24), { sourceDomain: "cards" }),
+                        percentContributor("mining.starSigns", "Star Signs — Mining Efficiency", starSignMining, { sourceDomain: "starSigns" }),
+                        percentContributor("mining.vial", "Alchemy Vial — Mining Efficiency", miningVial, { sourceDomain: "alchemy" }),
+                        percentContributor("mining.monument", "Hole — Bravery Monument", miningMonument, { sourceDomain: "hole" }),
+                    ],
+                },
+                {
+                    id: "mining.powerExtraBubbleTalentAll",
+                    label: "Power, Alchemy & All Efficiency",
+                    displayGroup: MULTI_GROUP,
+                    kind: "multiply",
+                    contributors: [
+                        multiplierContributor("mining.powerMulti", "Mining Power Multiplier", 1 + miningPower / 100, { sourceDomain: "playerStats" }),
+                        multiplierContributor("mining.extra", "Extra Efficiency", miningExtraEfficiency, { sourceDomain: "account" }),
+                        multiplierContributor("mining.bubble", "Alchemy Bubble — Hearty Diggy", 1 + miningBubble / 100, { sourceDomain: "alchemy" }),
+                        multiplierContributor("mining.talent101", "Talent — Copper Collector", 1 + (miningTalent101 * (atomEfficiency + miningAtomLog)) / 100, { sourceDomain: "talents" }),
+                        multiplierContributor("mining.allEfficiencies", "All Skill Efficiency", allEfficiencies, { sourceDomain: "playerStats" }),
+                    ],
+                },
+            ];
+            const miningBreakdown = createStatBreakdown({
+                id: `player.${player.playerID}.efficiency.mining`,
+                name: "Mining Efficiency",
+                format: "number",
+                pools: [
+                    { id: "mining.scaled", label: "Scaled Mining Efficiency", kind: "base", subPools: miningCorePools, contributors: [] },
+                    {
+                        id: "mining.outerBase",
+                        label: "Base Efficiency",
+                        displayGroup: BASE_GROUP,
+                        kind: "addFlat",
+                        contributors: [flatContributor("mining.outerFlat12", "Base Mining Efficiency", 12, { maxed: true })],
+                    },
+                ],
+            });
 
-            const choppingEfficiency = 8 + (Math.pow(choppingPower, 1.3) +
-                (Math.pow((wisdom + 2) * (1 + player.getTalentBonus(462) / 100) *
-                    (1 + player.getTalentBonus(532) / 100), 0.6) +
-                    (baseChoppingStamp + allBaseSkillEfficiency))) *
-                (1 + choppingLevel / 200) *
-                (1 + (choppingSkillEffPct + rightHandChopping + starSignChopping) / 100) *
-                (1 + (choppingBubble + choppingMonument) / 100) *
-                (1 + Math.pow((wisdom * (1 + player.getTalentBonus(462) / 100)) / 100, 0.35) *
-                    (1 + player.getTalentBonus(532) / 100)) *
-                (1 + (player.getTalentBonus(445) +
-                    (player.gear.getBonus(EquipmentBonus.ChopEfficiency) +
-                        (choppingRiftBonus + (votes.getCurrentBonus(9) + copperSet)))) / 100) *
-                (1 + (cardBonus(27) + (choppingVial + 10 * (achievement(352).completed ? 1 : 0))) / 100) *
-                (1 + choppingPower / 100) *
-                (1 + (player.getTalentBonus(461) * choppingLog) / 100) *
-                allEfficiencies;
+            const choppingCorePools: ContributionPool[] = [
+                {
+                    id: "chopping.baseCore",
+                    label: "Base Chopping Efficiency",
+                    displayGroup: BASE_GROUP,
+                    kind: "base",
+                    reductionOrder: "right",
+                    contributors: [
+                        baseContributor("chopping.powerBase", "Chopping Power Curve", Math.pow(choppingPower, 1.3), { sourceDomain: "playerStats" }),
+                        flatContributor("chopping.wisBase", "WIS Scaling", Math.pow((wisdom + 2) * (1 + player.getTalentBonus(462) / 100) * (1 + player.getTalentBonus(532) / 100), 0.6), { sourceDomain: "playerStats" }),
+                        compositeContributor("chopping.baseStampsAndAll", "Base Stamps & All Efficiency", "addFlat", [
+                            flatContributor("chopping.baseStamp", "Stamps — Base Chopping Efficiency", baseChoppingStamp, { sourceDomain: "stamps" }),
+                            flatContributor("chopping.allBaseEff", "All Base Skill Efficiency", allBaseSkillEfficiency, { sourceDomain: "playerStats" }),
+                        ], sumLeft, { transparent: true }),
+                    ],
+                },
+                {
+                    id: "chopping.levelMulti",
+                    label: "Skill Level",
+                    displayGroup: MULTI_GROUP,
+                    kind: "multiply",
+                    contributors: [
+                        multiplierContributor("chopping.level", "Chopping Level", 1 + choppingLevel / 200, { sourceDomain: "playerStats", note: `Lv ${choppingLevel}` }),
+                    ],
+                },
+                {
+                    id: "chopping.poRightHandSign",
+                    label: "Post Office, Maestro & Star Signs",
+                    displayGroup: MULTI_GROUP,
+                    kind: "addPercent",
+                    percentMode: "factor",
+                    contributors: [
+                        percentContributor("chopping.postOffice", "Post Office — Chopping Efficiency", choppingSkillEffPct, { sourceDomain: "postOffice" }),
+                        percentContributor("chopping.rightHand", "Talent — Right Hand of Action", rightHandChopping, { sourceDomain: "talents" }),
+                        percentContributor("chopping.starSigns", "Star Signs — Chopping Efficiency", starSignChopping, { sourceDomain: "starSigns" }),
+                    ],
+                },
+                {
+                    id: "chopping.bubbleMonument",
+                    label: "Alchemy & Monument",
+                    displayGroup: MULTI_GROUP,
+                    kind: "addPercent",
+                    percentMode: "factor",
+                    contributors: [
+                        percentContributor("chopping.bubble", "Alchemy Bubble — Hocus Choppus", choppingBubble, { sourceDomain: "alchemy" }),
+                        percentContributor("chopping.monument", "Hole — Wisdom Monument", choppingMonument, { sourceDomain: "hole" }),
+                    ],
+                },
+                {
+                    id: "chopping.wisMulti",
+                    label: "WIS Multiplier",
+                    displayGroup: MULTI_GROUP,
+                    kind: "multiply",
+                    contributors: [
+                        multiplierContributor("chopping.wisMulti", "WIS Efficiency Multiplier", 1 + Math.pow((wisdom * (1 + player.getTalentBonus(462) / 100)) / 100, 0.35) * (1 + player.getTalentBonus(532) / 100), { sourceDomain: "playerStats" }),
+                    ],
+                },
+                {
+                    id: "chopping.gearRiftVotesSet",
+                    label: "Talent, Gear, Rift & Ballot",
+                    displayGroup: MULTI_GROUP,
+                    kind: "addPercent",
+                    percentMode: "factor",
+                    reductionOrder: "right",
+                    contributors: [
+                        percentContributor("chopping.talent445", "Talent — Chopping Efficiency", player.getTalentBonus(445), { sourceDomain: "talents" }),
+                        percentContributor("chopping.gear", "Equipment — Chopping Efficiency", player.gear.getBonus(EquipmentBonus.ChopEfficiency), { sourceDomain: "equipment" }),
+                        percentContributor("chopping.rift", "Rift — Skill Mastery Chopping", choppingRiftBonus, { sourceDomain: "rift" }),
+                        percentContributor("chopping.votes", "Weekly Ballot — Chopping Efficiency", votes.getCurrentBonus(9), { sourceDomain: "votes" }),
+                        percentContributor("chopping.copperSet", "Equipment Set — Copper Set", copperSet, { sourceDomain: "equipmentSets" }),
+                    ],
+                },
+                {
+                    id: "chopping.cardsVialAch",
+                    label: "Cards, Vial & Achievement",
+                    displayGroup: MULTI_GROUP,
+                    kind: "addPercent",
+                    percentMode: "factor",
+                    reductionOrder: "right",
+                    contributors: [
+                        percentContributor("chopping.cards", "Cards — Chopping Efficiency", cardBonus(27), { sourceDomain: "cards" }),
+                        percentContributor("chopping.vial", "Alchemy Vial — Chopping Efficiency", choppingVial, { sourceDomain: "alchemy" }),
+                        percentContributor("chopping.achievement352", `Achievement — ${achievement(352).data.name}`, 10 * (achievement(352).completed ? 1 : 0), { sourceDomain: "achievements" }),
+                    ],
+                },
+                {
+                    id: "chopping.powerTalentAll",
+                    label: "Power, Talent & All Efficiency",
+                    displayGroup: MULTI_GROUP,
+                    kind: "multiply",
+                    contributors: [
+                        multiplierContributor("chopping.powerMulti", "Chopping Power Multiplier", 1 + choppingPower / 100, { sourceDomain: "playerStats" }),
+                        multiplierContributor("chopping.talent461", "Talent — Leaf Thief", 1 + (player.getTalentBonus(461) * choppingLog) / 100, { sourceDomain: "talents" }),
+                        multiplierContributor("chopping.allEfficiencies", "All Skill Efficiency", allEfficiencies, { sourceDomain: "playerStats" }),
+                    ],
+                },
+            ];
+            const choppingBreakdown = createStatBreakdown({
+                id: `player.${player.playerID}.efficiency.chopping`,
+                name: "Chopping Efficiency",
+                format: "number",
+                pools: [
+                    { id: "chopping.scaled", label: "Scaled Chopping Efficiency", kind: "base", subPools: choppingCorePools, contributors: [] },
+                    {
+                        id: "chopping.outerBase",
+                        label: "Base Efficiency",
+                        displayGroup: BASE_GROUP,
+                        kind: "addFlat",
+                        contributors: [flatContributor("chopping.outerFlat8", "Base Chopping Efficiency", 8, { maxed: true })],
+                    },
+                ],
+            });
 
-            const fishingEfficiency = (Math.pow(fishingPower, 1.3) +
-                (Math.pow(strength, 0.6) * (1 + miningTalent142 / 100) +
-                    (baseFishingStamp + allBaseSkillEfficiency))) *
-                (1 + fishingLevel / 200) *
-                (1 + Math.pow(strength / 100, 0.35) *
-                    (1 + (miningTalent142 +
-                        (fishingRiftBonus + (votes.getCurrentBonus(8) + platinumSet)) +
-                        15 * fishingBribe +
-                        getStampBonusForKey(stamps, "FishEffPerLv", player) * efficiencyStampMultiplier * fishingLevel) / 100)) *
-                (1 + (fishingSkillEffPct + rightHandFishing) / 100) *
-                (1 + fishingPower / 100) *
-                allEfficiencies *
-                fishingGoldFood *
-                (1 + (cardBonus(30) + fishingVial +
-                    (player.gear.getBonus(EquipmentBonus.FishingEfficiency) +
-                        fishingRooBonus)) / 100) *
-                (1 + player.getTalentBonus(85) / 100) *
-                (1 + starSignFishing / 100);
+            const fishingBreakdown = createStatBreakdown({
+                id: `player.${player.playerID}.efficiency.fishing`,
+                name: "Fishing Efficiency",
+                format: "number",
+                pools: [
+                    {
+                        id: "fishing.baseCore",
+                        label: "Base Fishing Efficiency",
+                        displayGroup: BASE_GROUP,
+                        kind: "base",
+                        reductionOrder: "right",
+                        contributors: [
+                            baseContributor("fishing.powerBase", "Fishing Power Curve", Math.pow(fishingPower, 1.3), { sourceDomain: "playerStats" }),
+                            flatContributor("fishing.strBase", "STR Scaling", Math.pow(strength, 0.6) * (1 + miningTalent142 / 100), { sourceDomain: "playerStats" }),
+                            compositeContributor("fishing.baseStampsAndAll", "Base Stamps & All Efficiency", "addFlat", [
+                                flatContributor("fishing.baseStamp", "Stamps — Base Fishing Efficiency", baseFishingStamp, { sourceDomain: "stamps" }),
+                                flatContributor("fishing.allBaseEff", "All Base Skill Efficiency", allBaseSkillEfficiency, { sourceDomain: "playerStats" }),
+                            ], sumLeft, { transparent: true }),
+                        ],
+                    },
+                    {
+                        id: "fishing.levelAndStrMulti",
+                        label: "Level & STR Multiplier",
+                        displayGroup: MULTI_GROUP,
+                        kind: "multiply",
+                        contributors: [
+                            multiplierContributor("fishing.level", "Fishing Level", 1 + fishingLevel / 200, { sourceDomain: "playerStats", note: `Lv ${fishingLevel}` }),
+                            multiplierContributor(
+                                "fishing.strAndAccountMulti",
+                                "STR, Rift, Ballot, Bribe & Stamp Multiplier",
+                                1 + Math.pow(strength / 100, 0.35) *
+                                    (1 + (miningTalent142 +
+                                        (fishingRiftBonus + (votes.getCurrentBonus(8) + platinumSet)) +
+                                        15 * fishingBribe +
+                                        getStampBonusForKey(stamps, "FishEffPerLv", player) * efficiencyStampMultiplier * fishingLevel) / 100),
+                                { sourceDomain: "playerStats" },
+                            ),
+                        ],
+                    },
+                    {
+                        id: "fishing.poRightHand",
+                        label: "Post Office & Maestro",
+                        displayGroup: MULTI_GROUP,
+                        kind: "addPercent",
+                        percentMode: "factor",
+                        contributors: [
+                            percentContributor("fishing.postOffice", "Post Office — Fishing Efficiency", fishingSkillEffPct, { sourceDomain: "postOffice" }),
+                            percentContributor("fishing.rightHand", "Talent — Right Hand of Action", rightHandFishing, { sourceDomain: "talents" }),
+                        ],
+                    },
+                    {
+                        id: "fishing.powerAllFood",
+                        label: "Power, All Efficiency & Golden Food",
+                        displayGroup: MULTI_GROUP,
+                        kind: "multiply",
+                        contributors: [
+                            multiplierContributor("fishing.powerMulti", "Fishing Power Multiplier", 1 + fishingPower / 100, { sourceDomain: "playerStats" }),
+                            multiplierContributor("fishing.allEfficiencies", "All Skill Efficiency", allEfficiencies, { sourceDomain: "playerStats" }),
+                            multiplierContributor("fishing.goldenFood", "Golden Food — Fishing Efficiency", fishingGoldFood, { sourceDomain: "goldenFood" }),
+                        ],
+                    },
+                    {
+                        id: "fishing.cardsVialGearPoppy",
+                        label: "Cards, Vial, Equipment & Poppy",
+                        displayGroup: MULTI_GROUP,
+                        kind: "addPercent",
+                        percentMode: "factor",
+                        contributors: [
+                            percentContributor("fishing.cards", "Cards — Fishing Efficiency", cardBonus(30), { sourceDomain: "cards" }),
+                            percentContributor("fishing.vial", "Alchemy Vial — Fishing Efficiency", fishingVial, { sourceDomain: "alchemy" }),
+                            compositeContributor("fishing.gearAndPoppy", "Equipment & Poppy", "addPercent", [
+                                percentContributor("fishing.gear", "Equipment — Fishing Efficiency", player.gear.getBonus(EquipmentBonus.FishingEfficiency), { sourceDomain: "equipment" }),
+                                percentContributor("fishing.poppy", "Poppy Kangaroo — Fishing Efficiency", fishingRooBonus, { sourceDomain: "poppy" }),
+                            ], sumLeft, { transparent: true }),
+                        ],
+                    },
+                    {
+                        id: "fishing.talentAndSigns",
+                        label: "Talent & Star Signs",
+                        displayGroup: MULTI_GROUP,
+                        kind: "multiply",
+                        contributors: [
+                            multiplierContributor("fishing.talent85", "Talent — Fishing Efficiency", 1 + player.getTalentBonus(85) / 100, { sourceDomain: "talents" }),
+                            multiplierContributor("fishing.starSigns", "Star Signs — Fishing Efficiency", 1 + starSignFishing / 100, { sourceDomain: "starSigns" }),
+                        ],
+                    },
+                ],
+            });
 
-            const catchingEfficiency = (Math.pow(catchingPower, 1.3) +
-                (Math.pow(agility * (1 + player.getTalentBonus(296) / 100), 0.6) *
-                    (1 + player.getTalentBonus(367) / 100) +
-                    (baseCatchingStamp + allBaseSkillEfficiency))) *
-                (1 + catchingLevel / 200) *
-                (1 + Math.pow((agility * (1 + player.getTalentBonus(296) / 100)) / 100, 0.35) *
-                    (1 + player.getTalentBonus(367) / 100)) *
-                (1 + (cardBonus(32) +
-                    (catchingVial + catchingMonument +
-                        (catchingRiftBonus +
-                            (votes.getCurrentBonus(10) + platinumSet))) +
-                    (player.gear.getBonus(EquipmentBonus.CatchEfficiency) +
-                        10 * (achievement(351).completed ? 1 : 0))) / 100) *
-                (1 + (catchingSkillEffPct + rightHandCatching + starSignCatching) / 100) *
-                (1 + (player.getTalentBonus(295) * (atomEfficiency + catchingLog)) / 100) *
-                (1 + (catchingPower + Math.min(5, 5 * (achievement(74).completed ? 1 : 0))) / 100) *
-                allEfficiencies *
-                (1 + player.getTalentBonus(263) / 100);
+            const catchingBreakdown = createStatBreakdown({
+                id: `player.${player.playerID}.efficiency.catching`,
+                name: "Catching Efficiency",
+                format: "number",
+                pools: [
+                    {
+                        id: "catching.baseCore",
+                        label: "Base Catching Efficiency",
+                        displayGroup: BASE_GROUP,
+                        kind: "base",
+                        reductionOrder: "right",
+                        contributors: [
+                            baseContributor("catching.powerBase", "Catching Power Curve", Math.pow(catchingPower, 1.3), { sourceDomain: "playerStats" }),
+                            flatContributor("catching.agiBase", "AGI Scaling", Math.pow(agility * (1 + player.getTalentBonus(296) / 100), 0.6) * (1 + player.getTalentBonus(367) / 100), { sourceDomain: "playerStats" }),
+                            compositeContributor("catching.baseStampsAndAll", "Base Stamps & All Efficiency", "addFlat", [
+                                flatContributor("catching.baseStamp", "Stamps — Base Catching Efficiency", baseCatchingStamp, { sourceDomain: "stamps" }),
+                                flatContributor("catching.allBaseEff", "All Base Skill Efficiency", allBaseSkillEfficiency, { sourceDomain: "playerStats" }),
+                            ], sumLeft, { transparent: true }),
+                        ],
+                    },
+                    {
+                        id: "catching.levelAndAgiMulti",
+                        label: "Level & AGI Multiplier",
+                        displayGroup: MULTI_GROUP,
+                        kind: "multiply",
+                        contributors: [
+                            multiplierContributor("catching.level", "Catching Level", 1 + catchingLevel / 200, { sourceDomain: "playerStats", note: `Lv ${catchingLevel}` }),
+                            multiplierContributor("catching.agiMulti", "AGI Efficiency Multiplier", 1 + Math.pow((agility * (1 + player.getTalentBonus(296) / 100)) / 100, 0.35) * (1 + player.getTalentBonus(367) / 100), { sourceDomain: "playerStats" }),
+                        ],
+                    },
+                    {
+                        id: "catching.cardsVialGearRiftVotes",
+                        label: "Cards, Vial, Rift, Ballot & Gear",
+                        displayGroup: MULTI_GROUP,
+                        kind: "addPercent",
+                        percentMode: "factor",
+                        contributors: [
+                            percentContributor("catching.cards", "Cards — Catching Efficiency", cardBonus(32), { sourceDomain: "cards" }),
+                            compositeContributor("catching.vialMonumentRiftVotes", "Vial, Monument, Rift & Ballot", "addPercent", [
+                                percentContributor("catching.vial", "Alchemy Vial — Catching Efficiency", catchingVial, { sourceDomain: "alchemy" }),
+                                percentContributor("catching.monument", "Hole — Justice Monument", catchingMonument, { sourceDomain: "hole" }),
+                                compositeContributor("catching.riftVotesSet", "Rift, Ballot & Set", "addPercent", [
+                                    percentContributor("catching.rift", "Rift — Skill Mastery Catching", catchingRiftBonus, { sourceDomain: "rift" }),
+                                    compositeContributor("catching.votesSet", "Ballot & Platinum Set", "addPercent", [
+                                        percentContributor("catching.votes", "Weekly Ballot — Catching Efficiency", votes.getCurrentBonus(10), { sourceDomain: "votes" }),
+                                        percentContributor("catching.platinumSet", "Equipment Set — Platinum Set", platinumSet, { sourceDomain: "equipmentSets" }),
+                                    ], sumLeft, { transparent: true }),
+                                ], sumLeft, { transparent: true }),
+                            ], sumLeft, { transparent: true }),
+                            compositeContributor("catching.gearAndAch351", "Equipment & Achievement", "addPercent", [
+                                percentContributor("catching.gear", "Equipment — Catching Efficiency", player.gear.getBonus(EquipmentBonus.CatchEfficiency), { sourceDomain: "equipment" }),
+                                percentContributor("catching.achievement351", `Achievement — ${achievement(351).data.name}`, 10 * (achievement(351).completed ? 1 : 0), { sourceDomain: "achievements" }),
+                            ], sumLeft, { transparent: true }),
+                        ],
+                    },
+                    {
+                        id: "catching.poRightHandSign",
+                        label: "Post Office, Maestro & Star Signs",
+                        displayGroup: MULTI_GROUP,
+                        kind: "addPercent",
+                        percentMode: "factor",
+                        contributors: [
+                            percentContributor("catching.postOffice", "Post Office — Catching Efficiency", catchingSkillEffPct, { sourceDomain: "postOffice" }),
+                            percentContributor("catching.rightHand", "Talent — Right Hand of Action", rightHandCatching, { sourceDomain: "talents" }),
+                            percentContributor("catching.starSigns", "Star Signs — Catching Efficiency", starSignCatching, { sourceDomain: "starSigns" }),
+                        ],
+                    },
+                    {
+                        id: "catching.talentPowerAll",
+                        label: "Talents, Power & All Efficiency",
+                        displayGroup: MULTI_GROUP,
+                        kind: "multiply",
+                        contributors: [
+                            multiplierContributor("catching.talent295", "Talent — Bug Collector", 1 + (player.getTalentBonus(295) * (atomEfficiency + catchingLog)) / 100, { sourceDomain: "talents" }),
+                            multiplierContributor("catching.powerAndAch74", "Catching Power & Achievement", 1 + (catchingPower + Math.min(5, 5 * (achievement(74).completed ? 1 : 0))) / 100, { sourceDomain: "playerStats" }),
+                            multiplierContributor("catching.allEfficiencies", "All Skill Efficiency", allEfficiencies, { sourceDomain: "playerStats" }),
+                            multiplierContributor("catching.talent263", "Talent — Catching Efficiency", 1 + player.getTalentBonus(263) / 100, { sourceDomain: "talents" }),
+                        ],
+                    },
+                ],
+            });
+
             // Skulls label this upgraded stat as Worship Power; resolve it by its Weapon_Power key.
             const worshipSkullWeaponPower = player.gear.tools[5]?.getProperty("Weapon_Power")?.getValue() ?? 0;
             const worshipStatuePower = statues[player.playerID].statues
@@ -343,25 +736,86 @@ export class Skilling extends Domain {
                 + storage.chest.reduce((total, item) => total + (item.internalName === "Soul1" ? item.count : 0), 0);
             // Skill Mastery returns the source's 10-point coefficient; do not scale it again.
             const worshipMastery = skillMastery.getSkillBonus(SkillsIndex.Worship, 1);
+            const worshipLevel = player.skills.get(SkillsIndex.Worship)!.level;
             // Game adds the outer 10 after every multiplicative efficiency bonus.
-            const worshipEfficiency = (worshipPowerTerm +
-                (Math.pow(wisdom + 1, 0.6) * (1 + player.getTalentBonus(532) / 100) +
-                    (getStampBonusForKey(stamps, "WorshipEff", player) * efficiencyStampMultiplier + allBaseSkillEfficiency))) *
-                (1 + player.skills.get(SkillsIndex.Worship)!.level / 200) *
-                (1 + (player.getTalentBonus(445) * worshipMastery
-                    + player.getPostOfficeBonus("18a")
-                    + getRightHandOfActionBonus(players, player, SkillsIndex.Worship)
-                    + getStarSignEfficiency(player, "Worship Efficiency")) / 100) *
-                allEfficiencies *
-                (1 + player.getTalentBonus(476) * (atomEfficiency + lavaLog(worshipSoulCount)) / 100)
-                + 10;
+            const worshipCorePools: ContributionPool[] = [
+                {
+                    id: "worship.baseCore",
+                    label: "Base Worship Efficiency",
+                    displayGroup: BASE_GROUP,
+                    kind: "base",
+                    reductionOrder: "right",
+                    contributors: [
+                        baseContributor("worship.powerBase", "Worship Power Curve", worshipPowerTerm, { sourceDomain: "playerStats" }),
+                        flatContributor("worship.wisBase", "WIS Scaling", Math.pow(wisdom + 1, 0.6) * (1 + player.getTalentBonus(532) / 100), { sourceDomain: "playerStats" }),
+                        compositeContributor("worship.baseStampsAndAll", "Base Stamps & All Efficiency", "addFlat", [
+                            flatContributor("worship.baseStamp", "Stamps — Worship Efficiency", getStampBonusForKey(stamps, "WorshipEff", player) * efficiencyStampMultiplier, { sourceDomain: "stamps" }),
+                            flatContributor("worship.allBaseEff", "All Base Skill Efficiency", allBaseSkillEfficiency, { sourceDomain: "playerStats" }),
+                        ], sumLeft, { transparent: true }),
+                    ],
+                },
+                {
+                    id: "worship.levelMulti",
+                    label: "Skill Level",
+                    displayGroup: MULTI_GROUP,
+                    kind: "multiply",
+                    contributors: [
+                        multiplierContributor("worship.level", "Worship Level", 1 + worshipLevel / 200, { sourceDomain: "playerStats", note: `Lv ${worshipLevel}` }),
+                    ],
+                },
+                {
+                    id: "worship.talentPoRightHandSign",
+                    label: "Talent, Post Office, Maestro & Star Signs",
+                    displayGroup: MULTI_GROUP,
+                    kind: "addPercent",
+                    percentMode: "factor",
+                    contributors: [
+                        percentContributor("worship.talentMastery", "Talent & Skill Mastery Worship", player.getTalentBonus(445) * worshipMastery, { sourceDomain: "talents" }),
+                        percentContributor("worship.postOffice", "Post Office — Worship Efficiency", player.getPostOfficeBonus("18a"), { sourceDomain: "postOffice" }),
+                        percentContributor("worship.rightHand", "Talent — Right Hand of Action", getRightHandOfActionBonus(players, player, SkillsIndex.Worship), { sourceDomain: "talents" }),
+                        percentContributor("worship.starSigns", "Star Signs — Worship Efficiency", getStarSignEfficiency(player, "Worship Efficiency"), { sourceDomain: "starSigns" }),
+                    ],
+                },
+                {
+                    id: "worship.allAndSoulTalent",
+                    label: "All Efficiency & Soul Talent",
+                    displayGroup: MULTI_GROUP,
+                    kind: "multiply",
+                    contributors: [
+                        multiplierContributor("worship.allEfficiencies", "All Skill Efficiency", allEfficiencies, { sourceDomain: "playerStats" }),
+                        multiplierContributor("worship.talent476", "Talent — Soul Siphon Efficiency", 1 + player.getTalentBonus(476) * (atomEfficiency + lavaLog(worshipSoulCount)) / 100, { sourceDomain: "talents" }),
+                    ],
+                },
+            ];
+            const worshipBreakdown = createStatBreakdown({
+                id: `player.${player.playerID}.efficiency.worship`,
+                name: "Worship Efficiency",
+                format: "number",
+                pools: [
+                    { id: "worship.scaled", label: "Scaled Worship Efficiency", kind: "base", subPools: worshipCorePools, contributors: [] },
+                    {
+                        id: "worship.outerBase",
+                        label: "Base Efficiency",
+                        displayGroup: BASE_GROUP,
+                        kind: "addFlat",
+                        contributors: [flatContributor("worship.outerFlat10", "Base Worship Efficiency", 10, { maxed: true })],
+                    },
+                ],
+            });
 
+            this.skillEfficiencyBreakdowns.set(player.playerID, {
+                [SkillsIndex.Mining]: miningBreakdown,
+                [SkillsIndex.Chopping]: choppingBreakdown,
+                [SkillsIndex.Fishing]: fishingBreakdown,
+                [SkillsIndex.Catching]: catchingBreakdown,
+                [SkillsIndex.Worship]: worshipBreakdown,
+            });
             this.skillEfficiencies.set(player.playerID, {
-                [SkillsIndex.Mining]: miningEfficiency,
-                [SkillsIndex.Chopping]: choppingEfficiency,
-                [SkillsIndex.Fishing]: fishingEfficiency,
-                [SkillsIndex.Catching]: catchingEfficiency,
-                [SkillsIndex.Worship]: worshipEfficiency,
+                [SkillsIndex.Mining]: miningBreakdown.value,
+                [SkillsIndex.Chopping]: choppingBreakdown.value,
+                [SkillsIndex.Fishing]: fishingBreakdown.value,
+                [SkillsIndex.Catching]: catchingBreakdown.value,
+                [SkillsIndex.Worship]: worshipBreakdown.value,
             });
         }
     }
@@ -381,6 +835,10 @@ export class Skilling extends Domain {
 
     getAllEfficiencies(player: Player): number {
         return this.allEfficiencies.get(player.playerID)!;
+    }
+
+    getAllEfficienciesBreakdown(player: Player): StatBreakdown {
+        return this.allEfficienciesBreakdowns.get(player.playerID)!;
     }
 
     updateAllEfficiencies(data: Map<string, any>): void {
@@ -404,11 +862,11 @@ export class Skilling extends Domain {
         const prayers = data.get("prayers") as Prayer[];
 
         const vialSkillEfficiency = alchemy.getVialBonusForKey("6SkillEff");
-        const artifactBonus = sailing.artifacts[15]?.getBonus() ?? 0;
+        const artifactBonus = sailing.artifacts[15].getBonus();
         const totalQuestsComplete = quests.getTotalQuestsComplete();
         const mealSkillEfficiency = cooking.getMealBonusForKey("Seff");
         const paletteBonus = gaming.getPaletteBonus(10);
-        const crystalCardLevel = cards.find(card => card.id === "Crystal4")?.getLevels() ?? 0;
+        const crystalCardLevel = cards.find(card => card.id === "Crystal4")!.getLevels();
         const friendBonus = friends.getFriendBonus(2);
         const riftBonus = skillMastery.getTotalBonusByIndex(4);
         const holeBonus = hole.getSchematicBonus(49, 15);
@@ -417,35 +875,129 @@ export class Skilling extends Domain {
         const shimmerBonus = islandExpeditions.getShimmerBonus(6);
         const companionBonus = getCompanionActiveBonus(companions, 5);
         const summoningBonus = summoning.getSummoningWinnerBonusFromIndex(14);
-        const guildBonus = guild.guildBonuses.find(bonus => bonus.index === 6)?.getBonus() ?? 0;
-        const prayer1 = prayers.find(prayer => prayer.index === 1);
-        const prayer17 = prayers.find(prayer => prayer.index === 17);
+        const guildBonus = guild.guildBonuses.find(bonus => bonus.index === 6)!.getBonus();
+        const prayer1 = prayers.find(prayer => prayer.index === 1)!;
+        const prayer17 = prayers.find(prayer => prayer.index === 17)!;
+
+        const MULTI_GROUP = { id: "multipliers", label: "Multipliers" } as const;
 
         for (const player of players) {
             // Quest completion contributes 0.1% each, capped by this character's Talent 617 bonus.
-            const questBonus = Math.min(0.1 * totalQuestsComplete, player.getTalentBonus(617));
-            const prayerBonus = player.activePrayers.includes(1) ? prayer1?.getBonus() ?? 0 : 0;
-            const prayerCurse = player.activePrayers.includes(17) ? prayer17?.getCurse() ?? 0 : 0;
+            const questCap = player.getTalentBonus(617);
+            const questBonus = Math.min(0.1 * totalQuestsComplete, questCap);
+            const prayerBonus = player.activePrayers.includes(1) ? prayer1.getBonus() : 0;
+            const prayerCurse = player.activePrayers.includes(17) ? prayer17.getCurse() : 0;
             const buffPenalty = player.activeBuffs.find(talent => talent.skillIndex === 40)?.getBonus(false, true) ?? 0;
-
-            // Preserve the source's A/B/E addition tree and six-factor multiplication order.
-            const factorA = 1 + ((family.getClassBonus(ClassIndex.Hunter)?.getBonus(player) ?? 0)
-                + (player.gear.getBonus(EquipmentBonus.SkillEfficiency) + vialSkillEfficiency
-                    + (artifactBonus + questBonus))) / 100;
-            const factorB = 1 + (mealSkillEfficiency + player.getTalentBonus(646)
-                + (tome.getTomeBonus(1, player) + paletteBonus)
-                + (player.getChipBonus("toteff") + (3 * crystalCardLevel + friendBonus))
-                + (riftBonus + (holeBonus + hoopsBonus) + shimmerBonus)) / 100;
-            const factorC = 1 + (Card.GetTotalBonusForId(player.cardInfo?.equippedCards ?? [], 84) + companionBonus) / 100;
-            const factorD = 1 + summoningBonus / 100;
-            const factorE = 1 + (guildBonus + ((player.cardInfo?.getBonusForId(2) ?? 0) + prayerBonus)) / 100;
-            // The combined Maestro Transfusion and Unending Energy penalty cannot reduce this factor below 1%.
             const penaltyFactor = Math.max(1 - (buffPenalty + prayerCurse) / 100, 0.01);
 
-            this.allEfficiencies.set(
-                player.playerID,
-                factorA * factorB * factorC * factorD * factorE * penaltyFactor,
-            );
+            const breakdown = createStatBreakdown({
+                id: `player.${player.playerID}.allEfficiencies`,
+                name: "All Skill Efficiency",
+                format: "multiplier",
+                suffix: "x",
+                pools: [
+                    {
+                        id: "allEff.base",
+                        label: "Base",
+                        kind: "base",
+                        contributors: [baseContributor("allEff.base1", "Base", 1)],
+                    },
+                    {
+                        id: "allEff.factorA",
+                        label: "Family, Equipment, Vial, Artifact & Quests",
+                        displayGroup: MULTI_GROUP,
+                        kind: "addPercent",
+                        percentMode: "factor",
+                        contributors: [
+                            percentContributor("allEff.family", "Family — Hunter", family.getClassBonus(ClassIndex.Hunter)?.getBonus(player) ?? 0, { sourceDomain: "family" }),
+                            compositeContributor("allEff.gearVialArtQuest", "Equipment, Vial, Artifact & Quests", "addPercent", [
+                                percentContributor("allEff.gear", "Equipment — Skill Efficiency", player.gear.getBonus(EquipmentBonus.SkillEfficiency), { sourceDomain: "equipment" }),
+                                percentContributor("allEff.vial", "Alchemy Vial — Skill Efficiency", vialSkillEfficiency, { sourceDomain: "alchemy" }),
+                                compositeContributor("allEff.artQuest", "Artifact & Quests", "addPercent", [
+                                    percentContributor("allEff.artifact", "Sailing Artifact — Skill Efficiency", artifactBonus, { sourceDomain: "sailing" }),
+                                    percentContributor("allEff.quests", "Star Talent — Quest Efficiency", questBonus, { sourceDomain: "talents", cap: questCap }),
+                                ], sumLeft, { transparent: true }),
+                            ], sumLeft, { transparent: true }),
+                        ],
+                    },
+                    {
+                        id: "allEff.factorB",
+                        label: "Account Skill Efficiency",
+                        displayGroup: MULTI_GROUP,
+                        kind: "addPercent",
+                        percentMode: "factor",
+                        contributors: [
+                            percentContributor("allEff.meal", "Cooking Meal — Skill Efficiency", mealSkillEfficiency, { sourceDomain: "cooking" }),
+                            percentContributor("allEff.talent646", "Star Talent — Skill Efficiency", player.getTalentBonus(646), { sourceDomain: "talents" }),
+                            compositeContributor("allEff.tomePalette", "Tome & Gaming Palette", "addPercent", [
+                                percentContributor("allEff.tome", "Tome — Skill Efficiency", tome.getTomeBonus(1, player), { sourceDomain: "tome" }),
+                                percentContributor("allEff.palette", "Gaming Palette — Skill Efficiency", paletteBonus, { sourceDomain: "gaming" }),
+                            ], sumLeft, { transparent: true }),
+                            compositeContributor("allEff.chipCardFriends", "Chip, Card & Friends", "addPercent", [
+                                percentContributor("allEff.chip", "Lab Chip — Total Skill Efficiency", player.getChipBonus("toteff"), { sourceDomain: "lab" }),
+                                compositeContributor("allEff.cardFriends", "Card & Friends", "addPercent", [
+                                    percentContributor("allEff.crystalCard", "Card — Crystal Capybara", 3 * crystalCardLevel, { sourceDomain: "cards" }),
+                                    percentContributor("allEff.friends", "Friends — Skill Efficiency", friendBonus, { sourceDomain: "friends" }),
+                                ], sumLeft, { transparent: true }),
+                            ], sumLeft, { transparent: true }),
+                            compositeContributor("allEff.riftHoleHoopsShimmer", "Rift, Hole, Hoops & Shimmer", "addPercent", [
+                                percentContributor("allEff.rift", "Rift — Skill Mastery", riftBonus, { sourceDomain: "rift" }),
+                                compositeContributor("allEff.holeHoops", "Hole & Hoops", "addPercent", [
+                                    percentContributor("allEff.hole", "Hole Schematic — Skill Efficiency", holeBonus, { sourceDomain: "hole" }),
+                                    percentContributor("allEff.hoops", "Hoops — Skill Efficiency", hoopsBonus, { sourceDomain: "account" }),
+                                ], sumLeft, { transparent: true }),
+                                percentContributor("allEff.shimmer", "Shimmer Island — Skill Efficiency", shimmerBonus, { sourceDomain: "shimmer" }),
+                            ], sumLeft, { transparent: true }),
+                        ],
+                    },
+                    {
+                        id: "allEff.factorC",
+                        label: "Cards & Companions",
+                        displayGroup: MULTI_GROUP,
+                        kind: "addPercent",
+                        percentMode: "factor",
+                        contributors: [
+                            percentContributor("allEff.cards", "Cards — Equipped Skill Efficiency", Card.GetTotalBonusForId(player.cardInfo!.equippedCards, 84), { sourceDomain: "cards" }),
+                            percentContributor("allEff.companion", "Companion — Skill Efficiency", companionBonus, { sourceDomain: "companions" }),
+                        ],
+                    },
+                    {
+                        id: "allEff.factorD",
+                        label: "Summoning",
+                        displayGroup: MULTI_GROUP,
+                        kind: "addPercent",
+                        percentMode: "factor",
+                        contributors: [
+                            percentContributor("allEff.summoning", "Summoning — Skill Efficiency", summoningBonus, { sourceDomain: "summoning" }),
+                        ],
+                    },
+                    {
+                        id: "allEff.factorE",
+                        label: "Guild, Card Set & Prayer",
+                        displayGroup: MULTI_GROUP,
+                        kind: "addPercent",
+                        percentMode: "factor",
+                        reductionOrder: "right",
+                        contributors: [
+                            percentContributor("allEff.guild", "Guild — Skill Efficiency", guildBonus, { sourceDomain: "guild" }),
+                            percentContributor("allEff.cardSet", "Card Set — Skill Efficiency", player.cardInfo!.getBonusForId(2), { sourceDomain: "cards" }),
+                            percentContributor("allEff.prayer1", `Prayer — ${prayer1.data.name}`, prayerBonus, { sourceDomain: "prayers" }),
+                        ],
+                    },
+                    {
+                        id: "allEff.penalties",
+                        label: "Penalties",
+                        displayGroup: MULTI_GROUP,
+                        kind: "multiply",
+                        contributors: [
+                            multiplierContributor("allEff.penalty", "Maestro Transfusion & Prayer Curse", penaltyFactor, { sourceDomain: "prayers" }),
+                        ],
+                    },
+                ],
+            });
+
+            this.allEfficienciesBreakdowns.set(player.playerID, breakdown);
+            this.allEfficiencies.set(player.playerID, breakdown.value);
         }
     }
     static getXPReq = (skill: SkillsIndex, level: number) => {

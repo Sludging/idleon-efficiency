@@ -1,4 +1,5 @@
 import { Box, Grid, ResponsiveContext, Text } from "grommet";
+import BreakdownDisplay from "../../base/BreakdownDisplay";
 import TipDisplay, { TipDirection } from "../../base/TipDisplay";
 import { Crop, Plot, PlotGrowthStage, Farming, CropQuantity } from "../../../data/domain/world-6/farming";
 import IconImage from "../../base/IconImage";
@@ -107,23 +108,57 @@ const PlotDisplay = ({ farmingPlot, cropDepot, canOvergrow, canLevelLandRank, si
     plot.updatePlotGrowthSinceLastRefresh();
 
     // To get it to %
-    const nextCropChance = plot.getEvolutionChance(starSignEvoEquipped, silkRodeChip) * 100;
+    const evolutionBreakdown = plot.getEvolutionChanceBreakdown(starSignEvoEquipped, silkRodeChip);
+    const nextCropChance = evolutionBreakdown.value * 100;
+    const ogChanceBreakdown = plot.getNextOGChanceBreakdown(starSignOGEquipped, silkRodeChip);
+    const cycleDuration = plot.getFullCycleGrowthTime();
     const currentCropIsUndiscovered = (baseCrop.discovered == false);
     const nextCropIsUndiscovered = (nextCrop?.discovered == false);
 
-    const minPossibleCollect = plot.quantityToCollect > 0 ? plot.getMinQuantityToCollect() : 0;
-    const maxPossibleCollect = plot.quantityToCollect > 0 ? plot.getMaxQuantityToCollect() : 0;
+    const minQuantityBreakdown = plot.quantityToCollect > 0
+        ? plot.getHarvestQuantityBreakdown('min')
+        : plot.getBaseCropRollBreakdown('min');
+    const maxQuantityBreakdown = plot.quantityToCollect > 0
+        ? plot.getHarvestQuantityBreakdown('max')
+        : plot.getBaseCropRollBreakdown('max');
+    const minQuantityText = plot.quantityToCollect > 0
+        ? nFormatter(minQuantityBreakdown.value)
+        : minQuantityBreakdown.value.toString();
+    const maxQuantityText = plot.quantityToCollect > 0
+        ? nFormatter(maxQuantityBreakdown.value)
+        : maxQuantityBreakdown.value.toString();
+    const hasQuantityRange = minQuantityBreakdown.value !== maxQuantityBreakdown.value;
 
-    const quantityToDisplay: string =   plot.quantityToCollect > 0 ? 
-                                            minPossibleCollect == maxPossibleCollect ?
-                                                nFormatter(minPossibleCollect)
-                                                :
-                                            `${nFormatter(minPossibleCollect)} ~ ${nFormatter(maxPossibleCollect)}`
-                                        : 
-                                            plot.possibleBaseQtyToCollectMin == plot.possibleBaseQtyToCollectMax ?
-                                                plot.possibleBaseQtyToCollectMin.toString()
-                                            :
-                                                `${plot.possibleBaseQtyToCollectMin} ~ ${plot.possibleBaseQtyToCollectMax}`;
+    const quantityNode = hasQuantityRange ? (
+        <Box direction="row" gap="xxsmall" align="center">
+            <BreakdownDisplay
+                breakdown={minQuantityBreakdown}
+                trigger={
+                    <Text size="small" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '3px' }}>
+                        {minQuantityText}
+                    </Text>
+                }
+            />
+            <Text size="small">~</Text>
+            <BreakdownDisplay
+                breakdown={maxQuantityBreakdown}
+                trigger={
+                    <Text size="small" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '3px' }}>
+                        {maxQuantityText}
+                    </Text>
+                }
+            />
+        </Box>
+    ) : (
+        <BreakdownDisplay
+            breakdown={minQuantityBreakdown}
+            trigger={
+                <Text size="small" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '3px' }}>
+                    {minQuantityText}
+                </Text>
+            }
+        />
+    );
     // If quantityToCollect is set then it means growth is done from server side, so no more changes possible for crop
     // If locked, can't evolve
     // if nextCropChance == 0 then mean it's last crop for his seed type, so can't evolve
@@ -138,7 +173,7 @@ const PlotDisplay = ({ farmingPlot, cropDepot, canOvergrow, canLevelLandRank, si
                     !canEvolve ?
                         <Box direction="row" align="center" justify="between">
                             <Box direction="row" gap="xsmall" align="center" justify="start">
-                                <Text size="small">{quantityToDisplay}</Text>
+                                {quantityNode}
                                 <IconImage data={Crop.getCropIconData(plot.cropIndex)} />
                                 {currentCropIsUndiscovered &&
                                     <TipDisplay
@@ -164,15 +199,23 @@ const PlotDisplay = ({ farmingPlot, cropDepot, canOvergrow, canLevelLandRank, si
                         </Box>
                         :
                         <Box direction="row" gap="xsmall" justify="start" align="center">
-                            <Text size="small">{quantityToDisplay}</Text>
+                            {quantityNode}
                             <Box>
                                 {!forcedToEvolve && < Box direction="row" gap="xxsmall">
                                     <IconImage data={Crop.getCropIconData(plot.cropIndex)} />
                                     <Text size="small">{nFormatter(100 - Math.min(100, nextCropChance))}%</Text>
                                 </Box>}
-                                <Box direction="row" gap="xxsmall">
+                                <Box direction="row" gap="xxsmall" align="center">
                                     <IconImage data={Crop.getCropIconData(plot.cropIndex+1)} />
-                                    <Text size="small">{nFormatter(Math.min(100, nextCropChance))}%</Text>
+                                    <BreakdownDisplay
+                                        breakdown={evolutionBreakdown}
+                                        formatDisplayValue={(b) => `${nFormatter(Math.min(100, b.value * 100))}%`}
+                                        trigger={
+                                            <Text size="small" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '3px' }}>
+                                                {nFormatter(Math.min(100, nextCropChance))}%
+                                            </Text>
+                                        }
+                                    />
                                     {nextCropIsUndiscovered && 
                                         <TipDisplay
                                             size='small'
@@ -194,7 +237,7 @@ const PlotDisplay = ({ farmingPlot, cropDepot, canOvergrow, canLevelLandRank, si
                     labelSize="11px"
                     component={
                         <TimeDownWithCallback 
-                            addSeconds={(plot.seed.getFullCycleGrowthTime() - plot.growthTime) / plot.growthRate} 
+                            addSeconds={(cycleDuration - plot.growthTime) / plot.growthRate} 
                             size={TimeDisplaySize.XSmall}
                             callBack={
                                 () => {
@@ -223,8 +266,8 @@ const PlotDisplay = ({ farmingPlot, cropDepot, canOvergrow, canLevelLandRank, si
                     labelSize="11px"
                     component={
                         <TimeDownWithCallback 
-                            addSeconds={(plot.seed.getFullCycleGrowthTime() - plot.overgrowthTime) / plot.growthRate} 
-                            resetToSeconds={plot.seed.getFullCycleGrowthTime() / plot.growthRate} 
+                            addSeconds={(cycleDuration - plot.overgrowthTime) / plot.growthRate} 
+                            resetToSeconds={cycleDuration / plot.growthRate} 
                             size={TimeDisplaySize.XSmall}
                             callBack={
                                 () => {
@@ -242,7 +285,15 @@ const PlotDisplay = ({ farmingPlot, cropDepot, canOvergrow, canLevelLandRank, si
                     label="Next OG chance :"
                     labelSize="11px"
                     component={
-                        <Text size="xsmall">{nFormatter(Math.min(100, plot.getPlotNextOGChance(starSignOGEquipped, silkRodeChip) * 100))}%</Text>
+                        <BreakdownDisplay
+                            breakdown={ogChanceBreakdown}
+                            formatDisplayValue={(b) => `${nFormatter(Math.min(100, b.value * 100))}%`}
+                            trigger={
+                                <Text size="xsmall" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '3px' }}>
+                                    {nFormatter(Math.min(100, ogChanceBreakdown.value * 100))}%
+                                </Text>
+                            }
+                        />
                     }
                 />}
                 {canLevelLandRank && <ComponentAndLabel

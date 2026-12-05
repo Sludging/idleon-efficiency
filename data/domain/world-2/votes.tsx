@@ -1,4 +1,11 @@
 import { Domain, RawData } from "../base/domain";
+import {
+    baseContributor,
+    createStatBreakdown,
+    multiplierContributor,
+    percentContributor,
+    type StatBreakdown,
+} from "../base/statBreakdown";
 import { Companion, getCompanionActiveBonus } from "../companions";
 import { Equinox } from "../world-3/equinox";
 import { Item } from "../items";
@@ -104,11 +111,55 @@ export class Votes extends Domain {
         return 1 + this.getPotentialBonus(index) / 100;
     }
 
+    getBonusMultiplierBreakdown = (): StatBreakdown => {
+        const MULTI = { id: "multipliers", label: "Multipliers" } as const;
+        return createStatBreakdown({
+            id: "votes.bonusMultiplier",
+            name: "Weekly Ballot Multiplier",
+            format: "multiplier",
+            suffix: "x",
+            pools: [
+                {
+                    id: "votes.base",
+                    label: "Base",
+                    kind: "base",
+                    contributors: [baseContributor("votes.base1", "Base", 1, { maxed: true })],
+                },
+                {
+                    id: "votes.multipliers",
+                    label: "Multipliers",
+                    displayGroup: MULTI,
+                    kind: "multiply",
+                    contributors: [
+                        multiplierContributor("votes.companion161", "Companion — Poppy", 1 + this.multiFromCompanion161 / 100, { sourceDomain: "companions" }),
+                        multiplierContributor("votes.meritocraty9", "Meritocracy — Weekly Ballot Bonus", 1 + this.multiFromMeritocraty / 100, { sourceDomain: "meritocraty" }),
+                    ],
+                },
+                {
+                    id: "votes.additive",
+                    label: "Additive Bonuses",
+                    kind: "addPercent",
+                    percentMode: "factor",
+                    contributors: [
+                        percentContributor("votes.companion41", "Companion — Crystal Cuttlefish", this.bonusSources.crystalCuttlefish, { sourceDomain: "companions" }),
+                        percentContributor("votes.equinox", "Equinox — Voter Rights", this.bonusSources.equinox, { sourceDomain: "equinox" }),
+                        percentContributor("votes.cosmo", "Hole Majik — Ballot Bonus", this.bonusSources.cosmo, { sourceDomain: "hole" }),
+                        percentContributor("votes.summoning", "Summoning — Ballot Bonus", this.bonusSources.summoning, { sourceDomain: "summoning" }),
+                        percentContributor("votes.eventShop7", "Event Shop — Ballot Bonus I", this.bonusSources.eventShop7, { sourceDomain: "eventShop" }),
+                        percentContributor("votes.eventShop16", "Event Shop — Ballot Bonus II", this.bonusSources.eventShop16, { sourceDomain: "eventShop" }),
+                        percentContributor("votes.companion19", "Companion — Mashed Potato", this.bonusSources.mashedPotato, { sourceDomain: "companions" }),
+                        percentContributor("votes.palette32", "Gaming Palette — Ballot Bonus", this.bonusSources.palette, { sourceDomain: "gaming" }),
+                        percentContributor("votes.legendTalent22", "Legend Talent — Ballot Bonus", this.bonusSources.legendTalent, { sourceDomain: "legendTalents" }),
+                        percentContributor("votes.sushi50", "Sushi Station — Masago (51+ Unique Sushi)", this.bonusSources.sushi, { sourceDomain: "sushi" }),
+                    ],
+                },
+            ],
+        });
+    }
+
     getBonusMultiplier = () => {
         // Keep Poppy, Meritocracy, and the additive vote bonuses as separate factors in game order.
-        return (1 + this.multiFromCompanion161 / 100)
-            * (1 + this.multiFromMeritocraty / 100)
-            * (1 + this.multiFromBonuses / 100);
+        return this.getBonusMultiplierBreakdown().value;
     }
 }
 
@@ -126,9 +177,9 @@ export const updateVotesBonus = (data: Map<string, any>) => {
 
     const multiFromCompanion161 = getCompanionActiveBonus(companions, 161);
     const multiFromCompanion41 = getCompanionActiveBonus(companions, 41);
-    const multiFromDream13 = (equinox.upgrades[11]?.getBonus() ?? 0);
-    const multiFromHoleCosmo = hole.majiks.IdleonUpgrades.find(upgrade => upgrade.index == 24)?.getBonus() ?? 0;
-    const multiFromSUmmoningWinningBonus22 = summoning.summonBonuses.find(bonus => bonus.index == 22)?.getBonus() ?? 0;
+    const multiFromDream13 = equinox.upgrades[11].getBonus();
+    const multiFromHoleCosmo = hole.majiks.IdleonUpgrades.find(upgrade => upgrade.index == 24)!.getBonus();
+    const multiFromSUmmoningWinningBonus22 = summoning.summonBonuses.find(bonus => bonus.index == 22)!.getBonus();
     const multiFromEventShop7 = eventShop.isBonusOwned(7) ? 17 : 0;
     const multiFromEventShop16 = eventShop.isBonusOwned(16) ? 13 : 0;
     const multiFromGamingPalette32 = gaming.getPaletteBonus(32);

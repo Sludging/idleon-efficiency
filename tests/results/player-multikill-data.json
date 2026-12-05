@@ -1,0 +1,25 @@
+{
+  "extractions": {
+    "multikill_per_tier_undiminished": {
+      "expression": "idleon.callFunction(\"WorkbenchStuff\", \"MultiKill_perTier\", 0, 8675309)",
+      "result": 1065.1297651096813
+    },
+    "multikill_per_tier_effective": {
+      "expression": "idleon.callFunction(\"WorkbenchStuff\", \"MultiKill_perTier\", 0, 0)",
+      "result": 1065.1297651096813
+    },
+    "multikill_base_effective": {
+      "expression": "idleon.callFunction(\"WorkbenchStuff\", \"MultiKill_base\", 0, 0)",
+      "result": 1007.1
+    },
+    "overkill_qty_current_world": {
+      "expression": "idleon.callFunction(\"WorkbenchStuff\", \"OverkillQTY\", Math.floor(Number(idleon.getAttr(\"CurrentMap\")) / 50), 0)",
+      "result": 260
+    },
+    "overkill_qty_miniboss": {
+      "expression": "idleon.callFunction(\"WorkbenchStuff\", \"OverkillQTY\", 7, 0)",
+      "result": 16
+    }
+  },
+  "errors": {}
+}

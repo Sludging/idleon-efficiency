@@ -1,0 +1,91 @@
+{
+  "extractions": {
+    "farming_growth_rate": {
+      "expression": "idleon.callFunction(\"FarmingStuffs\", \"GrowthRate\", 0, 0)",
+      "result": 123260.09095610451
+    },
+    "farming_evo_chance_global_99": {
+      "expression": "idleon.callFunction(\"FarmingStuffs\", \"NextCropChance\", 99, 0)",
+      "result": {
+        "type": "large_number",
+        "value": "4.73691965958104e+110"
+      }
+    },
+    "farming_evo_chance_plot_0": {
+      "expression": "idleon.callFunction(\"FarmingStuffs\", \"NextCropChance\", 0, 0)",
+      "result": {
+        "type": "large_number",
+        "value": "7.993551925543005e+109"
+      }
+    },
+    "farming_og_chance_plot_0": {
+      "expression": "idleon.callFunction(\"FarmingStuffs\", \"NextOGchance\", 0, 0)",
+      "result": 0.000007675755522982432
+    },
+    "farming_crop_value_det_plot_0": {
+      "expression": "idleon.callFunction(\"FarmingStuffs\", \"CropsBonusValue\", 0, 69420)",
+      "result": 14047.466153622365
+    },
+    "farming_growth_rate_gmo_10": {
+      "expression": "idleon.callFunction(\"FarmingStuffs\", \"BasketUpgQTY\", 99, 2)",
+      "result": 2866.445065
+    },
+    "farming_growth_rate_market_2": {
+      "expression": "idleon.callFunction(\"FarmingStuffs\", \"BasketUpgQTY\", 0, 2)",
+      "result": 218
+    },
+    "farming_growth_rate_exotic_30": {
+      "expression": "idleon.callFunction(\"FarmingStuffs\", \"ExoticBonusQTY\", 30, 0)",
+      "result": 27.13763145861911
+    },
+    "farming_evo_lamp_2_0": {
+      "expression": "idleon.callFunction(\"Holes\", \"LampBonuses\", 2, 0)",
+      "result": 1904
+    },
+    "farming_evo_sushi_35": {
+      "expression": "idleon.callFunction(\"SushiStuff\", \"RoG_BonusQTY\", 35, 0)",
+      "result": 100
+    },
+    "farming_evo_vault_78": {
+      "expression": "idleon.callFunction(\"Summoning\", \"VaultUpgBonus\", 78, 0)",
+      "result": 2700
+    },
+    "farming_evo_monument_wisdom_4": {
+      "expression": "idleon.callFunction(\"Holes\", \"MonumentROGbonuses\", 2, 4)",
+      "result": 5448
+    },
+    "farming_evo_grimoire_14": {
+      "expression": "idleon.callFunction(\"Summoning\", \"GrimoireUpgBonus\", 14, 0)",
+      "result": 3210
+    },
+    "farming_evo_button_5": {
+      "expression": "idleon.callFunction(\"Minehead\", \"Button_Bonuses\", 5, 0)",
+      "result": 157.04062500000003
+    },
+    "farming_evo_sticker_4": {
+      "expression": "idleon.callFunction(\"FarmingStuffs\", \"StickerBonus\", 4, 0)",
+      "result": 614.6640000000001
+    },
+    "farming_og_market_11": {
+      "expression": "idleon.callFunction(\"FarmingStuffs\", \"BasketUpgQTY\", 1, 3)",
+      "result": 3.09
+    },
+    "farming_og_landrank_total_3": {
+      "expression": "idleon.callFunction(\"FarmingStuffs\", \"LandRankUpgBonusTOTAL\", 3, 0)",
+      "result": 7412.567274043509
+    },
+    "farming_crop_value_gmo_14": {
+      "expression": "idleon.callFunction(\"FarmingStuffs\", \"BasketUpgQTY\", 99, 6)",
+      "result": 244.44995500000002
+    },
+    "farming_crop_value_market_5": {
+      "expression": "idleon.callFunction(\"FarmingStuffs\", \"BasketUpgQTY\", 0, 5)",
+      "result": 411
+    },
+    "farming_crop_value_landrank_total_1": {
+      "expression": "idleon.callFunction(\"FarmingStuffs\", \"LandRankUpgBonusTOTAL\", 1, 0)",
+      "result": 2353.636465838827
+    }
+  },
+  "errors": {}
+}

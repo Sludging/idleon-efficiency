@@ -20,9 +20,10 @@ export interface TipProps {
     direction?: TipDirection
     maxWidth?: string
     visibility?: string
+    inline?: boolean
 }
 
-export default function TipDisplay({ heading, body, children, size, direction = TipDirection.Down, maxWidth = '', visibility = 'inherit' }: TipProps) {
+export default function TipDisplay({ heading, body, children, size, direction = TipDirection.Down, maxWidth = '', visibility = 'inherit', inline = false }: TipProps) {
     let dropAlignment = {};
     switch (direction) {
         case TipDirection.Down:
@@ -55,7 +56,16 @@ export default function TipDisplay({ heading, body, children, size, direction = 
             }
             dropProps={{ align: dropAlignment }}
         >
-            <Box justify="center">{children}</Box>
+            {inline ? (
+                <Box
+                    as="span"
+                    style={{ display: 'inline-flex', alignItems: 'center', width: 'fit-content', maxWidth: '100%' }}
+                >
+                    {children}
+                </Box>
+            ) : (
+                <Box justify="center">{children}</Box>
+            )}
         </Tip>
     )
 }

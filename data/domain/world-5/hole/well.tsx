@@ -1,9 +1,21 @@
-import { lavaLog } from "../../../utility";
+import { lavaLog, notateNumber } from "../../../utility";
 
 import type { ImageData } from "../../imageData";
 import { SedimentModel } from "../../model/sedimentModel";
 import { initSedimentRepo } from "../../data/SedimentRepo";
 import { Hole } from "./hole";
+import {
+    baseContributor,
+    compositeContributor,
+    createStatBreakdown,
+    flatContributor,
+    flattenBreakdownContributors,
+    multiplierContributor,
+    sumContributors,
+    type BreakdownContributor,
+    type ContributionPool,
+    type StatBreakdown,
+} from "../../base/statBreakdown";
 
 
 export type WellFullInTiming =
@@ -17,6 +29,7 @@ export interface WellBucket {
     unlocked: boolean;
     unlockSchematicIndex: number | null;
     rate: number | null;
+    rateBreakdown: StatBreakdown | null;
     goldBucket: boolean;
 }
 
@@ -25,6 +38,7 @@ export class WellSediment {
     expansions: number = 0;
     currentMax: number = 0;
     bucketRate: number | null = null;
+    bucketRateBreakdown: StatBreakdown | null = null;
 
     constructor(public index: number, public data: SedimentModel) { }
 }
@@ -52,6 +66,7 @@ export class Well {
             unlocked: index === 0,
             unlockSchematicIndex: index === 0 ? null : index + 2,
             rate: null,
+            rateBreakdown: null,
             goldBucket: false,
         }));
     }
@@ -72,6 +87,7 @@ export class Well {
             sediment.currentMax = 100 * Math.pow(1.5, sediment.expansions) *
                 (1 + sediment.data.unlockRequirement / 100);
             sediment.bucketRate = null;
+            sediment.bucketRateBreakdown = null;
         });
 
         this.expansionLevel = Number(expansionLevel);
@@ -96,6 +112,7 @@ export class Well {
             bucket.unlocked = index === 0 ? true : index < bucketCount;
             bucket.goldBucket = index < this.goldBucketCount;
             bucket.rate = null;
+            bucket.rateBreakdown = null;
         });
     }
 
@@ -113,41 +130,186 @@ export class Well {
         const upgrade58 = hole.schematics[58].getBonus();
         const upgrade59 = hole.schematics[59].getBonus();
         if (gamingBonus === null) {
-            this.buckets.forEach(bucket => bucket.rate = null);
-            this.sediments.forEach(sediment => sediment.bucketRate = null);
+            this.buckets.forEach(bucket => {
+                bucket.rate = null;
+                bucket.rateBreakdown = null;
+            });
+            this.sediments.forEach(sediment => {
+                sediment.bucketRate = null;
+                sediment.bucketRateBreakdown = null;
+            });
             return;
         }
 
+        const MULTI_GROUP = { id: "multipliers", label: "Multipliers" } as const;
+        const scaledCoreSubPools: ContributionPool[] = [
+            {
+                id: "well.coreBase",
+                label: "Base Rate",
+                kind: "base",
+                contributors: [
+                    baseContributor("well.base10", "Base Bucket Rate", 10, { maxed: true }),
+                    flatContributor("well.schematic1", `Hole Schematic — ${hole.schematics[1].data.name}`, upgrade1, { sourceDomain: "hole" }),
+                    flatContributor("well.schematic26", `Hole Schematic — ${hole.schematics[26].data.name}`, upgrade26, { sourceDomain: "hole" }),
+                ],
+            },
+            {
+                id: "well.coreMulti",
+                label: "Multipliers",
+                displayGroup: MULTI_GROUP,
+                kind: "multiply",
+                contributors: [
+                    multiplierContributor("well.schematic14", `Hole Schematic — ${hole.schematics[14].data.name}`, 1 + upgrade14 / 100, { sourceDomain: "hole" }),
+                    multiplierContributor("well.gemShop", "Gem Shop — Extra Bucket Speed", 1 + gemShopPurchase / 2, { sourceDomain: "gemShop" }),
+                    multiplierContributor("well.bravery", "Hole — Bravery Monument", 1 + monumentBonus / 100, { sourceDomain: "hole" }),
+                    multiplierContributor("well.lamp", "Hole Lamp — Well Speed", 1 + lampBonus / 100, { sourceDomain: "hole" }),
+                    multiplierContributor("well.gambit", "Hole Gambit — Well Speed", 1 + gambitBonus / 100, { sourceDomain: "hole" }),
+                    multiplierContributor("well.schematic15", `Hole Schematic — ${hole.schematics[15].data.name}`, Math.max(1, upgrade15 * Math.pow(1.1, hole.wellExpansionLevel)), { sourceDomain: "hole" }),
+                    multiplierContributor("well.measurement", "Hole Measurement — Well Speed", 1 + measurementBonus / 100, { sourceDomain: "hole" }),
+                    multiplierContributor("well.bell", "Hole — The Bell", 1 + bellBonus / 100, { sourceDomain: "hole" }),
+                    multiplierContributor("well.jar", `Hole Jar Collectible — ${hole.jar.jarBonuses[8].data.name}`, 1 + jarBonus / 100, { sourceDomain: "hole" }),
+                    multiplierContributor("well.stamp", "Stamp — Cavern Resources", 1 + stampBonus / 100, { sourceDomain: "stamps" }),
+                    multiplierContributor("well.gaming", "Gaming — Well Speed", 1 + gamingBonus / 100, { sourceDomain: "gaming" }),
+                ],
+            },
+        ];
+
+        const buildBucketBreakdown = (goldBucket: boolean): StatBreakdown => {
+            const goldMultiplier = goldBucket ? Math.max(1, this.goldBucketMultiplier) : 1;
+            const innerSubPools: ContributionPool[] = [
+                {
+                    id: "well.scaledRate",
+                    label: "Scaled Rate",
+                    kind: "base",
+                    subPools: scaledCoreSubPools,
+                    contributors: [],
+                },
+                {
+                    id: "well.postMultiFlat",
+                    label: "Schematic Flat Bonuses",
+                    kind: "addFlat",
+                    contributors: [
+                        compositeContributor(
+                            "well.schematic58And59",
+                            "Schematic Flat Bonuses",
+                            "addFlat",
+                            [
+                                flatContributor("well.schematic58", `Hole Schematic — ${hole.schematics[58].data.name}`, upgrade58, { sourceDomain: "hole" }),
+                                flatContributor("well.schematic59", `Hole Schematic — ${hole.schematics[59].data.name}`, upgrade59, { sourceDomain: "hole" }),
+                            ],
+                            sumContributors,
+                            { transparent: true },
+                        ),
+                    ],
+                },
+            ];
+            return createStatBreakdown({
+                id: goldBucket ? "hole.well.goldBucketRate" : "hole.well.bucketRate",
+                name: goldBucket ? "Gold Bucket Rate" : "Bucket Rate",
+                format: "ratePerHour",
+                suffix: " / hr",
+                pools: [
+                    {
+                        id: "well.goldMulti",
+                        label: "Gold Bucket",
+                        displayGroup: MULTI_GROUP,
+                        kind: "base",
+                        contributors: [baseContributor("well.goldBucketMultiplier", "Gold Bucket Multiplier", goldMultiplier, { sourceDomain: "hole" })],
+                    },
+                    {
+                        id: "well.innerTotal",
+                        label: "Bucket Production",
+                        kind: "multiply",
+                        subPools: innerSubPools,
+                        contributors: [],
+                    },
+                ],
+            });
+        };
+
+        const standardBreakdown = buildBucketBreakdown(false);
+        const goldBreakdown = buildBucketBreakdown(true);
         this.buckets.forEach(bucket => {
             if (!bucket.unlocked) {
                 bucket.rate = 0;
+                bucket.rateBreakdown = null;
                 return;
             }
-            const goldMultiplier = bucket.goldBucket ? Math.max(1, this.goldBucketMultiplier) : 1;
-            bucket.rate = goldMultiplier * (upgrade58 + upgrade59 +
-                (10 + upgrade1 + upgrade26) * (1 + upgrade14 / 100) *
-                (1 + gemShopPurchase / 2) * (1 + monumentBonus / 100) *
-                (1 + lampBonus / 100) * (1 + gambitBonus / 100) *
-                Math.max(1, upgrade15 * Math.pow(1.1, hole.wellExpansionLevel)) *
-                (1 + measurementBonus / 100) * (1 + bellBonus / 100) * (1 + jarBonus / 100) *
-                (1 + stampBonus / 100) * (1 + gamingBonus / 100));
+            const breakdown = bucket.goldBucket ? goldBreakdown : standardBreakdown;
+            bucket.rateBreakdown = breakdown;
+            bucket.rate = breakdown.value;
         });
         const missingAssignment = this.buckets.some(bucket => bucket.unlocked && bucket.sedimentIndex === null);
         this.sediments.forEach(sediment => {
             if (missingAssignment) {
                 sediment.bucketRate = null;
+                sediment.bucketRateBreakdown = null;
                 return;
             }
             const group = this.buckets.filter(bucket => bucket.sedimentIndex === sediment.index && bucket.unlocked);
-            let bucketRate: number | null = 0;
-            for (const bucket of group) {
-                if (bucket.rate === null) {
-                    bucketRate = null;
-                    break;
-                }
-                bucketRate += bucket.rate;
+            if (group.some(bucket => bucket.rate === null)) {
+                sediment.bucketRate = null;
+                sediment.bucketRateBreakdown = null;
+                return;
             }
-            sediment.bucketRate = bucketRate;
+            const standardBuckets = group.filter(bucket => !bucket.goldBucket);
+            const goldBuckets = group.filter(bucket => bucket.goldBucket);
+            const bucketContributors: BreakdownContributor[] = [];
+
+            if (goldBuckets.length > 0) {
+                const goldSum = goldBuckets.reduce((sum, bucket) => sum + bucket.rate!, 0);
+                bucketContributors.push(
+                    compositeContributor(
+                        `well.sediment.${sediment.index}.goldBuckets`,
+                        `Gold Buckets (${goldBuckets.length})`,
+                        "base",
+                        flattenBreakdownContributors(goldBreakdown),
+                        () => goldSum,
+                        {
+                            sourceDomain: "hole",
+                            note: `${goldBuckets.length} × ${notateNumber(goldBreakdown.value, "Smaller")}/hr`,
+                        },
+                    ),
+                );
+            }
+            if (standardBuckets.length > 0) {
+                const standardSum = standardBuckets.reduce((sum, bucket) => sum + bucket.rate!, 0);
+                bucketContributors.push(
+                    compositeContributor(
+                        `well.sediment.${sediment.index}.standardBuckets`,
+                        `Standard Buckets (${standardBuckets.length})`,
+                        "base",
+                        flattenBreakdownContributors(standardBreakdown),
+                        () => standardSum,
+                        {
+                            sourceDomain: "hole",
+                            note: `${standardBuckets.length} × ${notateNumber(standardBreakdown.value, "Smaller")}/hr`,
+                        },
+                    ),
+                );
+            }
+
+            if (bucketContributors.length === 0) {
+                sediment.bucketRate = 0;
+                sediment.bucketRateBreakdown = null;
+                return;
+            }
+
+            sediment.bucketRateBreakdown = createStatBreakdown({
+                id: `hole.well.sediment.${sediment.index}.bucketRate`,
+                name: `${sediment.data.name} Fill Rate`,
+                format: "ratePerHour",
+                suffix: " / hr",
+                pools: [
+                    {
+                        id: `well.sediment.${sediment.index}.assignedBuckets`,
+                        label: "Assigned Buckets",
+                        kind: "base",
+                        contributors: bucketContributors,
+                    },
+                ],
+            });
+            sediment.bucketRate = sediment.bucketRateBreakdown.value;
         });
     }
 

@@ -1,0 +1,31 @@
+{
+  "description": "Compare Lab line widths for every character and direct shared parameter inputs.",
+  "target": "Lab Line Width",
+  "extractions": [
+    {
+      "label": "lab_player_line_widths",
+      "expression": "idleon.getAttr(\"GetPlayersUsernames\").map((name, index) => ({ playerIndex: index, name, lineWidth: idleon.callFunction(\"Labb\", \"Dist\", \"Player\", index, 0) }))",
+      "description": "Lab connection line width in pixels for every character"
+    },
+    {
+      "label": "lab_meal_px_line",
+      "expression": "idleon.callFunction(\"MealBonus\", \"PxLine\")",
+      "description": "Cooking meal flat Lab line width bonus"
+    },
+    {
+      "label": "lab_meal_line_pct",
+      "expression": "idleon.callFunction(\"MealBonus\", \"LinePct\")",
+      "description": "Cooking meal percentage Lab line width bonus"
+    },
+    {
+      "label": "lab_shiny_19",
+      "expression": "idleon.callFunction(\"Breeding\", \"ShinyBonusS\", \"Nah\", 19, -1)",
+      "description": "Breeding Shiny Pet Lab line width bonus"
+    },
+    {
+      "label": "lab_jewel_16",
+      "expression": "idleon.callFunction(\"MainframeBonus\", 116)",
+      "description": "Pure Opal Navette Lab jewel line width bonus"
+    }
+  ]
+}

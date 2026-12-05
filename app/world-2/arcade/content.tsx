@@ -15,42 +15,22 @@ import { useShallow } from 'zustand/react/shallow';
 import ArcadeBonusTable from '../../../components/world-2/arcade/ArcadeBonusTable';
 import { buildArcadeBonusTableRows } from '../../../components/world-2/arcade/arcadeBonusTableData';
 import { cosmicBallStyle, goldBallStyle } from '../../../components/world-2/arcade/ballStyles';
-import TipDisplay from '../../../components/base/TipDisplay';
+import BreakdownDisplay from '../../../components/base/BreakdownDisplay';
 import useHydrated from '../../../lib/hooks/useHydrated';
 import { notateNumber } from '../../../data/utility';
 
 function GoldBallMultiplier({ arcade }: { arcade: ArcadeData }) {
-    const sources = arcade.getGoldBallGainSources();
-    const accountSources = [
-        { name: "Gaming palette — Golden Yellow", value: sources.goldenYellowPercent },
-        { name: "Arcade shop", value: sources.arcadeShopPercent },
-        { name: "Tesseract — Spheres of Gold", value: sources.spheresOfGoldPercent },
-        { name: "Exotic Market — Gold Figleaf", value: sources.goldFigleafPercent },
-        { name: "Coral Kid — Ballthezar", value: sources.ballthezarPercent },
-        { name: "Hedgehog companion", value: sources.hedgehogPercent },
-    ];
-
+    const breakdown = arcade.getGoldBallGainBreakdown();
     return <Box gap="xxsmall" margin={{ right: 'medium' }}>
         <Text size="small" color="accent-2">Gold ball multiplier</Text>
-        <TipDisplay
-            heading="Gold ball multiplier"
-            size="small"
-            maxWidth="620px"
-            body={<Box gap="xsmall" style={{ maxHeight: "40vh", overflowY: "auto", overflowWrap: "anywhere" }}>
-                <Text size="xsmall">Account bonuses</Text>
-                {accountSources.map(source => <Text key={source.name} size="xsmall" style={{ opacity: source.value === 0 ? 0.6 : 1 }}>
-                    {source.name}: +{notateNumber(source.value, "Smaller")}%
-                </Text>)}
-                <Text size="xsmall" style={{ opacity: sources.eventMultiplier === 1 ? 0.6 : 1 }}>
-                    Event: ×{notateNumber(sources.eventMultiplier, "MultiplierInfo").replace("#", "")}
+        <BreakdownDisplay
+            breakdown={breakdown}
+            trigger={
+                <Text size="large" weight="bold" style={{ textDecoration: "underline dotted", textUnderlineOffset: "4px" }}>
+                    {notateNumber(breakdown.value, "MultiplierInfo").replace("#", "")}x
                 </Text>
-                {sources.eventMultiplier !== 1 && <Text size="xsmall">The event multiplier applies to ordinary rewards, not the jackpot.</Text>}
-            </Box>}
-        >
-            <Text tabIndex={0} size="large" weight="bold" style={{ textDecoration: "underline dotted", textUnderlineOffset: "4px", cursor: "help" }}>
-                {notateNumber(arcade.getGoldBallGainMultiplier(), "MultiplierInfo").replace("#", "")}x
-            </Text>
-        </TipDisplay>
+            }
+        />
     </Box>;
 }
 

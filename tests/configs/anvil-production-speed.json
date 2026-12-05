@@ -1,0 +1,61 @@
+{
+  "description": "Compare active character Anvil production speed, production EXP bonus, Smithing EXP multiplier, and direct parameter inputs.",
+  "target": "Anvil Production Speed and Smithing EXP",
+  "extractions": [
+    {
+      "label": "anvil_production_speed",
+      "expression": "idleon.callFunction(\"AnvilProduceStats\", \"ProductionSpeed\")",
+      "description": "Active character Anvil production speed per second"
+    },
+    {
+      "label": "anvil_prod_exp_bonus",
+      "expression": "idleon.callFunction(\"AnvilProduceStats\", \"ProdExpBonus\")",
+      "description": "Active character Anvil production EXP multiplier"
+    },
+    {
+      "label": "smithing_exp_multi",
+      "expression": "idleon.callFunction(\"SkillStats\", \"SmithingEXPmulti\")",
+      "description": "Active character total Smithing EXP multiplier"
+    },
+    {
+      "label": "anvil_stamp_speed",
+      "expression": "idleon.callFunction(\"StampBonusOfTypeX\", \"AnvilPAspd\")",
+      "description": "Anvil Zoomer stamp speed bonus"
+    },
+    {
+      "label": "anvil_po_prod_spd",
+      "expression": "(() => { const m = idleon.getDNSM(\"BoxRewards\").h; return Object.prototype.hasOwnProperty.call(m, \"ProdSpd\") ? Number(m.ProdSpd) : 0; })()",
+      "description": "Blacksmith Box Post Office production speed bonus"
+    },
+    {
+      "label": "anvil_statue_11",
+      "expression": "idleon.callFunction(\"ArbitraryCode\", \"StatueBonusGiven11\")",
+      "description": "Anvil Statue production speed bonus"
+    },
+    {
+      "label": "anvil_vault_24",
+      "expression": "idleon.callFunction(\"Summoning\", \"VaultUpgBonus\", 24, 0)",
+      "description": "Upgrade Vault Production Speed bonus"
+    },
+    {
+      "label": "anvil_bubble_active",
+      "expression": "(() => { const m = idleon.getDNSM(\"AlchBubbles\").h; return Object.prototype.hasOwnProperty.call(m, \"AnvilACTIVE\") ? Number(m.AnvilACTIVE) : 0; })()",
+      "description": "Hammer Hammer active bubble production speed bonus"
+    },
+    {
+      "label": "smithing_stamp_exp",
+      "expression": "idleon.callFunction(\"StampBonusOfTypeX\", \"SmithExp\")",
+      "description": "Smithing EXP stamp bonus"
+    },
+    {
+      "label": "smithing_po_exp",
+      "expression": "(() => { const m = idleon.getDNSM(\"BoxRewards\").h; return Object.prototype.hasOwnProperty.call(m, \"SmithExp\") ? Number(m.SmithExp) : 0; })()",
+      "description": "Blacksmith Box Post Office Smithing EXP bonus"
+    },
+    {
+      "label": "all_skill_xp_multi",
+      "expression": "idleon.callFunction(\"SkillStats\", \"AllSkillxpMULTI\")",
+      "description": "Account-wide all skill EXP multiplier"
+    }
+  ]
+}

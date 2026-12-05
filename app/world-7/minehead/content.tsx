@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Box, Grid, Heading, ResponsiveContext, Text } from 'grommet';
 import { useContext } from 'react';
 import ContentTabs from '../../../components/base/ContentTabs';
+import BreakdownDisplay from '../../../components/base/BreakdownDisplay';
 import IconImage from '../../../components/base/IconImage';
 import { DoublerBadge, DoublerSummary } from '../../../components/base/DoublerStatus';
 import RoundedShadowBox from '../../../components/base/RoundedShadowBox';
@@ -56,7 +57,14 @@ function MineheadOverview({ minehead }: { minehead: MineheadDomain }) {
                 <Box style={{ minWidth: 0 }}>
                     <Box direction="row" align="center" gap="xsmall">
                         <IconImage data={currencyIcon} scale={0.5} />
-                        <Text size="large" color="status-ok" weight="normal" style={{ overflowWrap: 'anywhere' }}>{notateNumber(minehead.currencyGain)}/hr</Text>
+                        <BreakdownDisplay
+                            breakdown={minehead.currencyGainBreakdown}
+                            trigger={
+                                <Text size="large" color="status-ok" weight="normal" style={{ overflowWrap: 'anywhere', textDecoration: 'underline dotted', textUnderlineOffset: '4px' }}>
+                                    {notateNumber(minehead.currencyGain)}/hr
+                                </Text>
+                            }
+                        />
                     </Box>
                     <Text size="xsmall" color="accent-2">Rate</Text>
                 </Box>
@@ -76,7 +84,23 @@ function MineheadOverview({ minehead }: { minehead: MineheadDomain }) {
             </Box>
             <Box direction="row" wrap gap="medium" style={{ alignItems: 'baseline', minWidth: 0 }}>
                 <ComponentAndLabel label="Max lives" labelSize="xsmall" component={<Box direction="row" align="center" gap="xsmall"><IconImage data={livesIcon} scale={0.65} /><Text size="small">{notateNumber(minehead.maxLives)}</Text></Box>} />
-                <ComponentAndLabel label="Base damage" labelSize="xsmall" component={<Box direction="row" align="center" gap="xsmall"><IconImage data={damageIcon} scale={0.65} /><Text size="small">{notateNumber(minehead.baseDamage)}</Text></Box>} />
+                <ComponentAndLabel
+                    label="Base damage"
+                    labelSize="xsmall"
+                    component={
+                        <Box direction="row" align="center" gap="xsmall">
+                            <IconImage data={damageIcon} scale={0.65} />
+                            <BreakdownDisplay
+                                breakdown={minehead.baseDamageBreakdown}
+                                trigger={
+                                    <Text size="small" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px' }}>
+                                        {notateNumber(minehead.baseDamage)}
+                                    </Text>
+                                }
+                            />
+                        </Box>
+                    }
+                />
             </Box>
         </Box>
     </Grid>;

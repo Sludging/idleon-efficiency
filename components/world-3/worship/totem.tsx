@@ -10,6 +10,7 @@ import { useContext, useState } from 'react';
 import { ComponentAndLabel } from '../../../components/base/TextAndLabel';
 import { Worship as WorshipDomain } from '../../../data/domain/world-3/worship';
 import ShadowBox from "../../base/ShadowBox";
+import BreakdownDisplay from "../../base/BreakdownDisplay";
 import DataRow from "../../base/DataRow";
 import { useAppDataStore } from '../../../lib/providers/appDataStoreProvider';
 import { useShallow } from 'zustand/react/shallow';
@@ -106,7 +107,9 @@ export function TotemDisplay() {
             </Box>
             <Grid columns={{ count: size == "small" ? 1 : 2, size: 'auto' }} gap="small">
                 {
-                    worship.totemInfo.map((totem, index) => (
+                    worship.totemInfo.map((totem, index) => {
+                        const soulBreakdown = totem.getSoulRewardsBreakdown(efficiency, effFoodBonus, soooulsTalentBonus, useDementiaSet);
+                        return (
                         <DataRow
                             key={index}
                             columns={["minmax(0, 24fr)", "minmax(0, 24fr)", "minmax(0, 14fr)", "minmax(0, 18fr)", "minmax(0, 20fr)"]}
@@ -115,10 +118,25 @@ export function TotemDisplay() {
                                 { key: "area", kind: "text", label: "Area", value: totem.map.data.map.name ?? "" },
                                 { key: "wave", kind: "text", label: "Max Wave", value: totem.maxWave.toString() },
                                 { key: "xp", kind: "text", label: "XP Per Charge", value: Math.floor(totem.getExpRewards() / totem.getChargeCost()).toString() },
-                                { key: "souls", kind: "text", label: "Souls", value: totem.getSoulRewards(efficiency, effFoodBonus, soooulsTalentBonus, useDementiaSet).toString() },
+                                {
+                                    key: "souls",
+                                    kind: "content",
+                                    label: "Souls",
+                                    content: (
+                                        <BreakdownDisplay
+                                            breakdown={soulBreakdown}
+                                            trigger={
+                                                <Text size="small" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px' }}>
+                                                    {soulBreakdown.value.toString()}
+                                                </Text>
+                                            }
+                                        />
+                                    ),
+                                },
                             ]}
                         />
-                    ))
+                        );
+                    })
                 }
             </Grid>
         </Box>

@@ -4,6 +4,7 @@ import { Box, Text } from 'grommet';
 import type { ThemeType } from 'grommet';
 import { normalizeColor } from 'grommet/utils';
 import styled from 'styled-components';
+import BreakdownDisplay from '../../base/BreakdownDisplay';
 import IconImage from '../../base/IconImage';
 import type { Farming, FarmingSticker } from '../../../data/domain/world-6/farming';
 import { commaNotation, notateNumber } from '../../../data/utility';
@@ -91,6 +92,17 @@ export function StickersDisplay({ farming }: { farming: Farming }) {
                         <Text size="xsmall" color="accent-2">DMG Multi</Text>
                     </Box>
                 )}
+                <Box>
+                    <BreakdownDisplay
+                        breakdown={farming.stickerOddsMultiplierBreakdown}
+                        trigger={
+                            <Text size="large" weight="normal" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px' }}>
+                                {notateNumber(farming.stickerOddsMultiplierBreakdown.value, 'MultiplierInfo').replace(/#/g, '')}x
+                            </Text>
+                        }
+                    />
+                    <Text size="xsmall" color="accent-2">Sticker Find Multiplier</Text>
+                </Box>
             </Box>
             <StickerGrid>
                 {farming.stickers.map(sticker => (

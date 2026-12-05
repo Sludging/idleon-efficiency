@@ -1,5 +1,16 @@
 import { Alchemy } from "../../world-2/alchemy/alchemy";
 import { Domain, RawData } from "../../base/domain";
+import {
+    baseContributor,
+    compositeContributor,
+    createStatBreakdown,
+    multiplierContributor,
+    percentContributor,
+    sumContributors,
+    type BreakdownContributor,
+    type ContributionPool,
+    type StatBreakdown,
+} from "../../base/statBreakdown";
 import { initRefineryCostRepo } from "../../data/RefineryCostRepo";
 import { Family } from "../../family";
 import { Item } from "../../items";
@@ -283,6 +294,20 @@ export class Refinery extends Domain {
     }
 
     shinyBonusSpeed: number = 0;
+    speedBreakdown: StatBreakdown = createStatBreakdown({
+        id: "refinery.speed",
+        name: "Refinery Speed Multiplier",
+        format: "multiplier",
+        suffix: "x",
+        pools: [{ id: "base", label: "Base", kind: "base", contributors: [baseContributor("base", "Base", 1)] }],
+    });
+    polymerizationSpeedBreakdown: StatBreakdown = createStatBreakdown({
+        id: "refinery.polymerizationSpeed",
+        name: "Polymerization Speed Multiplier",
+        format: "multiplier",
+        suffix: "x",
+        pools: [{ id: "base", label: "Base", kind: "base", contributors: [baseContributor("base", "Base", 1)] }],
+    });
 
     getRawKeys(): RawData[] {
         return [
@@ -368,28 +393,123 @@ export function updateRefinery(data: Map<string, any>) {
 
     const constMastery = rift.bonuses.find(bonus => bonus.name == "Construct Mastery") as ConstructionMastery;
 
-    const labCycleBonus = lab.bonuses.find(bonus => bonus.name == "Gilded Cyclical Tubing")?.active ?? false ? 3 : 1;
+    const labCycleBonus = lab.bonuses.find(bonus => bonus.name == "Gilded Cyclical Tubing")!.active ? 3 : 1;
     const vialBonus = alchemy.getVialBonusForKey("RefSpd");
     const saltLickBonus = saltLick.getBonus(2);
     const secondsSinceUpdate = (new Date().getTime() - lastUpdated.getTime()) / 1000;
     const stampBonus = getStampBonusForKey(stamps, "RefinerySpd");
     const divineKnightBonus = family.classBonus.get(ClassIndex.Divine_Knight)?.getBonus() ?? 0;
     const riftBonus = constMastery.getBonusByIndex(0);
-    const arcadeBonus = arcade.bonuses.find(bonus => bonus.index == 25)?.getBonus() ?? 0;
-    const sigilsBonus = sigils.sigils[10].getBonus() ?? 0;
+    const arcadeBonus = arcade.bonuses.find(bonus => bonus.index == 25)!.getBonus();
+    const sigilsBonus = sigils.sigils[10].getBonus();
     const votesBonus = votes.getCurrentBonus(33);
     const legendTalentBonus = legendTalents.getBonusFromIndex(19);
     const researchSpeedBonus = research.getBonusForId(49);
-    const polymerizationBonus = cooking.getMealBonusForKey("PolyRefSpd") + research.getBonusForId(48);
+    const polyMealBonus = cooking.getMealBonusForKey("PolyRefSpd");
+    const polyResearchBonus = research.getBonusForId(48);
+    const sumLeft = (items: readonly BreakdownContributor[]): number => sumContributors(items, "left");
+    const sumRight = (items: readonly BreakdownContributor[]): number => sumContributors(items, "right");
 
-    refinery.cycleInfo["Combustion"].cycleTime = Math.ceil(900 * Math.pow(4, 0) / ((1 + (vialBonus + (saltLickBonus + divineKnightBonus + (sigilsBonus + (stampBonus + (refinery.shinyBonusSpeed + (riftBonus + (arcadeBonus + votesBonus + researchSpeedBonus))))))) / 100) * Math.max(1, labCycleBonus) * (1 + legendTalentBonus / 100)));
+    const sharedSpeedPools: ContributionPool[] = [
+        {
+            id: "refinery.base",
+            label: "Base",
+            kind: "base",
+            contributors: [baseContributor("refinery.base1", "Base Speed", 1, { maxed: true })],
+        },
+        {
+            id: "refinery.additive",
+            label: "Additive Speed Bonuses",
+            kind: "addPercent",
+            percentMode: "factor",
+            reductionOrder: "right",
+            contributors: [
+                percentContributor("refinery.vial", "Alchemy Vial — Refinery Speed", vialBonus, { sourceDomain: "alchemy" }),
+                compositeContributor(
+                    "refinery.saltLickDkTail",
+                    "Salt Lick, Divine Knight & Account Speed",
+                    "addPercent",
+                    [
+                        percentContributor("refinery.saltLick", "Salt Lick — Refinery Speed", saltLickBonus, { sourceDomain: "saltLick" }),
+                        percentContributor("refinery.divineKnight", "Family — Divine Knight", divineKnightBonus, { sourceDomain: "family" }),
+                        compositeContributor(
+                            "refinery.sigilStampTail",
+                            "Sigil, Stamp, Shiny, Rift, Arcade, Ballot & Research",
+                            "addPercent",
+                            [
+                                percentContributor("refinery.sigil10", `Alchemy Sigil — ${sigils.sigils[10].data.name}`, sigilsBonus, { sourceDomain: "sigils" }),
+                                percentContributor("refinery.stamps", "Stamps — Refinery Speed", stampBonus, { sourceDomain: "stamps" }),
+                                percentContributor("refinery.shiny", "Breeding Shiny Pet — Refinery Speed", refinery.shinyBonusSpeed, { sourceDomain: "breeding" }),
+                                percentContributor("refinery.rift", "Rift — Construction Mastery", riftBonus, { sourceDomain: "rift" }),
+                                compositeContributor(
+                                    "refinery.arcadeVotesResearch",
+                                    "Arcade, Ballot & Research",
+                                    "addPercent",
+                                    [
+                                        percentContributor("refinery.arcade25", "Arcade — Refinery Speed", arcadeBonus, { sourceDomain: "arcade" }),
+                                        percentContributor("refinery.votes33", "Weekly Ballot — Refinery Speed", votesBonus, { sourceDomain: "votes" }),
+                                        percentContributor("refinery.research49", "Research Grid — Refinery Speed", researchSpeedBonus, { sourceDomain: "research" }),
+                                    ],
+                                    sumLeft,
+                                    { transparent: true },
+                                ),
+                            ],
+                            sumRight,
+                            { transparent: true },
+                        ),
+                    ],
+                    sumLeft,
+                    { transparent: true },
+                ),
+            ],
+        },
+        {
+            id: "refinery.multipliers",
+            label: "Multipliers",
+            kind: "multiply",
+            contributors: [
+                multiplierContributor("refinery.lab", "Lab — Gilded Cyclical Tubing", Math.max(1, labCycleBonus), { sourceDomain: "lab" }),
+                multiplierContributor("refinery.legend19", "Legend Talent — Refinery Speed", 1 + legendTalentBonus / 100, { sourceDomain: "legendTalents" }),
+            ],
+        },
+    ];
+
+    refinery.speedBreakdown = createStatBreakdown({
+        id: "refinery.speed",
+        name: "Refinery Speed Multiplier",
+        format: "multiplier",
+        suffix: "x",
+        pools: sharedSpeedPools,
+    });
+    refinery.polymerizationSpeedBreakdown = createStatBreakdown({
+        id: "refinery.polymerizationSpeed",
+        name: "Polymerization Speed Multiplier",
+        format: "multiplier",
+        suffix: "x",
+        pools: [
+            ...sharedSpeedPools,
+            {
+                id: "refinery.polyAdditive",
+                label: "Polymerization Speed Bonuses",
+                kind: "addPercent",
+                percentMode: "factor",
+                contributors: [
+                    percentContributor("refinery.polyMeal", "Cooking Meal — Polymerization Speed", polyMealBonus, { sourceDomain: "cooking" }),
+                    percentContributor("refinery.polyResearch48", "Research Grid — Polymerization Speed", polyResearchBonus, { sourceDomain: "research" }),
+                ],
+            },
+        ],
+    });
+
+    const baseSpeed = refinery.speedBreakdown.value;
+    refinery.cycleInfo["Combustion"].cycleTime = Math.ceil(900 * Math.pow(4, 0) / baseSpeed);
     refinery.cycleInfo["Combustion"].timePast += secondsSinceUpdate;
 
-    refinery.cycleInfo["Synthesis"].cycleTime = Math.ceil(900 * Math.pow(4, 1) / ((1 + (vialBonus + (saltLickBonus + divineKnightBonus + (sigilsBonus + (stampBonus + (refinery.shinyBonusSpeed + (riftBonus + (arcadeBonus + votesBonus + researchSpeedBonus))))))) / 100) * Math.max(1, labCycleBonus) * (1 + legendTalentBonus / 100)));
+    refinery.cycleInfo["Synthesis"].cycleTime = Math.ceil(900 * Math.pow(4, 1) / baseSpeed);
     refinery.cycleInfo["Synthesis"].timePast += secondsSinceUpdate;
 
     // Polymerization has a longer base cycle and its own speed bonuses.
-    refinery.cycleInfo["Polymerization"].cycleTime = Math.ceil(900 * Math.pow(4, 2) * 25 / ((1 + (vialBonus + (saltLickBonus + divineKnightBonus + (sigilsBonus + (stampBonus + (refinery.shinyBonusSpeed + (riftBonus + (arcadeBonus + votesBonus + researchSpeedBonus))))))) / 100) * Math.max(1, labCycleBonus) * (1 + legendTalentBonus / 100) * (1 + polymerizationBonus / 100)));
+    refinery.cycleInfo["Polymerization"].cycleTime = Math.ceil(900 * Math.pow(4, 2) * 25 / refinery.polymerizationSpeedBreakdown.value);
     refinery.cycleInfo["Polymerization"].timePast += secondsSinceUpdate;
 
 

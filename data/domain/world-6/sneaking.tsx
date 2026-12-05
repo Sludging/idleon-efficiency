@@ -2,6 +2,16 @@ import { letterToNumber, nFormatter } from "../../utility";
 import { SkillsIndex } from "../SkillsIndex";
 import { Alchemy, AlchemyConst, CauldronIndex } from "../world-2/alchemy/alchemy";
 import { Domain, RawData } from "../base/domain";
+import {
+    baseContributor,
+    compositeContributor,
+    createStatBreakdown,
+    multiplierContributor,
+    percentContributor,
+    sumContributors,
+    type ContributionPool,
+    type StatBreakdown,
+} from "../base/statBreakdown";
 import { initJadeUpgradeRepo } from "../data/JadeUpgradeRepo";
 import { BaseNinjaItemBase, initNinjaItemRepo } from "../data/NinjaItemRepo";
 import { NinjaUpgradeBase, initNinjaUpgradeRepo } from "../data/NinjaUpgradeRepo";
@@ -18,7 +28,22 @@ import { NinjaItemModel } from '../model/ninjaItemModel';
 import { NinjaWeaponModel } from '../model/ninjaWeaponModel';
 import { NinjaTrinketModel } from '../model/ninjaTrinketModel';
 import { BaseNinjaItemModel } from "../model/baseNinjaItemModel";
-import type { Rift } from "../world-4/rift";
+import type { Rift, SkillMastery } from "../world-4/rift";
+import type { Cooking } from "../world-4/cooking";
+import type { Lab } from "../world-4/lab";
+import type { GemStore } from "../gemPurchases";
+import type { Guild } from "../guild";
+import type { KillRoy } from "../world-2/killroy";
+import type { Sigils } from "../world-2/alchemy/sigils";
+import type { Arcade } from "../world-2/arcade";
+import type { Slab } from "../world-5/slab";
+import { getStampBonusForKey, type Stamp } from "../world-1/stamps";
+import type { TaskBoard } from "../tasks";
+import type { Skilling } from "../skilling";
+import type { Summoning } from "./summoning";
+import { CropScientistBonusText } from "./farming";
+import { TotalizerBonus, type Worship } from "../world-3/worship";
+import type { Meritocraty } from "../world-7/meritocraty";
 import { Account } from "../account";
 import { Achievement } from "../achievements";
 import { Card } from "../cards";
@@ -267,6 +292,8 @@ export class SneakingFloor {
     remainingHP: number = 0;
     flowerStacks: number = 0;
     detectionThreshold: number = 0;
+    jadePerAction: number = 0;
+    xpPerAction: number = 0;
 
     constructor(public index: number, public data: NinjaFloorModel) { }
 
@@ -276,12 +303,16 @@ export class SneakingFloor {
         this.maxHP = 0;
         this.remainingHP = 0;
         this.detectionThreshold = 0;
+        this.jadePerAction = 0;
+        this.xpPerAction = 0;
     }
 
-    update(maxHP: number, detectionThreshold: number): void {
+    update(maxHP: number, detectionThreshold: number, jadePerAction: number = this.data.baseJadePerAction, xpPerAction: number = this.data.baseXpPerAction): void {
         this.maxHP = maxHP;
         this.remainingHP = Math.max(0, maxHP - this.damageDone);
         this.detectionThreshold = detectionThreshold;
+        this.jadePerAction = jadePerAction;
+        this.xpPerAction = xpPerAction;
     }
 
     static fromBase(base: NinjaFloorBase): SneakingFloor {
@@ -338,6 +369,65 @@ interface SneakingStealthInputs {
     companionBonus: number;
 }
 
+interface SneakingJadeInputs {
+    currencyConduitBonus: number;
+    gem10Purchases: number;
+    monumentWisdom2: number;
+    pristine13Bonus: number;
+    nl28Bonus: number;
+    goldCoinBonus: number;
+    killroy2Bonus: number;
+    vialJadeBonus: number;
+    mealJadeBonus: number;
+    cardW6b4Bonus: number;
+    slab4Bonus: number;
+    stampJadeBonus: number;
+    cropSc2Bonus: number;
+    summoningWin1Bonus: number;
+    msa7Bonus: number;
+    sigil23Bonus: number;
+    arcade35Bonus: number;
+    vault81Bonus: number;
+    starSign75Bonus: number;
+    w6Merit3Bonus: number;
+    riftSkill16Bonus: number;
+    compass41Bonus: number;
+    companion163Bonus: number;
+    achieve366Bonus: number;
+    achieve369Bonus: number;
+    achieve367Bonus: number;
+    gemstone1Bonus: number;
+    meritocracy6Bonus: number;
+    exotic58Bonus: number;
+    goldEnvelopeBonus: number;
+}
+
+interface SneakingExpInputs {
+    allSkillXpMulti: number;
+    nl2Bonus: number;
+    nl19Bonus: number;
+    arcade52Bonus: number;
+    goldEyeBonus: number;
+    compass49Bonus: number;
+    gemstone4Bonus: number;
+    vialExpBonus: number;
+    mealExpBonus: number;
+    riftSkill16ExpBonus: number;
+    pristine7Bonus: number;
+    cardW6a4Bonus: number;
+    mainframe16Bonus: number;
+    stampExpBonus: number;
+    starSign74Bonus: number;
+    guild14Bonus: number;
+    talent431PrimaryBonus: number;
+    achieve370Bonus: number;
+    votes25Bonus: number;
+    vault82Bonus: number;
+    summoningWin6Bonus: number;
+    companion163Bonus: number;
+    talent431SecondaryBonus: number;
+}
+
 export class SneakingPlayer {
     activity: SneakingActivity = SneakingActivity.Tied;
     equipment: PlayerEquipment = new PlayerEquipment(undefined, undefined, undefined, undefined);
@@ -345,9 +435,36 @@ export class SneakingPlayer {
     timePast: number = 0;
     stealth: number = 0;
     detectionChance: number = 0;
+    jadePerAction: number = 0;
+    xpPerAction: number = 0;
+    stealthBreakdown: StatBreakdown = createStatBreakdown({
+        id: 'sneaking.stealth',
+        name: 'Ninja Stealth',
+        format: 'number',
+        pools: [],
+    });
+    jadeGainBreakdown: StatBreakdown = createStatBreakdown({
+        id: 'sneaking.jadeGain',
+        name: 'Jade Per Action',
+        format: 'number',
+        pools: [],
+    });
+    sneakingExpBreakdown: StatBreakdown = createStatBreakdown({
+        id: 'sneaking.exp',
+        name: 'Sneaking EXP Per Action',
+        format: 'number',
+        pools: [],
+    });
+    private strangeCombBonus: number = 0;
     private silkVeilBonus: number = 0;
+    private meteoriteCount: number = 0;
+    private shinySmokeBaseBonus: number = 0;
     private scrollOfPowerBonus: number = 0;
+    private blueBeltBaseBonus: number = 0;
+    private greenBeltBaseBonus: number = 0;
+    private goodieBagBonus: number = 0;
     private rosariesBonus: number = 0;
+    private blackBeltBaseBonus: number = 0;
     smokeBombBonus: number = 0;
     lotusFlowerBonus: number = 0;
 
@@ -368,11 +485,18 @@ export class SneakingPlayer {
     }
 
     updateCharmBonuses(goldScrollBonus: number): void {
+        this.strangeCombBonus = 0;
         this.silkVeilBonus = 0;
+        this.meteoriteCount = 0;
+        this.shinySmokeBaseBonus = 0;
         this.scrollOfPowerBonus = 0;
-        this.rosariesBonus = 0;
         this.smokeBombBonus = 0;
+        this.blueBeltBaseBonus = 0;
+        this.greenBeltBaseBonus = 0;
+        this.goodieBagBonus = 0;
         this.lotusFlowerBonus = 0;
+        this.rosariesBonus = 0;
+        this.blackBeltBaseBonus = 0;
         for (let slot = 0; slot < 2; slot++) {
             const charm = slot == 0 ? this.equipment.Trinket1 : this.equipment.Trinket2;
             if (!charm) {
@@ -380,8 +504,17 @@ export class SneakingPlayer {
             }
             const bonus = charm.getBonus() * (1 + goldScrollBonus / 100) * charm.getSymbolMultiplier();
             switch (charm.data.itemId) {
+                case 3:
+                    this.strangeCombBonus += bonus;
+                    break;
                 case 4:
                     this.silkVeilBonus += bonus;
+                    break;
+                case 5:
+                    this.meteoriteCount += bonus;
+                    break;
+                case 6:
+                    this.shinySmokeBaseBonus += bonus;
                     break;
                 case 7:
                     this.scrollOfPowerBonus += bonus;
@@ -389,11 +522,23 @@ export class SneakingPlayer {
                 case 8:
                     this.smokeBombBonus += bonus;
                     break;
+                case 13:
+                    this.blueBeltBaseBonus += bonus;
+                    break;
+                case 14:
+                    this.greenBeltBaseBonus += bonus;
+                    break;
+                case 15:
+                    this.goodieBagBonus += bonus;
+                    break;
                 case 16:
                     this.lotusFlowerBonus += bonus;
                     break;
                 case 17:
                     this.rosariesBonus += bonus;
+                    break;
+                case 19:
+                    this.blackBeltBaseBonus += bonus;
                     break;
             }
         }
@@ -401,31 +546,274 @@ export class SneakingPlayer {
 
     updateDetection(inputs: SneakingStealthInputs, floorMateMultiplier: number, flowerStacks: number, difficulty: number): void {
         // Keep native multiplier order. The two floor-mate bonuses add before these factors.
-        const multiplier = floorMateMultiplier
-            * inputs.farmingMultiplier
-            * (1 + this.scrollOfPowerBonus / 100)
-            * (1 + inputs.compassBonus / 100)
-            * (1 + inputs.gambitBonus / 100)
-            * (1 + this.silkVeilBonus / 100)
-            * (1 + this.rosariesBonus / 100)
-            * (1 + inputs.goldBeadsBonus / 100)
-            * (1 + inputs.alchemyAndStarSignBonus / 100)
-            * (1 + inputs.statueBonus / 100)
-            * (1 + inputs.cardBonus / 100)
-            * (1 + inputs.achievementBonus / 100)
-            * (1 + inputs.aquamarineBonus / 100)
-            * (1 + inputs.ballotBonus / 100)
-            * (1 + inputs.lampBonus / 100)
-            * inputs.wellMultiplier;
-        this.stealth = (10 + inputs.wayOfStealthBonus * this.level) * multiplier
-            * (1 + flowerStacks * inputs.funeralFlowerBonus / 100)
-            * (1 + 2 * Number(inputs.fractalStealthUnlocked) * this.level / 100)
-            * (1 + inputs.emperorBonus / 100)
-            * (1 + inputs.sushiBonus / 100)
-            * (1 + inputs.jellyBonus / 100)
-            * (1 + inputs.sneakierStealthBonus / 100)
-            * (1 + 39 * inputs.companionBonus);
+        const stealthCoreSubPools: ContributionPool[] = [
+            {
+                id: `sneaking.player.${this.index}.stealth.coreBase`,
+                label: 'Base',
+                kind: 'base',
+                contributors: [baseContributor(`sneaking.p${this.index}.stealth.coreOne`, 'Base', 1)],
+            },
+            {
+                id: `sneaking.player.${this.index}.stealth.coreMulti`,
+                label: 'Core Multipliers',
+                kind: 'multiply',
+                displayGroup: { id: 'multipliers', label: 'Multipliers' },
+                contributors: [
+                    multiplierContributor(`sneaking.p${this.index}.stealth.floorMates`, 'Floor-Mate Smoke & Lotus', floorMateMultiplier, { sourceDomain: 'sneaking' }),
+                    multiplierContributor(`sneaking.p${this.index}.stealth.farming`, 'Land Rank Stealth', inputs.farmingMultiplier, { sourceDomain: 'farming' }),
+                    multiplierContributor(`sneaking.p${this.index}.stealth.scrollOfPower`, 'Scroll of Power', 1 + this.scrollOfPowerBonus / 100, { sourceDomain: 'sneaking' }),
+                    multiplierContributor(`sneaking.p${this.index}.stealth.compass45`, 'Compass Stealth', 1 + inputs.compassBonus / 100, { sourceDomain: 'compass' }),
+                    multiplierContributor(`sneaking.p${this.index}.stealth.gambit11`, 'Hole Gambit Stealth', 1 + inputs.gambitBonus / 100, { sourceDomain: 'hole' }),
+                    multiplierContributor(`sneaking.p${this.index}.stealth.silkVeil`, 'Silk Veil', 1 + this.silkVeilBonus / 100, { sourceDomain: 'sneaking' }),
+                    multiplierContributor(`sneaking.p${this.index}.stealth.rosaries`, 'Rosaries', 1 + this.rosariesBonus / 100, { sourceDomain: 'sneaking' }),
+                    multiplierContributor(`sneaking.p${this.index}.stealth.goldBeads`, 'Gold Beads', 1 + inputs.goldBeadsBonus / 100, { sourceDomain: 'sneaking' }),
+                    multiplierContributor(`sneaking.p${this.index}.stealth.alchemyAndSign`, 'Alchemy Bubble & S. Tealio Star Sign', 1 + inputs.alchemyAndStarSignBonus / 100, { sourceDomain: 'alchemy' }),
+                    multiplierContributor(`sneaking.p${this.index}.stealth.statue26`, 'Stealth Statue', 1 + inputs.statueBonus / 100, { sourceDomain: 'statues' }),
+                    multiplierContributor(`sneaking.p${this.index}.stealth.cardCrystal5`, 'Crystal Candalight Card', 1 + inputs.cardBonus / 100, { sourceDomain: 'cards' }),
+                    multiplierContributor(`sneaking.p${this.index}.stealth.achieve368`, 'Achievement — Stealth Bonus', 1 + inputs.achievementBonus / 100, { sourceDomain: 'achievements' }),
+                    multiplierContributor(`sneaking.p${this.index}.stealth.aquamarine`, 'Aquamarine Gemstone', 1 + inputs.aquamarineBonus / 100, { sourceDomain: 'sneaking' }),
+                    multiplierContributor(`sneaking.p${this.index}.stealth.ballot25`, 'Weekly Ballot Stealth', 1 + inputs.ballotBonus / 100, { sourceDomain: 'votes' }),
+                    multiplierContributor(`sneaking.p${this.index}.stealth.lamp21`, 'Hole Lamp Wish', 1 + inputs.lampBonus / 100, { sourceDomain: 'hole' }),
+                    multiplierContributor(`sneaking.p${this.index}.stealth.well54`, 'Hole Well Schematic', inputs.wellMultiplier, { sourceDomain: 'hole' }),
+                ],
+            },
+        ];
+
+        this.stealthBreakdown = createStatBreakdown({
+            id: `sneaking.player.${this.index}.stealth`,
+            name: 'Ninja Stealth',
+            format: 'number',
+            pools: [
+                {
+                    id: `sneaking.player.${this.index}.stealth.base`,
+                    label: 'Base Stealth',
+                    kind: 'base',
+                    contributors: [
+                        baseContributor(`sneaking.p${this.index}.stealth.base`, 'Base Stealth', 10, { sourceDomain: 'sneaking' }),
+                        baseContributor(`sneaking.p${this.index}.stealth.wayOfStealth`, 'Way of Stealth', inputs.wayOfStealthBonus * this.level, { sourceDomain: 'sneaking' }),
+                    ],
+                },
+                {
+                    id: `sneaking.player.${this.index}.stealth.coreGroup`,
+                    label: 'Core Multipliers',
+                    kind: 'multiply',
+                    subPools: stealthCoreSubPools,
+                    contributors: [],
+                },
+                {
+                    id: `sneaking.player.${this.index}.stealth.lateMulti`,
+                    label: 'Late Multipliers',
+                    kind: 'multiply',
+                    displayGroup: { id: 'multipliers', label: 'Multipliers' },
+                    contributors: [
+                        multiplierContributor(`sneaking.p${this.index}.stealth.funeralFlowers`, 'Funeral Flowers', 1 + flowerStacks * inputs.funeralFlowerBonus / 100, { sourceDomain: 'sneaking' }),
+                        multiplierContributor(`sneaking.p${this.index}.stealth.fractalIsland`, 'Fractal Island Stealth', 1 + 2 * Number(inputs.fractalStealthUnlocked) * this.level / 100, { sourceDomain: 'islandExpeditions' }),
+                        multiplierContributor(`sneaking.p${this.index}.stealth.emperor0`, 'Emperor Stealth', 1 + inputs.emperorBonus / 100, { sourceDomain: 'emperor' }),
+                        multiplierContributor(`sneaking.p${this.index}.stealth.sushi32`, 'Sushi Stealth', 1 + inputs.sushiBonus / 100, { sourceDomain: 'sushi' }),
+                        multiplierContributor(`sneaking.p${this.index}.stealth.jelly16`, 'Jelly Operator Stealth', 1 + inputs.jellyBonus / 100, { sourceDomain: 'jellyOperator' }),
+                        multiplierContributor(`sneaking.p${this.index}.stealth.sneakierStealth`, 'Sneakier Stealth', 1 + inputs.sneakierStealthBonus / 100, { sourceDomain: 'sneaking' }),
+                        multiplierContributor(`sneaking.p${this.index}.stealth.companion163`, 'Companion — Samurai Guardian', 1 + 39 * inputs.companionBonus, { sourceDomain: 'companions' }),
+                    ],
+                },
+            ],
+        });
+
+        this.stealth = this.stealthBreakdown.value;
         this.detectionChance = Math.max(0, Math.min(1, 1 - 1.1 * this.stealth / (this.stealth + difficulty)));
+    }
+
+    updateRates(
+        baseJadePerAction: number,
+        baseXpPerAction: number,
+        isSoloOnFloor: boolean,
+        jadeInputs: SneakingJadeInputs,
+        expInputs: SneakingExpInputs,
+    ): void {
+        const soloMultiplier = isSoloOnFloor ? 3 : 1;
+        const greenBelt = this.greenBeltBaseBonus * soloMultiplier;
+        const blueBelt = this.blueBeltBaseBonus * soloMultiplier;
+        const blackBelt = this.blackBeltBaseBonus * soloMultiplier;
+        const shinySmoke = this.shinySmokeBaseBonus * (this.detectionChance === 0 ? 2 : 1);
+
+        this.jadeGainBreakdown = createStatBreakdown({
+            id: `sneaking.player.${this.index}.jadeGain`,
+            name: 'Jade Per Action',
+            format: 'number',
+            pools: [
+                {
+                    id: `sneaking.p${this.index}.jade.base`,
+                    label: 'Base',
+                    kind: 'base',
+                    contributors: [
+                        baseContributor(`sneaking.p${this.index}.jade.floorBase`, `Floor ${this.floor} Base Jade`, baseJadePerAction, { sourceDomain: 'sneaking' }),
+                    ],
+                },
+                {
+                    id: `sneaking.p${this.index}.jade.multipliers`,
+                    label: 'Jade Multipliers',
+                    kind: 'multiply',
+                    contributors: [
+                        multiplierContributor(`sneaking.p${this.index}.jade.currencyConduit`, 'Currency Conduit', 1 + jadeInputs.currencyConduitBonus * this.level / 100, { sourceDomain: 'sneaking' }),
+                        multiplierContributor(`sneaking.p${this.index}.jade.gem10`, 'Novelty Jade Coins', Math.max(1, Math.pow(2, jadeInputs.gem10Purchases)), { sourceDomain: 'gemShop' }),
+                        multiplierContributor(`sneaking.p${this.index}.jade.belts`, 'Green & Black Belts', 1 + (greenBelt + blackBelt) / 100, { sourceDomain: 'sneaking' }),
+                        multiplierContributor(`sneaking.p${this.index}.jade.monumentWisdom2`, 'Wisdom Monument', 1 + jadeInputs.monumentWisdom2 / 100, { sourceDomain: 'hole' }),
+                        multiplierContributor(`sneaking.p${this.index}.jade.pristine13`, 'Pristine Charm: Treat Sack', 1 + jadeInputs.pristine13Bonus / 100, { sourceDomain: 'sneaking' }),
+                        multiplierContributor(`sneaking.p${this.index}.jade.nl28`, 'Sneaking Upgrade: Jade', 1 + jadeInputs.nl28Bonus / 100, { sourceDomain: 'sneaking' }),
+                        multiplierContributor(`sneaking.p${this.index}.jade.goldCoin`, 'Gold Coin Charm', 1 + jadeInputs.goldCoinBonus / 100, { sourceDomain: 'sneaking' }),
+                        multiplierContributor(`sneaking.p${this.index}.jade.killroy2`, 'Killroy Jade Bonus', Math.max(1, jadeInputs.killroy2Bonus), { sourceDomain: 'killroy' }),
+                        multiplierContributor(`sneaking.p${this.index}.jade.vialMealCard`, 'Vial, Meal & Card', 1 + (jadeInputs.vialJadeBonus + jadeInputs.mealJadeBonus + jadeInputs.cardW6b4Bonus) / 100, { sourceDomain: 'alchemy' }),
+                        multiplierContributor(`sneaking.p${this.index}.jade.charms`, 'Shiny Smoke, Scroll & Goodie Bag', 1 + (shinySmoke + (this.scrollOfPowerBonus + this.goodieBagBonus)) / 100, { sourceDomain: 'sneaking' }),
+                        multiplierContributor(`sneaking.p${this.index}.jade.slabAndStamp`, 'Slab & Jade Coin Stamps', 1 + (jadeInputs.slab4Bonus + jadeInputs.stampJadeBonus) / 100, { sourceDomain: 'slab' }),
+                        multiplierContributor(`sneaking.p${this.index}.jade.cropSc2`, 'Crop Scientist Jade', 1 + jadeInputs.cropSc2Bonus / 100, { sourceDomain: 'farming' }),
+                        multiplierContributor(`sneaking.p${this.index}.jade.win1`, 'Summoning Winner Bonus', 1 + jadeInputs.summoningWin1Bonus / 100, { sourceDomain: 'summoning' }),
+                        multiplierContributor(`sneaking.p${this.index}.jade.msaSigilArcadeVault`, 'Totalizer, Sigil, Arcade & Vault', 1 + (jadeInputs.msa7Bonus + (jadeInputs.sigil23Bonus + (jadeInputs.arcade35Bonus + jadeInputs.vault81Bonus))) / 100, { sourceDomain: 'worship' }),
+                        multiplierContributor(`sneaking.p${this.index}.jade.starSign75`, 'Jadaciussi Star Sign', 1 + jadeInputs.starSign75Bonus / 100, { sourceDomain: 'starSigns' }),
+                        multiplierContributor(`sneaking.p${this.index}.jade.w6Merit3`, 'World 6 Merit: Jade Gain', 1 + jadeInputs.w6Merit3Bonus / 100, { sourceDomain: 'taskBoard' }),
+                        multiplierContributor(`sneaking.p${this.index}.jade.rift16`, 'Skill Mastery: Sneaking', 1 + jadeInputs.riftSkill16Bonus / 100, { sourceDomain: 'rift' }),
+                        multiplierContributor(`sneaking.p${this.index}.jade.compass41`, 'Compass Jade Gain', 1 + jadeInputs.compass41Bonus / 100, { sourceDomain: 'compass' }),
+                        multiplierContributor(`sneaking.p${this.index}.jade.companion163`, 'Companion — Samurai Guardian', 1 + 99 * jadeInputs.companion163Bonus, { sourceDomain: 'companions' }),
+                        multiplierContributor(`sneaking.p${this.index}.jade.achievements`, 'World 6 Achievements', 1 + (jadeInputs.achieve366Bonus + (jadeInputs.achieve369Bonus + jadeInputs.achieve367Bonus)) / 100, { sourceDomain: 'achievements' }),
+                        multiplierContributor(`sneaking.p${this.index}.jade.gemstone1`, 'Ruby Gemstone', 1 + jadeInputs.gemstone1Bonus / 100, { sourceDomain: 'sneaking' }),
+                        multiplierContributor(`sneaking.p${this.index}.jade.meritocracy6`, 'Meritocracy Jade Gain', 1 + jadeInputs.meritocracy6Bonus / 100, { sourceDomain: 'meritocraty' }),
+                        multiplierContributor(`sneaking.p${this.index}.jade.exotic58`, 'Exotic Market Jade', 1 + jadeInputs.exotic58Bonus / 100, { sourceDomain: 'farming' }),
+                        multiplierContributor(`sneaking.p${this.index}.jade.goldEnvelope`, 'Gold Envelope Charm', 1 + (jadeInputs.goldEnvelopeBonus * Math.floor(this.level / 10)) / 100, { sourceDomain: 'sneaking' }),
+                    ],
+                },
+            ],
+        });
+        this.jadePerAction = this.jadeGainBreakdown.value;
+
+        const expAdditiveContributors = [
+            percentContributor(`sneaking.p${this.index}.exp.vial`, 'Alchemy Vial — Sneaking EXP', expInputs.vialExpBonus, { sourceDomain: 'alchemy' }),
+            compositeContributor(
+                `sneaking.p${this.index}.exp.group.mealRiftPristine`,
+                'Meal, Skill Mastery & Pristine Charm',
+                'addPercent',
+                [
+                    percentContributor(`sneaking.p${this.index}.exp.meal`, 'Cooking Meal — Sneaking EXP', expInputs.mealExpBonus, { sourceDomain: 'cooking' }),
+                    percentContributor(`sneaking.p${this.index}.exp.rift16`, 'Skill Mastery: Sneaking EXP', expInputs.riftSkill16ExpBonus, { sourceDomain: 'rift' }),
+                    percentContributor(`sneaking.p${this.index}.exp.pristine7`, 'Pristine Charm — Sneaking EXP', expInputs.pristine7Bonus, { sourceDomain: 'sneaking' }),
+                ],
+                sumContributors,
+                { transparent: true },
+            ),
+            percentContributor(`sneaking.p${this.index}.exp.cardW6a4`, 'Card — Sneaking EXP', expInputs.cardW6a4Bonus, { sourceDomain: 'cards' }),
+            compositeContributor(
+                `sneaking.p${this.index}.exp.group.accountTail`,
+                'Account Sneaking EXP Tail',
+                'addPercent',
+                [
+                    percentContributor(`sneaking.p${this.index}.exp.mainframe16`, 'Lab Mainframe — Sneaking EXP', expInputs.mainframe16Bonus, { sourceDomain: 'lab' }),
+                    compositeContributor(
+                        `sneaking.p${this.index}.exp.group.stampTail`,
+                        'Stamp & Star Sign Tail',
+                        'addPercent',
+                        [
+                            percentContributor(`sneaking.p${this.index}.exp.stamp`, 'Stamps — Sneaking EXP', expInputs.stampExpBonus, { sourceDomain: 'stamps' }),
+                            compositeContributor(
+                                `sneaking.p${this.index}.exp.group.signTail`,
+                                'Star Sign, Guild & Talent Tail',
+                                'addPercent',
+                                [
+                                    percentContributor(`sneaking.p${this.index}.exp.starSign74`, 'Star Sign — Sneaking EXP', expInputs.starSign74Bonus, { sourceDomain: 'starSigns' }),
+                                    compositeContributor(
+                                        `sneaking.p${this.index}.exp.group.guildTalentTail`,
+                                        'Guild, Talent & Achievement Tail',
+                                        'addPercent',
+                                        [
+                                            percentContributor(`sneaking.p${this.index}.exp.guild14`, 'Guild — Sneaking EXP', expInputs.guild14Bonus, { sourceDomain: 'guild' }),
+                                            percentContributor(`sneaking.p${this.index}.exp.talent431Primary`, 'Talent — Sneaking EXP', expInputs.talent431PrimaryBonus, { sourceDomain: 'talents' }),
+                                            compositeContributor(
+                                                `sneaking.p${this.index}.exp.group.achVotesVault`,
+                                                'Achievement, Ballot & Vault',
+                                                'addPercent',
+                                                [
+                                                    percentContributor(`sneaking.p${this.index}.exp.achieve370`, 'Achievement — Sneaking EXP', expInputs.achieve370Bonus, { sourceDomain: 'achievements' }),
+                                                    compositeContributor(
+                                                        `sneaking.p${this.index}.exp.group.votesVault`,
+                                                        'Ballot & Vault',
+                                                        'addPercent',
+                                                        [
+                                                            percentContributor(`sneaking.p${this.index}.exp.votes25`, 'Weekly Ballot — Sneaking EXP', expInputs.votes25Bonus, { sourceDomain: 'votes' }),
+                                                            percentContributor(`sneaking.p${this.index}.exp.vault82`, 'Upgrade Vault — Sneaking EXP', expInputs.vault82Bonus, { sourceDomain: 'upgradeVault' }),
+                                                        ],
+                                                        sumContributors,
+                                                        { transparent: true },
+                                                    ),
+                                                ],
+                                                sumContributors,
+                                                { transparent: true },
+                                            ),
+                                        ],
+                                        sumContributors,
+                                        { transparent: true },
+                                    ),
+                                ],
+                                sumContributors,
+                                { transparent: true },
+                            ),
+                        ],
+                        sumContributors,
+                        { transparent: true },
+                    ),
+                ],
+                sumContributors,
+                { transparent: true },
+            ),
+        ];
+
+        const EXP_MULTI_GROUP = { id: 'multipliers', label: 'EXP Multipliers' } as const;
+        this.sneakingExpBreakdown = createStatBreakdown({
+            id: `sneaking.player.${this.index}.exp`,
+            name: 'Sneaking EXP Per Action',
+            format: 'number',
+            pools: [
+                {
+                    id: `sneaking.p${this.index}.exp.base`,
+                    label: 'Base',
+                    kind: 'base',
+                    contributors: [
+                        baseContributor(`sneaking.p${this.index}.exp.floorBase`, `Floor ${this.floor} Base EXP`, baseXpPerAction, { sourceDomain: 'sneaking' }),
+                    ],
+                },
+                {
+                    id: `sneaking.p${this.index}.exp.earlyMultipliers`,
+                    label: 'EXP Multipliers',
+                    displayGroup: EXP_MULTI_GROUP,
+                    kind: 'multiply',
+                    contributors: [
+                        multiplierContributor(`sneaking.p${this.index}.exp.allSkillXp`, 'All Skill EXP Multiplier', expInputs.allSkillXpMulti, { sourceDomain: 'playerStats' }),
+                        multiplierContributor(`sneaking.p${this.index}.exp.nl2`, 'Respectful Minded', 1 + expInputs.nl2Bonus / 100, { sourceDomain: 'sneaking' }),
+                        multiplierContributor(`sneaking.p${this.index}.exp.nl19`, 'Admiring the Art', 1 + expInputs.nl19Bonus / 100, { sourceDomain: 'sneaking' }),
+                        multiplierContributor(`sneaking.p${this.index}.exp.arcade52`, 'Arcade Sneaking EXP', 1 + expInputs.arcade52Bonus / 100, { sourceDomain: 'arcade' }),
+                        multiplierContributor(`sneaking.p${this.index}.exp.goldEye`, 'Gold Eye Charm', 1 + expInputs.goldEyeBonus / 100, { sourceDomain: 'sneaking' }),
+                        multiplierContributor(`sneaking.p${this.index}.exp.compass49`, 'Compass Sneaking EXP', 1 + expInputs.compass49Bonus / 100, { sourceDomain: 'compass' }),
+                        multiplierContributor(`sneaking.p${this.index}.exp.gemstone4`, 'Topaz Gemstone', 1 + expInputs.gemstone4Bonus / 100, { sourceDomain: 'sneaking' }),
+                    ],
+                },
+                {
+                    id: `sneaking.p${this.index}.exp.additivePool`,
+                    label: 'Additive EXP Bonuses',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: expAdditiveContributors,
+                },
+                {
+                    id: `sneaking.p${this.index}.exp.lateMultipliers`,
+                    label: 'EXP Multipliers',
+                    displayGroup: EXP_MULTI_GROUP,
+                    kind: 'multiply',
+                    contributors: [
+                        multiplierContributor(`sneaking.p${this.index}.exp.charms`, 'Equipped EXP Charms', 1 + (blueBelt + blackBelt + (this.strangeCombBonus + this.scrollOfPowerBonus)) / 100, { sourceDomain: 'sneaking' }),
+                        multiplierContributor(`sneaking.p${this.index}.exp.meteorite`, 'Meteorite Penalty', Math.max(0, 1 - 100 * this.meteoriteCount), { sourceDomain: 'sneaking' }),
+                        multiplierContributor(`sneaking.p${this.index}.exp.win6`, 'Summoning Winner Bonus', 1 + expInputs.summoningWin6Bonus / 100, { sourceDomain: 'summoning' }),
+                        multiplierContributor(`sneaking.p${this.index}.exp.companion163`, 'Companion — Samurai Guardian', 1 + 1.5 * expInputs.companion163Bonus, { sourceDomain: 'companions' }),
+                        multiplierContributor(`sneaking.p${this.index}.exp.talent431Secondary`, 'Wind Walker EXP Talent', Math.max(1, expInputs.talent431SecondaryBonus), { sourceDomain: 'talents' }),
+                    ],
+                },
+            ],
+        });
+        this.xpPerAction = this.sneakingExpBreakdown.value;
     }
 }
 
@@ -912,9 +1300,11 @@ export class Sneaking extends Domain {
         this.floors.forEach(floor => {
             floor.maxHP = floor.data.baseDoorHp;
             floor.detectionThreshold = floor.data.baseDetectionThreshold;
+            floor.jadePerAction = floor.data.baseJadePerAction;
+            floor.xpPerAction = floor.data.baseXpPerAction;
         });
         if (this.selectedMastery > 0) {
-            // Native scaling changes floor 10 before the final door reads its factor.
+            // Native scaling changes floor 10/11 before the final door reads its factor.
             for (const floor of this.floors) {
                 floor.maxHP = 0.01 * floor.maxHP * Math.pow(this.floors[10].maxHP, this.selectedMastery);
             }
@@ -923,9 +1313,23 @@ export class Sneaking extends Domain {
                 floor.detectionThreshold = 0.1 * floor.detectionThreshold * Math.pow(this.floors[11].detectionThreshold, this.selectedMastery);
             }
             this.floors[0].detectionThreshold = 0.01;
+            const floor11BaseJade = this.floors[11].jadePerAction;
+            for (const floor of this.floors) {
+                floor.jadePerAction = 0.1 * floor.jadePerAction * Math.pow(floor11BaseJade, this.selectedMastery);
+            }
+            this.floors[0].jadePerAction = 0;
+            const floor11BaseXp = this.floors[11].xpPerAction;
+            for (const floor of this.floors) {
+                floor.xpPerAction = 0.1 * floor.xpPerAction * Math.pow(floor11BaseXp, this.selectedMastery);
+            }
         }
         for (const floor of this.floors) {
-            floor.update(this.selectedMastery < this.completedMasteries ? 0 : floor.maxHP, floor.detectionThreshold);
+            floor.update(
+                this.selectedMastery < this.completedMasteries ? 0 : floor.maxHP,
+                floor.detectionThreshold,
+                floor.jadePerAction,
+                floor.xpPerAction,
+            );
         }
         this.updatePlayersActivity();
     }
@@ -941,31 +1345,56 @@ export class Sneaking extends Domain {
         }
     }
 
-    preparePermanentCharmBonuses(legendCharmBonus: number): { goldBeadsBonus: number; goldScrollBonus: number; goldStarBonus: number } {
+    preparePermanentCharmBonuses(legendCharmBonus: number): {
+        goldCoinBonus: number;
+        goldEyeBonus: number;
+        goldBeadsBonus: number;
+        goldScrollBonus: number;
+        goldStarBonus: number;
+        goldEnvelopeBonus: number;
+    } {
+        let goldCoinBonus = 0;
+        let goldEyeBonus = 0;
         let goldBeadsBonus = 0;
         let goldScrollBonus = 0;
         let goldStarBonus = 0;
+        let goldEnvelopeBonus = 0;
         const stariteMultiplier = 1 + this.gemstones.find(gemstone => gemstone.gemstoneIndex == 3)!.getBonus() / 100;
         for (const item of this.inventory) {
             if (!(item instanceof SneakingTrinket)) {
                 continue;
             }
+            const id = item.data.itemId;
+            if (id != 9 && id != 10 && id != 12 && id != 20 && id != 21 && id != 23) {
+                continue;
+            }
             const rawBonus = item.getBonus();
-            const currentBonus = item.data.itemId == 12 ? goldScrollBonus : item.data.itemId == 21 ? goldStarBonus : goldBeadsBonus;
-            if ((item.data.itemId != 12 && item.data.itemId != 20 && item.data.itemId != 21) || rawBonus <= currentBonus) {
+            const currentBonus = id == 9 ? goldCoinBonus
+                : id == 10 ? goldEyeBonus
+                : id == 12 ? goldScrollBonus
+                : id == 21 ? goldStarBonus
+                : id == 23 ? goldEnvelopeBonus
+                : goldBeadsBonus;
+            if (rawBonus <= currentBonus) {
                 continue;
             }
             // Native compares raw strength with the previously stored boosted bonus.
             const bonus = rawBonus * stariteMultiplier * (1 + legendCharmBonus / 100) * item.getSymbolMultiplier();
-            if (item.data.itemId == 12) {
+            if (id == 9) {
+                goldCoinBonus = bonus;
+            } else if (id == 10) {
+                goldEyeBonus = bonus;
+            } else if (id == 12) {
                 goldScrollBonus = bonus;
-            } else if (item.data.itemId == 21) {
+            } else if (id == 21) {
                 goldStarBonus = bonus;
+            } else if (id == 23) {
+                goldEnvelopeBonus = bonus;
             } else {
                 goldBeadsBonus = bonus;
             }
         }
-        return { goldBeadsBonus, goldScrollBonus, goldStarBonus };
+        return { goldCoinBonus, goldEyeBonus, goldBeadsBonus, goldScrollBonus, goldStarBonus, goldEnvelopeBonus };
     }
 
     updateNinjas(inputs: SneakingStealthInputs, goldScrollBonus: number): void {
@@ -1133,4 +1562,135 @@ export const updateSneakingOmnijade = (data: Map<string, unknown>): void => {
         upgradeVault.getBonusForId(88),
         equinox.getChallengeBonus(53),
     );
+}
+
+export const updateSneakingRates = (data: Map<string, unknown>): void => {
+    const sneaking = data.get("sneaking") as Sneaking;
+    const players = data.get("players") as Player[];
+    const achievements = data.get("achievements") as Achievement[];
+    const alchemy = data.get("alchemy") as Alchemy;
+    const arcade = data.get("arcade") as Arcade;
+    const cards = data.get("cards") as Card[];
+    const companions = data.get("companions") as Companion[];
+    const compass = data.get("compass") as Compass;
+    const cooking = data.get("cooking") as Cooking;
+    const farming = data.get("farming") as Farming;
+    const gemStore = data.get("gems") as GemStore;
+    const guild = data.get("guild") as Guild;
+    const hole = data.get("hole") as Hole;
+    const killroy = data.get("killroy") as KillRoy;
+    const lab = data.get("lab") as Lab;
+    const legendTalents = data.get("legendTalents") as LegendTalents;
+    const meritocraty = data.get("meritocraty") as Meritocraty;
+    const rift = data.get("rift") as Rift;
+    const sigils = data.get("sigils") as Sigils;
+    const skilling = data.get("skilling") as Skilling;
+    const slab = data.get("slab") as Slab;
+    const stamps = data.get("stamps") as Stamp[][];
+    const starSigns = data.get("starsigns") as StarSigns;
+    const summoning = data.get("summoning") as Summoning;
+    const taskBoard = data.get("taskboard") as TaskBoard;
+    const upgradeVault = data.get("upgradeVault") as UpgradeVault;
+    const votes = data.get("votes") as Votes;
+    const worship = data.get("worship") as Worship;
+
+    const skillMastery = rift.bonuses.find(bonus => bonus.name == "Skill Mastery") as SkillMastery;
+    const { goldCoinBonus, goldEyeBonus, goldEnvelopeBonus } = sneaking.preparePermanentCharmBonuses(legendTalents.getBonusFromIndex(6));
+
+    const resolveAccountStarSign = (bonusText: string): number => {
+        const infiniteBonus = players.length > 0
+            ? starSigns.infinityStarSigns.reduce((sum, sign) => sum + sign.getBonus(bonusText), 0)
+            : 0;
+        if (infiniteBonus !== 0) {
+            return infiniteBonus;
+        }
+        let maxEquipped = 0;
+        for (const player of players) {
+            maxEquipped = Math.max(maxEquipped, player.starSigns.reduce((sum, sign) => sum + sign.getBonus(bonusText), 0));
+        }
+        return maxEquipped;
+    };
+
+        const pristine13 = sneaking.pristineCharms.find(charm => charm.data.itemId == 13)!;
+        const pristine7 = sneaking.pristineCharms.find(charm => charm.data.itemId == 7)!;
+        const companion163Bonus = getCompanionActiveBonus(companions, 163);
+        const emporium17Unlocked = sneaking.jadeUpgrades.find(upgrade => upgrade.index === 17)!.purchased;
+
+        const jadeInputs: SneakingJadeInputs = {
+            currencyConduitBonus: sneaking.sneakingUpgrades.find(upgrade => upgrade.index == 8)!.getBonus(),
+            gem10Purchases: gemStore.purchases.find(purchase => purchase.no == 10)!.pucrhased,
+            monumentWisdom2: hole.getMonumentBonus("Wisdom", 2),
+            pristine13Bonus: pristine13.unlocked ? pristine13.data.x1 : 0,
+            nl28Bonus: sneaking.sneakingUpgrades.find(upgrade => upgrade.index == 28)!.getBonus(),
+            goldCoinBonus,
+            killroy2Bonus: killroy.sneakingJadeGainBonus,
+            vialJadeBonus: alchemy.getVialBonusForKey("6Jade"),
+            mealJadeBonus: cooking.getMealBonusForKey("zJade"),
+            cardW6b4Bonus: 4 * cards.find(card => card.id == "w6b4")!.getLevels(),
+            slab4Bonus: slab.getJadeCoinsBonus(lab.bonuses[15].getBonus(), emporium17Unlocked),
+            stampJadeBonus: getStampBonusForKey(stamps, "JadeCoin"),
+            cropSc2Bonus: farming.cropScientist.getBonus(CropScientistBonusText.JadeCoinGain),
+            summoningWin1Bonus: summoning.summonBonuses.find(bonus => bonus.index == 1)!.getBonus(),
+            msa7Bonus: worship.totalizer.getBonus(TotalizerBonus.JadeCoin),
+            sigil23Bonus: sigils.sigils[23].getBonus() * (1 + meritocraty.getCurrentBonus(21) / 100),
+            arcade35Bonus: arcade.bonuses[35].getBonus(),
+            vault81Bonus: upgradeVault.getBonusForId(81),
+            starSign75Bonus: resolveAccountStarSign("Jade Gain (Multiplicative!)"),
+            w6Merit3Bonus: taskBoard.merits.find(merit => merit.index == 43)!.getBonus(),
+            riftSkill16Bonus: skillMastery.getSkillBonus(SkillsIndex.Sneaking, 1),
+            compass41Bonus: compass.getUpgradeBonus(41),
+            companion163Bonus,
+            achieve366Bonus: 3 * Number(achievements.find(achievement => achievement.index == 366)!.completed),
+            achieve369Bonus: 5 * Number(achievements.find(achievement => achievement.index == 369)!.completed),
+            achieve367Bonus: 7 * Number(achievements.find(achievement => achievement.index == 367)!.completed),
+            gemstone1Bonus: sneaking.gemstones.find(gemstone => gemstone.gemstoneIndex == 1)!.getBonus(),
+            meritocracy6Bonus: meritocraty.getCurrentBonus(6),
+            exotic58Bonus: farming.getExoticMarketBonusValue(58),
+            goldEnvelopeBonus,
+        };
+
+        let talent431PrimaryBonus = 0;
+        let talent431SecondaryBonus = 1;
+        for (const recipient of players) {
+            talent431PrimaryBonus = Math.max(talent431PrimaryBonus, Talent.getAccountTalentBonus(players, 431, recipient.finalTalentInputs, false));
+            talent431SecondaryBonus = Math.max(talent431SecondaryBonus, Talent.getAccountTalentBonus(players, 431, recipient.finalTalentInputs, true));
+        }
+
+        const expInputs: SneakingExpInputs = {
+            allSkillXpMulti: skilling.getAllSkillExperienceMultiplier(),
+            nl2Bonus: sneaking.sneakingUpgrades.find(upgrade => upgrade.index == 2)!.getBonus(),
+            nl19Bonus: sneaking.sneakingUpgrades.find(upgrade => upgrade.index == 19)!.getBonus(),
+            arcade52Bonus: arcade.bonuses[52].getBonus(),
+            goldEyeBonus,
+            compass49Bonus: compass.getUpgradeBonus(49),
+            gemstone4Bonus: sneaking.gemstones.find(gemstone => gemstone.gemstoneIndex == 4)!.getBonus(),
+            vialExpBonus: alchemy.getVialBonusForKey("6SneakEXP"),
+            mealExpBonus: cooking.getMealBonusForKey("zSneakExp"),
+            riftSkill16ExpBonus: skillMastery.getSkillBonus(SkillsIndex.Sneaking, 0),
+            pristine7Bonus: pristine7.unlocked ? pristine7.data.x1 : 0,
+            cardW6a4Bonus: 3 * cards.find(card => card.id == "w6a4")!.getLevels(),
+            mainframe16Bonus: lab.bonuses[16].getBonus(),
+            stampExpBonus: getStampBonusForKey(stamps, "SneakExp"),
+            starSign74Bonus: resolveAccountStarSign("Sneaking EXP"),
+            guild14Bonus: guild.guildBonuses[14].getBonus(),
+            talent431PrimaryBonus,
+            achieve370Bonus: 10 * Number(achievements.find(achievement => achievement.index == 370)!.completed),
+            votes25Bonus: votes.getCurrentBonus(25),
+            vault82Bonus: upgradeVault.getBonusForId(82),
+            summoningWin6Bonus: summoning.summonBonuses.find(bonus => bonus.index == 6)!.getBonus(),
+            companion163Bonus,
+            talent431SecondaryBonus,
+        };
+
+    for (const ninja of sneaking.players) {
+        const floor = sneaking.floors[ninja.floor];
+        const isSoloOnFloor = sneaking.players.filter(other => other.floor === ninja.floor).length === 1;
+        ninja.updateRates(
+            floor?.jadePerAction ?? 0,
+            floor?.xpPerAction ?? 0,
+            isSoloOnFloor,
+            jadeInputs,
+            expInputs,
+        );
+    }
 }

@@ -3,6 +3,7 @@ import { Gaming } from '../../../data/domain/world-5/gaming';
 import { KingRatImport, ShovelImport, SnailImport, SprinklerImport, SquirrelImport } from '../../../data/domain/world-5/gaming/imports';
 import { commaNotation, notateNumber } from '../../../data/utility';
 import { ResourceDisplay } from '../../account/shared/ResourceDisplay';
+import BreakdownDisplay from '../../base/BreakdownDisplay';
 import IconImage from '../../base/IconImage';
 import TextAndLabel, { ComponentAndLabel } from '../../base/TextAndLabel';
 import BitsDisplay from '../../bitsDisplay';
@@ -77,10 +78,18 @@ export function GamingSummary({ gaming }: { gaming: Gaming }) {
                                 label="King Tokens"
                                 component={<ResourceDisplay cost={kingRat.tokens} resourceImageData={kingRat.getCurrencyImageData()} resourceImageScale={1} textSize="small" />}
                             />
-                            <TextAndLabel
+                            <ComponentAndLabel
                                 label="King Tokens / hour"
-                                text={notateNumber(kingRat.tokensPerHour, 'Smaller')}
-                                textSize="small"
+                                component={
+                                    <BreakdownDisplay
+                                        breakdown={kingRat.tokensPerHourBreakdown}
+                                        trigger={
+                                            <Text size="small" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px' }}>
+                                                {notateNumber(kingRat.tokensPerHour, 'Smaller')}
+                                            </Text>
+                                        }
+                                    />
+                                }
                             />
                             <ComponentAndLabel
                                 label="Total crowns"

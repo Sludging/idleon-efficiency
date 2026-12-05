@@ -1,6 +1,18 @@
 import { range } from "../../utility";
 import { Alchemy } from "../world-2/alchemy/alchemy";
 import { Domain, RawData } from "../base/domain";
+import {
+    baseContributor,
+    createStatBreakdown,
+    evaluateStatBreakdown,
+    multiplierContributor,
+    multiplyContributors,
+    percentContributor,
+    sumContributors,
+    type BreakdownContributor,
+    type ContributionPool,
+    type StatBreakdown,
+} from "../base/statBreakdown";
 import { initDivinityStyleRepo } from "../data/DivinityStyleRepo";
 import { GodInfoBase, initGodInfoRepo } from "../data/GodInfoRepo";
 import { ImageData } from "../imageData";
@@ -175,6 +187,34 @@ export class PlayerDivinityInfo {
     }
 
     expPerHour: number = 0;
+    expPerHourBreakdown: StatBreakdown = createStatBreakdown({
+        id: "divinity.expPerHour",
+        name: "Divinity EXP Rate",
+        format: "ratePerHour",
+        suffix: " / hr",
+        pools: [],
+    });
+    expPerHourSummaryBreakdown: StatBreakdown = createStatBreakdown({
+        id: "divinity.expPerHour.summary",
+        name: "Divinity EXP Rate",
+        format: "ratePerHour",
+        suffix: " / hr",
+        pools: [],
+    });
+    pointsPerHourBreakdown: StatBreakdown = createStatBreakdown({
+        id: "divinity.pointsPerHour",
+        name: "Divinity Points Rate",
+        format: "ratePerHour",
+        suffix: " / hr",
+        pools: [],
+    });
+    pointsPerHourSummaryBreakdown: StatBreakdown = createStatBreakdown({
+        id: "divinity.pointsPerHour.summary",
+        name: "Divinity Points Rate",
+        format: "ratePerHour",
+        suffix: " / hr",
+        pools: [],
+    });
 
     getDivinityExpPerHour = (): number => this.expPerHour;
 
@@ -197,6 +237,24 @@ export class Divinity extends Domain {
     godRank: number = 0;
     gamingGrowthMinorLinkBonus: number = 0;
     w7ChosenDivinityBonusIndex: number = -1;
+    w7ChosenDivinityRawOption: number = 0;
+    dootOwned: boolean = false;
+    gemBonus9Purchased: boolean = false;
+    pocketDivinityBonusIds: Set<number> = new Set();
+    sharedExpMultiplierBreakdown: StatBreakdown = createStatBreakdown({
+        id: "divinity.shared.expMultiplier",
+        name: "Shared Divinity EXP Multiplier",
+        format: "multiplier",
+        suffix: "x",
+        pools: [],
+    });
+    sharedPointsMultiplierBreakdown: StatBreakdown = createStatBreakdown({
+        id: "divinity.shared.pointsMultiplier",
+        name: "Shared Divinity Points Multiplier",
+        format: "multiplier",
+        suffix: "x",
+        pools: [],
+    });
 
     getGamingGrowthMinorLinkBonus = (): number => this.gamingGrowthMinorLinkBonus;
     private getBasePointsPerHour(style: number): number {
@@ -260,6 +318,12 @@ export class Divinity extends Domain {
     }
     getDivinityPointsPerHour = (playerIndex: number): number => this.pointsPerHourByPlayerIndex[playerIndex] ?? 0;
 
+    getDivinityPointsPerHourBreakdown = (playerIndex: number): StatBreakdown | undefined =>
+        this.playerInfo[playerIndex]?.pointsPerHourBreakdown;
+
+    getDivinityExpPerHourBreakdown = (playerIndex: number): StatBreakdown | undefined =>
+        this.playerInfo[playerIndex]?.expPerHourBreakdown;
+
     updateRates(data: Map<string, unknown>): void {
         const players = data.get("players") as Player[];
         const coralKid = data.get("coralKid") as CoralKid;
@@ -291,10 +355,159 @@ export class Divinity extends Domain {
         const divinityRiftRank = skillMastery.getSkillRank(SkillsIndex.Divinity);
         const riftMode0 = Number(skillMastery.active && divinityRiftRank > 0);
         const riftMode1 = Number(skillMastery.active && divinityRiftRank > 1);
-        const pointsMultiplier = this.getDivinityPointsMultiplier(sneaking, sailing);
+        const emporiumBonus33 = Number(sneaking.jadeUpgrades.find(upgrade => upgrade.index === 33)!.purchased);
+        const pointsMultiSubPools: ContributionPool[] = [
+            {
+                id: "divinity.ptsMulti.base",
+                label: "Base",
+                kind: "base",
+                contributors: [baseContributor("divinity.ptsMulti.base1", "Base", 1)],
+            },
+            {
+                id: "divinity.ptsMulti.blessingsAndArtifacts",
+                label: "God Blessings & Artifacts",
+                displayGroup: { id: "multipliers", label: "Multipliers" },
+                kind: "multiply",
+                contributors: [
+                    multiplierContributor("divinity.pts.god0", `Divinity Blessing — ${this.gods[0].data.name}`, 1 + this.getDivinityBlessingRateBonus(0, emporiumBonus33) / 100, { sourceDomain: "divinity" }),
+                    multiplierContributor("divinity.pts.god1", `Divinity Blessing — ${this.gods[1].data.name}`, 1 + this.getDivinityBlessingRateBonus(1, emporiumBonus33) / 100, { sourceDomain: "divinity" }),
+                    multiplierContributor("divinity.pts.art11", `Sailing Artifact — ${sailing.artifacts.find(a => a.index === 11)!.data.name}`, 1 + sailing.artifacts.find(a => a.index === 11)!.getBonus() / 100, { sourceDomain: "sailing" }),
+                    multiplierContributor("divinity.pts.god3", `Divinity Blessing — ${this.gods[3].data.name}`, 1 + this.getDivinityBlessingRateBonus(3, emporiumBonus33) / 100, { sourceDomain: "divinity" }),
+                    multiplierContributor("divinity.pts.god5", `Divinity Blessing — ${this.gods[5].data.name}`, 1 + this.getDivinityBlessingRateBonus(5, emporiumBonus33) / 100, { sourceDomain: "divinity" }),
+                    multiplierContributor("divinity.pts.art18", `Sailing Artifact — ${sailing.artifacts.find(a => a.index === 18)!.data.name}`, 1 + sailing.artifacts.find(a => a.index === 18)!.getBonus() / 100, { sourceDomain: "sailing" }),
+                ],
+            },
+            { id: "divinity.ptsMulti.floor", label: "Floor", kind: "clamp", min: 1, contributors: [] },
+        ];
         const majorBonus6Multiplier = this.getMajorBonus6Multiplier(companions, hole);
         const coralReefUpgradeLevels = coralReef.getTotalUpgradeLevels();
         const votingBonus23 = votes.getCurrentBonus(23);
+        const companion16 = companions.find(c => c.id === 16)!;
+        const MULTI = { id: "multipliers" } as const;
+        const pointsMultiplierFromCoralReef = 1 + coralReefUpgradeLevels * coralKid.getBonusFromIndex(4) / 100;
+
+        const sharedPointsEarlyMultipliers: BreakdownContributor[] = [
+            multiplierContributor("divinity.pts.gemShop", "Gem Shop — Divinity Points", 1 + gemPurchaseCount / 4, { sourceDomain: "gemShop" }),
+            multiplierContributor("divinity.pts.dootLv2", "Companion — King Doot (Level 2)", 1 + 0.25 * getCompanionBonus(companions, 0, 2), { sourceDomain: "companions" }),
+            multiplierContributor("divinity.pts.sushi46", "Sushi Station — Divinity Points", 1 + sushi.getBonusFromIndex(46) / 100, { sourceDomain: "sushi" }),
+            multiplierContributor("divinity.pts.coralKid6", "Coral Kid — Divinity Points", 1 + coralKid.getBonusFromIndex(6) / 100, { sourceDomain: "coralKid" }),
+        ];
+        const sharedPointsLateMultipliers: BreakdownContributor[] = [
+            multiplierContributor("divinity.pts.major6", "Purrmep Major Link", majorBonus6Multiplier, { sourceDomain: "divinity" }),
+            multiplierContributor("divinity.pts.votes23", "Weekly Ballot — Divinity", 1 + votingBonus23 / 100, { sourceDomain: "votes" }),
+            multiplierContributor("divinity.pts.lamp", "Hole Lamp — Divinity Points", 1 + hole.lamp.getBonus(false, 1, 2) / 100, { sourceDomain: "hole" }),
+            multiplierContributor("divinity.pts.coralReef", "Coral Kid & Reef Levels — Divinity Points", pointsMultiplierFromCoralReef, { sourceDomain: "coralKid", note: `${coralReefUpgradeLevels} reef levels` }),
+        ];
+        const sharedExpMultipliers: BreakdownContributor[] = [
+            multiplierContributor("divinity.exp.gemShop", "Gem Shop — Divinity EXP", 1 + gemPurchaseCount / 4, { sourceDomain: "gemShop" }),
+            multiplierContributor("divinity.exp.legend15", "Legend Talent — Divinity EXP", 1 + legendTalents.getBonusFromIndex(15) / 100, { sourceDomain: "legendTalents" }),
+            multiplierContributor("divinity.exp.allSkillExp", "Account — All Skill EXP Multiplier", skilling.getAllSkillExperienceMultiplier(), { sourceDomain: "account" }),
+            multiplierContributor("divinity.exp.coralKid0", "Coral Kid — Divinity EXP I", 1 + coralKid.getBonusFromIndex(0) / 100, { sourceDomain: "coralKid" }),
+            multiplierContributor("divinity.exp.coralKid8", "Coral Kid — Divinity EXP II", 1 + coralKid.getBonusFromIndex(8) / 100, { sourceDomain: "coralKid" }),
+            multiplierContributor("divinity.exp.major6", "Purrmep Major Link", majorBonus6Multiplier, { sourceDomain: "divinity" }),
+            multiplierContributor("divinity.exp.companion16", `Companion — ${companion16.name}`, 1 + getCompanionActiveBonus(companions, 16), { sourceDomain: "companions" }),
+        ];
+        const sharedPointsAdditive: BreakdownContributor[] = [
+            percentContributor("divinity.pts.ach298", `Achievement — ${achievements[298].data.name}`, 10 * Number(achievements[298].completed), { sourceDomain: "achievements" }),
+            percentContributor("divinity.pts.ach304", `Achievement — ${achievements[304].data.name}`, 10 * Number(achievements[304].completed), { sourceDomain: "achievements" }),
+            percentContributor("divinity.pts.rift1", "Rift — Skill Mastery Divinity II", 15 * riftMode1, { sourceDomain: "rift" }),
+            percentContributor("divinity.pts.bribe38", "Bribe — Divinity Points", bribes.find(bribe => bribe.bribeIndex === 38)!.getBonus(), { sourceDomain: "bribes" }),
+            percentContributor("divinity.pts.vault71", "Upgrade Vault — Divinity Points", upgradeVault.getBonusForId(71), { sourceDomain: "upgradeVault" }),
+        ];
+        const sharedExpAdditive: BreakdownContributor[] = [
+            percentContributor("divinity.exp.godRank", "God Rank", 10 * this.godRank, { sourceDomain: "divinity", note: `Rank ${this.godRank}` }),
+            percentContributor("divinity.exp.sigil22", `Alchemy Sigil — ${sigils.sigils[22].data.name}`, sigils.sigils[22].getBonus(), { sourceDomain: "sigils" }),
+            percentContributor("divinity.exp.stamps", "Stamps — Divinity EXP", getStampBonusForKey(stamps, "DivineExp"), { sourceDomain: "stamps" }),
+            percentContributor("divinity.exp.bubbleM3", "Alchemy Bubble — Active Divinity EXP", alchemy.getBubbleBonusForKey("M3ACTIVE"), { sourceDomain: "alchemy" }),
+            percentContributor("divinity.exp.meal", "Cooking Meal — Divinity EXP", cooking.getMealBonusForKey("DivExp"), { sourceDomain: "cooking" }),
+            percentContributor("divinity.exp.vial", "Alchemy Vial — Divinity EXP", alchemy.getVialBonusForKey("DivXP"), { sourceDomain: "alchemy" }),
+            percentContributor("divinity.exp.merit36", "World 5 Merit — Divinity EXP", 10 * taskboard.merits[36].level, { sourceDomain: "taskBoard" }),
+            percentContributor("divinity.exp.rift0", "Rift — Skill Mastery Divinity I", 25 * riftMode0, { sourceDomain: "rift" }),
+            percentContributor("divinity.exp.guild14", `Guild — ${guild.guildBonuses[14].name}`, guild.guildBonuses[14].getBonus(), { sourceDomain: "guild" }),
+            percentContributor("divinity.exp.arcade37", "Arcade — Divinity EXP", arcade.bonuses[37].getBonus(), { sourceDomain: "arcade" }),
+            percentContributor("divinity.exp.votes23", "Weekly Ballot — Divinity", votingBonus23, { sourceDomain: "votes" }),
+            percentContributor("divinity.exp.magmaSet", "Equipment Set — Magma Set", equipmentSets.getSetBonus("MAGMA_SET"), { sourceDomain: "equipmentSets" }),
+            percentContributor("divinity.exp.vault72", "Upgrade Vault — Divinity EXP", upgradeVault.getBonusForId(72), { sourceDomain: "upgradeVault" }),
+        ];
+        const blessingsFactor = evaluateStatBreakdown(pointsMultiSubPools);
+        const sharedPointsMultiTotal = multiplyContributors(sharedPointsEarlyMultipliers)
+            * blessingsFactor
+            * multiplyContributors(sharedPointsLateMultipliers);
+        const sharedPointsAdditiveTotal = sumContributors(sharedPointsAdditive);
+        const sharedExpMultiTotal = multiplyContributors(sharedExpMultipliers);
+        const sharedExpAdditiveTotal = sumContributors(sharedExpAdditive);
+
+        this.sharedPointsMultiplierBreakdown = createStatBreakdown({
+            id: "divinity.shared.pointsMultiplier",
+            name: "Shared Divinity Points Multiplier",
+            format: "multiplier",
+            suffix: "x",
+            pools: [
+                {
+                    id: "divinity.shared.pts.base",
+                    label: "Base",
+                    kind: "base",
+                    contributors: [baseContributor("divinity.shared.pts.base1", "Base", 1, { maxed: true })],
+                },
+                {
+                    id: "divinity.shared.pts.earlyMulti",
+                    label: "Multipliers",
+                    displayGroup: MULTI,
+                    kind: "multiply",
+                    contributors: sharedPointsEarlyMultipliers,
+                },
+                {
+                    id: "divinity.shared.pts.blessings",
+                    label: "Blessings & Artifacts",
+                    kind: "multiply",
+                    subPools: pointsMultiSubPools,
+                    contributors: [],
+                },
+                {
+                    id: "divinity.shared.pts.lateMulti",
+                    label: "Multipliers",
+                    displayGroup: MULTI,
+                    kind: "multiply",
+                    contributors: sharedPointsLateMultipliers,
+                },
+                {
+                    id: "divinity.shared.pts.additive",
+                    label: "Additive Bonuses",
+                    kind: "addPercent",
+                    percentMode: "factor",
+                    contributors: sharedPointsAdditive,
+                },
+            ],
+        });
+
+        this.sharedExpMultiplierBreakdown = createStatBreakdown({
+            id: "divinity.shared.expMultiplier",
+            name: "Shared Divinity EXP Multiplier",
+            format: "multiplier",
+            suffix: "x",
+            pools: [
+                {
+                    id: "divinity.shared.exp.base",
+                    label: "Base",
+                    kind: "base",
+                    contributors: [baseContributor("divinity.shared.exp.base1", "Base", 1, { maxed: true })],
+                },
+                {
+                    id: "divinity.shared.exp.multipliers",
+                    label: "Multipliers",
+                    displayGroup: MULTI,
+                    kind: "multiply",
+                    contributors: sharedExpMultipliers,
+                },
+                {
+                    id: "divinity.shared.exp.additive",
+                    label: "Additive Bonuses",
+                    kind: "addPercent",
+                    percentMode: "factor",
+                    contributors: sharedExpAdditive,
+                },
+            ],
+        });
 
         this.pointsPerHourByPlayerIndex.length = this.playerInfo.length;
         for (const playerInfo of this.playerInfo) {
@@ -305,59 +518,241 @@ export class Divinity extends Domain {
             const basePointsPerHour = this.getBasePointsPerHour(style);
             const baseExpPerHour = this.getBaseExpPerHour(style);
             const boxReward22c = player.getPostOfficeBonus("22c");
-            const statueBonus23 = statues[player.playerID].statues[23].getBonus(player);
-            const additivePointsBonus = boxReward22c
-                + 10 * Number(achievements[298].completed)
-                + 10 * Number(achievements[304].completed)
-                + 15 * riftMode1
-                + bribes.find(bribe => bribe.bribeIndex === 38)!.getBonus()
-                + upgradeVault.getBonusForId(71);
-            const pointsMultiplierFromCoralReef = 1 + coralReefUpgradeLevels * coralKid.getBonusFromIndex(4) / 100;
-            const pointsPerHour = basePointsPerHour
-                * (1 + gemPurchaseCount / 4)
-                * (1 + 0.25 * getCompanionBonus(companions, 0, 2))
-                * (1 + sushi.getBonusFromIndex(46) / 100)
-                * (1 + coralKid.getBonusFromIndex(6) / 100)
-                * pointsMultiplier
-                * (1 + maxTalent505 / 100)
-                * majorBonus6Multiplier
-                * (1 + votingBonus23 / 100)
-                * (1 + hole.lamp.getBonus(false, 1, 2) / 100)
-                * pointsMultiplierFromCoralReef
-                * (1 + additivePointsBonus / 100);
-            const additiveExpBonus = 10 * this.godRank
-                + boxReward22c
-                + sigils.sigils[22].getBonus()
-                + 6 * player.cardInfo!.cards.find(card => card.id === "w5a5")!.getLevels()
-                + getStampBonusForKey(stamps, "DivineExp")
-                + alchemy.getBubbleBonusForKey("M3ACTIVE")
-                + statueBonus23
-                + cooking.getMealBonusForKey("DivExp")
-                + alchemy.getVialBonusForKey("DivXP")
-                + player.getTalentBonus(464)
-                + 10 * taskboard.merits[36].level
-                + 25 * riftMode0
-                + (player.starSigns.find(sign => sign.name === "Divividov")?.getBonus("Divinity EXP") ?? 0)
-                + guild.guildBonuses[14].getBonus()
-                + arcade.bonuses[37].getBonus()
-                + player.gear.getBonus(EquipmentBonus.DivinityExp)
-                + votingBonus23
-                + equipmentSets.getSetBonus("MAGMA_SET")
-                + upgradeVault.getBonusForId(72);
-            const expPerHour = baseExpPerHour
-                * (1 + gemPurchaseCount / 4)
-                * (1 + legendTalents.getBonusFromIndex(15) / 100)
-                * skilling.getAllSkillExperienceMultiplier()
-                * (1 + coralKid.getBonusFromIndex(0) / 100)
-                * (1 + coralKid.getBonusFromIndex(8) / 100)
-                * majorBonus6Multiplier
-                * (1 + maxTalent506 / 100)
-                * (1 + getCompanionActiveBonus(companions, 16))
-                * (1 + additiveExpBonus / 100);
+            const statue23 = statues[player.playerID].statues[23];
+            const statueBonus23 = statue23.getBonus(player);
 
-            this.pointsPerHourByPlayerIndex[playerInfo.playerIndex] = pointsPerHour;
-            playerInfo.expPerHour = expPerHour;
+            const latePointsMultipliers: BreakdownContributor[] = [
+                multiplierContributor("divinity.pts.talent505", "Talents — Polytheism", 1 + maxTalent505 / 100, { sourceDomain: "talents" }),
+                ...sharedPointsLateMultipliers,
+            ];
+
+            playerInfo.pointsPerHourBreakdown = createStatBreakdown({
+                id: `divinity.player.${player.playerID}.pointsPerHour`,
+                name: "Divinity Points Rate",
+                format: "ratePerHour",
+                suffix: " / hr",
+                pools: [
+                    {
+                        id: "divinity.pts.base",
+                        label: "Base",
+                        kind: "base",
+                        contributors: [baseContributor("divinity.pts.styleBase", `Style Base (${playerInfo.style.name})`, basePointsPerHour, { sourceDomain: "divinity" })],
+                    },
+                    {
+                        id: "divinity.pts.earlyMulti",
+                        label: "Multipliers",
+                        displayGroup: MULTI,
+                        kind: "multiply",
+                        contributors: sharedPointsEarlyMultipliers,
+                    },
+                    {
+                        id: "divinity.pts.blessingsGroup",
+                        label: "Blessings & Artifacts",
+                        kind: "multiply",
+                        subPools: pointsMultiSubPools,
+                        contributors: [],
+                    },
+                    {
+                        id: "divinity.pts.lateMulti",
+                        label: "Multipliers",
+                        displayGroup: MULTI,
+                        kind: "multiply",
+                        contributors: latePointsMultipliers,
+                    },
+                    {
+                        id: "divinity.pts.additive",
+                        label: "Additive Bonuses",
+                        kind: "addPercent",
+                        percentMode: "factor",
+                        contributors: [
+                            percentContributor("divinity.pts.postOffice", "Post Office — Divinity", boxReward22c, { sourceDomain: "postOffice" }),
+                            ...sharedPointsAdditive,
+                        ],
+                    },
+                ],
+            });
+
+            playerInfo.pointsPerHourSummaryBreakdown = createStatBreakdown({
+                id: `divinity.player.${player.playerID}.pointsPerHour.summary`,
+                name: "Divinity Points Rate",
+                format: "ratePerHour",
+                suffix: " / hr",
+                pools: [
+                    {
+                        id: "divinity.pts.summary.base",
+                        label: "Base",
+                        kind: "base",
+                        contributors: [baseContributor("divinity.pts.summary.styleBase", `Style Base (${playerInfo.style.name})`, basePointsPerHour, { sourceDomain: "divinity" })],
+                    },
+                    {
+                        id: "divinity.pts.summary.multi",
+                        label: "Multipliers",
+                        displayGroup: MULTI,
+                        kind: "multiply",
+                        contributors: [
+                            multiplierContributor("divinity.pts.summary.talent505", "Talents — Polytheism", 1 + maxTalent505 / 100, { sourceDomain: "talents" }),
+                            multiplierContributor("divinity.pts.summary.sharedMulti", "Account — Shared Multipliers", sharedPointsMultiTotal, { sourceDomain: "account" }),
+                        ],
+                    },
+                    {
+                        id: "divinity.pts.summary.additive",
+                        label: "Additive Bonuses",
+                        kind: "addPercent",
+                        percentMode: "factor",
+                        contributors: [
+                            percentContributor("divinity.pts.summary.postOffice", "Post Office — Divinity", boxReward22c, { sourceDomain: "postOffice" }),
+                            percentContributor("divinity.pts.summary.sharedAdditive", "Account — Shared Additive Bonuses", sharedPointsAdditiveTotal, { sourceDomain: "account" }),
+                        ],
+                    },
+                ],
+            });
+
+            const expMultipliers: BreakdownContributor[] = [
+                ...sharedExpMultipliers.slice(0, -1),
+                multiplierContributor("divinity.exp.talent506", "Talents — Shared Beliefs", 1 + maxTalent506 / 100, { sourceDomain: "talents" }),
+                sharedExpMultipliers[sharedExpMultipliers.length - 1],
+            ];
+            const charExpAdditive: BreakdownContributor[] = [
+                percentContributor("divinity.exp.postOffice", "Post Office — Divinity", boxReward22c, { sourceDomain: "postOffice" }),
+                percentContributor("divinity.exp.cardW5a5", `Card — ${player.cardInfo!.cards.find(card => card.id === "w5a5")!.displayName}`, 6 * player.cardInfo!.cards.find(card => card.id === "w5a5")!.getLevels(), { sourceDomain: "cards" }),
+                percentContributor("divinity.exp.statue23", `Statue — ${statue23.displayName}`, statueBonus23, { sourceDomain: "statues" }),
+                percentContributor("divinity.exp.talent464", "Talent — Divinity EXP", player.getTalentBonus(464), { sourceDomain: "talents" }),
+                percentContributor("divinity.exp.starSign", "Star Sign — Divividov", player.starSigns.find(sign => sign.name === "Divividov")?.getBonus("Divinity EXP") ?? 0, { sourceDomain: "starSigns" }),
+                percentContributor("divinity.exp.gear", "Equipment — Divinity EXP", player.gear.getBonus(EquipmentBonus.DivinityExp), { sourceDomain: "equipment" }),
+            ];
+
+            playerInfo.expPerHourBreakdown = createStatBreakdown({
+                id: `divinity.player.${player.playerID}.expPerHour`,
+                name: "Divinity EXP Rate",
+                format: "ratePerHour",
+                suffix: " / hr",
+                pools: [
+                    {
+                        id: "divinity.exp.base",
+                        label: "Base",
+                        kind: "base",
+                        contributors: [baseContributor("divinity.exp.styleBase", `Style Base (${playerInfo.style.name})`, baseExpPerHour, { sourceDomain: "divinity" })],
+                    },
+                    {
+                        id: "divinity.exp.multipliers",
+                        label: "Multipliers",
+                        displayGroup: MULTI,
+                        kind: "multiply",
+                        contributors: expMultipliers,
+                    },
+                    {
+                        id: "divinity.exp.additive",
+                        label: "Additive Bonuses",
+                        kind: "addPercent",
+                        percentMode: "factor",
+                        contributors: [
+                            sharedExpAdditive[0],
+                            charExpAdditive[0],
+                            sharedExpAdditive[1],
+                            charExpAdditive[1],
+                            sharedExpAdditive[2],
+                            sharedExpAdditive[3],
+                            charExpAdditive[2],
+                            sharedExpAdditive[4],
+                            sharedExpAdditive[5],
+                            charExpAdditive[3],
+                            sharedExpAdditive[6],
+                            sharedExpAdditive[7],
+                            charExpAdditive[4],
+                            sharedExpAdditive[8],
+                            sharedExpAdditive[9],
+                            charExpAdditive[5],
+                            sharedExpAdditive[10],
+                            sharedExpAdditive[11],
+                            sharedExpAdditive[12],
+                        ],
+                    },
+                ],
+            });
+
+            playerInfo.expPerHourSummaryBreakdown = createStatBreakdown({
+                id: `divinity.player.${player.playerID}.expPerHour.summary`,
+                name: "Divinity EXP Rate",
+                format: "ratePerHour",
+                suffix: " / hr",
+                pools: [
+                    {
+                        id: "divinity.exp.summary.base",
+                        label: "Base",
+                        kind: "base",
+                        contributors: [baseContributor("divinity.exp.summary.styleBase", `Style Base (${playerInfo.style.name})`, baseExpPerHour, { sourceDomain: "divinity" })],
+                    },
+                    {
+                        id: "divinity.exp.summary.multi",
+                        label: "Multipliers",
+                        displayGroup: MULTI,
+                        kind: "multiply",
+                        contributors: [
+                            multiplierContributor("divinity.exp.summary.talent506", "Talents — Shared Beliefs", 1 + maxTalent506 / 100, { sourceDomain: "talents" }),
+                            multiplierContributor("divinity.exp.summary.sharedMulti", "Account — Shared Multipliers", sharedExpMultiTotal, { sourceDomain: "account" }),
+                        ],
+                    },
+                    {
+                        id: "divinity.exp.summary.additive",
+                        label: "Additive Bonuses",
+                        kind: "addPercent",
+                        percentMode: "factor",
+                        contributors: [
+                            ...charExpAdditive,
+                            percentContributor("divinity.exp.summary.sharedAdditive", "Account — Shared Additive Bonuses", sharedExpAdditiveTotal, { sourceDomain: "account" }),
+                        ],
+                    },
+                ],
+            });
+
+            this.pointsPerHourByPlayerIndex[playerInfo.playerIndex] = playerInfo.pointsPerHourBreakdown.value;
+            playerInfo.expPerHour = playerInfo.expPerHourBreakdown.value;
         }
+    }
+
+    getMajorBonus(playerIndex: number, bonusIndex: number): number {
+        if (this.dootOwned
+            || this.pocketDivinityBonusIds.has(bonusIndex)
+            || this.w7ChosenDivinityBonusIndex === Math.round(bonusIndex)
+            || (this.gemBonus9Purchased && bonusIndex === 0)) {
+            return 1;
+        }
+        const playerInfo = this.playerInfo[playerIndex];
+        if (!playerInfo) {
+            return 0;
+        }
+        if (playerInfo.primaryGod?.data.bonusIndex === bonusIndex) {
+            return 1;
+        }
+        if (playerInfo.esGod?.unlocked && playerInfo.esGod.data.bonusIndex === bonusIndex) {
+            return 1;
+        }
+        return 0;
+    }
+
+    getAccountMinorBonus(bonusIndex: 3 | 5): number {
+        const targetGod = this.gods.find(candidate => candidate.data.bonusIndex === bonusIndex);
+        if (!targetGod) {
+            return 0;
+        }
+        const allPlayersActive = this.dootOwned
+            || this.pocketDivinityBonusIds.has(bonusIndex)
+            || this.w7ChosenDivinityRawOption === Math.round(bonusIndex + 1);
+        let total = 0;
+        const limit = Math.min(12, this.playerInfo.length);
+        for (let playerIndex = 0; playerIndex < limit; playerIndex++) {
+            const playerInfo = this.playerInfo[playerIndex];
+            const player = playerInfo?.player;
+            if (!player) {
+                continue;
+            }
+            if (allPlayersActive) {
+                total += targetGod.getMinorBonusForPlayer(player);
+            } else if (playerInfo.primaryGod?.data.bonusIndex === bonusIndex) {
+                total += playerInfo.primaryGod.getMinorBonusForPlayer(player);
+            }
+        }
+        return total;
     }
 
     // The current source-backed callers require categories 4 and 7; other Bonus_Minor categories have additional branches.
@@ -407,7 +802,8 @@ export class Divinity extends Domain {
         const charCount = data.get("charCount") as number;
         const divinityData = data.get("Divinity") as number[] || [];
         const optionListAccount = data.get("OptLacc") as number[];
-        const selectedGodIndex = optionListAccount[425] - 1;
+        divinity.w7ChosenDivinityRawOption = Number(optionListAccount[425] ?? 0);
+        const selectedGodIndex = divinity.w7ChosenDivinityRawOption - 1;
         divinity.w7ChosenDivinityBonusIndex = selectedGodIndex >= 0 ? divinity.gods[selectedGodIndex].data.bonusIndex : -1;
         const afkTarget = range(0, charCount).map((_, index) => data.get(`AFKtarget_${index}`)) as string[];
         const talentLevels = range(0, charCount).map((_, index) => data.get(`SL_${index}`)) as Record<number, number>[];
@@ -476,7 +872,15 @@ export const updateDivinity = (data: Map<string, any>) => {
     const hole = data.get("hole") as Hole;
     const coralKid = data.get("coralKid") as CoralKid;
     const companions = data.get("companions") as Companion[];
+    const gemStore = data.get("gems") as GemStore | undefined;
     const dootOwned = getCompanionActiveBonus(companions, 0) > 0;
+    divinity.dootOwned = dootOwned;
+    divinity.gemBonus9Purchased = (gemStore?.purchases.find(purchase => purchase.no === 9)?.pucrhased ?? 0) === 1;
+    divinity.pocketDivinityBonusIds = new Set(
+        hole.majiks.pocketDivinity.selections
+            .filter(selection => selection.active)
+            .map(selection => selection.bonusId),
+    );
 
     // God related math values;
     const activeBubblePassiveDivinityBonus = alchemy.getBubbleBonusForKey("Y2ACTIVE")

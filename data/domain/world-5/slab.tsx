@@ -1,7 +1,7 @@
 import { Domain, RawData } from '../base/domain';
 import { initSlabItemSortRepo } from '../data/SlabItemSortRepo';
 import { Item } from '../items'
-import { Lab, SlabSovereigntyBonus } from '../world-4/lab';
+import { Lab } from '../world-4/lab';
 import type { Sailing } from './sailing/sailing';
 import type { SlabInfluencedArtifact } from './sailing/artifacts';
 import { Sneaking } from '../world-6/sneaking';
@@ -34,8 +34,13 @@ export class Slab extends Domain {
     obtainableItems: Item[] = [];
     // Keeping track of the raw number from cloudsave because it has fake items and therefore doesn't match up with our "realistic" obtainableItems array.
     rawObtainedCount: number = 0;
+    rawObtainedItems: Set<string> = new Set();
     // Count every saved registration, including entries excluded from the displayed Slab.
     registeredItemCount: number = 0;
+
+    hasObtainedItem = (internalName: string): boolean => {
+        return this.rawObtainedItems.has(internalName);
+    }
     // Keeping track of the max possible slab items to make it easy to display.
     obtainableCount: number = 0;
 
@@ -53,6 +58,15 @@ export class Slab extends Domain {
 
         const bonusLevels = Math.floor(Math.max(0, this.registeredItemCount - 1300) / 5);
         return 3 * (1 + mainframeBonusPercent / 100) * this.getSlabBonusMultiplier() * bonusLevels;
+    }
+
+    getJadeCoinsBonus(mainframeBonusPercent: number, unlocked: boolean): number {
+        if (!unlocked) {
+            return 0;
+        }
+
+        const bonusLevels = Math.floor(Math.max(0, this.registeredItemCount - 1000) / 10);
+        return 5 * (1 + mainframeBonusPercent / 100) * this.getSlabBonusMultiplier() * bonusLevels;
     }
 
     getAllEssenceGainBonus(mainframeBonusPercent: number, unlocked: boolean): number {
@@ -96,6 +110,7 @@ export class Slab extends Domain {
         const slab = data.get(this.getDataKey()) as Slab;
         const rawItems = data.get("Cards1") as string[];
         slab.registeredItemCount = rawItems.length;
+        slab.rawObtainedItems = new Set(rawItems.filter((item): item is string => typeof item === 'string'));
 
         // Clean up items that shouldn't be here, happens on older profiles.
         const lootedInfo = rawItems.filter(item => item && typeof item === 'string').filter(item =>
@@ -153,8 +168,6 @@ export const updateSlabBonusDisplay = (data: Map<string, any>) => {
     const sailing = data.get("sailing") as Sailing;
     const lab = data.get("lab") as Lab;
 
-    const slabSoverignBonus = lab.bonuses[15].active ? (1 + (lab.bonuses[15] as SlabSovereigntyBonus).getBonus() / 100) : 1;
-
     slab.bonuses.forEach(bonus => {
         switch (bonus.type) {
             case SlabBonusesText.AllEssenceGain:
@@ -172,7 +185,7 @@ export const updateSlabBonusDisplay = (data: Map<string, any>) => {
                 bonus.icon.height = 20;
                 break;
             case SlabBonusesText.JadeCoins:
-                bonus.bonus = (sneaking.jadeUpgrades.find(upgrade => upgrade.data.name = "Jade Coin Magnetism")?.purchased ?? false) ? (Math.floor(Math.max(0, slab.rawObtainedCount - 1000) / 10) * 5 * slabSoverignBonus) : 0;
+                bonus.bonus = slab.getJadeCoinsBonus(lab.bonuses[15].getBonus(), sneaking.jadeUpgrades.find(upgrade => upgrade.index === 17)?.purchased ?? false);
                 bonus.icon = {
                     location: 'Slab4',
                     width: 22,

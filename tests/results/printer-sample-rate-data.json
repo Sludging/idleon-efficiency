@@ -1,0 +1,53 @@
+{
+  "extractions": {
+    "printer_sample_rate": {
+      "expression": "idleon.callFunction(\"WorkbenchStuff\", \"SampleSizeBONUS\", 0, 0)",
+      "result": 0.9
+    },
+    "sample_talent_635": {
+      "expression": "idleon.callFunction(\"GetTalentNumber\", 1, 635)",
+      "result": 17.5
+    },
+    "sample_salt_lick_0": {
+      "expression": "idleon.callFunction(\"SaltLick\", 0)",
+      "result": 10
+    },
+    "sample_etc_bonus_60": {
+      "expression": "idleon.callFunction(\"EtcBonuses\", \"60\")",
+      "result": 0
+    },
+    "sample_bubble": {
+      "expression": "(() => { const map = idleon.getDNSM(\"AlchBubbles\").h; return Object.prototype.hasOwnProperty.call(map, \"SampleSize\") ? Number(map.SampleSize) : 0; })()",
+      "result": 11.416767922235723
+    },
+    "sample_talent_133": {
+      "expression": "idleon.callFunction(\"GetTalentNumber\", 1, 133)",
+      "result": 7.369565217391305
+    },
+    "sample_vial": {
+      "expression": "(() => { const map = idleon.getDNSM(\"AlchVials\").h; return Object.prototype.hasOwnProperty.call(map, \"SampleSize\") ? Number(map.SampleSize) : 0; })()",
+      "result": 34.58
+    },
+    "sample_prayer_9": {
+      "expression": "idleon.callFunction(\"prayersReal\", 9, 0)",
+      "result": 0
+    },
+    "sample_stamps": {
+      "expression": "idleon.callFunction(\"StampBonusOfTypeX\", \"SampleRate\")",
+      "result": 17.625075346594336
+    },
+    "sample_family_maestro": {
+      "expression": "(() => { const map = idleon.getDNSM(\"FamBonusQTYs\").h; return Object.prototype.hasOwnProperty.call(map, 6) ? Number(map[6]) : 0; })()",
+      "result": 5.583333333333333
+    },
+    "sample_arcade_5": {
+      "expression": "idleon.callFunction(\"ArcadeBonus\", 5)",
+      "result": 1.4025974025974026
+    },
+    "sample_post_office_13a": {
+      "expression": "(() => { const map = idleon.getDNSM(\"BoxRewards\").h; return Object.prototype.hasOwnProperty.call(map, \"13a\") ? Number(map[\"13a\"]) : 0; })()",
+      "result": 3.3333333333333335
+    }
+  },
+  "errors": {}
+}

@@ -5,6 +5,7 @@ import {
     Text,
 } from 'grommet'
 import TextAndLabel, { ComponentAndLabel } from '../../../components/base/TextAndLabel';
+import BreakdownDisplay from '../../base/BreakdownDisplay';
 import { Worship as WorshipDomain } from '../../../data/domain/world-3/worship';
 import ShadowBox from "../../base/ShadowBox";
 import IconImage from '../../base/IconImage';
@@ -101,10 +102,17 @@ export function ChargeDisplay() {
                                             ]}
                                             max={worship.playerData[index].maxCharge} />
                                         <Box align="center" pad="xxsmall">
-                                            <Text size="small">{Math.round(worship.playerData[index].estimatedCharge).toString()} ({(worship.playerData[index].estimatedCharge / worship.playerData[index].maxCharge * 100).toPrecision(3)}%)</Text>
+                                            <Text size="small">{Math.round(worship.playerData[index].estimatedCharge).toString()} ({worship.playerData[index].maxCharge > 0 ? (worship.playerData[index].estimatedCharge / worship.playerData[index].maxCharge * 100).toPrecision(3) : '0'}%)</Text>
                                         </Box>
                                     </Stack>
-                                    <Text>{worship.playerData[index].maxCharge}</Text>
+                                    <BreakdownDisplay
+                                        breakdown={worship.playerData[index].maxChargeBreakdown}
+                                        trigger={
+                                            <Text size="small" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px' }}>
+                                                {worship.playerData[index].maxCharge}
+                                            </Text>
+                                        }
+                                    />
                                 </Box>
                                 <Box direction="row" justify="between">
                                     <ComponentAndLabel
@@ -121,7 +129,19 @@ export function ChargeDisplay() {
                                             </Box>
                                         }
                                     />
-                                    <TextAndLabel label="Charge rate" text={`${Math.round(worship.playerData[index].chargeRate * 24)}% / day`} />
+                                    <ComponentAndLabel
+                                        label="Charge rate"
+                                        component={
+                                            <BreakdownDisplay
+                                                breakdown={worship.playerData[index].chargeRateBreakdown}
+                                                trigger={
+                                                    <Text size="small" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px' }}>
+                                                        {`${Math.round(worship.playerData[index].chargeRate * 24)}% / day`}
+                                                    </Text>
+                                                }
+                                            />
+                                        }
+                                    />
                                 </Box>
                                 <ComponentAndLabel
                                     label="Time till full"

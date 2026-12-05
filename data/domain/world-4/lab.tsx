@@ -1,4 +1,13 @@
 import { Domain, RawData } from "../base/domain"
+import {
+    baseContributor,
+    createStatBreakdown,
+    flatContributor,
+    multiplierContributor,
+    percentContributor,
+    type ContributionPool,
+    type StatBreakdown,
+} from "../base/statBreakdown"
 import { Breeding } from "./breeding"
 import { Card, CardInfo } from "../cards"
 import { Cooking } from "./cooking"
@@ -14,13 +23,15 @@ import { Item } from "../items"
 import { ChipModel } from "../model/chipModel"
 import { JewelModel } from "../model/jewelModel"
 import { LabBonusModel } from "../model/labBonusModel"
-import { Player } from "../player"
+import { Activity, Player } from "../player"
 import { StarSigns } from "../starsigns"
 import { SkillsIndex } from "../SkillsIndex"
 import { Storage } from "../storage"
+import { Talent } from "../talents"
 import { TaskBoard } from "../tasks"
 import { Sneaking } from "../world-6/sneaking"
 import { Summoning } from "../world-6/summoning"
+import type { ResearchGrid } from "../world-7/research"
 
 export const chipSlotReq = [5, 10, 15, 25, 35, 50, 75];
 
@@ -354,28 +365,21 @@ export class Lab extends Domain {
     playersInChain: Player[] = [];
 
     bestBuboPlayerID: number = -1;
+    playerLineWidthBreakdowns: StatBreakdown[] = [];
+
+    getPlayerLineWidthBreakdown = (playerID: number): StatBreakdown => {
+        return this.playerLineWidthBreakdowns[playerID] ?? createStatBreakdown({
+            id: 'lab.lineWidth',
+            name: 'Lab Line Width',
+            format: 'number',
+            suffix: ' px',
+            pools: [],
+        });
+    }
 
 
     getDistance = (x1: number, y1: number, x2: number, y2: number) => {
         return 0.9604339 * Math.max(Math.abs(x1 - x2), Math.abs(y1 - y2)) + 0.397824735 * Math.min(Math.abs(x1 - x2), Math.abs(y1 - y2));
-    }
-
-    getPlayerLinewidth = (player: Player, pxMealBonus: number, linePctMealBonus: number, passiveCardBonus: number, petArenaBonus: number, inGemTube: boolean, buboBoost: number, shinyBonus: number) => {
-        const labSkillLevel = player.skills.get(SkillsIndex.Intellect)?.level ?? 0;
-        let baseWidth = 50 + (2 * labSkillLevel);
-
-        if (this.jewels[5].available) {
-            const playerCords = this.playerCords[player.playerID];
-            if (this.getDistance(this.jewels[5].data.x, this.jewels[5].data.y, playerCords.x, playerCords.y) < 150) {
-                // Match the game code a bit, hard coded 1.25
-                baseWidth *= 1.25;
-            }
-        }
-        const playerChipBonus = player.getChipBonus("linewidth");
-        const bonusWidth = inGemTube ? 30 : 0;
-        return Math.floor((baseWidth + (pxMealBonus + Math.min(passiveCardBonus, 50)))
-            * (1 + ((buboBoost + linePctMealBonus + playerChipBonus + (20 * petArenaBonus) + bonusWidth + shinyBonus) / 100))
-        )
     }
 
     getRawKeys(): RawData[] {
@@ -425,29 +429,6 @@ export class Lab extends Domain {
                 lab.chips[index].count -= usedCount;
             }
         })
-    }
-}
-
-const _calculatePlayersLineWidth = (lab: Lab, cooking: Cooking, breeding: Breeding, cards: Card[], gemStore: GemStore, buboBoost: number) => {
-    // const jewelMultiplier = (lab.bonuses.find(bonus => bonus.index == 8)?.active ?? false) ? 1.5 : 1;
-    // const mealBonus = lab.jewels.filter(jewel => jewel.active && jewel.index == 16).reduce((sum, jewel) => sum += jewel.getBonus(jewelMultiplier), 0)
-    // 1.59 Change - 16th Jewel no longer impacts meal jewels, therefore bonus is 0.
-    const mealBonus = 0;
-    if (lab.playersInTubes.length > 0) {
-        const pxMealBonus = cooking?.meals.filter(meal => meal.bonusKey == "PxLine").reduce((sum, meal) => sum += meal.getBonus(false, mealBonus), 0) ?? 0;
-        const linePctMealBonus = cooking?.meals.filter(meal => meal.bonusKey == "LinePct").reduce((sum, meal) => sum += meal.getBonus(false, mealBonus), 0) ?? 0;
-        const passiveCardBonus = cards?.filter(card => card.data.effect.includes("Line Width")).reduce((sum, card) => sum += card.getBonus(), 0) ?? 0;
-        const petArenaBonus = breeding.hasBonus(13) ? 1 : 0;
-        const shinyBonus = breeding.shinyBonuses.find(bonus => bonus.data.index == 19)?.getBonus() ?? 0;
-        const gemTubes = (gemStore?.purchases.find(purchase => purchase.no == 123)?.pucrhased ?? 0) * 2;
-        lab.playersInTubes.forEach((player, index) => {
-            // Make sure we have info about the player and bubo, otherwise this math is pointless.
-            if (lab.playerCords[player.playerID] && lab.playerCords[lab.bestBuboPlayerID]) {
-                const rightOfBubo = lab.playerCords[player.playerID].x >= lab.playerCords[lab.bestBuboPlayerID].x;
-                player.labInfo.lineWidth = lab?.getPlayerLinewidth(player, pxMealBonus, linePctMealBonus, passiveCardBonus, petArenaBonus, index < gemTubes, rightOfBubo ? buboBoost : 0, shinyBonus);
-                player.labInfo.supped = index < gemTubes;
-            }
-        });
     }
 }
 
@@ -503,21 +484,279 @@ const _calculatePlayerImpact = (connectedPlayers: Player[], chainIndex: number, 
     return hasImpact;
 }
 
-export const updateLab = (data: Map<string, any>) => {
+const _computePlayersLineWidthBreakdowns = (data: Map<string, any>): void => {
     const lab = data.get("lab") as Lab;
-    const playerData = data.get("players") as Player[];
-    const starsigns = data.get("starsigns") as StarSigns | undefined;
+    const players = data.get("players") as Player[];
     const cooking = data.get("cooking") as Cooking;
+    const breeding = data.get("breeding") as Breeding;
     const cards = data.get("cards") as Card[];
     const gemStore = data.get("gems") as GemStore;
+    const divinity = data.get("divinity") as Divinity;
+    const research = data.get("research") as ResearchGrid | undefined;
+
+    const pxMealBonus = cooking.getMealBonusForKey("PxLine");
+    const linePctMealBonus = cooking.getMealBonusForKey("LinePct");
+    const crystal3CardLevel = cards.find(card => card.id === "Crystal3")?.getLevels() ?? 0;
+    const cardLineBonus = Math.min(2 * crystal3CardLevel, 50);
+    const petArena13Bonus = breeding.hasBonus(13) ? 20 : 0;
+    const shiny19Bonus = breeding.shinyBonuses.find(bonus => bonus.data.index === 19)?.getBonus() ?? 0;
+    const gemTubeLimit = (gemStore.purchases.find(purchase => purchase.no === 123)?.pucrhased ?? 0) * 2;
+    const researchGrid173Active = (research?.getBonusForId(173) ?? 0) >= 1;
+
+    // Highest character index with points spent in Purple Tube (defaults to 0).
+    let buboPositionPlayerId = 0;
+    for (const candidate of players) {
+        if ((candidate.getTalent(535)?.pointsSpent ?? 0) > 0) {
+            buboPositionPlayerId = candidate.playerID;
+        }
+    }
+    lab.bestBuboPlayerID = buboPositionPlayerId;
+    const buboX = lab.playerCords[buboPositionPlayerId]?.x ?? 0;
+
+    // Account-wide Purple Tube bonus uses settled final talent inputs when ready,
+    // and falls back to the Bubonic Conjuror's current talent bonus during early Lab resolution.
+    let accountBuboBoost = 0;
+    const hasSettledTalentInputs = players.some(player => player.finalTalentInputs !== undefined);
+    if (hasSettledTalentInputs) {
+        for (const recipient of players) {
+            accountBuboBoost = Math.max(
+                accountBuboBoost,
+                Talent.getAccountTalentBonus(players, 535, recipient.finalTalentInputs),
+            );
+        }
+    } else {
+        accountBuboBoost = players[buboPositionPlayerId]?.getTalent(535)?.getBonus() ?? 0;
+    }
+
+    // Characters physically inside the Lab (excluding Arctis links).
+    const physicalLabPlayerIds = players
+        .filter(player => player.getActivityType() === Activity.Lab)
+        .map(player => player.playerID);
+
+    lab.playerLineWidthBreakdowns = [];
+    for (const player of players) {
+        const labLevel = player.skills.get(SkillsIndex.Intellect)?.level ?? 0;
+        const playerCords = lab.playerCords[player.playerID];
+        const nearSapphireRhombol = Boolean(
+            lab.jewels[5].available
+            && playerCords
+            && lab.getDistance(lab.jewels[5].data.x, lab.jewels[5].data.y, playerCords.x, playerCords.y) < 150,
+        );
+
+        const buboBoost = (playerCords && playerCords.x >= buboX) ? accountBuboBoost : 0;
+
+        // Line Width chips multiply equipped copies by the chip's base bonus.
+        const chipLineWidthBonus = player.getChipBonus("linewidth");
+
+        const physicalIndex = physicalLabPlayerIds.indexOf(player.playerID);
+        let bonusLineWidth = 0;
+        if (physicalIndex !== -1) {
+            bonusLineWidth = physicalIndex < gemTubeLimit ? 30 : 0;
+        } else {
+            const arctisActive = researchGrid173Active || divinity.getMajorBonus(player.playerID, 2) === 1;
+            bonusLineWidth = player.playerID < gemTubeLimit && arctisActive ? 30 : 0;
+        }
+
+        const baseSubPools: ContributionPool[] = [
+            {
+                id: 'lab.lineWidth.base.raw',
+                label: 'Base',
+                kind: 'base',
+                contributors: [
+                    baseContributor('lab.lineWidth.basePx', 'Base Line Width', 50, { sourceDomain: 'lab' }),
+                    flatContributor('lab.lineWidth.labLevel', `Lab Level (${labLevel})`, 2 * labLevel, { sourceDomain: 'lab' }),
+                ],
+            },
+            {
+                id: 'lab.lineWidth.base.jewel5',
+                label: 'Sapphire Rhombol',
+                kind: 'multiply',
+                contributors: [
+                    multiplierContributor('lab.lineWidth.sapphireRhombol', 'Sapphire Rhombol Jewel', nearSapphireRhombol ? 1.25 : 1, { sourceDomain: 'lab' }),
+                ],
+            },
+        ];
+
+        const breakdown = createStatBreakdown({
+            id: 'lab.lineWidth',
+            name: 'Lab Line Width',
+            format: 'number',
+            suffix: ' px',
+            pools: [
+                {
+                    id: 'lab.lineWidth.base',
+                    label: 'Base Width',
+                    kind: 'base',
+                    subPools: baseSubPools,
+                    contributors: [],
+                },
+                {
+                    id: 'lab.lineWidth.flat',
+                    label: 'Flat Width Bonuses',
+                    kind: 'addFlat',
+                    reductionOrder: 'right',
+                    contributors: [
+                        flatContributor('lab.lineWidth.pxLineMeal', 'Line Width Meals', pxMealBonus, { sourceDomain: 'cooking' }),
+                        flatContributor('lab.lineWidth.crystal3Card', 'Crystal Custard Card', cardLineBonus, { sourceDomain: 'cards', cap: 50 }),
+                    ],
+                },
+                {
+                    id: 'lab.lineWidth.percent',
+                    label: 'Percentage Bonuses',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('lab.lineWidth.bubonicPurple', 'Purple Tube (Bubonic Conjuror)', buboBoost, { sourceDomain: 'talents' }),
+                        percentContributor('lab.lineWidth.linePctMeal', 'Eel Meal', linePctMealBonus, { sourceDomain: 'cooking' }),
+                        percentContributor('lab.lineWidth.chip', 'Line Width Chips', chipLineWidthBonus, { sourceDomain: 'lab' }),
+                        percentContributor('lab.lineWidth.petArena13', 'Pet Arena Wave 175', petArena13Bonus, { sourceDomain: 'breeding', cap: 20 }),
+                        percentContributor('lab.lineWidth.gemTube', 'Souped Up Tube', bonusLineWidth, { sourceDomain: 'gemShop', cap: 30 }),
+                        percentContributor('lab.lineWidth.shiny19', 'Shiny Pet Line Width', shiny19Bonus, { sourceDomain: 'breeding' }),
+                    ],
+                },
+                {
+                    id: 'lab.lineWidth.floor',
+                    label: 'Floor',
+                    kind: 'floor',
+                    contributors: [],
+                },
+            ],
+        });
+
+        lab.playerLineWidthBreakdowns[player.playerID] = breakdown;
+        player.labInfo.lineWidth = breakdown.value;
+        player.labInfo.supped = bonusLineWidth > 0;
+    }
+};
+
+const _resolveLabConnectionsAndBonuses = (data: Map<string, any>): void => {
+    const lab = data.get("lab") as Lab;
+    const playerData = data.get("players") as Player[];
+    const cooking = data.get("cooking") as Cooking;
     const breeding = data.get("breeding") as Breeding;
     const deathnote = data.get("deathnote") as Deathnote;
     const storage = data.get("storage") as Storage;
     const taskBoard = data.get("taskboard") as TaskBoard;
     const divinity = data.get("divinity") as Divinity;
-    const equinox = data.get("equinox") as Equinox; // only care about parse data, i.e. upgrade level.
-    const sneaking = data.get("sneaking") as Sneaking;
+    const equinox = data.get("equinox") as Equinox;
     const summoning = data.get("summoning") as Summoning;
+
+    // Reset active flags before re-resolving connections with the shared line-width formula.
+    lab.bonuses.forEach(bonus => {
+        bonus.active = false;
+    });
+    lab.jewels.forEach(jewel => {
+        jewel.active = false;
+        jewel.bonusMultiplier = 1;
+    });
+
+    const playersInLab = [...playerData]
+        .filter(player =>
+            player.currentMonster?.id == "Laboratory"
+            || (divinity.playerInfo[player.playerID]?.isLinkedToGod(1) ?? false)
+        )
+        .sort((player1, player2) => player1.playerID > player2.playerID ? 1 : -1);
+
+    lab.playersInTubes = playersInLab;
+
+    // World 4 merit, Equinox, and Summoning extra connection range.
+    const connectionMerit = taskBoard.merits.find(merit => merit.descLine1.includes("connection range in the Lab"));
+    let extraPxFromBonuses = 0;
+    if (connectionMerit) {
+        extraPxFromBonuses = connectionMerit.bonusPerLevel * connectionMerit.level;
+    }
+    extraPxFromBonuses += equinox.upgrades[6].getBonus();
+    extraPxFromBonuses += (summoning.summonBonuses.find(bonus => bonus.index == 4)?.getBonus() ?? 0);
+
+    let loopAgain = true;
+    const connectedPlayers: Player[] = [];
+    while (loopAgain) {
+        loopAgain = false;
+        _computePlayersLineWidthBreakdowns(data);
+
+        if (lab.playersInTubes.length > 0 && connectedPlayers.length == 0) {
+            const prismPlayer = _findPrismSource(lab);
+            if (prismPlayer) {
+                connectedPlayers.push(prismPlayer);
+            }
+        }
+
+        for (let chainIndex = 0; chainIndex < lab.playersInTubes.length; chainIndex++) {
+            if (connectedPlayers.length > chainIndex) {
+                loopAgain = _calculatePlayerImpact(connectedPlayers, chainIndex, lab, extraPxFromBonuses);
+            }
+        }
+    }
+
+    if (lab.jewels[16].available) {
+        lab.jewels[16].active = true;
+        _computePlayersLineWidthBreakdowns(data);
+        lab.jewels[16].active = false;
+
+        if (lab.playersInTubes.length > 0 && connectedPlayers.length == 0) {
+            const prismPlayer = _findPrismSource(lab);
+            if (prismPlayer) {
+                connectedPlayers.push(prismPlayer);
+            }
+        }
+
+        for (let chainIndex = 0; chainIndex < lab.playersInTubes.length; chainIndex++) {
+            if (connectedPlayers.length > chainIndex) {
+                loopAgain = _calculatePlayerImpact(connectedPlayers, chainIndex, lab, extraPxFromBonuses);
+            }
+        }
+
+        _computePlayersLineWidthBreakdowns(data);
+    }
+
+    // Pure Opal Navette
+    (lab.bonuses[8] as SpelunkerObolBonus).jewelBoost = (lab.jewels[19].getBonus() / 100);
+    const jewelMultiplier = (lab.bonuses[8] as SpelunkerObolBonus).getBonus();
+
+    lab.jewels.filter(jewel => jewel.index != 19).forEach(jewel => jewel.bonusMultiplier = jewelMultiplier);
+
+    // Special Jewel handling
+    (lab.jewels[0] as AmethystRhinestoneJewel).numberOfActivePurples = lab.jewels.filter(jewel => (jewel.data.name.includes("Amethyst") || jewel.data.name.includes("Purple")) && jewel.active).length;
+    (lab.jewels[3] as SapphireRhinestoneJewel).numberOfActiveBlue = lab.jewels.filter(jewel => jewel.data.name.includes("Sapphire") && jewel.active).length;
+    (lab.jewels[10] as PyritePyramiteJewel).numberOfActiveOrange = lab.jewels.filter(jewel => jewel.data.name.includes("Pyrite") && jewel.active).length;
+    (lab.jewels[12] as EmeraldNavetteJewel).numberOfActiveGreen = lab.jewels.filter(jewel => jewel.data.name.includes("Emerald") && jewel.active).length;
+    (lab.jewels[14] as EmeraldPyramiteJewel).numberOfKitchenLevels = cooking.kitchens.reduce((sum, kitchen) => sum += kitchen.recipeLevels + kitchen.mealLevels + kitchen.luckLevels, 0);
+
+    const animalFarmBonus = lab.bonuses[0] as AnimalFarmBonus;
+    animalFarmBonus.totalSpecies = breeding.getTotalPetsFound();
+    animalFarmBonus.jewelBoost = lab.jewels.find(jewel => jewel.index === 1)!.getBonus();
+
+    (lab.bonuses[9] as FungiFingerBonus).greenMushroomKilled = deathnote.mobKillCount.get("mushG")?.reduce((sum, killCount) => sum += Math.round(killCount), 0) ?? 0;
+    // Emerald Rhombol
+    (lab.bonuses[9] as FungiFingerBonus).jewelBoost = lab.jewels[13].active ? lab.jewels[13].getBonus() : 0;
+    // Lab uses saved green-stack credits, not current chest quantities.
+    (lab.bonuses[11] as UnadulteratedBankingBonus).greenStacks = storage.creditedGreenStackCount;
+    (lab.bonuses[11] as UnadulteratedBankingBonus).jewelBoost = lab.jewels.find(jewel => jewel.index === 17)!.getBonus();
+
+    // Pure Opal Rhinestone
+    (lab.bonuses[15] as SlabSovereigntyBonus).jewelBoost = lab.jewels[18].active ? lab.jewels[18].getBonus() : 0;
+
+    // Pure Opal Rhombol
+    (lab.bonuses[17] as DepotStudiesPhD).jewelBoost = lab.jewels[20].active ? lab.jewels[20].getBonus() : 0;
+};
+
+export const updateLabLineWidths = (data: Map<string, any>): boolean => {
+    const lab = data.get("lab") as Lab;
+    const prevBonusActive = lab.bonuses.map(bonus => bonus.active);
+    const prevJewelActive = lab.jewels.map(jewel => jewel.active);
+
+    _resolveLabConnectionsAndBonuses(data);
+
+    const bonusChanged = lab.bonuses.some((bonus, index) => bonus.active !== prevBonusActive[index]);
+    const jewelChanged = lab.jewels.some((jewel, index) => jewel.active !== prevJewelActive[index]);
+    return bonusChanged || jewelChanged;
+};
+
+export const updateLab = (data: Map<string, any>) => {
+    const lab = data.get("lab") as Lab;
+    const playerData = data.get("players") as Player[];
+    const starsigns = data.get("starsigns") as StarSigns | undefined;
+    const sneaking = data.get("sneaking") as Sneaking;
 
     lab.bonuses[14].unlocked = sneaking.jadeUpgrades.find(upgrade => upgrade.index == 8)?.purchased ?? false;
     lab.bonuses[15].unlocked = sneaking.jadeUpgrades.find(upgrade => upgrade.index == 9)?.purchased ?? false;
@@ -552,117 +791,7 @@ export const updateLab = (data: Map<string, any>) => {
     starsigns?.unlockedStarSigns.forEach(sign => sign.hasChip = hasGlobalStarSignChip);
     starsigns?.infinityStarSigns.forEach(sign => sign.hasChip = hasGlobalStarSignChip);
 
-    // Things to care about:
-    // 1. Jewel that boosts meal bonus.
-    // 2. Jewel that boosts line width.
-    // 3. Jewel that boosts connection range.
-    // 4. Bonus that doubles all Jewels.
-    // 5. Bubo purple for extra line width.
-
-    // Figure out which players are in lab first and sort by player id.
-    const playersInLab = [...playerData].filter(player => player.currentMonster?.id == "Laboratory" || (divinity.playerInfo[player.playerID]?.isLinkedToGod(1) ?? false)).sort((player1, player2) => player1.playerID > player2.playerID ? 1 : -1);
-
-    lab.playersInTubes = playersInLab;
-
-    // figure out w4 merit extra connection range;
-    const connectionMerit = taskBoard.merits.find(merit => merit.descLine1.includes("connection range in the Lab"));
-    let extraPxFromBonuses = 0;
-    if (connectionMerit) {
-        extraPxFromBonuses = connectionMerit.bonusPerLevel * connectionMerit.level;
-    }
-    extraPxFromBonuses += equinox.upgrades[6].getBonus();
-    extraPxFromBonuses += (summoning.summonBonuses.find(bonus => bonus.index == 4)?.getBonus() ?? 0);
-
-    // Figure out best bubo (for purple) and his bonus.
-    const bestBubo = playerData.reduce((final, player) => final = (player.talents.find(talent => talent.skillIndex == 535)?.level ?? 0) > 0 && player.playerID > final.playerID ? player : final, playerData[0]);
-    const buboPxBoost = bestBubo.talents.find(talent => talent.skillIndex == 535)?.getBonus() ?? 0;
-    lab.bestBuboPlayerID = bestBubo.playerID;
-
-    let loopAgain = true;
-    const connectedPlayers: Player[] = [];
-    while (loopAgain) {
-        loopAgain = false;
-        // calculate line widths
-        _calculatePlayersLineWidth(lab, cooking, breeding, cards, gemStore, buboPxBoost);
-
-        // If we have players in lab, and no chain, try and find the player connected to prism.
-        if (lab.playersInTubes.length > 0 && connectedPlayers.length == 0) {
-            const prismPlayer = _findPrismSource(lab);
-            if (prismPlayer) {
-                connectedPlayers.push(prismPlayer);
-            }
-        }
-
-        // Loop the things
-        for (let chainIndex = 0; chainIndex < lab.playersInTubes.length; chainIndex++) {
-            if (connectedPlayers.length > chainIndex) {
-                loopAgain = _calculatePlayerImpact(connectedPlayers, chainIndex, lab, extraPxFromBonuses);
-            }
-        }
-    }
-
-    if (lab.jewels[16].available) {
-        // fake 16 is active to avoid odd scenarios
-        lab.jewels[16].active = true;
-
-        _calculatePlayersLineWidth(lab, cooking, breeding, cards, gemStore, buboPxBoost);
-        // deactivate after we updated all the widths.
-        lab.jewels[16].active = false;
-
-        // If we have players in lab, and no chain, try and find the player connected to prism.
-        if (lab.playersInTubes.length > 0 && connectedPlayers.length == 0) {
-            const prismPlayer = _findPrismSource(lab);
-            if (prismPlayer) {
-                connectedPlayers.push(prismPlayer);
-            }
-        }
-
-        // Loop the things
-        for (let chainIndex = 0; chainIndex < lab.playersInTubes.length; chainIndex++) {
-            if (connectedPlayers.length > chainIndex) {
-                loopAgain = _calculatePlayerImpact(connectedPlayers, chainIndex, lab, extraPxFromBonuses);
-            }
-        }
-
-        // Redo line width maths in case the jewel didn't get re-enabled.
-        _calculatePlayersLineWidth(lab, cooking, breeding, cards, gemStore, buboPxBoost);
-    }
-
-    // Pure Opal Navette
-    (lab.bonuses[8] as SpelunkerObolBonus).jewelBoost = (lab.jewels[19].getBonus() / 100);
-    const jewelMultiplier = (lab.bonuses[8] as SpelunkerObolBonus).getBonus();
-
-    lab.jewels.filter(jewel => jewel.index != 19).forEach(jewel => jewel.bonusMultiplier = jewelMultiplier);
-
-    // Special Jewel handling
-    (lab.jewels[0] as AmethystRhinestoneJewel).numberOfActivePurples = lab.jewels.filter(jewel => (jewel.data.name.includes("Amethyst") || jewel.data.name.includes("Purple")) && jewel.active).length;
-    (lab.jewels[3] as SapphireRhinestoneJewel).numberOfActiveBlue = lab.jewels.filter(jewel => jewel.data.name.includes("Sapphire") && jewel.active).length;
-    (lab.jewels[10] as PyritePyramiteJewel).numberOfActiveOrange = lab.jewels.filter(jewel => jewel.data.name.includes("Pyrite") && jewel.active).length;
-    (lab.jewels[12] as EmeraldNavetteJewel).numberOfActiveGreen = lab.jewels.filter(jewel => jewel.data.name.includes("Emerald") && jewel.active).length;
-    (lab.jewels[14] as EmeraldPyramiteJewel).numberOfKitchenLevels = cooking.kitchens.reduce((sum, kitchen) => sum += kitchen.recipeLevels + kitchen.mealLevels + kitchen.luckLevels, 0);
-
-    const animalFarmBonus = lab.bonuses[0] as AnimalFarmBonus;
-    animalFarmBonus.totalSpecies = breeding.getTotalPetsFound();
-    animalFarmBonus.jewelBoost = lab.jewels.find(jewel => jewel.index === 1)!.getBonus();
-
-    (lab.bonuses[9] as FungiFingerBonus).greenMushroomKilled = deathnote.mobKillCount.get("mushG")?.reduce((sum, killCount) => sum += Math.round(killCount), 0) ?? 0;
-    // Emerald Rhombol
-    if (lab.jewels[13].active) {
-        (lab.bonuses[9] as FungiFingerBonus).jewelBoost = lab.jewels[13].getBonus();
-    }
-    // Lab uses saved green-stack credits, not current chest quantities.
-    (lab.bonuses[11] as UnadulteratedBankingBonus).greenStacks = storage.creditedGreenStackCount;
-    (lab.bonuses[11] as UnadulteratedBankingBonus).jewelBoost = lab.jewels.find(jewel => jewel.index === 17)!.getBonus();
-
-    // Pure Opal Rhinestone
-    if (lab.jewels[18].active) {
-        (lab.bonuses[15] as SlabSovereigntyBonus).jewelBoost = lab.jewels[18].getBonus();
-    }
-
-    // Pure Opal Rhombol
-    if (lab.jewels[20].active) {
-        (lab.bonuses[17] as DepotStudiesPhD).jewelBoost = lab.jewels[20].getBonus();
-    }
+    _resolveLabConnectionsAndBonuses(data);
 
     return lab;
 }

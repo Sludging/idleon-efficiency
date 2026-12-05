@@ -5,6 +5,7 @@ import { Item, getTrapCapacity } from "../items";
 import { initTrapBoxRepo } from "../data/TrapBoxRepo";
 import { TrapBoxTimeModel } from "../model/trapBoxTimeModel";
 import { initCritterRepo } from "../data/CritterRepo";
+import { initRandoListRepo } from "../data/RandoListRepo";
 import { Storage } from "../storage";
 import type { Menagerie } from "../menagerie";
 import type { Meritocraty } from "../world-7/meritocraty";
@@ -32,7 +33,8 @@ export enum TrapSet {
 }
 
 const critterRepo = initCritterRepo();
-const trapBoxRepo = initTrapBoxRepo()
+const trapBoxRepo = initTrapBoxRepo();
+const trapMinigameBonuses = initRandoListRepo()[59].data.elements.map(Number);
 
 
 const trapBoxBySetIndex = Object.fromEntries(
@@ -103,6 +105,14 @@ export class Traps extends Domain {
     trapRewards: TrapRewards[] = [];
 
     shinyCritterRewardMultiplier: number = 1;
+    minigameHighscore: number = 0;
+
+    getMinigameBonus(index: number): number {
+        if (this.minigameHighscore < 25 * (index + 1)) {
+            return 0;
+        }
+        return trapMinigameBonuses[index] ?? 0;
+    }
 
     getRawKeys(): RawData[] {
         return [
@@ -116,6 +126,7 @@ export class Traps extends Domain {
         this.shinyCritterCounts = [];
         this.trapRewards = [];
         this.shinyCritterRewardMultiplier = 1;
+        this.minigameHighscore = 0;
         return this;
     }
 
@@ -132,7 +143,9 @@ export class Traps extends Domain {
     parse(data: Map<string, any>): void {
         const traps = data.get(this.getDataKey()) as Traps;
         const charCount = data.get("charCount") as number;
+        const optLacc = data.get("OptLacc") as number[] | undefined;
 
+        traps.minigameHighscore = Number(optLacc?.[99] ?? 0);
         traps.playerTraps = [];
         range(0, charCount).forEach((_, playerIndex) => {
             const playerTraps = data.get(`PldTraps_${playerIndex}`) as any[];

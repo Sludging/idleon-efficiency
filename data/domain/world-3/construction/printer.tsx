@@ -1,7 +1,17 @@
 import { lavaLog, range } from "../../../utility";
+import type { Achievement } from "../../achievements";
 import { Domain, RawData } from "../../base/domain";
+import {
+    baseContributor,
+    createStatBreakdown,
+    multiplierContributor,
+    percentContributor,
+    type StatBreakdown,
+} from "../../base/statBreakdown";
 import { Companion, getCompanionActiveBonus } from "../../companions";
 import { Compass } from "../../compass";
+import { EquipmentBonus } from "../../equipment-effects";
+import type { Family } from "../../family";
 import { Divinity } from "../../world-5/divinity";
 import { GoldRelicArtifact } from "../../world-5/sailing/artifacts";
 import { EventShop } from "../../eventShop";
@@ -11,8 +21,14 @@ import { Lab } from "../../world-4/lab";
 import { Player } from "../../player";
 import { Rift, SkillMastery } from "../../world-4/rift";
 import { Sailing } from "../../world-5/sailing/sailing";
-import { Talent } from "../../talents";
+import { ClassIndex, Talent } from "../../talents";
+import type { TaskBoard } from "../../tasks";
+import { getStampBonusForKey, type Stamp } from "../../world-1/stamps";
+import type { Alchemy } from "../../world-2/alchemy/alchemy";
+import type { Arcade } from "../../world-2/arcade";
 import { Votes } from "../../world-2/votes";
+import type { SaltLick } from "./saltLick";
+import type { Prayer } from "../prayers";
 import { Sneaking } from "../../world-6/sneaking";
 import { LegendTalents } from "../../world-7/legendTalents";
 
@@ -55,13 +71,40 @@ export class PlayerInfo {
     constructor(public samples: Sample[]) { }
 }
 
+const MAX_SAMPLE_RATE_PERCENT = 90;
+
+const createEmptySampleRateBreakdown = (): StatBreakdown => createStatBreakdown({
+    id: 'printer.sampleRate',
+    name: '3D Printer Sample Rate',
+    format: 'percent',
+    suffix: '%',
+    max: MAX_SAMPLE_RATE_PERCENT,
+    pools: [],
+});
+
 export class Printer extends Domain {
     // 2d array of players and their 5 samples.
     samples: Sample[][] = [];
+    sampleRateBreakdowns: StatBreakdown[] = [];
+    printingTotalBoostBreakdown: StatBreakdown = createStatBreakdown({
+        id: "printer.outputMultiplier",
+        name: "3D Printer Output Multiplier",
+        format: "multiplier",
+        suffix: "x",
+        pools: [{ id: "base", label: "Base", kind: "base", contributors: [baseContributor("base", "Base", 1)] }],
+    });
     accountTalent178Bonus: number = 0;
     divineKnightOrbKills: number = 0;
 
     slotsUnlocked: number = 4;
+
+    getSampleRateBreakdown = (playerID: number): StatBreakdown => {
+        return this.sampleRateBreakdowns[playerID] ?? createEmptySampleRateBreakdown();
+    }
+
+    getSampleRate = (playerID: number): number => {
+        return this.getSampleRateBreakdown(playerID).value / 100;
+    }
 
     GetTotalActive = (itemName: string): number => {
         return this.samples.flatMap(sample => sample)
@@ -89,6 +132,7 @@ export class Printer extends Domain {
 
         // Some printer data has no "persistence", so we reset the previous data.
         printer.samples = [];
+        printer.sampleRateBreakdowns = [];
 
         if (printerData) {
             range(0, charCount).forEach((_, playerIndex) => {
@@ -188,18 +232,208 @@ export const updatePrinter = (data: Map<string, any>) => {
     // Printer adds a fixed 2 to Gold Relic's tier increment for its per-day rate.
     const goldRelicTierIncrement = (sailing.artifacts[4] as GoldRelicArtifact).getTierIncrement();
     const artifactBonus = (1 + artifactDaysSinceLastSample * (2 + goldRelicTierIncrement) / 100);
-    const bonus3 = (1 + (skillMastery.getTotalBonusByIndex(5) + (pristineCharm15 && pristineCharm15.unlocked ? pristineCharm15.data.x1 : 0)) / 100);
+    const skillMasteryBonus = skillMastery.getTotalBonusByIndex(5);
+    const pristineCharm15Bonus = pristineCharm15 && pristineCharm15.unlocked ? pristineCharm15.data.x1 : 0;
     const bonus4 = (1 + votes.getCurrentBonus(11) / 100);
     const eventShopBonus = (1 + eventShopDaysSinceLastSample * (eventShop.isBonusOwned(4) ? 2 : 0) / 100);
     const companionBonus = (1 + companionDaysSinceLastSample * companion17Bonus / 100);
     const compassBonus = (1 + compassDaysSinceLastSample * (compassUpgrade?.bonus || 0) / 100);
     const legendTalentsBonus = (1 + legendTalentDaysSinceLastSample * legendTalents.getBonusFromIndex(17) / 100);
+    const companion17 = companions.find(c => c.id === 17);
+    const MULTI = { id: "multipliers", label: "Multipliers" } as const;
+
+    printer.printingTotalBoostBreakdown = createStatBreakdown({
+        id: "printer.outputMultiplier",
+        name: "3D Printer Output Multiplier",
+        format: "multiplier",
+        suffix: "x",
+        pools: [
+            {
+                id: "printer.multi.base",
+                label: "Base",
+                kind: "base",
+                contributors: [baseContributor("printer.multi.goldRelic", `Sailing Artifact — ${sailing.artifacts[4]?.data?.name ?? "Gold Relic"}`, artifactBonus, { sourceDomain: "sailing", note: `${artifactDaysSinceLastSample} days` })],
+            },
+            {
+                id: "printer.multi.dkTalent",
+                label: "Multipliers",
+                displayGroup: MULTI,
+                kind: "multiply",
+                contributors: [
+                    multiplierContributor("printer.multi.talent178", "Talent — King of the Remembered", talent178Bonus, { sourceDomain: "talents" }),
+                ],
+            },
+            {
+                id: "printer.multi.masteryPristine",
+                label: "Rift & Pristine Charm",
+                displayGroup: MULTI,
+                kind: "addPercent",
+                percentMode: "factor",
+                contributors: [
+                    percentContributor("printer.multi.skillMastery", "Rift — Skill Mastery Printer Output", skillMasteryBonus, { sourceDomain: "rift" }),
+                    percentContributor("printer.multi.pristine15", `Sneaking Pristine Charm — ${pristineCharm15?.data?.name ?? "Printer Output"}`, pristineCharm15Bonus, { sourceDomain: "sneaking" }),
+                ],
+            },
+            {
+                id: "printer.multi.late",
+                label: "Multipliers",
+                displayGroup: MULTI,
+                kind: "multiply",
+                contributors: [
+                    multiplierContributor("printer.multi.votes11", "Weekly Ballot — 3D Printer Output", bonus4, { sourceDomain: "votes" }),
+                    multiplierContributor("printer.multi.eventShop4", "Event Shop — Daily Printer Growth", eventShopBonus, { sourceDomain: "eventShop", note: `${eventShopDaysSinceLastSample} days` }),
+                    multiplierContributor("printer.multi.companion17", `Companion — ${companion17?.name ?? "Companion #17"}`, companionBonus, { sourceDomain: "companions", note: `${companionDaysSinceLastSample} days` }),
+                    multiplierContributor("printer.multi.compass43", `Compass — ${compassUpgrade?.data?.name ?? "Printer Growth"}`, compassBonus, { sourceDomain: "compass", note: `${compassDaysSinceLastSample} days` }),
+                    multiplierContributor("printer.multi.legend17", "Legend Talent — Daily Printer Growth", legendTalentsBonus, { sourceDomain: "legendTalents", note: `${legendTalentDaysSinceLastSample} days` }),
+                ],
+            },
+        ],
+    });
+    const printingTotalBoost = printer.printingTotalBoostBreakdown.value;
 
     printer.samples.flatMap(player => player).forEach(sample => {
-        sample.printingTotalBoost = artifactBonus * talent178Bonus * bonus3 * bonus4 * eventShopBonus * companionBonus * compassBonus * legendTalentsBonus;
+        sample.printingTotalBoost = printingTotalBoost;
     });
 
     printer.slotsUnlocked = 4 + (gemStore.purchases.find(purchase => purchase.no == 112)?.pucrhased ?? 0);
+
+    const saltLick = data.get("saltLick") as SaltLick | undefined;
+    const alchemy = data.get("alchemy") as Alchemy | undefined;
+    const achievements = data.get("achievements") as Achievement[] | undefined;
+    const prayers = data.get("prayers") as Prayer[] | undefined;
+    const stamps = data.get("stamps") as Stamp[][] | undefined;
+    const taskBoard = data.get("taskboard") as TaskBoard | undefined;
+    const family = data.get("family") as Family | undefined;
+    const arcade = data.get("arcade") as Arcade | undefined;
+
+    printer.sampleRateBreakdowns = [];
+    if (saltLick && alchemy && achievements && prayers && stamps && taskBoard && family && arcade) {
+        const saltLickBonus = saltLick.getBonus(0);
+        const achievement158 = achievements[158];
+        const achievement158Bonus = Math.min(1, Number(achievement158.completed));
+        const vialBonus = alchemy.getVialBonusForKey("SampleSize");
+        const sampleVialName = alchemy.vials.find(vial => vial.data.bonusKey === "SampleSize")!.data.name;
+        const prayer9 = prayers.find(prayer => prayer.index === 9)!;
+        const stampBonus = getStampBonusForKey(stamps, "SampleRate");
+        const w3Merit4Level = taskBoard.merits[20].level;
+        const meritBonus = Math.min(5, 0.5 * w3Merit4Level);
+        const arcadeBonus = arcade.bonuses[5].getBonus();
+        const maestroFamilyBonus = family.getClassBonus(ClassIndex.Maestro);
+
+        for (const player of players) {
+            const printerSamplingTalent = player.getTalentBonusAtInputs(635, player.finalTalentInputs);
+            const amplestSamplingTalent = player.getTalentBonusAtInputs(133, player.finalTalentInputs);
+            const equipmentBonus = player.gear.getBonus(EquipmentBonus.SampleSize);
+            const bubbleBonus = alchemy.getBubbleBonusForKey("SampleSize", player);
+            const prayerBonus = prayer9.getBonusForPlayer(player);
+            const familyBonus = Math.min(5, maestroFamilyBonus?.getBonus(player) ?? 0);
+            const postOfficeBonus = player.getPostOfficeBonus("13a");
+
+            printer.sampleRateBreakdowns[player.playerID] = createStatBreakdown({
+                id: 'printer.sampleRate',
+                name: '3D Printer Sample Rate',
+                format: 'percent',
+                suffix: '%',
+                max: MAX_SAMPLE_RATE_PERCENT,
+                pools: [
+                    {
+                        id: 'printer.sampleRate.sources',
+                        label: 'Sample Rate Sources',
+                        kind: 'addPercent',
+                        percentMode: 'raw',
+                        reductionOrder: 'right',
+                        contributors: [
+                            percentContributor(
+                                'printer.sampleRate.talent635',
+                                'Printer Sampling',
+                                printerSamplingTalent,
+                                { sourceDomain: 'talents' },
+                            ),
+                            percentContributor(
+                                'printer.sampleRate.saltLick0',
+                                '3D Printer Sample Size',
+                                saltLickBonus,
+                                { sourceDomain: 'saltLick', cap: 20 },
+                            ),
+                            percentContributor(
+                                'printer.sampleRate.equipment',
+                                'Equipment & Obols',
+                                equipmentBonus,
+                                { sourceDomain: 'equipment' },
+                            ),
+                            percentContributor(
+                                'printer.sampleRate.bubble',
+                                'Sample It',
+                                bubbleBonus,
+                                { sourceDomain: 'alchemy' },
+                            ),
+                            percentContributor(
+                                'printer.sampleRate.talent133',
+                                'Amplest Sampling',
+                                amplestSamplingTalent,
+                                { sourceDomain: 'talents' },
+                            ),
+                            percentContributor(
+                                'printer.sampleRate.achievement158',
+                                achievement158.data.name,
+                                achievement158Bonus,
+                                { sourceDomain: 'achievements', cap: 1 },
+                            ),
+                            percentContributor(
+                                'printer.sampleRate.vial',
+                                sampleVialName,
+                                vialBonus,
+                                { sourceDomain: 'alchemy' },
+                            ),
+                            percentContributor(
+                                'printer.sampleRate.prayer9',
+                                prayer9.data.name,
+                                prayerBonus,
+                                { sourceDomain: 'prayers' },
+                            ),
+                            percentContributor(
+                                'printer.sampleRate.stamps',
+                                'Sample Size Stamps',
+                                stampBonus,
+                                { sourceDomain: 'stamps' },
+                            ),
+                            percentContributor(
+                                'printer.sampleRate.w3Merit4',
+                                'World 3 Merit: Sample Size',
+                                meritBonus,
+                                { sourceDomain: 'taskBoard', cap: 5 },
+                            ),
+                            percentContributor(
+                                'printer.sampleRate.maestroFamily',
+                                'Maestro Family Bonus',
+                                familyBonus,
+                                { sourceDomain: 'family', cap: 5 },
+                            ),
+                            percentContributor(
+                                'printer.sampleRate.arcade5',
+                                'Sample Size',
+                                arcadeBonus,
+                                { sourceDomain: 'arcade' },
+                            ),
+                            percentContributor(
+                                'printer.sampleRate.postOffice13a',
+                                'Utilitarian Capsule',
+                                postOfficeBonus,
+                                { sourceDomain: 'postOffice' },
+                            ),
+                        ],
+                    },
+                    {
+                        id: 'printer.sampleRate.cap',
+                        label: 'Sample Rate Cap',
+                        kind: 'clamp',
+                        max: MAX_SAMPLE_RATE_PERCENT,
+                        contributors: [],
+                    },
+                ],
+            });
+        }
+    }
 
     return printer;
 }

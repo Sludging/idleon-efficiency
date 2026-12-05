@@ -1,6 +1,14 @@
 import { round } from "../../utility";
-import { Alchemy, AlchemyConst, CauldronIndex } from "../world-2/alchemy/alchemy";
+import { Alchemy } from "../world-2/alchemy/alchemy";
 import { Domain, RawData } from "../base/domain";
+import {
+    baseContributor,
+    createStatBreakdown,
+    flatContributor,
+    multiplierContributor,
+    percentContributor,
+    type StatBreakdown,
+} from "../base/statBreakdown";
 import { Card } from "../cards";
 import { MapDataBase } from "../data/MapDataRepo";
 import { Gaming } from "../world-5/gaming";
@@ -8,8 +16,9 @@ import { Item } from "../items";
 import { MapInfo } from "../maps";
 import { SkullItemModel } from "../model/skullItemModel";
 import { Player } from "../player";
+import { getStatCards } from "../player-stats";
 import { SkillsIndex } from "../SkillsIndex";
-import { Stamp, StampConsts, StampTab } from "../world-1/stamps";
+import { getStampBonusForKey, Stamp } from "../world-1/stamps";
 import { ClassIndex, TalentConst } from "../talents";
 import { Sneaking } from "../world-6/sneaking";
 import { UpgradeVault } from "../upgradeVault";
@@ -63,9 +72,91 @@ export class Totem {
         return Number(worshipBaseInfo[this.index][6]);
     }
 
+    getSoulRewardsBreakdown = (efficiency: number = 0, foodBonus: number = 0, talent57: number = 0, useDementiaSetBonus: boolean = true): StatBreakdown => {
+        const effBonus = this.getEfficiencyBonus(efficiency);
+        const waveMulti = this.getWaveMultiplier();
+        const dementiaBonus = useDementiaSetBonus ? this.dementiaSetBonus : 0;
+        return createStatBreakdown({
+            id: `worship.totem.${this.index}.soulRewards`,
+            name: `${this.name} Soul Gain`,
+            format: 'number',
+            pools: [
+                {
+                    id: `worship.totem.${this.index}.soulRewards.base`,
+                    label: 'Base',
+                    kind: 'base',
+                    contributors: [
+                        baseContributor(`worship.totem.${this.index}.base`, 'Base Souls', 5, { sourceDomain: 'worship' }),
+                    ],
+                },
+                {
+                    id: `worship.totem.${this.index}.soulRewards.efficiency`,
+                    label: 'Worship Efficiency',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor(`worship.totem.${this.index}.eff`, 'Worship Efficiency Bonus', effBonus, { sourceDomain: 'worship' }),
+                    ],
+                },
+                {
+                    id: `worship.totem.${this.index}.soulRewards.wave`,
+                    label: 'Wave Multiplier',
+                    kind: 'multiply',
+                    contributors: [
+                        multiplierContributor(`worship.totem.${this.index}.wave`, `Max Wave (${this.maxWave})`, waveMulti, { sourceDomain: 'worship' }),
+                    ],
+                },
+                {
+                    id: `worship.totem.${this.index}.soulRewards.additive`,
+                    label: 'Food, Set & Bubba',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    reductionOrder: 'right',
+                    contributors: [
+                        percentContributor(`worship.totem.${this.index}.food`, 'Soul Boost Food', foodBonus, { sourceDomain: 'food' }),
+                        percentContributor(`worship.totem.${this.index}.dementiaSet`, 'Dementia Set Bonus', dementiaBonus, { sourceDomain: 'equipmentSets' }),
+                        percentContributor(`worship.totem.${this.index}.bubba3`, 'Bubba Soul Bonus', this.bubbaBonus3, { sourceDomain: 'bubba' }),
+                    ],
+                },
+                {
+                    id: `worship.totem.${this.index}.soulRewards.talent57`,
+                    label: 'Species Epoch',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor(`worship.totem.${this.index}.talent57`, 'Species Epoch', talent57, { sourceDomain: 'talents' }),
+                    ],
+                },
+                {
+                    id: `worship.totem.${this.index}.soulRewards.arcade24`,
+                    label: 'Arcade',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor(`worship.totem.${this.index}.arcade24`, 'Worship Souls', this.arcadeBonus24, { sourceDomain: 'arcade' }),
+                    ],
+                },
+                {
+                    id: `worship.totem.${this.index}.soulRewards.vault50`,
+                    label: 'Upgrade Vault',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor(`worship.totem.${this.index}.vault50`, 'Soul Boost', this.vaultUpgrade50, { sourceDomain: 'upgradeVault' }),
+                    ],
+                },
+                {
+                    id: `worship.totem.${this.index}.soulRewards.floor`,
+                    label: 'Floor',
+                    kind: 'floor',
+                    contributors: [],
+                },
+            ],
+        });
+    }
+
     getSoulRewards = (efficiency: number = 0, foodBonus: number = 0, talent57: number = 0, useDementiaSetBonus: boolean = true) => {
-        return Math.floor(5 * (1 + this.getEfficiencyBonus(efficiency) / 100) * this.getWaveMultiplier() * (1 + (foodBonus + (useDementiaSetBonus ? this.dementiaSetBonus : 0) + this.bubbaBonus3) / 100) 
-            * (1 + talent57 / 100) * (1 + this.arcadeBonus24 / 100) * (1 + this.vaultUpgrade50 / 100));
+        return this.getSoulRewardsBreakdown(efficiency, foodBonus, talent57, useDementiaSetBonus).value;
     }
 }
 
@@ -146,6 +237,8 @@ interface PlayerWorshipData {
     estimatedCharge: number
     chargeRate: number
     maxCharge: number
+    chargeRateBreakdown: StatBreakdown
+    maxChargeBreakdown: StatBreakdown
     playerID: number
 }
 
@@ -175,23 +268,101 @@ export class Worship extends Domain {
         return Math.min(currentCharge + chargeRate * (timeAwayInSeconds / 3600), maxCharge);
     }
 
-    static getChargeRate = (skullSpeed: number, worshipLevel: number = 0, popeRate: number = 0, cardBonus: number = 0, stampBonus: number = 0, talentBonus: number = 0) => {
-        if (skullSpeed < 3) {
-            const speedMath = 5.7 + Math.pow(4 - skullSpeed, 2.2);
-            const levelMath = (0.9 * Math.pow(worshipLevel, 0.5)) / (Math.pow(worshipLevel, 0.5) + 250);
-            const base = 6 / Math.max(speedMath - (levelMath + (0.6 * worshipLevel) / (worshipLevel + 40)), 0.57);
-            return base * Math.max(1, popeRate) * (1 + (cardBonus + stampBonus) / 100) * Math.max(talentBonus, 1)
-        }
-        // skull speed >= 3
-        const speedMath = 0.2 * Math.pow(skullSpeed, 1.3);
+    static getChargeRateBreakdown = (skullSpeed: number, worshipLevel: number = 0, popeRate: number = 0, cardBonus: number = 0, stampBonus: number = 0, talentBonus: number = 0): StatBreakdown => {
         const levelMath = (0.9 * Math.pow(worshipLevel, 0.5)) / (Math.pow(worshipLevel, 0.5) + 250);
-        const base = 6 / Math.max(5.7 - (speedMath + (levelMath + (0.6 * worshipLevel) / (worshipLevel + 40))), 0.57);
-        return base * Math.max(1, popeRate) * (1 + (cardBonus + stampBonus) / 100) * Math.max(talentBonus, 1)
+        const levelTerm = levelMath + (0.6 * worshipLevel) / (worshipLevel + 40);
+        const base = skullSpeed < 3
+            ? 6 / Math.max(5.7 + Math.pow(4 - skullSpeed, 2.2) - levelTerm, 0.57)
+            : 6 / Math.max(5.7 - (0.2 * Math.pow(skullSpeed, 1.3) + levelTerm), 0.57);
+
+        return createStatBreakdown({
+            id: 'worship.chargeRate',
+            name: 'Worship Charge Rate',
+            format: 'ratePerHour',
+            suffix: '/HR',
+            pools: [
+                {
+                    id: 'worship.chargeRate.base',
+                    label: 'Base',
+                    kind: 'base',
+                    contributors: [
+                        baseContributor('worship.chargeRate.skullAndLevel', 'Skull Speed & Worship Level', base, { sourceDomain: 'worship' }),
+                    ],
+                },
+                {
+                    id: 'worship.chargeRate.pope',
+                    label: 'Alchemy Bubble',
+                    kind: 'multiply',
+                    contributors: [
+                        multiplierContributor('worship.chargeRate.pope', 'Call Me Pope', Math.max(1, popeRate), { sourceDomain: 'alchemy' }),
+                    ],
+                },
+                {
+                    id: 'worship.chargeRate.additive',
+                    label: 'Cards & Stamps',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('worship.chargeRate.cards', 'Charge Rate Cards', cardBonus, { sourceDomain: 'cards' }),
+                        percentContributor('worship.chargeRate.stamps', 'Flowin Stamp', stampBonus, { sourceDomain: 'stamps' }),
+                    ],
+                },
+                {
+                    id: 'worship.chargeRate.talent',
+                    label: 'Talent Multiplier',
+                    kind: 'multiply',
+                    contributors: [
+                        multiplierContributor('worship.chargeRate.nearbyOutlet', 'Nearby Outlet', Math.max(talentBonus, 1), { sourceDomain: 'talents' }),
+                    ],
+                },
+            ],
+        });
+    }
+
+    static getChargeRate = (skullSpeed: number, worshipLevel: number = 0, popeRate: number = 0, cardBonus: number = 0, stampBonus: number = 0, talentBonus: number = 0) => {
+        return Worship.getChargeRateBreakdown(skullSpeed, worshipLevel, popeRate, cardBonus, stampBonus, talentBonus).value;
+    }
+
+    static getMaxChargeBreakdown = (skullMaxCharge: number, cardBonus: number = 0, buffBonus: number = 0, stampBonus: number = 0, alchemyBonus: number = 0, worshipLevel: number = 0, popeRate: number = 0, postofficeBonus: number = 0): StatBreakdown => {
+        const skullWithPope = Math.round(skullMaxCharge) * Math.max(popeRate, 1);
+        const gospelBonus = alchemyBonus * Math.floor(worshipLevel / 10);
+        return createStatBreakdown({
+            id: 'worship.maxCharge',
+            name: 'Worship Max Charge',
+            format: 'number',
+            pools: [
+                {
+                    id: 'worship.maxCharge.sources',
+                    label: 'Max Charge Sources',
+                    kind: 'addFlat',
+                    contributors: [
+                        flatContributor('worship.maxCharge.cards', 'Max Charge Cards', cardBonus, { sourceDomain: 'cards' }),
+                        flatContributor('worship.maxCharge.postOffice', 'Crate of the Creator', postofficeBonus, { sourceDomain: 'postOffice' }),
+                        flatContributor('worship.maxCharge.chargeSiphon', 'Charge Siphon', buffBonus, { sourceDomain: 'talents' }),
+                        flatContributor('worship.maxCharge.stamps', 'Prayday Stamp', stampBonus, { sourceDomain: 'stamps' }),
+                        flatContributor('worship.maxCharge.gospelLeader', 'Gospel Leader Bubble', gospelBonus, { sourceDomain: 'alchemy' }),
+                        flatContributor('worship.maxCharge.skull', 'Skull & Call Me Pope', skullWithPope, { sourceDomain: 'worship' }),
+                    ],
+                },
+                {
+                    id: 'worship.maxCharge.clamp',
+                    label: 'Minimum Max Charge',
+                    kind: 'clamp',
+                    min: 50,
+                    contributors: [],
+                },
+                {
+                    id: 'worship.maxCharge.floor',
+                    label: 'Floor',
+                    kind: 'floor',
+                    contributors: [],
+                },
+            ],
+        });
     }
 
     static getMaxCharge = (skullMaxCharge: number, cardBonus: number = 0, buffBonus: number = 0, stampBonus: number = 0, alchemyBonus: number = 0, worshipLevel: number = 0, popeRate: number = 0, postofficeBonus: number = 0) => {
-        const base = buffBonus + (stampBonus + alchemyBonus * Math.floor(worshipLevel / 10));
-        return Math.floor(Math.max(50, cardBonus + postofficeBonus + (base + skullMaxCharge * Math.max(popeRate, 1))));
+        return Worship.getMaxChargeBreakdown(skullMaxCharge, cardBonus, buffBonus, stampBonus, alchemyBonus, worshipLevel, popeRate, postofficeBonus).value;
     }
 
     getRawKeys(): RawData[] {
@@ -274,40 +445,47 @@ export const updateWorship = (data: Map<string, any>) => {
     const players = data.get("players") as Player[];
     const alchemy = data.get("alchemy") as Alchemy;
     const stamps = data.get("stamps") as Stamp[][];
-    const cards = data.get("cards") as Card[];
 
     // Reset the data since it will all be calculated in the next section.
     worship.playerData = [];
     
     if (worship.totemInfo.length > 0) {
         players.forEach(player => {
-            const worshipLevel = player.skills.get(SkillsIndex.Worship)?.level;
-            const praydayStamp = stamps[StampTab.Skill][StampConsts.PraydayIndex];
-            const gospelLeaderBonus = alchemy.getBonusForPlayer(player, CauldronIndex.HighIQ, AlchemyConst.GospelLeader);
-            const popeFromActive = player.activeBubbles.find(bubble => bubble.name == "Call Me Pope");
-            const popeBonus = popeFromActive ? alchemy.getBonusForPlayer(player, CauldronIndex.HighIQ, AlchemyConst.CallMePope) : 0;
+            const worshipLevel = player.skills.get(SkillsIndex.Worship)?.level ?? 0;
+            const gospelLeaderBonus = alchemy.getBubbleBonusForKey("maxCharge", player);
+            const popeFromActive = player.activeBubbles.find(bubble => bubble.data.bonusKey == "worshipACTIVE");
+            const popeBonus = popeFromActive ? alchemy.getBubbleBonusForKey("worshipACTIVE", player) : 0;
 
             // Make skull info available.
             const playerSkull = player.gear.tools[5] ? (player.gear.tools[5].data.item as SkullItemModel) : undefined;
+            const statCards = getStatCards(player);
 
             // max charge
-            let maxChargeCardBonus = player.cardInfo?.equippedCards.find(x => x.id == "SoulCard4")?.getBonus() ?? cards.find(card => card.id == "SoulCard4" && card.passive == true)?.getBonus() ?? 0;
-            maxChargeCardBonus += player.cardInfo?.equippedCards.find(x => x.id == "SoulCard6")?.getBonus() ?? cards.find(card => card.id == "SoulCard6" && card.passive == true)?.getBonus() ?? 0;
-            const talentChargeBonus = player.activeBuffs.find(x => x.skillIndex == TalentConst.ChargeSiphonIndex)?.getBonus(false, true) ?? 0;
-            const postOfficeBonus = player.postOffice[18].bonuses[1].getBonus(player.postOffice[18].level, 1);
-            const maxCharge = playerSkull ? Worship.getMaxCharge(playerSkull.maxCharge, maxChargeCardBonus, talentChargeBonus, praydayStamp.getBonusForPlayer(player), gospelLeaderBonus, worshipLevel, popeBonus, postOfficeBonus) : 0;
+            const maxChargeCardBonus = Card.GetTotalBonusForId(statCards, 52);
+            const talentChargeBonus = player.activeBuffs.some(x => x.skillIndex == TalentConst.ChargeSiphonIndex)
+                ? player.getTalentBonusAtInputs(TalentConst.ChargeSiphonIndex, player.finalTalentInputs, true)
+                : 0;
+            const postOfficeBonus = player.getPostOfficeBonus("18b");
+            const maxChargeStampBonus = getStampBonusForKey(stamps, "WorshipMax", player);
+            const maxChargeBreakdown = playerSkull
+                ? Worship.getMaxChargeBreakdown(playerSkull.maxCharge, maxChargeCardBonus, talentChargeBonus, maxChargeStampBonus, gospelLeaderBonus, worshipLevel, popeBonus, postOfficeBonus)
+                : createStatBreakdown({ id: 'worship.maxCharge', name: 'Worship Max Charge', format: 'number', pools: [] });
+            const maxCharge = maxChargeBreakdown.value;
 
             // charge rate
-            const flowinStamp = stamps[StampTab.Skill][StampConsts.FlowinIndex];
-            const chargeSpeedTalent = player.talents.find(x => x.skillIndex == TalentConst.NearbyOutletIndex);
-            const talentBonus = chargeSpeedTalent?.getBonus() ?? 0;
-            let chargeCardBonus = player.cardInfo?.equippedCards.find(x => x.id == "SoulCard5")?.getBonus() ?? cards.find(card => card.id == "SoulCard5" && card.passive == true)?.getBonus() ?? 0;
-            chargeCardBonus += player.cardInfo?.equippedCards.find(x => x.id == "SoulCard7")?.getBonus() ?? cards.find(card => card.id == "SoulCard7" && card.passive == true)?.getBonus() ?? 0;
-            const chargeRate = playerSkull ? Worship.getChargeRate(playerSkull.Speed, worshipLevel, popeBonus, chargeCardBonus, flowinStamp.getBonusForPlayer(player), talentBonus) : 0;
+            const chargeStampBonus = getStampBonusForKey(stamps, "WorshipCharge", player);
+            const talentBonus = player.getTalentBonusAtInputs(TalentConst.NearbyOutletIndex, player.finalTalentInputs);
+            const chargeCardBonus = Card.GetTotalBonusForId(statCards, 54);
+            const chargeRateBreakdown = playerSkull
+                ? Worship.getChargeRateBreakdown(playerSkull.Speed, worshipLevel, popeBonus, chargeCardBonus, chargeStampBonus, talentBonus)
+                : createStatBreakdown({ id: 'worship.chargeRate', name: 'Worship Charge Rate', format: 'ratePerHour', suffix: '/HR', pools: [] });
+            const chargeRate = chargeRateBreakdown.value;
 
             worship.playerData.push({
-                maxCharge: maxCharge,
-                chargeRate: chargeRate,
+                maxCharge,
+                chargeRate,
+                maxChargeBreakdown,
+                chargeRateBreakdown,
                 currentCharge: round(player.currentCharge),
                 estimatedCharge: round(Worship.getEstimatedCharge(player.currentCharge, chargeRate, maxCharge, player.afkFor)),
                 playerID: player.playerID

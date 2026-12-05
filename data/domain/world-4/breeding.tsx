@@ -32,7 +32,14 @@ import type { Gaming } from "../world-5/gaming";
 import type { SushiStation } from "../world-7/sushi";
 import type { Arcade } from "../world-2/arcade";
 import type { UpgradeVault } from "../upgradeVault";
+import type { Votes } from "../world-2/votes";
 import { Talent, TalentConst } from "../talents";
+import {
+    baseContributor,
+    createStatBreakdown,
+    percentContributor,
+    type StatBreakdown,
+} from "../base/statBreakdown";
 
 export const waveReqs = "2 5 8 12 15 20 25 35 50 65 80 100 125 150 175 200".split(" ").map(value => parseInt(value));
 
@@ -441,10 +448,66 @@ export class Breeding extends Domain {
     shinySpeedMulti: number = 0;
     shinySpeedMultiWithSilkrode: number = 0;
     shinySpeedMultiWithoutStarSign: number = 0;
+    shinySpeedBreakdown: StatBreakdown = createStatBreakdown({
+        id: 'breeding.shinySpeed',
+        name: 'Shiny Pet Level Speed',
+        format: 'multiplier',
+        suffix: 'x',
+        pools: [],
+    });
+    shinySpeedWithSilkrodeBreakdown: StatBreakdown = createStatBreakdown({
+        id: 'breeding.shinySpeedWithSilkrode',
+        name: 'Shiny Pet Level Speed (Silkrode)',
+        format: 'multiplier',
+        suffix: 'x',
+        pools: [],
+    });
+    shinySpeedWithoutStarSignBreakdown: StatBreakdown = createStatBreakdown({
+        id: 'breeding.shinySpeedWithoutStarSign',
+        name: 'Shiny Pet Level Speed (No Star Sign)',
+        format: 'multiplier',
+        suffix: 'x',
+        pools: [],
+    });
 
     breedingSpeedMulti: number = 0;
     breedingSpeedMultiWithSilkrode: number = 0;
     breedingSpeedMultiWithoutStarSign: number = 0;
+    breedabilitySpeedBreakdown: StatBreakdown = createStatBreakdown({
+        id: 'breeding.breedabilitySpeed',
+        name: 'Breedability Speed',
+        format: 'multiplier',
+        suffix: 'x',
+        pools: [],
+    });
+    breedabilitySpeedWithSilkrodeBreakdown: StatBreakdown = createStatBreakdown({
+        id: 'breeding.breedabilitySpeedWithSilkrode',
+        name: 'Breedability Speed (Silkrode)',
+        format: 'multiplier',
+        suffix: 'x',
+        pools: [],
+    });
+    breedabilitySpeedWithoutStarSignBreakdown: StatBreakdown = createStatBreakdown({
+        id: 'breeding.breedabilitySpeedWithoutStarSign',
+        name: 'Breedability Speed (No Star Sign)',
+        format: 'multiplier',
+        suffix: 'x',
+        pools: [],
+    });
+    eggIncubationSpeedBreakdown: StatBreakdown = createStatBreakdown({
+        id: 'breeding.eggIncubationSpeed',
+        name: 'Egg Incubation Speed',
+        format: 'multiplier',
+        suffix: 'x',
+        pools: [],
+    });
+    petDamageBreakdown: StatBreakdown = createStatBreakdown({
+        id: 'breeding.petDamage',
+        name: 'Pet Damage Multiplier',
+        format: 'multiplier',
+        suffix: 'x',
+        pools: [],
+    });
 
     // Calculated
     petPowerFromTalent: number = 1;
@@ -473,7 +536,7 @@ export class Breeding extends Domain {
         this.totalShinyOverlevels = 0;
         this.basePets.forEach(pet => {
             pet.prepareShinyLevel(extendedShinyLevelsUnlocked);
-            // OverLV counts Shiny levels above 20 in the first four pet worlds.
+            // Shiny overlevels count levels above 20 in the first four pet worlds.
             if (pet.data.world >= 0 && pet.data.world < 4) {
                 this.totalShinyOverlevels += Math.max(0, pet.shinyLevel - 20);
             }
@@ -486,7 +549,10 @@ export class Breeding extends Domain {
     }
 
     getPetDamageMultiplier(): number {
-        // OverLV multiplies pet combat damage separately from the shared percentage bonuses.
+        if (this.petDamageBreakdown.pools.length > 0) {
+            return this.petDamageBreakdown.value;
+        }
+        // Shiny overlevels multiply pet combat damage separately from the shared percentage bonuses.
         return (1 + this.upgrade[6].getBonus() / 100)
             * (1 + this.petDamageFromPalette / 100)
             * (1 + 10 * this.totalShinyOverlevels / 100)
@@ -514,16 +580,59 @@ export class Breeding extends Domain {
             + wholeEnd * (shiftedEnd - wholeEnd)) / intervalWidth;
     }
 
-    setTimeForEgg = (labBonus: number, mealBonus: number, alchemyBonus: number, achivementBonus: number, skillMasteryBonus: number) => {
-        this.totalEggTime = 7200 / (1 + (labBonus + (mealBonus + alchemyBonus + achivementBonus + skillMasteryBonus)) / 100);
+    setTimeForEgg = (labBonus: number, mealBonus: number, alchemyBonus: number, achivementBonus: number, skillMasteryBonus: number, votingBonus: number = 0, achievementName: string = 'World 4 Achievement') => {
+        this.eggIncubationSpeedBreakdown = createStatBreakdown({
+            id: 'breeding.eggIncubationSpeed',
+            name: 'Egg Incubation Speed',
+            format: 'multiplier',
+            suffix: 'x',
+            pools: [
+                {
+                    id: 'breeding.eggIncubationSpeed.base',
+                    label: 'Base',
+                    kind: 'base',
+                    contributors: [
+                        baseContributor('breeding.eggIncubationSpeed.baseValue', 'Base Speed (7,200s per Egg)', 1, { sourceDomain: 'breeding' }),
+                    ],
+                },
+                {
+                    id: 'breeding.eggIncubationSpeed.bonuses',
+                    label: 'Speed Bonuses',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    reductionOrder: 'right',
+                    contributors: [
+                        percentContributor('breeding.eggIncubationSpeed.labJewel11', 'Emerald Rhinestone Jewel', labBonus, { sourceDomain: 'lab' }),
+                        percentContributor('breeding.eggIncubationSpeed.meal', 'Egg Incubation Meals', mealBonus, { sourceDomain: 'cooking' }),
+                        percentContributor('breeding.eggIncubationSpeed.bubble', 'Egg Ink Bubble', alchemyBonus, { sourceDomain: 'alchemy' }),
+                        percentContributor('breeding.eggIncubationSpeed.achieve220', achievementName, achivementBonus, { sourceDomain: 'achievements', cap: 10 }),
+                        percentContributor('breeding.eggIncubationSpeed.rift', 'Skill Mastery: Breeding', skillMasteryBonus, { sourceDomain: 'rift', cap: 15 }),
+                        percentContributor('breeding.eggIncubationSpeed.votes16', 'Weekly Ballot: Egg Incubation', votingBonus, { sourceDomain: 'votes' }),
+                    ],
+                },
+            ],
+        });
+        this.totalEggTime = 7200 / this.eggIncubationSpeedBreakdown.value;
     }
 
     getShinySpeed = (starSignEquipped: boolean, silkrodeEquipped: boolean) => {
         return starSignEquipped ? (silkrodeEquipped ? this.shinySpeedMultiWithSilkrode : this.shinySpeedMulti) : this.shinySpeedMultiWithoutStarSign;
     }
 
+    getShinySpeedBreakdown = (starSignEquipped: boolean, silkrodeEquipped: boolean): StatBreakdown => {
+        return starSignEquipped
+            ? (silkrodeEquipped ? this.shinySpeedWithSilkrodeBreakdown : this.shinySpeedBreakdown)
+            : this.shinySpeedWithoutStarSignBreakdown;
+    }
+
     getBreedingSpeed = (starSignEquipped: boolean, silkrodeEquipped: boolean) => {
         return starSignEquipped ? (silkrodeEquipped ? this.breedingSpeedMultiWithSilkrode : this.breedingSpeedMulti) : this.breedingSpeedMultiWithoutStarSign;
+    }
+
+    getBreedingSpeedBreakdown = (starSignEquipped: boolean, silkrodeEquipped: boolean): StatBreakdown => {
+        return starSignEquipped
+            ? (silkrodeEquipped ? this.breedabilitySpeedWithSilkrodeBreakdown : this.breedabilitySpeedBreakdown)
+            : this.breedabilitySpeedWithoutStarSignBreakdown;
     }
 
     getStatRange = () => {
@@ -896,6 +1005,8 @@ export const updateBreedingDisplayData = (data: Map<string, any>) => {
     const arcade = data.get("arcade") as Arcade;
     const upgradeVault = data.get("upgradeVault") as UpgradeVault;
     const players = data.get("players") as Player[];
+    const votes = data.get("votes") as Votes;
+    const rift = data.get("rift") as Rift;
 
     let arenaSpiritBonus = 0;
     for (const recipient of players) {
@@ -907,37 +1018,246 @@ export const updateBreedingDisplayData = (data: Map<string, any>) => {
     const achievementPetDamage = achievements[222].completed ? 5 : 0;
     const starSignPetDamage = starSigns.infinityStarSigns.find(sign => sign.name === "Power Bowower")
         ?.getBonus("Pet DMG for Breeding Skill") ?? 0;
+    const petDamageVial = alchemy.getVialBonusForKey("PetDmg");
+    const petDamageMeal = cooking.getMealBonusForKey("PetDmg");
+    const petDamageArcade = arcade.bonuses[30].getBonus();
+    const petDamageVault = upgradeVault.getBonusForId(58);
     breeding.petDamageFromPalette = gaming.getPaletteBonus(26);
     breeding.petDamageFromSushi = sushi.getBonusFromIndex(10);
     // Arena Spirit joins the common percentage subtotal; it is not a separate multiplier.
-    breeding.petDamageAdditiveBonus = alchemy.getVialBonusForKey("PetDmg")
-        + (achievementPetDamage + cooking.getMealBonusForKey("PetDmg") + arenaSpiritBonus)
-        + (starSignPetDamage + (arcade.bonuses[30].getBonus() + upgradeVault.getBonusForId(58)));
+    breeding.petDamageAdditiveBonus = petDamageVial
+        + (achievementPetDamage + petDamageMeal + arenaSpiritBonus)
+        + (starSignPetDamage + (petDamageArcade + petDamageVault));
+    breeding.petDamageBreakdown = createStatBreakdown({
+        id: 'breeding.petDamage',
+        name: 'Pet Damage Multiplier',
+        format: 'multiplier',
+        suffix: 'x',
+        pools: [
+            {
+                id: 'breeding.petDamage.base',
+                label: 'Base',
+                kind: 'base',
+                contributors: [
+                    baseContributor('breeding.petDamage.baseValue', 'Base Multiplier', 1, { sourceDomain: 'breeding' }),
+                ],
+            },
+            {
+                id: 'breeding.petDamage.upgrade',
+                label: 'Breeding Upgrade',
+                kind: 'addPercent',
+                percentMode: 'factor',
+                contributors: [
+                    percentContributor('breeding.petDamage.upgrade6', breeding.upgrade[6].data.upgradeName, breeding.upgrade[6].getBonus(), { sourceDomain: 'breeding' }),
+                ],
+            },
+            {
+                id: 'breeding.petDamage.palette',
+                label: 'Gaming Palette',
+                kind: 'addPercent',
+                percentMode: 'factor',
+                contributors: [
+                    percentContributor('breeding.petDamage.palette26', 'Gaming Palette: Pet Damage', breeding.petDamageFromPalette, { sourceDomain: 'gaming' }),
+                ],
+            },
+            {
+                id: 'breeding.petDamage.overlevel',
+                label: 'Shiny Overlevels',
+                kind: 'addPercent',
+                percentMode: 'factor',
+                contributors: [
+                    percentContributor('breeding.petDamage.overlevel', 'Shiny Overlevels', 10 * breeding.getTotalShinyOverlevels(), {
+                        sourceDomain: 'breeding',
+                        note: `${breeding.getTotalShinyOverlevels()} overlevels`,
+                    }),
+                ],
+            },
+            {
+                id: 'breeding.petDamage.sushi',
+                label: 'Sushi Station',
+                kind: 'addPercent',
+                percentMode: 'factor',
+                contributors: [
+                    percentContributor('breeding.petDamage.sushi10', 'Sushi Station: Pet Damage', breeding.petDamageFromSushi, { sourceDomain: 'sushi' }),
+                ],
+            },
+            {
+                id: 'breeding.petDamage.additive',
+                label: 'Additive Bonuses',
+                kind: 'addPercent',
+                percentMode: 'factor',
+                contributors: [
+                    percentContributor('breeding.petDamage.vial', 'Alchemy Vial: Pet Damage', petDamageVial, { sourceDomain: 'alchemy' }),
+                    percentContributor('breeding.petDamage.achievement222', achievements[222].data.name, achievementPetDamage, { sourceDomain: 'achievements' }),
+                    percentContributor('breeding.petDamage.meal', 'Cooking Meals: Pet Damage', petDamageMeal, { sourceDomain: 'cooking' }),
+                    percentContributor('breeding.petDamage.arenaSpirit', 'Arena Spirit Talent', arenaSpiritBonus, { sourceDomain: 'talents' }),
+                    percentContributor('breeding.petDamage.starSign', 'Power Bowower Star Sign', starSignPetDamage, { sourceDomain: 'starSigns' }),
+                    percentContributor('breeding.petDamage.arcade30', 'Arcade: Pet Damage', petDamageArcade, { sourceDomain: 'arcade' }),
+                    percentContributor('breeding.petDamage.vault58', 'Upgrade Vault: Pet Damage', petDamageVault, { sourceDomain: 'upgradeVault' }),
+                ],
+            },
+        ],
+    });
 
     breeding.greyDnaFromHole = hole.getSchematicBonus(52) / 100;
 
     // Calculate Shiny speed multiplier
     const labEmeraldUlthuriteBonus = mainframe.jewels[15].getBonus();
-    const shinyBonusSpeedFromShiny = breeding.shinyBonuses.find(bonus => bonus.data.index == 16)?.getBonus() ?? 0;
+    const shinyBonusSpeedFromShiny = breeding.shinyBonuses.find(bonus => bonus.data.index == 16)!.getBonus();
     const cropScientistBonus = farming.cropScientist.getBonus(CropScientistBonusText.ShinyPetLvlUpRate);
-    const winnerBonus = summoning.summonBonuses.find(bonus => bonus.data.bonusId == 18)?.getBonus() ?? 0;
+    const winnerBonus = summoning.summonBonuses.find(bonus => bonus.data.bonusId == 18)!.getBonus();
     const starsign57b = starSigns.unlockedStarSigns.find(sign => sign.name == "Breedabilli")?.getBonus("Shiny Pet LV spd") ?? 0;
     const shinyUpgradeBonus = breeding.upgrade[12].getBonus();
-    const overlevelMultiplier = 1 + 10 * breeding.getTotalShinyOverlevels() / 100;
-    const lampMultiplier = 1 + hole.lamp.getBonus(false, 0, 1) / 100;
-    // Upgrade speed joins the additive bonuses; OverLV and Lamp each multiply the result.
-    breeding.shinySpeedMulti = (1 + (labEmeraldUlthuriteBonus + (shinyBonusSpeedFromShiny + (cropScientistBonus + (starsign57b + shinyUpgradeBonus)))) / 100) * (1 + winnerBonus / 100) * overlevelMultiplier * lampMultiplier;
-    breeding.shinySpeedMultiWithSilkrode = (1 + (labEmeraldUlthuriteBonus + (shinyBonusSpeedFromShiny + (cropScientistBonus + (starsign57b * 2 + shinyUpgradeBonus)))) / 100) * (1 + winnerBonus / 100) * overlevelMultiplier * lampMultiplier;
-    breeding.shinySpeedMultiWithoutStarSign = (1 + (labEmeraldUlthuriteBonus + (shinyBonusSpeedFromShiny + (cropScientistBonus + shinyUpgradeBonus))) / 100) * (1 + winnerBonus / 100) * overlevelMultiplier * lampMultiplier;
+    const overlevelBonus = 10 * breeding.getTotalShinyOverlevels();
+    const lampBonus = hole.lamp.getBonus(false, 0, 1);
+    const buildShinySpeedBreakdown = (id: string, name: string, starSignValue: number): StatBreakdown => createStatBreakdown({
+        id,
+        name,
+        format: 'multiplier',
+        suffix: 'x',
+        pools: [
+            {
+                id: `${id}.base`,
+                label: 'Base',
+                kind: 'base',
+                contributors: [
+                    baseContributor(`${id}.baseValue`, 'Base Speed', 1, { sourceDomain: 'breeding' }),
+                ],
+            },
+            {
+                id: `${id}.additive`,
+                label: 'Additive Bonuses',
+                kind: 'addPercent',
+                percentMode: 'factor',
+                reductionOrder: 'right',
+                contributors: [
+                    percentContributor(`${id}.labJewel`, mainframe.jewels[15].data.name, labEmeraldUlthuriteBonus, { sourceDomain: 'lab' }),
+                    percentContributor(`${id}.shinyBonus`, 'Shiny Pet Passive Bonus', shinyBonusSpeedFromShiny, { sourceDomain: 'breeding' }),
+                    percentContributor(`${id}.cropScientist`, 'Crop Scientist', cropScientistBonus, { sourceDomain: 'farming' }),
+                    percentContributor(`${id}.starSign`, 'Breedabilli Star Sign', starSignValue, { sourceDomain: 'starSigns' }),
+                    percentContributor(`${id}.upgrade12`, breeding.upgrade[12].data.upgradeName, shinyUpgradeBonus, { sourceDomain: 'breeding' }),
+                ],
+            },
+            {
+                id: `${id}.summoning`,
+                label: 'Summoning',
+                kind: 'addPercent',
+                percentMode: 'factor',
+                contributors: [
+                    percentContributor(`${id}.winnerBonus`, 'Summoning Winner Bonus', winnerBonus, { sourceDomain: 'summoning' }),
+                ],
+            },
+            {
+                id: `${id}.overlevel`,
+                label: 'Shiny Overlevels',
+                kind: 'addPercent',
+                percentMode: 'factor',
+                contributors: [
+                    percentContributor(`${id}.overlevelBonus`, 'Shiny Overlevels', overlevelBonus, {
+                        sourceDomain: 'breeding',
+                        note: `${breeding.getTotalShinyOverlevels()} overlevels`,
+                    }),
+                ],
+            },
+            {
+                id: `${id}.lamp`,
+                label: 'The Hole Lamp',
+                kind: 'addPercent',
+                percentMode: 'factor',
+                contributors: [
+                    percentContributor(`${id}.lampBonus`, 'Hole Lamp — Shiny Speed', lampBonus, { sourceDomain: 'hole' }),
+                ],
+            },
+        ],
+    });
+    // Upgrade speed joins the additive bonuses; Shiny overlevels and Lamp each multiply the result.
+    breeding.shinySpeedBreakdown = buildShinySpeedBreakdown('breeding.shinySpeed', 'Shiny Pet Level Speed', starsign57b);
+    breeding.shinySpeedWithSilkrodeBreakdown = buildShinySpeedBreakdown('breeding.shinySpeedWithSilkrode', 'Shiny Pet Level Speed (Silkrode)', starsign57b * 2);
+    breeding.shinySpeedWithoutStarSignBreakdown = buildShinySpeedBreakdown('breeding.shinySpeedWithoutStarSign', 'Shiny Pet Level Speed (No Star Sign)', 0);
+    breeding.shinySpeedMulti = breeding.shinySpeedBreakdown.value;
+    breeding.shinySpeedMultiWithSilkrode = breeding.shinySpeedWithSilkrodeBreakdown.value;
+    breeding.shinySpeedMultiWithoutStarSign = breeding.shinySpeedWithoutStarSignBreakdown.value;
 
     // Calculate Breeding speed multiplier
     const starsign57a = starSigns.unlockedStarSigns.find(sign => sign.name == "Breedabilli")?.getBonus("Breedable Spd") ?? 0;
     const breedingUpgradeBonus = breeding.upgrade[3].getBonus();
-    const mealBreedBonus = cooking?.meals.filter(meal => meal.bonusKey == "Breed").reduce((sum, meal) => sum += meal.getBonus(), 0);
+    const mealBreedBonus = cooking.meals.filter(meal => meal.bonusKey == "Breed").reduce((sum, meal) => sum += meal.getBonus(), 0);
     const achievement218 = achievements[218].completed ? 20 : 0;
-    breeding.breedingSpeedMulti = (1 + (breedingUpgradeBonus + (mealBreedBonus + (achievement218 + starsign57a))) / 100) * (1 + cropScientistBonus / 100);
-    breeding.breedingSpeedMultiWithSilkrode = (1 + (breedingUpgradeBonus + (mealBreedBonus + (achievement218 + (starsign57a * 2)))) / 100) * (1 + cropScientistBonus / 100);
-    breeding.breedingSpeedMultiWithoutStarSign = (1 + (breedingUpgradeBonus + (mealBreedBonus + (achievement218 + 0))) / 100) * (1 + cropScientistBonus / 100);
+    const holeLamp01Bonus = hole.lamp.getBonus(false, 0, 1);
+    const arcade49Bonus = arcade.bonuses[49].getBonus();
+
+    const buildBreedabilitySpeedBreakdown = (id: string, name: string, starSignValue: number): StatBreakdown => createStatBreakdown({
+        id,
+        name,
+        format: 'multiplier',
+        suffix: 'x',
+        pools: [
+            {
+                id: `${id}.base`,
+                label: 'Base',
+                kind: 'base',
+                contributors: [
+                    baseContributor(`${id}.baseValue`, 'Base Speed', 1, { sourceDomain: 'breeding' }),
+                ],
+            },
+            {
+                id: `${id}.additive`,
+                label: 'Additive Bonuses',
+                kind: 'addPercent',
+                percentMode: 'factor',
+                reductionOrder: 'right',
+                contributors: [
+                    percentContributor(`${id}.upgrade3`, breeding.upgrade[3].data.upgradeName, breedingUpgradeBonus, { sourceDomain: 'breeding' }),
+                    percentContributor(`${id}.meal`, 'Eggplant Meal', mealBreedBonus, { sourceDomain: 'cooking' }),
+                    percentContributor(`${id}.achieve218`, achievements[218].data.name, achievement218, { sourceDomain: 'achievements', cap: 20 }),
+                    percentContributor(`${id}.starSign57a`, 'Breedabilli Star Sign', starSignValue, { sourceDomain: 'starSigns' }),
+                ],
+            },
+            {
+                id: `${id}.cropScientist`,
+                label: 'Crop Scientist',
+                kind: 'addPercent',
+                percentMode: 'factor',
+                contributors: [
+                    percentContributor(`${id}.cropSc5`, 'Crop Scientist Bonus', cropScientistBonus, { sourceDomain: 'farming' }),
+                ],
+            },
+            {
+                id: `${id}.lamp`,
+                label: 'Hole Lamp',
+                kind: 'addPercent',
+                percentMode: 'factor',
+                contributors: [
+                    percentContributor(`${id}.holeLamp01`, 'Hole Lamp Wish', holeLamp01Bonus, { sourceDomain: 'hole' }),
+                ],
+            },
+            {
+                id: `${id}.arcade`,
+                label: 'Arcade',
+                kind: 'addPercent',
+                percentMode: 'factor',
+                contributors: [
+                    percentContributor(`${id}.arcade49`, 'Breedability Rate', arcade49Bonus, { sourceDomain: 'arcade' }),
+                ],
+            },
+        ],
+    });
+    breeding.breedabilitySpeedBreakdown = buildBreedabilitySpeedBreakdown('breeding.breedabilitySpeed', 'Breedability Speed', starsign57a);
+    breeding.breedabilitySpeedWithSilkrodeBreakdown = buildBreedabilitySpeedBreakdown('breeding.breedabilitySpeedWithSilkrode', 'Breedability Speed (Silkrode)', starsign57a * 2);
+    breeding.breedabilitySpeedWithoutStarSignBreakdown = buildBreedabilitySpeedBreakdown('breeding.breedabilitySpeedWithoutStarSign', 'Breedability Speed (No Star Sign)', 0);
+    breeding.breedingSpeedMulti = breeding.breedabilitySpeedBreakdown.value;
+    breeding.breedingSpeedMultiWithSilkrode = breeding.breedabilitySpeedWithSilkrodeBreakdown.value;
+    breeding.breedingSpeedMultiWithoutStarSign = breeding.breedabilitySpeedWithoutStarSignBreakdown.value;
+
+    // Refresh Egg Incubation Time now that Weekly Ballot (votes) is settled.
+    const skillMastery = rift.bonuses.find(bonus => bonus.name == "Skill Mastery") as SkillMastery;
+    const eggLabBonus = mainframe.jewels[11].getBonus();
+    const eggMealBonus = cooking.getMealBonusForKey("TimeEgg");
+    const eggBubbleBonus = alchemy.getBubbleBonusForKey("EggInc");
+    const eggAchieveBonus = achievements[220].completed ? 10 : 0;
+    const eggSkillMasteryBonus = skillMastery.getSkillBonus(SkillsIndex.Breeding, 1);
+    const eggVoteBonus = votes.getCurrentBonus(16);
+    breeding.setTimeForEgg(eggLabBonus, eggMealBonus, eggBubbleBonus, eggAchieveBonus, eggSkillMasteryBonus, eggVoteBonus, achievements[220].data.name);
 
     // Nice info to have for the UI
     breeding.starSignUnlocked = starSigns.isStarSignUnlocked("Breedabilli");

@@ -20,6 +20,13 @@ import type { SushiStation } from './sushi';
 
 import type { Account } from '../account';
 import type { Storage } from '../storage';
+import {
+    baseContributor,
+    createStatBreakdown,
+    percentContributor,
+    type BreakdownContributor,
+    type StatBreakdown,
+} from '../base/statBreakdown';
 
 export type GallerySourceContribution = {
     source: string;
@@ -120,7 +127,7 @@ export class Gallery extends Domain {
     private trophyItemBonuses = new Map<string, MutableGalleryItemBonus[]>();
     private nametagItemBonuses = new Map<string, MutableGalleryItemBonus[]>();
     private galleryCoralLevel = 0;
-    private sharedScaling = 0;
+    private sharedScalingContributors: BreakdownContributor[] = [];
     isUnlocked(player: Player): boolean {
         // Access to the Gallery follows this character's portal, not account deposits.
         const killsLeft = this.unlockKillsLeft[player.playerID];
@@ -162,7 +169,7 @@ export class Gallery extends Domain {
         this.trophyItemBonuses.clear();
         this.nametagItemBonuses.clear();
         this.galleryCoralLevel = 0;
-        this.sharedScaling = 0;
+        this.sharedScalingContributors = [];
         for (const item of allItems) {
             if (!item.internalName.startsWith('Trophy') && !item.internalName.startsWith('EquipmentNametag')) continue;
             const trophy = /^Trophy(\d+)$/.exec(item.internalName);
@@ -237,8 +244,45 @@ export class Gallery extends Domain {
         return (this.trophyBonuses.get(bonus) ?? 0) * this.getBonusMultiplier(player);
     }
 
+    getBonusMultiplierBreakdown(player: Player): StatBreakdown {
+        return this.buildBonusMultiplierBreakdown(10 * player.getChipBonus('troph'));
+    }
+
+    getBonusMultiplierBreakdownForChip(silkrodeMotherboard: boolean): StatBreakdown {
+        return this.buildBonusMultiplierBreakdown(10 * Number(silkrodeMotherboard));
+    }
+
+    private buildBonusMultiplierBreakdown(chipPercent: number): StatBreakdown {
+        return createStatBreakdown({
+            id: 'gallery.bonusMultiplier',
+            name: 'Gallery Bonus Multiplier',
+            format: 'multiplier',
+            suffix: 'x',
+            pools: [
+                {
+                    id: 'gallery.base',
+                    label: 'Base',
+                    kind: 'base',
+                    contributors: [baseContributor('gallery.base1', 'Base', 1, { maxed: true })],
+                },
+                {
+                    id: 'gallery.additive',
+                    label: 'Additive Bonuses',
+                    kind: 'addPercent',
+                    percentMode: 'direct',
+                    reductionOrder: 'right',
+                    contributors: [
+                        percentContributor('gallery.coralReef', 'Coral Reef — Gallery Podium Upgrade', 3 * this.galleryCoralLevel, { sourceDomain: 'coralReef' }),
+                        percentContributor('gallery.labChip', 'Lab Chip — Silkrode Motherboard', chipPercent, { sourceDomain: 'lab' }),
+                        ...this.sharedScalingContributors,
+                    ],
+                },
+            ],
+        });
+    }
+
     getBonusMultiplier(player: Player): number {
-        return 1 + (3 * this.galleryCoralLevel + (10 * player.getChipBonus('troph') + this.sharedScaling)) / 100;
+        return this.getBonusMultiplierBreakdown(player).value;
     }
 
     getCombinedBonus(bonus: string, player: Player): number {
@@ -283,7 +327,7 @@ export class Gallery extends Domain {
     }
 
     getBonusMultiplierForChip(silkrodeMotherboard: boolean): number {
-        return 1 + (3 * this.galleryCoralLevel + (10 * Number(silkrodeMotherboard) + this.sharedScaling)) / 100;
+        return this.getBonusMultiplierBreakdownForChip(silkrodeMotherboard).value;
     }
 
     getTrophyProperty(property: ItemProperty, player: Player): number {
@@ -405,8 +449,15 @@ export class Gallery extends Domain {
             3: grade3Sources.filter(source => source.source !== 'grade4Threshold'),
             4: grade4Sources,
         };
-        const sharedScaling = 3 * Number(clamworks.isBonusUnlocked(7))
-            + (killroy + (Math.min(20, alchemy) + (Math.min(cardLevel, 10) + (getCompanionActiveBonus(companions, 49) + sushi))));
+        const companion49 = companions.find(c => c.id === 49)!;
+        const sharedScalingContributors: BreakdownContributor[] = [
+            percentContributor('gallery.clamworks7', 'Clamworks — Gallery Bonus', 3 * Number(clamworks.isBonusUnlocked(7)), { sourceDomain: 'clamworks' }),
+            percentContributor('gallery.killroy', 'Killroy — Podium Bonus', killroy, { sourceDomain: 'killroy' }),
+            percentContributor('gallery.alchemyY13', 'Alchemy Bubble — Gallery Bonus', Math.min(20, alchemy), { sourceDomain: 'alchemy', cap: 20 }),
+            percentContributor('gallery.cardW7a11', `Card — ${card!.displayName}`, Math.min(cardLevel, 10), { sourceDomain: 'cards', cap: 10 }),
+            percentContributor('gallery.companion49', `Companion — ${companion49.name}`, getCompanionActiveBonus(companions, 49), { sourceDomain: 'companions' }),
+            percentContributor('gallery.sushi54', 'Sushi Station — Gallery Bonus', sushi, { sourceDomain: 'sushi' }),
+        ];
         const coralPotential = nextCoralContribution();
         const gemCapacityPotential = nextGemContribution(1);
         const sailingCapacity = Math.min(2, Math.round(Number(artifact)));
@@ -465,7 +516,7 @@ export class Gallery extends Domain {
             if (nametag.count >= 1) this.addItemEffects(this.nametagBonuses, this.nametagItemBonuses, nametag, nametag.stackMultiplier);
         }
         this.galleryCoralLevel = coralLevel;
-        this.sharedScaling = sharedScaling;
+        this.sharedScalingContributors = sharedScalingContributors;
     }
 
     private addItemEffects(

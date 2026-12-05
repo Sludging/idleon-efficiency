@@ -15,10 +15,11 @@ import IconImage from "../../base/IconImage";
 import ShadowBox from "../../base/ShadowBox";
 import ContentTabs from "../../base/ContentTabs";
 import TipDisplay, { TipDirection } from "../../base/TipDisplay";
+import BreakdownDisplay from "../../base/BreakdownDisplay";
 import { CircleInformation } from 'grommet-icons';
 import { useAppDataStore } from '../../../lib/providers/appDataStoreProvider';
 import { useShallow } from 'zustand/react/shallow';
-import TextAndLabel from '../../base/TextAndLabel';
+import { ComponentAndLabel } from '../../base/TextAndLabel';
 
 export const PetsDisplay = () => {
     const [activeTab, setActiveTab] = useState<string>("All");
@@ -309,7 +310,19 @@ const ShinyDisplay = ({silkRodeChip, starSignEquipped} : {silkRodeChip: boolean,
                     onClose={() => setCurrentFilterOptions(allFilterOptions)}
                 />
             </Box>
-            <TextAndLabel label='Shiny speed multiplier :' text={`${round(breeding.getShinySpeed(starSignEquipped, silkRodeChip))}x`}/>
+            <ComponentAndLabel
+                label='Shiny speed multiplier'
+                component={
+                    <BreakdownDisplay
+                        breakdown={breeding.getShinySpeedBreakdown(starSignEquipped, silkRodeChip)}
+                        trigger={
+                            <Text size="medium" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px' }}>
+                                {`${round(breeding.getShinySpeed(starSignEquipped, silkRodeChip))}x`}
+                            </Text>
+                        }
+                    />
+                }
+            />
             <Grid columns={size == "small" ? ["1"] : ["1/3", "1/3", "1/3"]} fill>
                 {
                     petsToShow?.filter(pet => pet.data.petId != "_").map((pet, pIndex) => {
@@ -453,7 +466,19 @@ const BreedabilityDisplay = ({silkRodeChip, starSignEquipped} : {silkRodeChip: b
                     onChange={({ value: nextValue }) => { setSort(nextValue); }}
                 />
             </Box>
-            <TextAndLabel label='Breedability speed multiplier :' text={`${breeding.getBreedingSpeed(starSignEquipped, silkRodeChip).toFixed(2)}x`}/>
+            <ComponentAndLabel
+                label='Breedability speed multiplier'
+                component={
+                    <BreakdownDisplay
+                        breakdown={breeding.getBreedingSpeedBreakdown(starSignEquipped, silkRodeChip)}
+                        trigger={
+                            <Text size="medium" style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px' }}>
+                                {`${breeding.getBreedingSpeed(starSignEquipped, silkRodeChip).toFixed(2)}x`}
+                            </Text>
+                        }
+                    />
+                }
+            />
             <Grid columns={size == "small" ? ["1"] : ["1/3", "1/3", "1/3"]} fill>
                 {
                     petsToShow?.filter(pet => pet.data.petId != "_").map((pet, pIndex) => {

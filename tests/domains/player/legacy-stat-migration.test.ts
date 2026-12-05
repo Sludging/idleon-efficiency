@@ -26,11 +26,11 @@ describe('Legacy Stat to StatBreakdown migration invariants', () => {
 
         // Display groupings reflect logical mathematical roles without arbitrary single-item sections
         expect(groupBreakdownForDisplay(player.crystalChance).map(g => g.label))
-            .toEqual(['Base', 'Multipliers', 'Additive bonuses']);
+            .toEqual(['Base', 'Multipliers', 'Additive Bonuses']);
         expect(groupBreakdownForDisplay(player.buildSpeed).map(g => g.label))
-            .toEqual(['Base', 'Multipliers', 'Additive bonuses']);
+            .toEqual(['Base', 'Multipliers', 'Additive Bonuses']);
         expect(groupBreakdownForDisplay(player.stats.dropRateBreakdown).map(g => g.label))
-            .toEqual(['Base', 'Additive bonuses', 'Flat bonuses', 'Multipliers']);
+            .toEqual(['Base', 'Additive Bonuses', 'Flat Bonuses', 'Multipliers']);
 
         // Drop Rate labels use resolved game names (no raw IDs) and expose potential values for unlockables
         const dropContributors = groupBreakdownForDisplay(player.stats.dropRateBreakdown)

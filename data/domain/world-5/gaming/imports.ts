@@ -15,6 +15,13 @@ import type { ResearchGrid } from "../../world-7/research";
 import type { SushiStation } from "../../world-7/sushi";
 import type { JellyOperator } from "../../world-7/jellyOperator";
 import { letterToNumber } from "../../../utility";
+import {
+    baseContributor,
+    createStatBreakdown,
+    multiplierContributor,
+    percentContributor,
+    type StatBreakdown,
+} from "../../base/statBreakdown";
 
 export abstract class ShopUpgrade {
     label?: string;
@@ -467,6 +474,13 @@ export class KingRatImport extends Import {
     remainingCrowns = 100;
     tokens = 0;
     tokensPerHour = 0;
+    tokensPerHourBreakdown: StatBreakdown = createStatBreakdown({
+        id: "gaming.kingRat.tokensPerHour",
+        name: "King Tokens Rate",
+        format: "ratePerHour",
+        suffix: " / hr",
+        pools: [],
+    });
     bitsMultiplier = 1;
     // Probability of entering the crown draw; the selected crown may already be owned.
     crownChances: { stage: number; probability: number }[] = [];
@@ -498,10 +512,61 @@ export class KingRatImport extends Import {
         this.bitsMultiplier = Math.max(1, Math.pow(1.13, this.crownCount) + (100 * Math.min(10, this.crownCount) + 50 * Math.max(0, this.crownCount - 10)) / 100);
 
         const researchBonus = research.getBonusForId(108, 0);
-        this.tokensPerHour = researchBonus >= 1
-            ? (1 + 0.5 * Number(gaming.isSuperbitPurchased(50))) * (1 + (gaming.getPaletteBonus(34) + researchBonus) / 100)
-            * (1 + this.crownCount / 100) * (1 + this.shop[0].bonusPercent! / 100)
-            : 0;
+        const MULTI = { id: "multipliers", label: "Multipliers" } as const;
+        this.tokensPerHourBreakdown = createStatBreakdown({
+            id: "gaming.kingRat.tokensPerHour",
+            name: "King Tokens Rate",
+            format: "ratePerHour",
+            suffix: " / hr",
+            pools: researchBonus >= 1
+                ? [
+                    {
+                        id: "kingTokens.base",
+                        label: "Base",
+                        kind: "base",
+                        contributors: [baseContributor("kingTokens.base1", "Base Token Rate", 1, { maxed: true })],
+                    },
+                    {
+                        id: "kingTokens.superbit50",
+                        label: "Superbit",
+                        displayGroup: MULTI,
+                        kind: "multiply",
+                        contributors: [
+                            multiplierContributor("kingTokens.superbit50", "Gaming Superbit — King Tokens", 1 + 0.5 * Number(gaming.isSuperbitPurchased(50)), { sourceDomain: "gaming" }),
+                        ],
+                    },
+                    {
+                        id: "kingTokens.paletteResearch",
+                        label: "Palette & Research",
+                        displayGroup: MULTI,
+                        kind: "addPercent",
+                        percentMode: "factor",
+                        contributors: [
+                            percentContributor("kingTokens.palette34", "Gaming Palette — King Tokens", gaming.getPaletteBonus(34), { sourceDomain: "gaming" }),
+                            percentContributor("kingTokens.research108", "Research Grid — King Tokens", researchBonus, { sourceDomain: "research" }),
+                        ],
+                    },
+                    {
+                        id: "kingTokens.crownsAndShop",
+                        label: "Crowns & King Rat Shop",
+                        displayGroup: MULTI,
+                        kind: "multiply",
+                        contributors: [
+                            multiplierContributor("kingTokens.crowns", "King Rat — Reclaimed Crowns", 1 + this.crownCount / 100, { sourceDomain: "gaming", note: `${this.crownCount} crowns` }),
+                            multiplierContributor("kingTokens.shop0", "King Rat Shop — Token Rate", 1 + this.shop[0].bonusPercent! / 100, { sourceDomain: "gaming" }),
+                        ],
+                    },
+                ]
+                : [
+                    {
+                        id: "kingTokens.locked",
+                        label: "Locked",
+                        kind: "base",
+                        contributors: [baseContributor("kingTokens.locked", "Requires Research Grid King Tokens Unlock", 0, { sourceDomain: "research", gate: "Unlock in Research Grid" })],
+                    },
+                ],
+        });
+        this.tokensPerHour = this.tokensPerHourBreakdown.value;
 
         const arcadeBonus = arcade.bonuses.find(bonus => bonus.index === 65)!.getBonus();
         const crownBonus = this.shop[2].bonusPercent! + (this.bonus + arcadeBonus);
