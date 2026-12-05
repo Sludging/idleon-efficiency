@@ -1,6 +1,8 @@
+import * as Sentry from "@sentry/nextjs";
 import { createStore } from 'zustand/vanilla'
-import { IdleonData, updateIdleonData } from '../../data/domain/idleonData'
+import { AccountSnapshot, BuildSnapshotInputs, IdleonData, buildEmptySnapshot, buildSnapshot } from '../../data/domain/idleonData'
 import { Cloudsave } from '../../data/domain/cloudsave'
+import { getSharedStaticRepositories } from '../../data/domain/repositories'
 import { getSubDomain, isSubDomain } from '../../data/utility'
 import { getActiveFirebaseApp, updateAccountLabel } from '../../data/firebase/accounts'
 import { FirestoreData } from '../../data/firebase/data'
@@ -22,20 +24,38 @@ export enum DataStatus {
     NoData,
     StaticData,
     MissingData,
+    Error,
 }
+
+type StoredBuildInputs = {
+    cloudsave: Cloudsave;
+    charNames: string[];
+    serverVars: Record<string, any>;
+    companions: CompanionState[];
+    isStatic: boolean;
+    targetStatus: DataStatus.LiveData | DataStatus.StaticData;
+    profile?: string;
+}
+
+export type SnapshotBuilder = (
+    data: Cloudsave,
+    inputs: BuildSnapshotInputs,
+    repositories?: ReturnType<typeof getSharedStaticRepositories>,
+) => AccountSnapshot;
 
 export type AppDataState = {
     initialized: boolean
 
-    data: IdleonData,
+    data: AccountSnapshot,
     status: AppStatus,
     dataStatus: DataStatus,
     profile: string
+    errorMessage: string | undefined
 
-    // Trying this as means to force re-render
+    // Preserved for legacy selectors that subscribe to snapshot refreshes.
     lastUpdated: Date
 
-    // This shouldn't be used by anything but I need it in the state .. I think
+    // Retained on state so the active Firestore subscription stays referenced.
     firestore: FirestoreData | undefined
 }
 
@@ -43,62 +63,30 @@ export type AppDataActions = {
     handleLiveData: (userUid: string, cloudsave: Cloudsave, charNames: string[], serverVars: Record<string, any>, companions: CompanionState[]) => void,
     initialize: (userUid: string) => void,
     setDataStatus: (dataStatus: DataStatus) => void,
+    rebuildSnapshot: () => void,
 }
 
 export type AppDataStore = AppDataState & AppDataActions
 
-export const initAppDataStore = (initData: Map<string, any>): AppDataState => {
-    const idleonData = new IdleonData(initData, new Date());
-    idleonData.initialized = true;
+export const initAppDataStore = (
+    initialSnapshot: AccountSnapshot = buildEmptySnapshot(getSharedStaticRepositories()),
+): AppDataState => {
+    initialSnapshot.initialized = true;
 
     return {
         initialized: false,
 
-        data: idleonData,
+        data: initialSnapshot,
         status: AppStatus.Init,
         dataStatus: DataStatus.Init,
         profile: "",
+        errorMessage: undefined,
 
         lastUpdated: new Date(),
 
         firestore: undefined
     }
 }
-
-// Maybe this needs to be controlled somewhere else? for now it's here.
-const handleStaticData = async (profile: string, currentData: IdleonData, data: { data: Map<string, any>, charNames: string[] }) => {
-    const cloudsave = Cloudsave.fromJSON(data.data)
-    // Fetch companion and servervar data from cloudsave if available.
-    let companions: CompanionState[] = [];
-    let serverVars: Record<string, any> = {}
-    if (cloudsave.fields.has("companions")) {
-        companions = normalizeCompanionStates(cloudsave.get("companions"));
-    }
-    if (cloudsave.fields.has("servervars")) {
-        serverVars = cloudsave.get("servervars") as Record<string, any>;
-    }
-    const idleonData = await updateIdleonData(currentData.getData(), cloudsave, data.charNames, companions, serverVars, true);
-    sendEvent({
-        action: "handle_static",
-        category: "engagement",
-        label: profile,
-        value: 1,
-    });
-
-    return idleonData;
-};
-
-const handleLiveData = async (userUid: string, currentData: IdleonData, cloudsave: Cloudsave, charNames: string[], serverVars: Record<string, any>, companions: CompanionState[]) => {
-    const idleonData = await updateIdleonData(currentData.getData(), cloudsave, charNames, companions, serverVars, true);
-    sendEvent({
-        action: "handle_snapshot",
-        category: "engagement",
-        label: userUid,
-        value: 1,
-    });
-
-    return idleonData;
-};
 
 export const defaultInitState: AppDataState = {
     initialized: false,
@@ -107,6 +95,7 @@ export const defaultInitState: AppDataState = {
     status: AppStatus.Init,
     dataStatus: DataStatus.Init,
     profile: "",
+    errorMessage: undefined,
 
     lastUpdated: new Date(),
 
@@ -115,62 +104,172 @@ export const defaultInitState: AppDataState = {
 
 export const createAppDataStore = (
     initState: AppDataState = defaultInitState,
+    buildSnapshotFn: SnapshotBuilder = buildSnapshot,
 ) => {
-    return createStore<AppDataStore>()((set, get) => ({
-        ...initState,
-        initialize: async (userUid?: string) => {
-            set((_) => ({ initialized: true }));
+    let lastBuildInputs: StoredBuildInputs | undefined = undefined;
 
-            const subDomain = isSubDomain();
-            const app = getActiveFirebaseApp();
-            // Regular usage, and firestore hasn't been initialised yet.
-            if (!subDomain && userUid) {
-                const fireStore = new FirestoreData(userUid, app, get().handleLiveData)
-                fireStore.fetchData().then(() => {
-                    set((_) => ({ firestore: fireStore }));
-                })
-                .catch(() => {
-                    set((_) => ({
-                        dataStatus: DataStatus.MissingData,
-                    }))
-                })
+    return createStore<AppDataStore>()((set, get) => {
+        const commitSnapshotBuild = (
+            inputs: StoredBuildInputs,
+            onSuccess?: () => void,
+        ): AccountSnapshot | undefined => {
+            const previousStatus = get().dataStatus;
+            const hasLoadedSnapshot =
+                previousStatus === DataStatus.LiveData || previousStatus === DataStatus.StaticData;
+
+            set(() => ({ dataStatus: DataStatus.Loading }));
+            let snapshot: AccountSnapshot;
+            try {
+                snapshot = buildSnapshotFn(
+                    inputs.cloudsave,
+                    {
+                        charNames: inputs.charNames,
+                        companions: inputs.companions,
+                        serverVars: inputs.serverVars,
+                        isStatic: inputs.isStatic,
+                        failOnStepError: process.env.NODE_ENV !== "production",
+                        onStepError: (stepKey, error) => {
+                            Sentry.captureException(error, {
+                                tags: { pipelineStep: stepKey },
+                            });
+                        },
+                    },
+                    getSharedStaticRepositories(),
+                );
             }
-            // Domain has been provided, it's valid and the profile data hasn't been parsed yet.
-            // TODO: Handling of domain change, maybe?
-            else if (subDomain) {
-                const currentDomain = getSubDomain();
-                const value = await fetcher(currentDomain)
-                const { data, charNames, domain } = value;
-                // If there's no data, it's an invalid profile
-                if (!data || data.size == 0) {
-                    set((_) => ({ status: AppStatus.InvalidProfile, dataStatus: DataStatus.MissingData }));
+            catch (error) {
+                Sentry.captureException(error, {
+                    tags: { pipelinePhase: "buildSnapshot" },
+                });
+                console.error("Failed to build account snapshot", error);
+                const message = error instanceof Error
+                    ? error.message
+                    : "Failed to build account data.";
+                if (hasLoadedSnapshot) {
+                    set(() => ({
+                        dataStatus: previousStatus,
+                        errorMessage: `Update failed: ${message}`,
+                    }));
                 }
-                else { // Else, we have data we need to parse.
-                    set((_) => ({ dataStatus: DataStatus.Loading }));
-                    const newData = await handleStaticData(domain, get().data, { data: data, charNames: charNames as string[] });
-                    set((_) => ({ dataStatus: DataStatus.StaticData, data: newData, profile: domain, status: AppStatus.Ready }));
+                else {
+                    set(() => ({
+                        dataStatus: DataStatus.Error,
+                        errorMessage: message,
+                    }));
                 }
+                return undefined;
             }
-            // No domain and no logged in user, we have no data.
-            if (!subDomain && !userUid) {
-                set((_) => ({ dataStatus: DataStatus.NoData }));
-            }
-            // No domain, there's a valid user but we have no actual data. Probably wrong account?
-            // Do this somewhere else?
-            // if (!subDomain && userUid && dataStatus == DataStatus.NoData) {
-            //     setDataStatus(DataStatus.MissingData);
-            // };
-        },
-        handleLiveData: async (userUid: string, cloudsave: Cloudsave, charNames: string[], serverVars: Record<string, any>, companions: CompanionState[]) => {
-            set((_) => ({ dataStatus: DataStatus.Loading }));
-            if (charNames.length > 0 && charNames[0]) {
-                updateAccountLabel(userUid, charNames[0]);
-            }
-            const newData = await handleLiveData(userUid, get().data, cloudsave, charNames, serverVars, companions);
-            set((_) => ({ dataStatus: DataStatus.LiveData, data: newData, status: AppStatus.Ready, lastUpdated: new Date() }));
-        },
-        setDataStatus: (dataStatus: DataStatus) => {
-            set((_) => ({ dataStatus: dataStatus }));
-        },
-    }))
+
+            lastBuildInputs = inputs;
+            set((state) => ({
+                dataStatus: inputs.targetStatus,
+                data: snapshot,
+                profile: inputs.profile ?? state.profile,
+                status: AppStatus.Ready,
+                lastUpdated: new Date(),
+                errorMessage: undefined,
+            }));
+            onSuccess?.();
+            return snapshot;
+        };
+
+        return {
+            ...initState,
+            initialize: async (userUid?: string) => {
+                set((_) => ({ initialized: true }));
+
+                const subDomain = isSubDomain();
+                const app = getActiveFirebaseApp();
+                // Regular usage, and firestore hasn't been initialised yet.
+                if (!subDomain && userUid) {
+                    const fireStore = new FirestoreData(userUid, app, get().handleLiveData)
+                    fireStore.fetchData().then(() => {
+                        set((_) => ({ firestore: fireStore }));
+                    })
+                    .catch(() => {
+                        set((_) => ({
+                            dataStatus: DataStatus.MissingData,
+                        }))
+                    })
+                }
+                // Domain has been provided, it's valid and the profile data hasn't been parsed yet.
+                // TODO: Handling of domain change, maybe?
+                else if (subDomain) {
+                    const currentDomain = getSubDomain();
+                    const value = await fetcher(currentDomain)
+                    const { data, charNames, domain } = value;
+                    // If there's no data, it's an invalid profile
+                    if (!data || data.size == 0) {
+                        set((_) => ({ status: AppStatus.InvalidProfile, dataStatus: DataStatus.MissingData }));
+                    }
+                    else { // Else, we have data we need to parse.
+                        const cloudsave = Cloudsave.fromJSON(data);
+                        let companions: CompanionState[] = [];
+                        let serverVars: Record<string, any> = {};
+                        if (cloudsave.fields.has("companions")) {
+                            companions = normalizeCompanionStates(cloudsave.get("companions"));
+                        }
+                        if (cloudsave.fields.has("servervars")) {
+                            serverVars = cloudsave.get("servervars") as Record<string, any>;
+                        }
+                        commitSnapshotBuild(
+                            {
+                                cloudsave,
+                                charNames: charNames as string[],
+                                serverVars,
+                                companions,
+                                isStatic: true,
+                                targetStatus: DataStatus.StaticData,
+                                profile: domain,
+                            },
+                            () => {
+                                sendEvent({
+                                    action: "handle_static",
+                                    category: "engagement",
+                                    label: domain,
+                                    value: 1,
+                                });
+                            },
+                        );
+                    }
+                }
+                // No domain and no logged in user, we have no data.
+                if (!subDomain && !userUid) {
+                    set((_) => ({ dataStatus: DataStatus.NoData }));
+                }
+            },
+            handleLiveData: (userUid: string, cloudsave: Cloudsave, charNames: string[], serverVars: Record<string, any>, companions: CompanionState[]) => {
+                if (charNames.length > 0 && charNames[0]) {
+                    updateAccountLabel(userUid, charNames[0]);
+                }
+                commitSnapshotBuild(
+                    {
+                        cloudsave,
+                        charNames,
+                        serverVars,
+                        companions,
+                        isStatic: true,
+                        targetStatus: DataStatus.LiveData,
+                    },
+                    () => {
+                        sendEvent({
+                            action: "handle_snapshot",
+                            category: "engagement",
+                            label: userUid,
+                            value: 1,
+                        });
+                    },
+                );
+            },
+            rebuildSnapshot: () => {
+                if (!lastBuildInputs) {
+                    return;
+                }
+                commitSnapshotBuild(lastBuildInputs);
+            },
+            setDataStatus: (dataStatus: DataStatus) => {
+                set((_) => ({ dataStatus: dataStatus }));
+            },
+        };
+    })
 }

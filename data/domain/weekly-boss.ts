@@ -160,16 +160,23 @@ export class WeeklyBoss {
     private capacityInputs: WeeklyCapacityInputs[] = [];
     private capacityGemPurchases: number = 0;
 
-    private repositories!: StaticRepositories;
     private bossCatalog!: DeepReadonly<RepositoryRecords<"WeeklyBoss">>;
     private taskCatalog!: DeepReadonly<RepositoryRecords<"WeeklyTask">>;
     private shopCatalog!: DeepReadonly<RepositoryRecords<"WeeklyShop">>;
+    private itemsById: Map<string, DeepReadonly<RepositoryRecords<"Item">[number]>> = new Map();
+    private killRequirements: readonly { taskId: number; mapId: number; portalRequirement: number }[] = [];
 
     init(repositories: StaticRepositories): void {
-        this.repositories = repositories;
         this.bossCatalog = repositories.get("WeeklyBoss");
         this.taskCatalog = repositories.get("WeeklyTask");
         this.shopCatalog = repositories.get("WeeklyShop");
+        this.itemsById = new Map(repositories.get("Item").map(candidate => [candidate.id, candidate]));
+        const maps = repositories.get("MapData");
+        this.killRequirements = Array.from(killTasks, ([taskId, mapId]) => ({
+            taskId,
+            mapId,
+            portalRequirement: maps.find(candidate => candidate.data.map.id === mapId)!.data.portalRequirements[0],
+        }));
     }
 
     get bosses() { return this.bossCatalog; }
@@ -397,7 +404,6 @@ export class WeeklyBoss {
         this.shopCharacters = characters;
         this.shopRewards.clear();
         this.shopHatDeposits.clear();
-        const items = this.repositories.get("Item");
         const seedSample = Math.floor(1000 * new LavaRand(Math.round(this.currentWeekNumber)).rand());
         for (const entry of this.shopEntries) {
             if (entry.data.section !== WeeklyShopSectionEnum.Items) {
@@ -409,7 +415,7 @@ export class WeeklyBoss {
                 for (const character of characters) {
                     const reward = character.getReward(itemFamily, seedSample);
                     if (reward) {
-                        const item = items.find(candidate => candidate.id === reward.itemId)!;
+                        const item = this.itemsById.get(reward.itemId)!;
                         rewards.push({
                             playerIndex: character.playerIndex,
                             playerName: character.playerName,
@@ -422,7 +428,7 @@ export class WeeklyBoss {
                 }
                 this.shopRewards.set(entry.index, rewards);
             } else {
-                const item = items.find(candidate => candidate.id === itemFamily);
+                const item = this.itemsById.get(itemFamily);
                 if (item?.data.item.typeGen === TypeGenEnum.aHelmetMTX) {
                     this.shopHatDeposits.set(entry.index,
                         hats.some(hat => hat.internalName === itemFamily && hat.stored));
@@ -442,12 +448,7 @@ export class WeeklyBoss {
         const stamps = (data.get("stamps") as Stamp[][]).flat();
         const gems = data.get("gems") as GemStore;
         const companions = data.get("companions") as Companion[];
-        const maps = this.repositories.get("MapData");
-        const killRequirements = Array.from(killTasks, ([taskId, mapId]) => ({
-            taskId,
-            mapId,
-            portalRequirement: maps.find(candidate => candidate.data.map.id === mapId)!.data.portalRequirements[0],
-        }));
+        const killRequirements = this.killRequirements;
 
         this.playerIndices = players.map(player => player.playerID);
         this.taskQuantities = [];

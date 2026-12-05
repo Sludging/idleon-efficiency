@@ -1,15 +1,50 @@
 import { DocumentData, QueryDocumentSnapshot, SnapshotOptions, WithFieldValue } from "firebase/firestore";
 
+const jsonStartPattern = /[{[]/;
+const MISSING_OR_INVALID = Symbol("missingOrInvalid");
+
 export class Cloudsave {
     fields: Map<string, any> = new Map();
+    private cachedJson: Record<string, any> | undefined;
+    private decodedFields: Map<string, unknown> = new Map();
+
     constructor() {}
-  
+
     addField = (key: string, data: object | undefined) => {
         this.fields.set(key, data);
+        this.cachedJson = undefined;
+        this.decodedFields.delete(key);
     }
 
     get = (key: string) => {
         return this.fields.get(key);
+    }
+
+    /** Decode each JSON field at most once per save, preserving caller-specific fallbacks. */
+    getJson = <T,>(key: string, emptyValue: T): T => {
+        if (this.decodedFields.has(key)) {
+            const cached = this.decodedFields.get(key);
+            return cached === MISSING_OR_INVALID ? emptyValue : cached as T;
+        }
+
+        const raw = this.fields.get(key);
+        try {
+            if (typeof raw === "string" && jsonStartPattern.test(raw)) {
+                const parsed = JSON.parse(raw);
+                this.decodedFields.set(key, parsed);
+                return parsed as T;
+            }
+            if (raw) {
+                this.decodedFields.set(key, raw);
+                return raw as T;
+            }
+        }
+        catch (e) {
+            console.debug(key, raw, e);
+        }
+
+        this.decodedFields.set(key, MISSING_OR_INVALID);
+        return emptyValue;
     }
 
     fakePlayerNames = () => {
@@ -24,7 +59,10 @@ export class Cloudsave {
     }
 
     toJSON = () => {
-      return Object.fromEntries(this.fields);
+      if (!this.cachedJson) {
+          this.cachedJson = Object.fromEntries(this.fields);
+      }
+      return this.cachedJson;
     }
 
     static fromJSON = (jsonData: Map<string, any>): Cloudsave => {

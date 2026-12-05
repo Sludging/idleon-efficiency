@@ -115,7 +115,7 @@ export class FirestoreData {
             await this.getCharNames();
         }
         this.unsubscribe = onSnapshot(doc(this.db, "_data", this.uid).withConverter(cloudsaveConverter),
-            { includeMetadataChanges: true }, (doc) => {
+            (doc) => {
                 if (doc.exists()) {
                     const cloudsave = doc.data();
                     this.onUpdateFunction(this.userUid, cloudsave, this.charNames, this.serverVars, this.companions);

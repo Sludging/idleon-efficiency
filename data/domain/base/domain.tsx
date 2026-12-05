@@ -3,24 +3,6 @@ import { Cloudsave } from "../cloudsave";
 import { Item } from "../items";
 import type { StaticRepositories } from "../repositories";
 
-const regex = /\{|\[/gm;
-
-const safeJsonParse = <T,>(doc: Cloudsave, key: string, emptyValue: T): T => {
-    const data = doc.get(key);
-    try {
-        if (typeof(data) === "string" && data.match(regex) != null) {
-            return JSON.parse(doc.get(key))
-        }
-        if (data) {
-            return data;
-        }
-    }
-    catch (e) {
-        console.debug(key, doc.get(key), e)
-    }
-    return emptyValue;
-}
-
 export interface RawData {
     key: string
     default: any
@@ -50,7 +32,7 @@ export abstract class Domain {
     // If this isn't a key that cares about the number of characters we have
     if (!raw.perPlayer) {
         // Simply parse it and add it to the map.
-        parseData.set(raw.key, safeJsonParse(data, raw.key, raw.default))
+        parseData.set(raw.key, data.getJson(raw.key, raw.default))
     } else {
         // Else, for each valid character that we have
         range(0, charCount).forEach((_, playerIndex) => {
@@ -58,7 +40,7 @@ export abstract class Domain {
             // (this is very sensitive to how keys are constructed with adding index in the end, need to do better)
             const playerKey = `${raw.key}${playerIndex}`;
             // Add the player specific key to the map.
-            parseData.set(playerKey, safeJsonParse(data, playerKey, raw.default))
+            parseData.set(playerKey, data.getJson(playerKey, raw.default))
         });
     }
   }

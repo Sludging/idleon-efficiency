@@ -1,7 +1,7 @@
 import { Box, Grid, ResponsiveContext, Text } from "grommet";
 import BreakdownDisplay from "../../base/BreakdownDisplay";
 import TipDisplay, { TipDirection } from "../../base/TipDisplay";
-import { Crop, Plot, PlotGrowthStage, Farming, CropQuantity } from "../../../data/domain/world-6/farming";
+import { Crop, Plot, PlotGrowthStage, Farming, CropQuantity, projectPlotGrowthFromSave } from "../../../data/domain/world-6/farming";
 import IconImage from "../../base/IconImage";
 import { nFormatter } from "../../../data/utility";
 import { useContext, useState } from "react";
@@ -79,19 +79,27 @@ const CropToCollectDisplay = ({ cropsToCollect}: { cropsToCollect: CropQuantity[
     )
 }
 
-const PlotDisplay = ({ farmingPlot, cropDepot, canOvergrow, canLevelLandRank, silkRodeChip, starSignEvoEquipped, starSignOGEquipped }: { farmingPlot: Plot, cropDepot: Crop[], canOvergrow: boolean, canLevelLandRank: boolean, silkRodeChip: boolean, starSignEvoEquipped: boolean, starSignOGEquipped: boolean }) => {
-    const [timerState, setTimerState] = useState<{ source: Plot, readyToCollect: boolean, completedOGcycles: number }>({
+export const PlotDisplay = ({ farmingPlot, cropDepot, canOvergrow, canLevelLandRank, silkRodeChip, starSignEvoEquipped, starSignOGEquipped }: { farmingPlot: Plot, cropDepot: Crop[], canOvergrow: boolean, canLevelLandRank: boolean, silkRodeChip: boolean, starSignEvoEquipped: boolean, starSignOGEquipped: boolean }) => {
+    // Capture mount timestamp lazily so render stays pure and derives all state from save-time projection.
+    const [clockState, setClockState] = useState<{
+        source: Plot,
+        nowMs: number,
+    }>(() => ({
         source: farmingPlot,
-        readyToCollect: farmingPlot.readyToCollect,
-        completedOGcycles: farmingPlot.overgrowthCycleCompletedSinceLastLoggin,
-    });
-    const readyToCollect = timerState.source === farmingPlot ? timerState.readyToCollect : farmingPlot.readyToCollect;
-    const completedOGcycles = timerState.source === farmingPlot ? timerState.completedOGcycles : farmingPlot.overgrowthCycleCompletedSinceLastLoggin;
+        nowMs: Date.now(),
+    }));
+
+    const effectiveNowMs = clockState.source === farmingPlot
+        ? clockState.nowMs
+        : Math.max(clockState.nowMs, farmingPlot.lastRefresh * 1000);
+    const projected = projectPlotGrowthFromSave(farmingPlot, effectiveNowMs);
+    const readyToCollect = projected.readyToCollect;
+    const completedOGcycles = projected.completedOgCycles;
 
     const plot = farmingPlot;
     const plotCanOvergrow = readyToCollect && canOvergrow;
 
-    const growthStage: PlotGrowthStage = plot.getGrowthStage();
+    const growthStage: PlotGrowthStage = plot.getGrowthStage(projected.growthTime, readyToCollect);
     const baseCrop = cropDepot.find(crop => crop.index == plot.cropIndex);
     // Second test is used to avoid getting a crop if current crop is last crop for its seed
     const nextCrop = cropDepot.find(crop => crop.index == plot.cropIndex+1 && crop.seed.index == (plot.seed?.index ?? -1));
@@ -103,9 +111,6 @@ const PlotDisplay = ({ farmingPlot, cropDepot, canOvergrow, canLevelLandRank, si
             </Box>
         )
     }
-
-    // Actualize growth based on time that passed since the parsing of data to avoid a big time gap in case user take a long time to open the farming page and there's no cloud save event
-    plot.updatePlotGrowthSinceLastRefresh();
 
     // To get it to %
     const evolutionBreakdown = plot.getEvolutionChanceBreakdown(starSignEvoEquipped, silkRodeChip);
@@ -237,15 +242,15 @@ const PlotDisplay = ({ farmingPlot, cropDepot, canOvergrow, canLevelLandRank, si
                     labelSize="11px"
                     component={
                         <TimeDownWithCallback 
-                            addSeconds={(cycleDuration - plot.growthTime) / plot.growthRate} 
+                            addSeconds={(cycleDuration - projected.growthTime) / plot.growthRate} 
                             size={TimeDisplaySize.XSmall}
                             callBack={
                                 () => {
-                                    setTimerState(current => ({
+                                    const remainingMs = ((cycleDuration - projected.growthTime) / plot.growthRate) * 1000;
+                                    setClockState({
                                         source: farmingPlot,
-                                        readyToCollect: true,
-                                        completedOGcycles: current.source === farmingPlot ? current.completedOGcycles : farmingPlot.overgrowthCycleCompletedSinceLastLoggin,
-                                    }));
+                                        nowMs: Math.max(Date.now(), effectiveNowMs + remainingMs + 1),
+                                    });
                                 }
                             }
                         />
@@ -266,16 +271,16 @@ const PlotDisplay = ({ farmingPlot, cropDepot, canOvergrow, canLevelLandRank, si
                     labelSize="11px"
                     component={
                         <TimeDownWithCallback 
-                            addSeconds={(cycleDuration - plot.overgrowthTime) / plot.growthRate} 
+                            addSeconds={(cycleDuration - projected.overgrowthTime) / plot.growthRate} 
                             resetToSeconds={cycleDuration / plot.growthRate} 
                             size={TimeDisplaySize.XSmall}
                             callBack={
                                 () => {
-                                    setTimerState(current => ({
+                                    const remainingMs = ((cycleDuration - projected.overgrowthTime) / plot.growthRate) * 1000;
+                                    setClockState({
                                         source: farmingPlot,
-                                        readyToCollect: current.source === farmingPlot ? current.readyToCollect : farmingPlot.readyToCollect,
-                                        completedOGcycles: plot.overgrowthCycleCompletedSinceLastLoggin+1,
-                                    }));
+                                        nowMs: Math.max(Date.now(), effectiveNowMs + remainingMs + 1),
+                                    });
                                 }
                             }
                         />

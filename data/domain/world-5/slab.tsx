@@ -98,8 +98,8 @@ export class Slab extends Domain {
 
         // Sort all items based on slab sort to match up the game better.
         this.obtainableItems.sort((item1, item2) => {
-            const item1Order = slabItems.find(item => item.item == item1.internalName)?.order ?? 0;
-            const item2Order = slabItems.find(item => item.item == item2.internalName)?.order ?? 0;
+            const item1Order = slabOrderByItem.get(item1.internalName) ?? 0;
+            const item2Order = slabOrderByItem.get(item2.internalName) ?? 0;
             return item1Order > item2Order ? 1 : -1;
         });
 
@@ -120,17 +120,21 @@ export class Slab extends Domain {
             item != "Bits" &&
             item.indexOf("Spice") == -1
         )
+        const lootedSet = new Set(lootedInfo);
 
+        const obtainableNames = new Set<string>();
         slab.obtainableItems.forEach(item => {
-            item.obtained = lootedInfo.includes(item.internalName);
+            obtainableNames.add(item.internalName);
+            item.obtained = lootedSet.has(item.internalName);
         })
 
         // All Items doesn't contain certain things that don't naturally drop (refinery books / anvil recipes etc). So add them in as fake items
         lootedInfo.forEach(looted => {
-            if (slab.obtainableItems.findIndex(item => item.internalName == looted) == -1 && slabItems.map(item => item.item).includes(looted)) {
+            if (!obtainableNames.has(looted) && slabOrderByItem.has(looted)) {
                 const fakeItem = Item.emptyItem(looted);
                 fakeItem.obtained = true;
                 slab.obtainableItems.push(fakeItem);
+                obtainableNames.add(looted);
             }
         })
 
@@ -151,6 +155,8 @@ export const slabItems = initSlabItemSortRepo().map(slabItem => {
         order: slabItem.data.order,
     }
 });
+
+const slabOrderByItem = new Map(slabItems.map(entry => [entry.item, entry.order]));
 
 export const updateSlabBonusMultiplier = (data: Map<string, any>) => {
     const slab = data.get("slab") as Slab;

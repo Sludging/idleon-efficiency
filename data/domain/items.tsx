@@ -1,6 +1,7 @@
 import { lavaLog, round } from "../utility";
-import { initItemRepo, ItemBase } from "./data/ItemRepo";
+import { ItemBase } from "./data/ItemRepo";
 import { initItemDetailRepo } from "./data/ItemDetailRepo";
+import { getSharedStaticRepositories, type StaticRepositories } from "./repositories";
 import { TypeGenEnum } from "./enum/typeGenEnum";
 import { ArmourItemModel } from "./model/armourItemModel";
 import { BaseItemModel } from "./model/baseItemModel";
@@ -184,6 +185,7 @@ export class Item {
     reach: number = 0;
     dropInfo: DropSource[];
     sources: SourcesModel;
+    notes?: NoteModel;
     description: string = '';
 
     itemStats: ItemStat[] = [];
@@ -200,11 +202,8 @@ export class Item {
         this.type = data.item.Type ?? '';
         this.lvReqToCraft = data.recipe?.levelReqToCraft ?? 0;
 
-        // Special note handling for slab display.
-        const noteOverwrite = specialNotes[this.internalName];
-        if (noteOverwrite) {
-            this.data.notes = noteOverwrite;
-        }
+        // Keep special note overrides on Item so generated ItemModel data stays read-only.
+        this.notes = specialNotes[this.internalName] ?? data.notes;
 
         if (isStatModel(data.item)) {
             this.lvReqToEquip = data.item.lvReqToEquip;
@@ -465,7 +464,7 @@ export class Item {
         return new Item(fakeModel);
     }
 
-    static fromBase = (data: ItemBase[]) => {
+    static fromBase = (data: readonly ItemBase[]) => {
         return data.map(item => {
             switch (item.data.item.typeGen) {
                 case TypeGenEnum.aBugNet:
@@ -720,4 +719,6 @@ export class Special extends Item {
     }
 }
 
-export const initAllItems = (): Item[] => Item.fromBase(initItemRepo());
+export const initAllItems = (
+    repositories: StaticRepositories = getSharedStaticRepositories(),
+): Item[] => Item.fromBase(repositories.get("Item") as unknown as readonly ItemBase[]);

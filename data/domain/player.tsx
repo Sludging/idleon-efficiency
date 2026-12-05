@@ -7,7 +7,7 @@ import { Item } from "./items";
 import { EquipmentBonus } from './equipment-effects';
 import { PlayerEquipment } from './equipment';
 import type { GoldenFood } from './golden-food';
-import { lavaLog, notUndefined, range } from '../utility';
+import { lavaLog, notUndefined } from '../utility';
 import { Cloudsave, safeJsonParse } from "./cloudsave";
 import { EnemyData, EnemyInfo } from "./enemies";
 import { MapInfo } from "./maps";
@@ -1110,23 +1110,14 @@ export class Players extends Domain {
 
         const players = data.get(this.getDataKey()) as Player[];
 
-        // Due to the issue with calling parse multiple times on the same init, it's easier to just start fresh every time.
-        range(0, charCount).forEach(() => {
-            if (players.length > 0) {
-                players.pop();
-            }
-        })
+        // Rebuild the roster cleanly so stale characters never survive across parses.
+        players.length = 0;
+        for (let playerIndex = 0; playerIndex < charCount; playerIndex++) {
+            players.push(new Player(playerIndex, playerNames[playerIndex]));
+        }
 
-        // Make sure we init all the players properly.
-        range(0, charCount).forEach((_, playerIndex) => {
-            // If this is the first time handling this player, init.
-            if (players.length <= playerIndex) {
-                players.push(new Player(playerIndex, playerNames[playerIndex]));
-            }
-        });
-
-        // Get rid of this once I convert all the key function maps to work based on the parsed data map instead.
-        const raw = Cloudsave.fromJSON(data.get("rawData"))
+        // Prefer the direct Cloudsave instance when provided by buildSnapshot to avoid a JSON round-trip.
+        const raw = (data.get("cloudsave") as Cloudsave | undefined) ?? Cloudsave.fromJSON(data.get("rawData"));
 
         players.map(player => {
             Object.entries(keyFunctionMap).forEach(([key, toExecute]) => {

@@ -1684,19 +1684,22 @@ class ResearchSourceCatalogue {
  private readonly kaleidoscopeSources: ResearchSource[];
  private readonly papersOffline: ResearchSource;
 
+ private repositories?: StaticRepositories;
+
  constructor(
   private readonly research: ResearchGrid,
-  private readonly repositories: StaticRepositories,
+  repositories: StaticRepositories,
  ) {
-  const farmingSticker = this.repositories.get("FarmingSticker").find(entry => entry.index === 1)!;
+  this.repositories = repositories;
+  const farmingSticker = repositories.get("FarmingSticker").find(entry => entry.index === 1)!;
   this.farmingStickerExp = researchContribution(`Farming sticker: ${farmingSticker.data.name}`, 0, "addPercent");
-  const coralBonus = this.repositories.get("DancingCoralBonus").find(entry => entry.index === 4)!;
-  const zenithBonus = this.repositories.get("ZenithMarket").find(entry => entry.index === 8)!;
-  const researchSuperbit = this.repositories.get("GamingSuperbits").find(entry => entry.data.superbitId === 44)!;
-  const slabSuperbit = this.repositories.get("GamingSuperbits").find(entry => entry.data.superbitId === 34)!;
-  const shopUpgrade = this.repositories.get("SpelunkingUpgrade").find(entry => entry.index === 63)!;
-  const prehistoricSet = this.repositories.get("EquipmentSets").find(entry => entry.data.name === "PREHISTORIC_SET")!;
-  const cardNames = this.repositories.get("EnemyDetails");
+  const coralBonus = this.repositories!.get("DancingCoralBonus").find(entry => entry.index === 4)!;
+  const zenithBonus = this.repositories!.get("ZenithMarket").find(entry => entry.index === 8)!;
+  const researchSuperbit = this.repositories!.get("GamingSuperbits").find(entry => entry.data.superbitId === 44)!;
+  const slabSuperbit = this.repositories!.get("GamingSuperbits").find(entry => entry.data.superbitId === 34)!;
+  const shopUpgrade = this.repositories!.get("SpelunkingUpgrade").find(entry => entry.index === 63)!;
+  const prehistoricSet = this.repositories!.get("EquipmentSets").find(entry => entry.data.name === "PREHISTORIC_SET")!;
+  const cardNames = this.repositories!.get("EnemyDetails");
   const shopExp = this.add(`Spelunking shop: ${shopUpgrade.data.name}`,
    () => this.get<Spelunking>("spelunking").getUpgradeBonus(63));
   shopExp.reward = this.reward(shopUpgrade.data.bonusPerLevel, "addPercent", "EXP", "per shop level");
@@ -1754,7 +1757,7 @@ class ResearchSourceCatalogue {
    this.companionGroup(companionFactor, "riftStalker", 153, [companion153, companion153LevelTwo], riftStalkerFactor),
    this.companionGroup(companionFactor, "neonscale", 54, [companion54LevelTwo], neonscaleFactor, 2),
   ];
-  const fountain = this.repositories.get("FountainUpgrade").find(entry => entry.data.waterIndex === 2 && entry.data.index === 16)!;
+  const fountain = this.repositories!.get("FountainUpgrade").find(entry => entry.data.waterIndex === 2 && entry.data.index === 16)!;
   const fountainExp = this.add(`The Hole Fountain: ${fountain.data.name}`,
    () => this.get<Hole>("hole").fountain.getUpgrade(2, 16).getBonus());
   fountainExp.reward = this.reward(fountain.data.bonusPerLevel, "addPercent", "EXP", "per Fountain level before Marbleization");
@@ -1771,7 +1774,7 @@ class ResearchSourceCatalogue {
    outpostExp.reward!.basis = outpostBasis(state.builtOutpostCount, state.available);
    outpostExp.setRewardState(state.available, state.selected);
   });
-  const buttonBonus = this.repositories.get("ButtonBonus").find(entry => entry.index === 0)!;
+  const buttonBonus = this.repositories!.get("ButtonBonus").find(entry => entry.index === 0)!;
   const expMultipliers = [
    this.asMultiplier(this.grid(70)),
    // Gallery owns deposited nametag scaling, including the assumed Silkrode Motherboard.
@@ -1780,10 +1783,10 @@ class ResearchSourceCatalogue {
     "multiply", 15, "Assumes Gallery access and Silkrode Motherboard; equipped nametags are excluded"),
    this.add("Clam Work: Research EXP",
     () => 1 + 0.25 * Number(this.get<Clamworks>("clamworks").isBonusUnlocked(9)), "multiply"),
-   this.percent(`Equinox: ${this.repositories.get("DreamUpgrade").find(entry => entry.index === 12)!.data.name}`,
+   this.percent(`Equinox: ${this.repositories!.get("DreamUpgrade").find(entry => entry.index === 12)!.data.name}`,
     () => this.get<Equinox>("equinox").getResearchExpBonus()),
    this.percent(`The Button: ${buttonBonus.data.name}`, () => this.get<Button>("button").getBonusForIndex(0)),
-   this.percent(`Arcade: ${this.repositories.get("ArcadeBonus")[63].data.effect}`, () => this.get<Arcade>("arcade").bonuses[63].getBonus()),
+   this.percent(`Arcade: ${this.repositories!.get("ArcadeBonus")[63].data.effect}`, () => this.get<Arcade>("arcade").bonuses[63].getBonus()),
    this.add("Killroy: Research EXP", () => Math.max(1, this.get<KillRoy>("killroy").spelunkingExpMulti), "multiply"),
    companionFactor,
    this.asMultiplier(this.sushi(0)),
@@ -1795,10 +1798,10 @@ class ResearchSourceCatalogue {
    this.masteryBonus(5, "multiply"),
   ];
 
-  const artifact = this.repositories.get("Artifact").find(entry => entry.index === 36)!;
+  const artifact = this.repositories!.get("Artifact").find(entry => entry.index === 36)!;
   const offlineCardId = "w7b11";
-  const gambit = this.repositories.get("GambitBonus").find(entry => entry.index === 15)!;
-  const paperPurchase = this.repositories.get("GemShop").find(entry => entry.data.no === 45)!;
+  const gambit = this.repositories!.get("GambitBonus").find(entry => entry.index === 15)!;
+  const paperPurchase = this.repositories!.get("GemShop").find(entry => entry.data.no === 45)!;
   const papersOffline = this.papersOffline = this.add(paperPurchase.data.name,
    () => 2 * this.get<GemStore>("gems").purchases.find(entry => entry.no === 45)!.pucrhased,
    "addPercent", undefined, "Two percentage points per permanent purchase");
@@ -1834,7 +1837,7 @@ class ResearchSourceCatalogue {
    this.base("Base daily discovery attempts", this.research.metadata.baseDiscoveryRollsPerDay, "add"),
    this.grid(90, 1, "add", "attempts/day"), this.event(35, 3), this.sushi(2, "add", "attempts/day"),
   ];
-  const jade = this.repositories.get("JadeUpgrade").find(entry => entry.index === 46)!;
+  const jade = this.repositories!.get("JadeUpgrade").find(entry => entry.index === 46)!;
   const jadeOwned = () => Number(this.get<Sneaking>("sneaking").jadeUpgrades.find(entry => entry.index === 46)!.purchased);
   const insight = [
    this.grid(92, 0, "addPercent", "Insight"), this.grid(91, 0, "addPercent", "Insight"),
@@ -1847,7 +1850,7 @@ class ResearchSourceCatalogue {
    this.add(`Sneaking Emporium: ${jade.data.name}`, () => 6 * jadeOwned(), "addPercent", undefined, "Purchased Emporium upgrade"),
    this.jelly(25, "addPercent", "Kaleidoscope effect"),
   ];
-  const shapeRequiredLevel = this.repositories.get("ResearchPostyNote").find(note => note.index === 1)!.data.requiredResearchLevel;
+  const shapeRequiredLevel = this.repositories!.get("ResearchPostyNote").find(note => note.index === 1)!.data.requiredResearchLevel;
   const shapeLevelGate = () => Math.floor(this.research.progress.highestLevel / shapeRequiredLevel);
   const shapeCompanion = this.companion(54, shapeLevelGate, "add", "Shapes", 1);
   shapeCompanion.cap = 1;
@@ -1858,7 +1861,7 @@ class ResearchSourceCatalogue {
    shapeCompanion.gate += ". Requires Research level 20.";
    shapeCompanion.reward!.active = shapeCompanion.reward!.active && this.research.progress.highestLevel >= shapeRequiredLevel;
   });
-  const lore = this.repositories.get("SpelunkingTunnel").find(entry => entry.index === 7)!;
+  const lore = this.repositories!.get("SpelunkingTunnel").find(entry => entry.index === 7)!;
   const shapeOwnership = [
    this.event(36), shapeCompanion,
    this.add("Bundle: Pack of Magnificence", () => Number(this.get<Account>("account").hasBundleM), "add"),
@@ -1878,8 +1881,8 @@ class ResearchSourceCatalogue {
    this.base("Base discovery roll", this.research.metadata.baseDiscoveryMinRoll, "add"),
    this.failedRoll, this.masteryBonus(1, "add"),
   ];
-  const pointMerit = this.repositories.get("TaskShopDesc").find(entry => entry.index === 51)!;
-  const pointArtifact = this.repositories.get("Artifact").find(entry => entry.index === 37)!;
+  const pointMerit = this.repositories!.get("TaskShopDesc").find(entry => entry.index === 51)!;
+  const pointArtifact = this.repositories!.get("Artifact").find(entry => entry.index === 37)!;
   this.pointMilestone = this.base("Posty Notes: Points every ten Research levels", 0, "add");
   this.points = [
    this.add("Research level", () => this.research.progress.highestLevel, "add"),
@@ -1892,7 +1895,7 @@ class ResearchSourceCatalogue {
    this.jelly(4, "add", "Points"), this.jelly(57, "add", "Points"), this.event(64), this.pointMilestone,
    this.masteryBonus(2, "add"), this.masteryBonus(4, "add"),
   ];
-  const sigilLore = this.repositories.get("SpelunkingTunnel").find(entry => entry.index === 6)!;
+  const sigilLore = this.repositories!.get("SpelunkingTunnel").find(entry => entry.index === 6)!;
   this.linked = {
    sigilLore: { index: sigilLore.index, name: sigilLore.data.name, completed: false },
    cookingMasteryUnlocked: false,
@@ -1909,6 +1912,8 @@ class ResearchSourceCatalogue {
     permanent: { purchasedCount: 0, offlinePercent: 0 },
    },
   };
+  // Static metadata is fully bound above; release the repository cache so freezing the snapshot does not freeze it.
+  this.repositories = undefined;
  }
 
  private get<T>(key: string): T {
@@ -1982,7 +1987,7 @@ class ResearchSourceCatalogue {
  }
 
  private sushi(index: number, operation: ResearchContributor["operation"] = "addPercent", unit = "EXP"): ResearchSource {
-  const reward = this.repositories.get("Sushi").find(entry => entry.index === index)!;
+  const reward = this.repositories!.get("Sushi").find(entry => entry.index === index)!;
   const entry = this.add(`Sushi: ${reward.data.name}`, () => this.get<SushiStation>("sushi").getBonusFromIndex(index),
    operation, undefined, "Discovered Sushi reward");
   entry.reward = this.reward(reward.data.unlockBonus, operation, unit, "unlock");
@@ -1995,7 +2000,7 @@ class ResearchSourceCatalogue {
  }
 
  private jelly(index: number, operation: ResearchContributor["operation"] = "addPercent", unit = "EXP"): ResearchSource {
-  const obstruction = this.repositories.get("JellyObstruction").find(entry => entry.index === index)!;
+  const obstruction = this.repositories!.get("JellyObstruction").find(entry => entry.index === index)!;
   const entry = this.add(`Jelly Operator: ${obstruction.data.name}`,
    () => this.get<JellyOperator>("jellyOperator").getObstructionBonus(index), operation, undefined, "Completed obstruction");
   entry.reward = this.reward(obstruction.data.bonusValue, operation, unit, "unlock");
@@ -2008,7 +2013,7 @@ class ResearchSourceCatalogue {
  }
 
  private minehead(index: number, operation: ResearchContributor["operation"]): ResearchSource {
-  const opponent = this.repositories.get("MineheadOpponent").find(entry => entry.index === index)!;
+  const opponent = this.repositories!.get("MineheadOpponent").find(entry => entry.index === index)!;
   const entry = this.add(`Minehead: ${opponent.data.name}`, () => this.get<Minehead>("minehead").getBonusFromIndex(index),
    operation, undefined, "Defeated opponent reward");
   entry.reward = this.reward(opponent.data.bonusValue, operation, operation === "addPercent" ? "AFK gains" : "Magnifying Glasses", "unlock");
@@ -2021,7 +2026,7 @@ class ResearchSourceCatalogue {
  }
 
  private event(index: number, scale = 1): ResearchSource {
-  const bonus = this.repositories.get("EventShopBonus").find(entry => entry.index === index)!;
+  const bonus = this.repositories!.get("EventShopBonus").find(entry => entry.index === index)!;
   const units: Record<number, string> = { 33: "Kaleidoscopes", 34: "Magnifying Glasses", 35: "attempts/day", 36: "Shapes", 64: "Points" };
   const entry = this.add(`Event Shop: ${bonus.data.name}`,
    () => Number(this.get<EventShop>("eventShop").isBonusOwned(index)) * scale, "add", undefined, "Owned Event Shop bonus");
@@ -2039,10 +2044,10 @@ class ResearchSourceCatalogue {
  }
 
  private companionMetadata(index: number) {
-  const metadata = this.repositories.get("Companion").find(entry => entry.index === index)!;
+  const metadata = this.repositories!.get("Companion").find(entry => entry.index === index)!;
   return {
    metadata,
-   name: this.repositories.get("EnemyDetails").find(entry => entry.id === metadata.data.id)?.data.Name ?? "Unknown",
+   name: this.repositories!.get("EnemyDetails").find(entry => entry.id === metadata.data.id)?.data.Name ?? "Unknown",
   };
  }
 
@@ -2098,7 +2103,7 @@ class ResearchSourceCatalogue {
   return group;
  }
  private note(index: number, unit: string, retainRewardInput = false): ResearchSource {
-  const note = this.repositories.get("ResearchPostyNote").find(entry => entry.index === index)!;
+  const note = this.repositories!.get("ResearchPostyNote").find(entry => entry.index === index)!;
   const reached = () => this.research.progress.highestLevel >= note.data.requiredResearchLevel;
   const entry = this.add(`Posty Note: Research level ${note.data.requiredResearchLevel}`, () => Number(reached()),
    "add", undefined, `Research level ${note.data.requiredResearchLevel}`);

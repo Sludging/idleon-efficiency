@@ -1254,7 +1254,8 @@ export class Sneaking extends Domain {
 
         sneaking.beanstalking = new Beanstalking();
         const beanStalkingData = ninjaData[104] as number[];
-        const goldenFoods = initAllItems().filter(item => item.type == "Golden Food") as Food[];
+        const allItems = data.get("itemsData") as Item[] | undefined;
+        const goldenFoods = (allItems ?? initAllItems()).filter(item => item.type == "Golden Food") as Food[];
         Object.values(BeanstalkingBonusType).forEach((_, index) => {
             if (index < beanStalkingData.length) {
                 let item: Food | undefined = undefined;

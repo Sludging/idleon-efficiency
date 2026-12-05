@@ -473,6 +473,63 @@ function buildOGMultiplierContributors(
     ];
 }
 
+export interface PlotGrowthProjection {
+    readonly growthTime: number;
+    readonly overgrowthTime: number;
+    readonly readyToCollect: boolean;
+    readonly completedOgCycles: number;
+}
+
+/**
+ * Pure constant-time growth projection from a plot's save-time baseline.
+ * Matches the game's strict-'>' cycle completion boundary without mutating the plot.
+ */
+export const projectPlotGrowthFromSave = (plot: Plot, atMs: number): PlotGrowthProjection => {
+    let growthTime = plot.savedGrowthTime;
+    let overgrowthTime = plot.savedOvergrowthTime;
+    let readyToCollect = plot.savedReadyToCollect;
+    let completedOgCycles = 0;
+
+    const cycleDuration = plot.getFullCycleGrowthTime();
+    let timeLeft = Math.max(0, (atMs / 1000 - plot.saveTime) * plot.growthRate);
+
+    if (cycleDuration <= 0 || timeLeft <= 0) {
+        return { growthTime, overgrowthTime, readyToCollect, completedOgCycles };
+    }
+
+    if (!readyToCollect && growthTime <= cycleDuration) {
+        const firstGrowthNeed = cycleDuration - growthTime;
+        if (timeLeft > firstGrowthNeed) {
+            timeLeft -= firstGrowthNeed;
+            growthTime = cycleDuration;
+            readyToCollect = true;
+        } else {
+            growthTime += timeLeft;
+            return { growthTime, overgrowthTime, readyToCollect, completedOgCycles };
+        }
+    }
+
+    if (timeLeft > 0) {
+        const firstOgNeed = cycleDuration - overgrowthTime;
+        if (timeLeft > firstOgNeed) {
+            timeLeft -= firstOgNeed;
+            completedOgCycles += 1;
+            overgrowthTime = 0;
+
+            const extraFullCycles = Math.ceil(timeLeft / cycleDuration) - 1;
+            if (extraFullCycles > 0) {
+                completedOgCycles += extraFullCycles;
+                timeLeft -= extraFullCycles * cycleDuration;
+            }
+            overgrowthTime = timeLeft;
+        } else {
+            overgrowthTime += timeLeft;
+        }
+    }
+
+    return { growthTime, overgrowthTime, readyToCollect, completedOgCycles };
+};
+
 export class Plot {
     seed: Seed | undefined = undefined;
     // CropId
@@ -509,6 +566,9 @@ export class Plot {
     overgrowthCycleCompletedSinceLastLoggin: number = 0;
     saveTime: number = 0;
     lastRefresh: number = 0;
+    savedGrowthTime: number = 0;
+    savedOvergrowthTime: number = 0;
+    savedReadyToCollect: boolean = false;
 
     // used to calculate Next Crop Chance
     farmingLevel: number = 0;
@@ -1000,42 +1060,13 @@ export class Plot {
         });
     }
 
-    updatePlotGrowthSinceLastRefresh = () => {
-        const time = new Date();
-        const gapFromLastRefresh = (time.getTime() / 1000) - this.lastRefresh;
-        this.lastRefresh = (time.getTime() / 1000);
-
-        let timeLeftToUse = gapFromLastRefresh * this.growthRate;
-        const cycleDuration = this.getFullCycleGrowthTime();
-
-        // Nothing to do for empty plots.
-        if (cycleDuration == 0) {
-            return;
-        }
-
-        if (this.growthTime < cycleDuration) {
-            const timeLeftForCycle = cycleDuration - this.growthTime;
-            if (timeLeftToUse > timeLeftForCycle) {
-                timeLeftToUse -= timeLeftForCycle;
-                this.growthTime += timeLeftForCycle;
-                this.readyToCollect = true;
-            } else {
-                this.growthTime += timeLeftToUse;
-                timeLeftToUse = 0;
-            }
-        }
-
-        while (timeLeftToUse > 0) {
-            const timeLeftForCycle = cycleDuration - this.overgrowthTime;
-            if (timeLeftToUse > timeLeftForCycle) {
-                timeLeftToUse -= timeLeftForCycle;
-                this.overgrowthTime = 0;
-                this.overgrowthCycleCompletedSinceLastLoggin++;
-            } else {
-                this.overgrowthTime += timeLeftToUse;
-                timeLeftToUse = 0;
-            }
-        }
+    updatePlotGrowthSinceLastRefresh = (atMs: number = Date.now()) => {
+        const projected = projectPlotGrowthFromSave(this, atMs);
+        this.lastRefresh = atMs / 1000;
+        this.growthTime = projected.growthTime;
+        this.overgrowthTime = projected.overgrowthTime;
+        this.readyToCollect = projected.readyToCollect;
+        this.overgrowthCycleCompletedSinceLastLoggin = projected.completedOgCycles;
     }
 
     getEvolutionChance = (starSignEquipped: boolean, silkrodeBonus: boolean) => {
@@ -1054,17 +1085,20 @@ export class Plot {
         return starSignEquipped ? (silkrodeBonus ? (1 + (this.bonusOGChanceFromStarSign67 * 2) / 100) : (1 + this.bonusOGChanceFromStarSign67 / 100)) : 1;
     }
 
-    getGrowthStage(): PlotGrowthStage {
+    getGrowthStage(
+        growthTime: number = this.growthTime,
+        readyToCollect: boolean = this.readyToCollect,
+    ): PlotGrowthStage {
         const cycleTime = this.getFullCycleGrowthTime();
 
         switch (true) {
             case this.seed == undefined || this.seed?.index == -1 || cycleTime == 0: return PlotGrowthStage.Empty;
-            case this.readyToCollect == true: return PlotGrowthStage.Grown;
-            case this.growthTime >= (cycleTime * 4 / 5): return PlotGrowthStage.GrowStage4;
-            case this.growthTime >= (cycleTime * 3 / 5): return PlotGrowthStage.GrowStage3;
-            case this.growthTime >= (cycleTime * 2 / 5): return PlotGrowthStage.GrowStage2;
-            case this.growthTime >= (cycleTime * 1 / 5): return PlotGrowthStage.GrowStage1;
-            case this.growthTime >= 0: return PlotGrowthStage.Planted;
+            case readyToCollect == true: return PlotGrowthStage.Grown;
+            case growthTime >= (cycleTime * 4 / 5): return PlotGrowthStage.GrowStage4;
+            case growthTime >= (cycleTime * 3 / 5): return PlotGrowthStage.GrowStage3;
+            case growthTime >= (cycleTime * 2 / 5): return PlotGrowthStage.GrowStage2;
+            case growthTime >= (cycleTime * 1 / 5): return PlotGrowthStage.GrowStage1;
+            case growthTime >= 0: return PlotGrowthStage.Planted;
             default: return PlotGrowthStage.Empty;
         }
     }
@@ -1502,6 +1536,10 @@ export class Farming extends Domain {
                 }
 
                 plot.readyToCollect = (plot.quantityToCollect > 0)
+                plot.saveTime = savedGlobalTime;
+                plot.savedGrowthTime = plot.growthTime;
+                plot.savedOvergrowthTime = plot.overgrowthTime;
+                plot.savedReadyToCollect = plot.readyToCollect;
             }
             farming.farmPlots.push(plot);
         });
@@ -2023,10 +2061,9 @@ export class Farming extends Domain {
         });
     }
 
-    updatePlotGrowthSinceSave = (saveTime: number) => {
+    updatePlotGrowthSinceSave = (atMs: number = Date.now()) => {
         this.farmPlots.forEach(plot => {
-            plot.lastRefresh = saveTime;
-            plot.updatePlotGrowthSinceLastRefresh();
+            plot.updatePlotGrowthSinceLastRefresh(atMs);
         });
     }
 
@@ -2356,7 +2393,7 @@ export const updateFarmingDisplayData = (data: Map<string, any>) => {
     const summoning = data.get("summoning") as Summoning;
     const sneaking = data.get("sneaking") as Sneaking;
     const rift = data.get("rift") as Rift;
-    const timeAway = data.get("timeAway") as { [k: string]: number };
+    const buildNowMs = (data.get("buildNowMs") as number | undefined) ?? Date.now();
     const starSigns = data.get("starsigns") as StarSigns;
     const achievements = data.get("achievements") as Achievement[];
     const killroy = data.get("killroy") as KillRoy;
@@ -2463,7 +2500,7 @@ export const updateFarmingDisplayData = (data: Map<string, any>) => {
 
     farming.updateCropsToCollect();
 
-    farming.updatePlotGrowthSinceSave(timeAway['GlobalTime']);
+    farming.updatePlotGrowthSinceSave(buildNowMs);
 
     // Fifth land ranks column bonuses max level
     const grimoireBonus = grimoire.getUpgradeBonus(9);
