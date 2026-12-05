@@ -1,8 +1,8 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Cloudsave } from '../../data/domain/cloudsave';
-import * as companionsModule from '../../data/domain/companions';
 import { Companion } from '../../data/domain/companions';
+import { Arcade } from '../../data/domain/world-2/arcade';
 import {
     AccountSnapshot,
     BuildSnapshotInputs,
@@ -15,6 +15,7 @@ import { Player } from '../../data/domain/player';
 import { getSharedStaticRepositories } from '../../data/domain/repositories';
 import { Tome } from '../../data/domain/world-4/tome';
 import { Divinity } from '../../data/domain/world-5/divinity';
+import { RoyalArmory } from '../../data/domain/world-6/royalArmory/royalArmory';
 import {
     Crop,
     Plot,
@@ -186,7 +187,7 @@ describe('Phase 0 — Snapshot Isolation, Caching, and Purity', () => {
 
             const t1Players = t1.getDomain<Player[]>('players');
             const t1Divinity = t1.getDomain<Divinity>('divinity');
-            expect(t1Players[0].extraLevelsFromSlug).toBeGreaterThan(0);
+            expect(t1Players[0].finalTalentInputs.companionTalentLevels).toBeGreaterThan(0);
             expect(t1Divinity.gods.every(god => god.unlocked)).toBe(true);
 
             // Build t2 with those overrides removed (same account, later live update).
@@ -201,11 +202,13 @@ describe('Phase 0 — Snapshot Isolation, Caching, and Purity', () => {
 
             const t2Players = t2.getDomain<Player[]>('players');
             const coldT2Players = coldT2.getDomain<Player[]>('players');
-            expect(t2Players[0].extraLevelsFromSlug).toBe(0);
-            expect(t2Players[0].extraLevelsFromSlug).toBe(coldT2Players[0].extraLevelsFromSlug);
+            expect(t2Players[0].finalTalentInputs.companionTalentLevels).toBe(0);
+            expect(t2Players[0].finalTalentInputs.companionTalentLevels).toBe(
+                coldT2Players[0].finalTalentInputs.companionTalentLevels,
+            );
 
             // Retained t1 snapshot is untouched by building t2.
-            expect(t1.getDomain<Player[]>('players')[0].extraLevelsFromSlug).toBeGreaterThan(0);
+            expect(t1.getDomain<Player[]>('players')[0].finalTalentInputs.companionTalentLevels).toBeGreaterThan(0);
             expect(t1.getDomain<Divinity>('divinity').gods.every(god => god.unlocked)).toBe(true);
             expect(t1.getDomain<Player[]>('players')).not.toBe(t2Players);
         });
@@ -370,7 +373,7 @@ describe('Phase 0 — Snapshot Isolation, Caching, and Purity', () => {
             const store = createAppDataStore(initAppDataStore(buildEmptySnapshot()));
             store.getState().handleLiveData('uid-1', baseSave, charNames, serverVars, []);
             const firstSnapshot = store.getState().data;
-            expect(firstSnapshot.getDomain<Player[]>('players')[0].extraLevelsFromSlug).toBe(0);
+            expect(firstSnapshot.getDomain<Player[]>('players')[0].finalTalentInputs.companionTalentLevels).toBe(0);
 
             // Simulate user saving Rift Slug override and calling rebuildSnapshot().
             storedOverrides = JSON.stringify([{ id: 1, owned: true, level: 2 }]);
@@ -378,8 +381,8 @@ describe('Phase 0 — Snapshot Isolation, Caching, and Purity', () => {
 
             const rebuiltSnapshot = store.getState().data;
             expect(rebuiltSnapshot).not.toBe(firstSnapshot);
-            expect(rebuiltSnapshot.getDomain<Player[]>('players')[0].extraLevelsFromSlug).toBeGreaterThan(0);
-            expect(firstSnapshot.getDomain<Player[]>('players')[0].extraLevelsFromSlug).toBe(0);
+            expect(rebuiltSnapshot.getDomain<Player[]>('players')[0].finalTalentInputs.companionTalentLevels).toBeGreaterThan(0);
+            expect(firstSnapshot.getDomain<Player[]>('players')[0].finalTalentInputs.companionTalentLevels).toBe(0);
         });
 
         it('rejects missing or out-of-range TimeAway.GlobalTime so store moves to DataStatus.Error instead of committing Invalid Date', () => {
@@ -410,8 +413,8 @@ describe('Phase 0 — Snapshot Isolation, Caching, and Purity', () => {
 
         it('records failedSteps and calls onStepError without throwing when failOnStepError is false', () => {
             const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
-            const stepSpy = jest.spyOn(companionsModule, 'updateCompanionImpact').mockImplementationOnce(() => {
-                throw new Error('simulated companion step failure');
+            const stepSpy = jest.spyOn(Arcade.prototype, 'updateCompanionBonuses').mockImplementationOnce(() => {
+                throw new Error('simulated arcade step failure');
             });
             const onStepError = jest.fn();
             try {
@@ -427,11 +430,14 @@ describe('Phase 0 — Snapshot Isolation, Caching, and Purity', () => {
                 });
 
                 expect(snapshot.initialized).toBe(true);
-                expect(snapshot.failedSteps).toContain('updateCompanionImpact');
+                expect(snapshot.failedSteps).toEqual(['arcade.bonuses']);
                 expect(onStepError).toHaveBeenCalledWith(
-                    'updateCompanionImpact',
+                    'arcade.bonuses',
                     expect.any(Error),
                 );
+                // Downstream consumers still settle using parsed Arcade inputs instead of cascading.
+                expect(snapshot.getDomain<Tome>('tome').getHighestScore()).toBeGreaterThan(0);
+                expect(snapshot.getDomain<RoyalArmory>('royalArmory').selectedRoyalGuardian).toBeDefined();
             } finally {
                 stepSpy.mockRestore();
                 consoleErrorSpy.mockRestore();

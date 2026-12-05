@@ -1,6 +1,8 @@
 import { range } from "../../utility";
 import { Alchemy } from "../world-2/alchemy/alchemy";
 import { Domain, RawData } from "../base/domain";
+import { defineStep } from "../base/pipeline";
+import type { DivinityDootOutput, DivinityLinksOutput } from "../pipeline/capabilities";
 import {
     baseContributor,
     createStatBreakdown,
@@ -123,7 +125,7 @@ export class NobisectGod extends DivinityGod {
         this.playerBlessings = Array(charCount).fill(0);
     }
 
-    updateBlessings(players: readonly Player[], alchemy: Alchemy, skilling: Skilling): void {
+    updateBlessings(players: readonly Player[], alchemy: Readonly<Alchemy>, skilling: Readonly<Skilling>): void {
         this.resetBlessings(players.length);
         for (const player of players) {
             this.playerBlessings[player.playerID] = this.calculateBlessing(player, alchemy, skilling);
@@ -138,7 +140,7 @@ export class NobisectGod extends DivinityGod {
         return player === undefined ? 0 : this.playerBlessings[player.playerID];
     }
 
-    private calculateBlessing(player: Player, alchemy: Alchemy, skilling: Skilling): number {
+    private calculateBlessing(player: Player, alchemy: Readonly<Alchemy>, skilling: Readonly<Skilling>): number {
         const allEfficiencies = skilling.getAllEfficiencies(player);
         const miningEfficiency = alchemy.getBubbleBonusForKey("MinEff", player);
         const choppingEfficiency = alchemy.getBubbleBonusForKey("ChopEff", player);
@@ -862,78 +864,144 @@ export class Divinity extends Domain {
         divinity.offerings.push(new GodOffering(0, divinityData[26]));
         divinity.offerings.push(new GodOffering(1, divinityData[27]));
     }
-}
 
-export const updateDivinity = (data: Map<string, any>) => {
-    const divinity = data.get("divinity") as Divinity;
-    const alchemy = data.get("alchemy") as Alchemy;
-    const players = data.get("players") as Player[];
-    const sneaking = data.get("sneaking") as Sneaking;
-    const hole = data.get("hole") as Hole;
-    const coralKid = data.get("coralKid") as CoralKid;
-    const companions = data.get("companions") as Companion[];
-    const gemStore = data.get("gems") as GemStore | undefined;
-    const dootOwned = getCompanionActiveBonus(companions, 0) > 0;
-    divinity.dootOwned = dootOwned;
-    divinity.gemBonus9Purchased = (gemStore?.purchases.find(purchase => purchase.no === 9)?.pucrhased ?? 0) === 1;
-    divinity.pocketDivinityBonusIds = new Set(
-        hole.majiks.pocketDivinity.selections
-            .filter(selection => selection.active)
-            .map(selection => selection.bonusId),
-    );
+    updateDootUnlocks(companions: readonly Companion[], players: readonly Player[]): DivinityDootOutput {
+        const dootOwned = getCompanionActiveBonus(companions, 0) > 0;
+        if (dootOwned) {
+            this.gods.forEach(god => {
+                god.unlocked = true;
+            });
+        }
 
-    // God related math values;
-    const activeBubblePassiveDivinityBonus = alchemy.getBubbleBonusForKey("Y2ACTIVE")
-    const jadeUpgradeBlessingBoost = (sneaking.jadeUpgrades.find(upgrade => upgrade.data.name == "True Godly Blessings")?.purchased ?? false) ? 5 : 0;
-    const coralKidBonus1 = coralKid.getBonusFromIndex(1);
-    const coralKidBonus3 = coralKid.getBonusFromIndex(3);
-    divinity.gods.forEach(god => {
-        god.activeBubblePassiveBonus = Math.max(1, activeBubblePassiveDivinityBonus);
-        god.jadeUpgradeBlessingBonus = jadeUpgradeBlessingBoost;
-        god.godRank = divinity.godRank;
-        god.coralKidUpgrade3 = coralKidBonus3;
-        // Reset previous info as it will be calculated again in the next section.
-        god.linkedPlayers = [];
-        god.blessMaxLevel = 100 + coralKidBonus1;
-    })
+        this.playerInfo.forEach(info => {
+            const player = players.find(candidate => candidate.playerID === info.playerIndex)!;
+            info.dootActive = dootOwned && (player.skills.get(SkillsIndex.Divinity)?.level ?? 0) >= 2;
+            info.gods = info.dootActive ? [...this.gods] : info.primaryGod ? [info.primaryGod] : [];
+        });
 
-    divinity.gamingGrowthMinorLinkBonus = 0;
+        return { dootOwned };
+    }
 
-    // Update the linked player to each god by iterating on each player's data.
-    divinity.playerInfo.forEach(player => {
-        player.player = players[player.playerIndex];
-        player.dootOwned = dootOwned;
-        const pocketGodIds = hole.majiks.pocketDivinity.linkedGods;
-        player.pocketDivinityActive = pocketGodIds.length > 0;
-        const effectiveGods = player.dootActive ? divinity.gods
-            : [...player.ordinaryGods, ...pocketGodIds.map(id => divinity.gods[id])];
-        player.gods = [...new Map(effectiveGods.map(god => [god.index, god])).values()];
-        player.gods.forEach(god => {
-            if (!god.linkedPlayers.some(linked => linked.playerID === player.playerIndex)) {
-                god.linkedPlayers.push(players[player.playerIndex]);
+    updateLinks(
+        companions: readonly Companion[],
+        players: readonly Player[],
+        alchemy: Readonly<Alchemy>,
+        sneaking: Readonly<Sneaking>,
+        coralKid: Readonly<CoralKid>,
+        hole: Readonly<Hole>,
+        gemStore: Readonly<GemStore>,
+    ): DivinityLinksOutput {
+        const dootOwned = getCompanionActiveBonus(companions, 0) > 0;
+        this.dootOwned = dootOwned;
+        this.gemBonus9Purchased = (gemStore.purchases.find(purchase => purchase.no === 9)?.pucrhased ?? 0) === 1;
+        this.pocketDivinityBonusIds = new Set(
+            hole.majiks.pocketDivinity.selections
+                .filter(selection => selection.active)
+                .map(selection => selection.bonusId),
+        );
+
+        const activeBubblePassiveDivinityBonus = alchemy.getBubbleBonusForKey("Y2ACTIVE");
+        const jadeUpgradeBlessingBoost = (sneaking.jadeUpgrades.find(upgrade => upgrade.data.name == "True Godly Blessings")?.purchased ?? false) ? 5 : 0;
+        const coralKidBonus1 = coralKid.getBonusFromIndex(1);
+        const coralKidBonus3 = coralKid.getBonusFromIndex(3);
+        this.gods.forEach(god => {
+            god.activeBubblePassiveBonus = Math.max(1, activeBubblePassiveDivinityBonus);
+            god.jadeUpgradeBlessingBonus = jadeUpgradeBlessingBoost;
+            god.godRank = this.godRank;
+            god.coralKidUpgrade3 = coralKidBonus3;
+            god.linkedPlayers = [];
+            god.blessMaxLevel = 100 + coralKidBonus1;
+        });
+
+        this.gamingGrowthMinorLinkBonus = 0;
+
+        // Update each character's effective god links and back-links on each god.
+        this.playerInfo.forEach(player => {
+            const targetPlayer = players[player.playerIndex];
+            player.player = targetPlayer;
+            player.dootOwned = dootOwned;
+            const pocketGodIds = hole.majiks.pocketDivinity.linkedGods;
+            player.pocketDivinityActive = pocketGodIds.length > 0;
+            const effectiveGods = player.dootActive ? this.gods
+                : [...player.ordinaryGods, ...pocketGodIds.map(id => this.gods[id])];
+            player.gods = [...new Map(effectiveGods.map(god => [god.index, god])).values()];
+            player.gods.forEach(god => {
+                if (!god.linkedPlayers.some(linked => linked.playerID === player.playerIndex)) {
+                    god.linkedPlayers.push(targetPlayer);
+                }
+            });
+
+            // Recompute active status after Doot, Pocket Divinity, and Elemental Sorcerer links settle.
+            const activity = targetPlayer.getActivityType();
+            player.active = activity == Activity.Divinity || (activity == Activity.Lab && player.isLinkedToGod(4));
+
+            // Account Gaming growth only counts saved primary links, not ES, Doot, or Pocket Divinity.
+            if (player.playerIndex < 12 && player.primaryGod?.data.bonusIndex == 6) {
+                this.gamingGrowthMinorLinkBonus += player.primaryGod.getMinorLinkBonus(targetPlayer);
             }
         });
 
-        // Update being active or not based on linked god(s) (could have changed since parse due to owning Doot or other bonuses like that) and ES secondary god
-        player.active = (players[player.playerIndex].getActivityType() == Activity.Divinity || players[player.playerIndex].getActivityType() == Activity.Lab && player.isLinkedToGod(4));
-
-        // Account Gaming growth only counts saved primary links, not ES, Doot, or Pocket Divinity.
-        if (player.playerIndex < 12 && player.primaryGod?.data.bonusIndex == 6) {
-            divinity.gamingGrowthMinorLinkBonus += player.primaryGod.getMinorLinkBonus(players[player.playerIndex]);
-        }
-    })
-
-    return divinity;
+        return {
+            dootOwned: this.dootOwned,
+            godRank: this.godRank,
+            gamingGrowthMinorLinkBonus: this.gamingGrowthMinorLinkBonus,
+        };
+    }
 }
 
-export const updateDivinityBlessings = (data: Map<string, any>): void => {
-    const divinity = data.get("divinity") as Divinity;
-    const alchemy = data.get("alchemy") as Alchemy;
-    const skilling = data.get("skilling") as Skilling;
-    const players = data.get("players") as Player[];
+export const divinityDootStep = defineStep({
+    id: "divinity.doot",
+    owner: "divinity",
+    requires: ["companions.parsed", "players.parsed"],
+    run: (divinity, deps) => divinity.updateDootUnlocks(
+        deps.get("companions.parsed"),
+        deps.get("players.parsed"),
+    ),
+    fallback: divinity => ({ dootOwned: divinity.dootOwned }),
+});
 
-    (divinity.gods[2] as NobisectGod).updateBlessings(players, alchemy, skilling);
-}
+export const divinityLinksStep = defineStep({
+    id: "divinity.links",
+    owner: "divinity",
+    requires: [
+        "divinity.doot",
+        "companions.parsed",
+        "players.parsed",
+        "alchemy.parsed",
+        "sneaking.parsed",
+        "coralKid.parsed",
+        "hole.upgradeEffects",
+        "gems.parsed",
+    ],
+    run: (divinity, deps) => divinity.updateLinks(
+        deps.get("companions.parsed"),
+        deps.get("players.parsed"),
+        deps.get("alchemy.parsed"),
+        deps.get("sneaking.parsed"),
+        deps.get("coralKid.parsed"),
+        deps.get("hole.upgradeEffects"),
+        deps.get("gems.parsed"),
+    ),
+    fallback: divinity => ({
+        dootOwned: divinity.dootOwned,
+        godRank: divinity.godRank,
+        gamingGrowthMinorLinkBonus: divinity.gamingGrowthMinorLinkBonus,
+    }),
+});
+
+export const divinityBlessingsStep = defineStep({
+    id: "divinity.blessings",
+    owner: "divinity",
+    requires: ["divinity.links", "players.final", "alchemy.settled", "skilling.allEfficiencies"],
+    run: (divinity, deps) => {
+        (divinity.gods[2] as NobisectGod).updateBlessings(
+            deps.get("players.final"),
+            deps.get("alchemy.settled"),
+            deps.get("skilling.allEfficiencies"),
+        );
+        return divinity;
+    },
+});
 
 export const updateDivinityRates = (data: Map<string, unknown>): void => {
     const divinity = data.get("divinity") as Divinity;
