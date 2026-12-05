@@ -117,6 +117,26 @@ export function formatBreakdownValue(breakdown: StatBreakdown): string {
     }
 }
 
+export function formatBreakdownMax(breakdown: StatBreakdown): string {
+    if (breakdown.max === undefined) {
+        return '';
+    }
+    const prefix = breakdown.prefix ?? '';
+    const suffix = breakdown.suffix ?? (
+        breakdown.format === 'multiplier'
+            ? 'x'
+            : breakdown.format === 'percent'
+                ? '%'
+                : breakdown.format === 'ratePerHour'
+                    ? '/HR'
+                    : ''
+    );
+    if (breakdown.format === 'inverse') {
+        return `${prefix || '1 in '}${commaNotation(breakdown.max)}${suffix}`;
+    }
+    return `${prefix}${notateNumber(breakdown.max, "Smaller")}${suffix}`;
+}
+
 function formatContributorAmount(
     operation: BreakdownContributor['operation'],
     value: number,
@@ -683,7 +703,7 @@ export default function BreakdownDisplay({
     }
 
     const useDialog = mode === 'dialog' || (mode === 'auto' && counts.totalCount > COMPACT_TOOLTIP_MAX_ROWS);
-    const heading = `${breakdown.name}${breakdown.max !== undefined ? ` (Max: ${breakdown.max}${breakdown.suffix ?? ''})` : ''}`;
+    const heading = `${breakdown.name}${breakdown.max !== undefined ? ` (Max: ${formatBreakdownMax(breakdown)})` : ''}`;
     const displayValue = formatDisplayValue ? formatDisplayValue(breakdown) : formatBreakdownValue(breakdown);
 
     const openDialog = () => {
