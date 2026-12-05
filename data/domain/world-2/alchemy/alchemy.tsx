@@ -25,15 +25,13 @@ import { Sailing } from '../../world-5/sailing/sailing';
 import { TaskBoard } from '../../tasks';
 import { Rift } from '../../world-4/rift';
 import { Domain, RawData } from '../../base/domain';
+import { defineStep } from '../../base/pipeline';
 import { MapInfo } from '../../maps';
 import { Slab } from '../../world-5/slab';
 import { JadeComponentModel } from '../../model/jadeComponentModel';
 import { CropComponentModel } from '../../model/cropComponentModel';
 import { SummonComponentModel } from '../../model/summonComponentModel';
 import { SailTreasureComponentModel } from '../../model/sailTreasureComponentModel';
-import { Tome } from '../../world-4/tome';
-import type { EquipmentSets } from '../../misc/equipmentSets';
-import type { Grimoire } from '../../grimoire';
 import { UpgradeVault } from '../../upgradeVault';
 import { Tesseract } from '../../tesseract';
 import { Arcade } from '../arcade';
@@ -1433,6 +1431,22 @@ export class Alchemy extends Domain {
         }
     }
 
+    updateTomeBubbles(tomeScore: number, grimoireTomeBonus: number, trollSetTomeBonus: number): void {
+        const scoreScaledBubbleKeys = ["W10AllCharz", "W8", "A10AllCharz", "A9", "M10AllCharz", "M9"];
+        const modifierBubbleKeys = ["W8", "A9", "M9"];
+
+        this.cauldrons
+            .flatMap(cauldron => cauldron.bubbles.filter(bubble => scoreScaledBubbleKeys.includes(bubble.data.bonusKey)))
+            .forEach(bubble => {
+                const tomeBubble = bubble as ImpactedByTheTomeBubble;
+                tomeBubble.theTomeTotalScore = tomeScore;
+                if (modifierBubbleKeys.includes(bubble.data.bonusKey)) {
+                    tomeBubble.grimoireTomeBonus = grimoireTomeBonus;
+                    tomeBubble.trollSetTomeBonus = trollSetTomeBonus;
+                }
+            });
+    }
+
     getRawKeys(): RawData[] {
         return [
             { key: "CauldronInfo", default: {}, perPlayer: false },
@@ -1631,29 +1645,18 @@ export function updateAlchemySlabBubbles(data: Map<string, any>) {
     return alchemy;
 }
 
-export function updateAlchemyTomeBubbles(data: Map<string, any>) {
-    const alchemy = data.get("alchemy") as Alchemy;
-    const tome = data.get("tome") as Tome;
-    const grimoire = data.get("grimoire") as Grimoire;
-    const equipmentSets = data.get("equipmentSets") as EquipmentSets;
-    const tomeScore = tome.getHighestScore();
-    const grimoireTomeBonus = grimoire.getUpgradeBonus(17);
-    const trollSetTomeBonus = equipmentSets.getSetBonus("TROLL_SET", true);
-    const scoreScaledBubbleKeys = ["W10AllCharz", "W8", "A10AllCharz", "A9", "M10AllCharz", "M9"];
-    const modifierBubbleKeys = ["W8", "A9", "M9"];
-
-    alchemy.cauldrons.flatMap(cauldron => cauldron.bubbles.filter(bubble => scoreScaledBubbleKeys.includes(bubble.data.bonusKey)))
-        .forEach(bubble => {
-            const tomeBubble = bubble as ImpactedByTheTomeBubble;
-            tomeBubble.theTomeTotalScore = tomeScore;
-            if (modifierBubbleKeys.includes(bubble.data.bonusKey)) {
-                tomeBubble.grimoireTomeBonus = grimoireTomeBonus;
-                tomeBubble.trollSetTomeBonus = trollSetTomeBonus;
-            }
-        })
-
-    return alchemy;
-}
+export const alchemyTomeBubblesStep = defineStep({
+    id: "alchemy.tomeBubbles",
+    owner: "alchemy",
+    requires: ["alchemy.core", "tome.score", "grimoire.parsed", "equipmentSets.parsed"],
+    run: (alchemy, deps) => {
+        const tomeScore = deps.get("tome.score").highestScore;
+        const grimoireTomeBonus = deps.get("grimoire.parsed").getUpgradeBonus(17);
+        const trollSetTomeBonus = deps.get("equipmentSets.parsed").getSetBonus("TROLL_SET", true);
+        alchemy.updateTomeBubbles(tomeScore, grimoireTomeBonus, trollSetTomeBonus);
+        return alchemy;
+    },
+});
 
 export function updateAlchemy(data: Map<string, any>) {
     const alchemy = data.get("alchemy") as Alchemy;

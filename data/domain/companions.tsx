@@ -1,14 +1,9 @@
-import { SkillsIndex } from "./SkillsIndex";
-import { Alchemy } from "./world-2/alchemy/alchemy";
-import { Arcade } from "./world-2/arcade";
 import { Domain, RawData } from "./base/domain";
 import { readScopedCompanions } from "../firebase/accounts";
 import { CompanionBase, initCompanionRepo } from "./data/CompanionRepo";
-import { Divinity } from "./world-5/divinity";
 import { EnemyInfo } from "./enemies";
 import { ImageData } from "./imageData";
 import { CompanionModel } from "./model/companionModel";
-import { Player } from "./player";
 import { mergeCompanionStates } from "./companions/companionState";
 import type { CompanionLevel, CompanionState } from "./companions/companionState";
 
@@ -42,13 +37,13 @@ const getCompanionBonusAtLevel = (companion: Companion, level: CompanionLevel): 
 };
 
 /** Returns the metadata bonus for an owned companion at the requested level. */
-export const getCompanionBonus = (companions: Companion[], index: number, level: CompanionLevel = 1): number => {
+export const getCompanionBonus = (companions: readonly Companion[], index: number, level: CompanionLevel = 1): number => {
     const companion = companions.find(companion => companion.id === index);
     return companion?.owned ? getCompanionBonusAtLevel(companion, level) : 0;
 };
 
 /** Returns the active bonus. Pet Bonus Tokens use the level-one bonus. */
-export const getCompanionActiveBonus = (companions: Companion[], index: number): number => {
+export const getCompanionActiveBonus = (companions: readonly Companion[], index: number): number => {
     const companion = companions.find(companion => companion.id === index);
     if (companion?.bonusTokenActive) {
         return companion.data.bonus;
@@ -57,7 +52,7 @@ export const getCompanionActiveBonus = (companions: Companion[], index: number):
 };
 
 /** Returns one when an owned companion has reached level two. */
-export const isCompanionLevelTwo = (companions: Companion[], index: number): number => {
+export const isCompanionLevelTwo = (companions: readonly Companion[], index: number): number => {
     const companion = companions.find(companion => companion.id === index);
     return companion?.owned && companion.level === 2 ? 1 : 0;
 };
@@ -113,54 +108,4 @@ export class Companions extends Domain {
         // We have special handling for adding the "ownedCompanions" data in idleonData.tsx, so no need to declare it here.
         return [];
     }
-}
-
-export const updateCompanionImpact = (data: Map<string, any>) => {
-    const companions = data.get("companions") as Companion[];
-    const divinity = data.get("divinity") as Divinity;
-    const players = data.get("players") as Player[];
-    const alchemy = data.get("alchemy") as Alchemy;
-    const arcade = data.get("arcade") as Arcade;
-    const dootOwned = getCompanionActiveBonus(companions, 0) > 0;
-    if (dootOwned) {
-        divinity.gods.forEach(god => {
-            god.unlocked = true;
-        });
-    }
-    divinity.playerInfo.forEach(info => {
-        const player = players.find(player => player.playerID === info.playerIndex)!;
-        info.dootActive = dootOwned && (player.skills.get(SkillsIndex.Divinity)?.level ?? 0) >= 2;
-        info.gods = info.dootActive ? [...divinity.gods] : info.primaryGod ? [info.primaryGod] : [];
-    });
-
-    // Rift Slug
-    const slugBonus = getCompanionActiveBonus(companions, 1);
-    if (slugBonus > 0) {
-        players.forEach(player => {
-            // avoid double handling.
-            if (player.extraLevelsFromSlug != slugBonus) {
-                player.talents.filter(talent => ![149, 374, 539, 505].includes(talent.skillIndex) && talent.skillIndex <= 614 && !(49 <= talent.skillIndex && 59 >= talent.skillIndex))
-                    .forEach(talent => {
-                        talent.level += talent.level > 0 ? slugBonus : 0;
-                        talent.maxLevel += slugBonus;
-                    });
-                player.extraLevelsFromSlug = slugBonus;
-            }
-
-        })
-    }
-
-    // Sheep
-    if (companions.find(c => c.id === 4)?.owned) {
-        const allBigBubbles = alchemy.cauldrons.flatMap(c => c.bubbles).filter(bubble => bubble.data.bonusKey.includes("ACTIVE"));
-        players.forEach(player => {
-            player.activeBubbles = allBigBubbles;
-        })
-    }
-
-    // Reindeer
-    const companion27Bonus = getCompanionActiveBonus(companions, 27);
-    arcade.bonuses.forEach(bonus => {
-        bonus.companion27Bonus = companion27Bonus;
-    });
 }

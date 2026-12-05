@@ -39,6 +39,7 @@ import { Shrine, ShrineConstants } from './world-3/construction/shrines';
 import { Divinity } from './world-5/divinity';
 import { Deathnote } from './world-3/construction/deathnote';
 import { Domain, RawData } from './base/domain';
+import { defineStep } from './base/pipeline';
 import { Equinox } from './world-3/equinox';
 import { Sneaking } from './world-6/sneaking';
 import { Account } from './account';
@@ -214,7 +215,6 @@ export class Player {
     extraLevelsFromTalent: number = 0;
     extraLevelsFromBear: number = 0;
     extraLevelsFromES: number = 0;
-    extraLevelsFromSlug: number = 0;
     extraLevelsFromEquinox: number = 0;
     extraLevelsFromNinjaMastery: number = 0;
     extraLevelsFromAchievements: number = 0;
@@ -1455,7 +1455,6 @@ export const updatePlayerTalentLevelExceptESBonus = (data: Map<string, any>) => 
         player.extraLevelsFromTalent = Math.floor(inputs.eliteTalentLevels);
         player.extraLevelsFromAchievements = inputs.achievementTalentLevels;
         player.extraLevelsFromBear = Math.ceil(inputs.minorLinkTalentLevels);
-        player.extraLevelsFromSlug = inputs.companionTalentLevels;
         player.extraLevelsFromEquinox = inputs.equinoxTalentLevels;
         player.extraLevelsFromNinjaMastery = inputs.ninjaMasteryTalentLevels;
         player.extraLevelsFromGrimoire = inputs.grimoireTalentLevels;
@@ -1569,26 +1568,40 @@ export const updatePlayerSpecialTalents = (data: Map<string, any>) => {
 }
 
 
+export const playersActiveBubblesStep = defineStep({
+    id: "players.activeBubbles",
+    owner: "players",
+    requires: ["companions.parsed", "alchemy.parsed"],
+    run: (players, deps) => {
+        const companions = deps.get("companions.parsed");
+        const alchemy = deps.get("alchemy.parsed");
+        const sheepOwned = companions.some(companion => companion.id === 4 && companion.owned);
+
+        if (sheepOwned) {
+            const allBigBubbles = alchemy.cauldrons
+                .flatMap(cauldron => cauldron.bubbles)
+                .filter(bubble => bubble.data.bonusKey.includes("ACTIVE"));
+            for (const player of players) {
+                player.activeBubbles = [...allBigBubbles];
+            }
+            return { sheepOwned };
+        }
+
+        for (const player of players) {
+            if (player.activeBubblesString.length > 0) {
+                player.activeBubbles = player.activeBubblesString
+                    .map(bubbleString => alchemy.getActiveBubble(bubbleString))
+                    .filter(notUndefined);
+            }
+        }
+        return { sheepOwned };
+    },
+    fallback: () => ({ sheepOwned: false }),
+});
+
 export const updatePlayers = (data: Map<string, any>) => {
     const players = data.get("players") as Player[];
     const obols = data.get("obols") as ObolsData;
-    const alchemy = data.get("alchemy") as Alchemy;
-
-    // Set player active bubble array, easier to work with.
-    players.forEach(player => {
-        if (player.activeBubblesString.length > 0) {
-            const bubbleArray: Bubble[] = player.activeBubblesString.map((bubbleString, _) => {
-                const activeBubble = alchemy.getActiveBubble(bubbleString);
-                if (activeBubble) {
-                    return activeBubble;
-                }
-            }).filter(notUndefined);
-            // Companions can set all your active bubbles to active so if we handled it already ignore the string.
-            if (player.activeBubbles.length == 0) {
-                player.activeBubbles = bubbleArray;
-            }
-        }
-    })
 
     obols.updateCombinedStats(players);
     const gallery = data.get("gallery") as Gallery;

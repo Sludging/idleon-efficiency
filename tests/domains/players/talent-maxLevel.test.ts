@@ -37,7 +37,7 @@ const talentMaxLevelParameterSpecs = {
     domainExtractor: (gameData: Map<string, any>) => {
       const players = gameData.get("players") as Player[];
       const sludgadin = players.find(player => player.playerID == 0) ?? undefined;
-      return sludgadin?.extraLevelsFromSlug ?? 0;
+      return sludgadin?.finalTalentInputs.companionTalentLevels ?? 0;
     }
   },
   talent_max_level_divinity_bonus: {

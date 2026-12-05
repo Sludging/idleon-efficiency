@@ -1,4 +1,6 @@
 import { Domain, RawData } from '../base/domain';
+import { defineStep } from '../base/pipeline';
+import type { TomeScoreOutput } from '../pipeline/capabilities';
 import { Item } from '../items'
 import { lavaLog, nFormatter } from '../../utility';
 import { Stamp } from '../world-1/stamps';
@@ -28,16 +30,13 @@ import { Breeding } from './breeding';
 import { Cooking } from './cooking';
 import { Lab } from './lab';
 import { Sailing } from '../world-5/sailing/sailing';
-import { Divinity } from '../world-5/divinity';
 import { Gaming } from '../world-5/gaming';
 import { ShellImport, ShovelImport, SnailImport } from '../world-5/gaming/imports';
 import { Account } from '../account';
 import { Farming } from '../world-6/farming';
-import { RoyalArmory } from '../world-6/royalArmory/royalArmory';
 import { SushiStation } from '../world-7/sushi';
 import { Sneaking } from '../world-6/sneaking';
 import { Summoning } from '../world-6/summoning';
-import { Arcade } from '../world-2/arcade';
 import { Prayer } from '../world-3/prayers';
 import { UpgradeVault } from '../upgradeVault';
 import { Hole, WisdomMonument } from '../world-5/hole/hole';
@@ -47,6 +46,7 @@ import { initTomeBonusRepo } from '../data/TomeBonusRepo';
 import { TomeBonusModel } from '../model/tomeBonusModel';
 import type { TomeEpilogueBonusModel } from '../model/tomeEpilogueBonusModel';
 import { EquipmentSets } from '../misc/equipmentSets';
+import type { Storage } from '../storage';
 import { Grimoire } from '../grimoire';
 import { Bubba } from '../world-3/bubba';
 import { CoralReef } from '../world-7/coralReef';
@@ -93,7 +93,7 @@ export class TomeBonus {
     unlocked: boolean = false;
     tomeScore: number = 0;
     boostFromBonuses: number = 0;
-    alchemy?: Alchemy;
+    alchemy?: Readonly<Alchemy>;
 
     constructor(public index: number, public data: TomeBonusModel) { }
 
@@ -437,61 +437,148 @@ export class Tome extends Domain {
 
         return bonus?.getBonus(scoreToUse) ?? 0;
     }
+
+    updateBonuses(
+        tomeScore: number,
+        alchemy: Readonly<Alchemy>,
+        grimoire: Readonly<Grimoire>,
+        equipmentSet: Readonly<EquipmentSets>,
+        eventShop: Readonly<EventShop>,
+        optionListAccount: readonly (string | number)[],
+    ): void {
+        const boostFromBonuses = grimoire.getUpgradeBonus(17) + equipmentSet.getSetBonus("TROLL_SET", true);
+
+        // Several tome bonuses get unlocked by certain conditions.
+        const unlockedByIndex: Record<number, boolean> = {
+            0: true,
+            1: optionListAccount[196] === 1,
+            2: optionListAccount[197] === 1,
+            3: alchemy.getBubbleBonusForKey("W8") > 0,
+            4: alchemy.getBubbleBonusForKey("A9") > 0,
+            5: alchemy.getBubbleBonusForKey("M9") > 0,
+            6: eventShop.isBonusOwned(0),
+            7: eventShop.isBonusOwned(27),
+        };
+
+        this.bonuses.forEach(bonus => {
+            bonus.unlocked = unlockedByIndex[bonus.index] ?? false;
+            bonus.tomeScore = tomeScore;
+            bonus.boostFromBonuses = boostFromBonuses;
+            bonus.alchemy = alchemy;
+        });
+    }
 }
 
-export const updateTomeScores = (data: Map<string, any>) => {
-    const tome = data.get("tome") as Tome;
-    const stamps = data.get("stamps") as Stamp[][];
-    const statues = data.get("statues") as PlayerStatues[];
-    const cards = data.get("cards") as Card[];
-    const players = data.get("players") as Player[];
-    const questsData = data.get("quests") as Quests;
-    const taskBoard = data.get("taskboard") as TaskBoard;
-    const achievements = data.get("achievements") as Achievement[];
-    const optionListAccount = data.get("OptLacc") as number[];
-    const constellations = data.get("constellations") as Constellation[];
-    const alchemy = data.get("alchemy") as Alchemy;
-    const sigils = data.get("sigils") as Sigils;
-    const dungeonsData = data.get("dungeons") as Dungeons;
-    const postOfficeData = data.get("POExtra") as POExtra;
-    const worshipData = data.get("worship") as Worship;
-    const equinoxData = data.get("equinox") as Equinox;
-    const refineryData = data.get("refinery") as Refinery;
-    const atomCollider = data.get("collider") as AtomCollider;
-    const sushiStation = data.get("sushi") as SushiStation;
-    const deathnote = data.get("deathnote") as Deathnote;
-    const construction = data.get("construction") as Construction;
-    const rift = data.get("rift") as Rift;
-    const storage = data.get("storage") as Storage;
-    const breeding = data.get("breeding") as Breeding;
-    const cooking = data.get("cooking") as Cooking;
-    const lab = data.get("lab") as Lab;
-    const sailing = data.get("sailing") as Sailing;
-    const divinity = data.get("divinity") as Divinity;
-    const gaming = data.get("gaming") as Gaming;
-    const account = data.get("account") as Account;
-    const farming = data.get("farming") as Farming;
-    const royalArmory = data.get("royalArmory") as RoyalArmory;
-    const sneaking = data.get("sneaking") as Sneaking;
-    const islandExpeditions = data.get("islandExpeditions") as IslandExpeditions;
-    const summoning = data.get("summoning") as Summoning;
-    const arcade = data.get("arcade") as Arcade;
-    const prayers = data.get("prayers") as Prayer[];
-    const upgVault = data.get("upgradeVault") as UpgradeVault;
-    const hole = data.get("hole") as Hole;
-    const equipmentSet = data.get("equipmentSets") as EquipmentSets;
-    const grimoire = data.get("grimoire") as Grimoire;
-    const bubba = data.get("bubba") as Bubba;
-    const coralReef = data.get("coralReef") as CoralReef;
-    const spelunking = data.get("spelunking") as Spelunking;
-    const hatRack = data.get("hatRack") as HatRack;
-    const researchGrid = data.get("research") as ResearchGrid;
-    const minehead = data.get("minehead") as Minehead;
-    const jellyOperator = data.get("jellyOperator") as JellyOperator;
+interface TomeScoreInputs {
+    readonly stamps: readonly (readonly Stamp[])[];
+    readonly statues: readonly PlayerStatues[];
+    readonly cards: readonly Card[];
+    readonly players: readonly Player[];
+    readonly questsData: Readonly<Quests>;
+    readonly taskBoard: Readonly<TaskBoard>;
+    readonly achievements: readonly Achievement[];
+    readonly optionListAccount: readonly (string | number)[];
+    readonly constellations: readonly Constellation[];
+    readonly alchemy: Readonly<Alchemy>;
+    readonly sigils: Readonly<Sigils>;
+    readonly dungeonsData: Readonly<Dungeons>;
+    readonly postOfficeData: Readonly<POExtra>;
+    readonly worshipData: Readonly<Worship>;
+    readonly equinoxData: Readonly<Equinox>;
+    readonly refineryData: Readonly<Refinery>;
+    readonly atomCollider: Readonly<AtomCollider>;
+    readonly sushiStation: Readonly<SushiStation>;
+    readonly deathnote: Readonly<Deathnote>;
+    readonly construction: Readonly<Construction>;
+    readonly rift: Readonly<Rift>;
+    readonly storage: Readonly<Storage>;
+    readonly breeding: Readonly<Breeding>;
+    readonly cooking: Readonly<Cooking>;
+    readonly lab: Readonly<Lab>;
+    readonly sailing: Readonly<Sailing>;
+    readonly divinityGodRank: number;
+    readonly gaming: Readonly<Gaming>;
+    readonly account: Readonly<Account>;
+    readonly farming: Readonly<Farming>;
+    readonly totalRoyalStatueLevels: number;
+    readonly builtOutpostCount: number;
+    readonly totalResourceGrade: number;
+    readonly sneaking: Readonly<Sneaking>;
+    readonly islandExpeditions: Readonly<IslandExpeditions>;
+    readonly summoning: Readonly<Summoning>;
+    readonly totalArcadeUpgradeLevel: number;
+    readonly prayers: readonly Prayer[];
+    readonly upgVault: Readonly<UpgradeVault>;
+    readonly hole: Readonly<Hole>;
+    readonly equipmentSet: Readonly<EquipmentSets>;
+    readonly grimoire: Readonly<Grimoire>;
+    readonly bubba: Readonly<Bubba>;
+    readonly coralReef: Readonly<CoralReef>;
+    readonly spelunking: Readonly<Spelunking>;
+    readonly hatRack: Readonly<HatRack>;
+    readonly researchGrid: Readonly<ResearchGrid>;
+    readonly minehead: Readonly<Minehead>;
+    readonly jellyOperator: Readonly<JellyOperator>;
+    readonly slab: Readonly<Slab>;
+    readonly menagerie: Readonly<Menagerie>;
+}
 
+const calculateTomeScores = (tome: Tome, inputs: TomeScoreInputs): TomeScoreOutput => {
+    const {
+        stamps,
+        statues,
+        cards,
+        players,
+        questsData,
+        taskBoard,
+        achievements,
+        constellations,
+        alchemy,
+        sigils,
+        dungeonsData,
+        postOfficeData,
+        worshipData,
+        equinoxData,
+        refineryData,
+        atomCollider,
+        sushiStation,
+        deathnote,
+        construction,
+        rift,
+        storage,
+        breeding,
+        cooking,
+        lab,
+        sailing,
+        divinityGodRank,
+        gaming,
+        account,
+        farming,
+        totalRoyalStatueLevels,
+        builtOutpostCount,
+        totalResourceGrade,
+        sneaking,
+        islandExpeditions,
+        summoning,
+        totalArcadeUpgradeLevel,
+        prayers,
+        upgVault,
+        hole,
+        equipmentSet,
+        grimoire,
+        bubba,
+        coralReef,
+        spelunking,
+        hatRack,
+        researchGrid,
+        minehead,
+        jellyOperator,
+        slab,
+        menagerie,
+    } = inputs;
+    const optionListAccount = inputs.optionListAccount as readonly number[];
 
     // Count obtained trophies, obols, and equipment nametags from the Slab.
-    const slab = data.get("slab") as Slab;
     let trophyCount: number = 0;
     let obolCount: number = 0;
     let nametagCount: number = 0;
@@ -656,9 +743,6 @@ export const updateTomeScores = (data: Map<string, any>) => {
 
     // Sum of farm plot Land Rank levels.
     const totalPlotRank = farming.farmPlots.reduce((sum, plot) => sum + plot.landRank, 0);
-
-    // Sum of Arcade Gold Ball shop upgrade levels.
-    const totalArcadeUpgradeLevel = arcade.bonuses.reduce((sum, bonus) => sum + bonus.level, 0);
 
     // Total Gambit time in seconds.
     const totalGambitTime = hole.gambit.getGambitTotalTime();
@@ -932,7 +1016,7 @@ export const updateTomeScores = (data: Map<string, any>) => {
                 break;
             case 58:
                 // Divinity God Rank.
-                line.updateAllPlayersCurrentValue(divinity.godRank);
+                line.updateAllPlayersCurrentValue(divinityGodRank);
                 break;
             case 59:
                 // Number of evolved Gaming plants.
@@ -1174,24 +1258,24 @@ export const updateTomeScores = (data: Map<string, any>) => {
                 break;
             case 118:
                 // Total levels of Royal Statues.
-                line.updateAllPlayersCurrentValue(royalArmory.getTotalRoyalStatueLevels());
+                line.updateAllPlayersCurrentValue(totalRoyalStatueLevels);
                 break;
             case 119:
                 // Number of Royal Guardian outposts built.
-                line.updateAllPlayersCurrentValue(royalArmory.builtOutpostCount);
+                line.updateAllPlayersCurrentValue(builtOutpostCount);
                 break;
             case 120:
                 // Total Royal Armory resource grade.
-                line.updateAllPlayersCurrentValue(royalArmory.totalResourceGrade);
+                line.updateAllPlayersCurrentValue(totalResourceGrade);
                 break;
             case 121:
                 line.updateAllPlayersCurrentValue(jellyOperator.getSuccessfulOperations());
                 break;
             case 122:
-                line.updateAllPlayersCurrentValue((data.get("menagerie") as Menagerie).savedTomeRank);
+                line.updateAllPlayersCurrentValue(menagerie.savedTomeRank);
                 break;
             case 123:
-                line.updateAllPlayersCurrentValue((data.get("menagerie") as Menagerie).totalMenagerieBonusLevels);
+                line.updateAllPlayersCurrentValue(menagerie.totalMenagerieBonusLevels);
                 break;
             default:
                 line.updateAllPlayersCurrentValue(0);
@@ -1200,45 +1284,158 @@ export const updateTomeScores = (data: Map<string, any>) => {
     });
 
     tome.updateHighestScore();
-    // If at least one line of the higesht score player is unlocked, Tome is considered unlocked
+    // If at least one line of the highest-score player is unlocked, Tome is considered unlocked.
     tome.unlocked = tome.lines.some(line => line.unlocked);
 
-    // Update Tome Epilogue bonuses
+    // Update Tome Epilogue bonuses.
     const grimoireBonus = grimoire.getUpgradeBonus(17);
     const equipmentSetBonus = equipmentSet.getSetBonus("TROLL_SET", true);
     tome.epilogueBonuses.forEach(bonus => {
         bonus.boostFromBonuses = grimoireBonus + equipmentSetBonus;
     });
-}
 
-export const updateTomeBonuses = (data: Map<string, any>) => {
-    const tome = data.get("tome") as Tome;
-    const alchemy = data.get("alchemy") as Alchemy;
-    const grimoire = data.get("grimoire") as Grimoire;
-    const equipmentSet = data.get("equipmentSets") as EquipmentSets;
-    const eventShop = data.get("eventShop") as EventShop;
-    const optionListAccount = data.get("OptLacc") as number[];
-    const tomeScore = tome.getHighestScore();
-    const boostFromBonuses = grimoire.getUpgradeBonus(17) + equipmentSet.getSetBonus("TROLL_SET", true);
-
-    // Several tome bonuses get unlocked by certain conditions.
-    const unlockedByIndex: Record<number, boolean> = {
-        0: true,
-        1: optionListAccount[196] === 1,
-        2: optionListAccount[197] === 1,
-        3: alchemy.getBubbleBonusForKey("W8") > 0,
-        4: alchemy.getBubbleBonusForKey("A9") > 0,
-        5: alchemy.getBubbleBonusForKey("M9") > 0,
-        6: eventShop.isBonusOwned(0),
-        7: eventShop.isBonusOwned(27),
+    return {
+        highestScore: tome.getHighestScore(),
+        highestScoreIndex: tome.highestScoreIndex,
+        unlocked: tome.unlocked,
     };
+};
 
-    tome.bonuses.forEach(bonus => {
-        bonus.unlocked = unlockedByIndex[bonus.index] ?? false;
-        bonus.tomeScore = tomeScore;
-        bonus.boostFromBonuses = boostFromBonuses;
-        bonus.alchemy = alchemy;
-    });
+export const tomeScoreStep = defineStep({
+    id: "tome.score",
+    owner: "tome",
+    requires: [
+        "royalArmory.early",
+        "arcade.bonuses",
+        "divinity.links",
+        "alchemy.core",
+        "storage.core",
+        "players.talentPoints",
+        "cards.core",
+        "collider.core",
+        "sailing.artifacts",
+        "islandExpeditions.core",
+        "sigils.core",
+        "lab.core",
+        "breeding.shinies",
+        "deathnote.miniboss",
+        "slab.core",
+        "gaming.core",
+        "summoning.core",
+        "research.core",
+        "bubba.core",
+        "farming.stickers",
+        "sneaking.progression",
+        "minehead.core",
+        "jellyOperator.core",
+        "hole.upgradeEffects",
+        "grimoire.parsed",
+        "equipmentSets.parsed",
+        "stamps.parsed",
+        "statues.parsed",
+        "quests.parsed",
+        "taskboard.parsed",
+        "achievements.parsed",
+        "constellations.parsed",
+        "dungeons.parsed",
+        "POExtra.parsed",
+        "worship.parsed",
+        "equinox.parsed",
+        "refinery.parsed",
+        "construction.parsed",
+        "rift.parsed",
+        "cooking.parsed",
+        "account.parsed",
+        "prayers.parsed",
+        "upgradeVault.parsed",
+        "coralReef.parsed",
+        "spelunking.parsed",
+        "hatRack.parsed",
+        "sushi.parsed",
+        "menagerie.parsed",
+    ],
+    run: (tome, deps, context) => {
+        const royalArmoryEarly = deps.get("royalArmory.early");
+        return calculateTomeScores(tome, {
+            stamps: deps.get("stamps.parsed"),
+            statues: deps.get("statues.parsed"),
+            cards: deps.get("cards.core"),
+            players: deps.get("players.talentPoints"),
+            questsData: deps.get("quests.parsed"),
+            taskBoard: deps.get("taskboard.parsed"),
+            achievements: deps.get("achievements.parsed"),
+            optionListAccount: context.optionListAccount,
+            constellations: deps.get("constellations.parsed"),
+            alchemy: deps.get("alchemy.core"),
+            sigils: deps.get("sigils.core"),
+            dungeonsData: deps.get("dungeons.parsed"),
+            postOfficeData: deps.get("POExtra.parsed"),
+            worshipData: deps.get("worship.parsed"),
+            equinoxData: deps.get("equinox.parsed"),
+            refineryData: deps.get("refinery.parsed"),
+            atomCollider: deps.get("collider.core"),
+            sushiStation: deps.get("sushi.parsed"),
+            deathnote: deps.get("deathnote.miniboss"),
+            construction: deps.get("construction.parsed"),
+            rift: deps.get("rift.parsed"),
+            storage: deps.get("storage.core"),
+            breeding: deps.get("breeding.shinies"),
+            cooking: deps.get("cooking.parsed"),
+            lab: deps.get("lab.core"),
+            sailing: deps.get("sailing.artifacts"),
+            divinityGodRank: deps.get("divinity.links").godRank,
+            gaming: deps.get("gaming.core"),
+            account: deps.get("account.parsed"),
+            farming: deps.get("farming.stickers"),
+            totalRoyalStatueLevels: royalArmoryEarly.totalRoyalStatueLevels,
+            builtOutpostCount: royalArmoryEarly.builtOutpostCount,
+            totalResourceGrade: royalArmoryEarly.totalResourceGrade,
+            sneaking: deps.get("sneaking.progression"),
+            islandExpeditions: deps.get("islandExpeditions.core"),
+            summoning: deps.get("summoning.core"),
+            totalArcadeUpgradeLevel: deps.get("arcade.bonuses").totalUpgradeLevel,
+            prayers: deps.get("prayers.parsed"),
+            upgVault: deps.get("upgradeVault.parsed"),
+            hole: deps.get("hole.upgradeEffects"),
+            equipmentSet: deps.get("equipmentSets.parsed"),
+            grimoire: deps.get("grimoire.parsed"),
+            bubba: deps.get("bubba.core"),
+            coralReef: deps.get("coralReef.parsed"),
+            spelunking: deps.get("spelunking.parsed"),
+            hatRack: deps.get("hatRack.parsed"),
+            researchGrid: deps.get("research.core"),
+            minehead: deps.get("minehead.core"),
+            jellyOperator: deps.get("jellyOperator.core"),
+            slab: deps.get("slab.core"),
+            menagerie: deps.get("menagerie.parsed"),
+        });
+    },
+    fallback: tome => ({
+        highestScore: tome.getHighestScore(),
+        highestScoreIndex: tome.highestScoreIndex,
+        unlocked: tome.unlocked,
+    }),
+});
 
-    return tome;
-}
+export const tomeBonusesStep = defineStep({
+    id: "tome.bonuses",
+    owner: "tome",
+    requires: [
+        "tome.score",
+        "alchemy.tomeBubbles",
+        "grimoire.parsed",
+        "equipmentSets.parsed",
+        "eventShop.parsed",
+    ],
+    run: (tome, deps, context) => {
+        tome.updateBonuses(
+            deps.get("tome.score").highestScore,
+            deps.get("alchemy.tomeBubbles"),
+            deps.get("grimoire.parsed"),
+            deps.get("equipmentSets.parsed"),
+            deps.get("eventShop.parsed"),
+            context.optionListAccount,
+        );
+        return tome;
+    },
+});
