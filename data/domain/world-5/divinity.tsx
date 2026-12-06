@@ -2,7 +2,29 @@ import { range } from "../../utility";
 import { Alchemy } from "../world-2/alchemy/alchemy";
 import { Domain, RawData } from "../base/domain";
 import { defineStep } from "../base/pipeline";
-import type { DivinityDootOutput, DivinityLinksOutput } from "../pipeline/capabilities";
+
+/** Read-only King Doot unlock marker published before Divinity links run. */
+export interface DivinityDootOutput {
+    readonly dootOwned: boolean;
+}
+
+/** Read-only Divinity link state published before Nobisect blessings run. */
+export interface DivinityLinksOutput {
+    readonly dootOwned: boolean;
+    readonly godRank: number;
+    readonly gamingGrowthMinorLinkBonus: number;
+}
+
+declare module "../pipeline/capabilities" {
+    interface DomainRegistry {
+        divinity: Divinity;
+    }
+    interface CapabilityMap {
+        "divinity.doot": DivinityDootOutput;
+        "divinity.links": DivinityLinksOutput;
+        "divinity.blessings": Divinity;
+    }
+}
 import {
     baseContributor,
     createStatBreakdown,

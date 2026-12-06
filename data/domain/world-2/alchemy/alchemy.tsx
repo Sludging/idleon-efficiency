@@ -26,6 +26,15 @@ import { TaskBoard } from '../../tasks';
 import { Rift } from '../../world-4/rift';
 import { Domain, RawData } from '../../base/domain';
 import { defineStep } from '../../base/pipeline';
+
+declare module '../../pipeline/capabilities' {
+    interface DomainRegistry {
+        alchemy: Alchemy;
+    }
+    interface CapabilityMap {
+        "alchemy.tomeBubbles": Alchemy;
+    }
+}
 import { MapInfo } from '../../maps';
 import { Slab } from '../../world-5/slab';
 import { JadeComponentModel } from '../../model/jadeComponentModel';

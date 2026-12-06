@@ -1,6 +1,26 @@
 import { Domain, RawData } from "../../base/domain";
 import { defineStep } from "../../base/pipeline";
-import type { RoyalArmoryEarlyOutput } from "../../pipeline/capabilities";
+
+/** Read-only early Armory outputs published before Master Classes and Tome run. */
+export interface RoyalArmoryEarlyOutput {
+    readonly bargainBonus: number;
+    readonly selectedOutpostBonusIndex: number;
+    readonly compoundingOutpostingBonus: number;
+    readonly totalRoyalStatueLevels: number;
+    readonly builtOutpostCount: number;
+    readonly totalResourceGrade: number;
+    readonly allTalentCapBonus: number;
+}
+
+declare module "../../pipeline/capabilities" {
+    interface DomainRegistry {
+        royalArmory: RoyalArmory;
+    }
+    interface CapabilityMap {
+        "royalArmory.early": RoyalArmoryEarlyOutput;
+        "royalArmory.final": RoyalArmory;
+    }
+}
 import { initRoyalArmoryUpgradeRepo } from "../../data/RoyalArmoryUpgradeRepo";
 import { initOrbletMarketBonusRepo } from "../../data/OrbletMarketBonusRepo";
 import { initRoyalResourceRepo } from "../../data/RoyalResourceRepo";
@@ -586,15 +606,7 @@ export const royalArmoryEarlyStep = defineStep({
         deps.get("zenithMarket.parsed"),
         deps.get("spelunking.parsed"),
     ),
-    fallback: armory => ({
-        bargainBonus: 0,
-        selectedOutpostBonusIndex: armory.getSelectedOutpostBonusIndex(),
-        compoundingOutpostingBonus: 0,
-        totalRoyalStatueLevels: 0,
-        builtOutpostCount: armory.builtOutpostCount,
-        totalResourceGrade: armory.totalResourceGrade,
-        allTalentCapBonus: 0,
-    }),
+    fallback: armory => armory.getEarlyOutput(),
 });
 
 export const royalArmoryFinalStep = defineStep({

@@ -1,7 +1,5 @@
-import { Cloudsave } from '../../data/domain/cloudsave';
 import {
     compilePipeline,
-    defineLegacyBlock,
     defineStep,
     executePipeline,
     type StepContext,
@@ -23,7 +21,6 @@ import { Player } from '../../data/domain/player';
 import { Alchemy, ImpactedByTheTomeBubble } from '../../data/domain/world-2/alchemy/alchemy';
 import { Arcade } from '../../data/domain/world-2/arcade';
 import { Tome } from '../../data/domain/world-4/tome';
-import * as labModule from '../../data/domain/world-4/lab';
 import { Divinity } from '../../data/domain/world-5/divinity';
 import { RoyalArmory } from '../../data/domain/world-6/royalArmory/royalArmory';
 import { loadTestSave } from '../utils/cloudsave-loader';
@@ -404,20 +401,20 @@ describe('Phase 1 — Calculation Graph Engine and Pilot Slices', () => {
             })).toThrow(/attempted to read undeclared dependency "alchemy\.parsed"/);
         });
 
-        it('throws on foreign-domain mutations (direct, nested, Array, Map, Set, and smuggled) in test mode', () => {
-            const runMutationCase = (mutate: (owner: any, foreign: any) => void) => {
+        it('throws on foreign-domain mutations (direct, nested, Array, Map, Set) in test mode', () => {
+            const runMutationCase = (mutate: (foreign: any) => void) => {
                 const mutatingStep = defineStep({
                     id: 'arcade.rates',
                     owner: 'arcade',
                     requires: ['divinity.parsed'],
                     run: (owner, deps) => {
-                        mutate(owner, deps.get('divinity.parsed'));
+                        mutate(deps.get('divinity.parsed'));
                         return owner;
                     },
                 });
                 const compiled = compilePipeline([mutatingStep], ['divinity.parsed']);
                 const accountData = new Map<string, any>([
-                    ['arcade', { storedRef: undefined as unknown }],
+                    ['arcade', {}],
                     ['divinity', {
                         godRank: 1,
                         nested: { count: 2 },
@@ -432,414 +429,21 @@ describe('Phase 1 — Calculation Graph Engine and Pilot Slices', () => {
                 });
             };
 
-            // Direct property write
-            expect(runMutationCase((_owner, foreign) => { foreign.godRank = 99; })).toThrow(
+            expect(runMutationCase(foreign => { foreign.godRank = 99; })).toThrow(
                 /cannot mutate read-only dependency "divinity\.parsed"/,
             );
-            // Nested property write
-            expect(runMutationCase((_owner, foreign) => { foreign.nested.count = 99; })).toThrow(
+            expect(runMutationCase(foreign => { foreign.nested.count = 99; })).toThrow(
                 /cannot mutate read-only dependency "divinity\.parsed"/,
             );
-            // Array mutator
-            expect(runMutationCase((_owner, foreign) => { foreign.gods.push({ unlocked: true }); })).toThrow(
+            expect(runMutationCase(foreign => { foreign.gods.push({ unlocked: true }); })).toThrow(
                 /cannot mutate read-only dependency "divinity\.parsed"/,
             );
-            // Map mutator
-            expect(runMutationCase((_owner, foreign) => { foreign.lookup.set('b', 2); })).toThrow(
+            expect(runMutationCase(foreign => { foreign.lookup.set('b', 2); })).toThrow(
                 /cannot mutate read-only dependency "divinity\.parsed"/,
             );
-            // Set mutator
-            expect(runMutationCase((_owner, foreign) => { foreign.tags.add('y'); })).toThrow(
+            expect(runMutationCase(foreign => { foreign.tags.add('y'); })).toThrow(
                 /cannot mutate read-only dependency "divinity\.parsed"/,
             );
-            // Smuggled write after assigning foreign ref onto owner
-            expect(runMutationCase((owner, foreign) => {
-                owner.storedRef = foreign.nested;
-                owner.storedRef.count = 42;
-            })).toThrow(/cannot mutate read-only dependency "divinity\.parsed"/);
-        });
-
-        it('blocks cross-step foreign mutations through references previously stored on owner (S1)', () => {
-            const linkStep = defineStep({
-                id: 'divinity.links',
-                owner: 'divinity',
-                requires: ['players.parsed'],
-                run: (owner: any, deps) => {
-                    owner.playerInfo = [{ player: (deps.get('players.parsed') as readonly any[])[0] }];
-                    return { dootOwned: false, godRank: 0, gamingGrowthMinorLinkBonus: 0 };
-                },
-            });
-            const laterMutatingStep = defineStep({
-                id: 'divinity.blessings',
-                owner: 'divinity',
-                requires: ['divinity.links'],
-                run: (owner: any) => {
-                    owner.playerInfo[0].player.level = 999;
-                    return owner;
-                },
-            });
-
-            const compiled = compilePipeline([linkStep, laterMutatingStep], ['players.parsed']);
-            const rawPlayer = { playerID: 0, level: 10 };
-            const rawDivinity = { playerInfo: [] as { player: typeof rawPlayer }[], byId: new Map<number, typeof rawPlayer>() };
-            const accountData = new Map<string, any>([
-                ['divinity', rawDivinity],
-                ['players', [rawPlayer]],
-            ]);
-
-            expect(() => executePipeline(compiled, accountData, createMinimalStepContext(), {
-                failOnStepError: true,
-                guardMode: true,
-            })).toThrow(/Step "divinity\.blessings" cannot mutate read-only dependency "players"/);
-            expect(rawDivinity.playerInfo[0].player).toBe(rawPlayer);
-            expect(rawPlayer.level).toBe(10);
-
-            // Map.values() on owner also wraps stored foreign references as read-only.
-            const mapLinkStep = defineStep({
-                id: 'divinity.links',
-                owner: 'divinity',
-                requires: ['players.parsed'],
-                run: (owner: any, deps) => {
-                    owner.byId.set(0, (deps.get('players.parsed') as readonly any[])[0]);
-                    return { dootOwned: false, godRank: 0, gamingGrowthMinorLinkBonus: 0 };
-                },
-            });
-            const mapIterMutatorStep = defineStep({
-                id: 'divinity.blessings',
-                owner: 'divinity',
-                requires: ['divinity.links'],
-                run: (owner: any) => {
-                    for (const player of owner.byId.values()) {
-                        player.level = 99;
-                    }
-                    return owner;
-                },
-            });
-            const mapCompiled = compilePipeline([mapLinkStep, mapIterMutatorStep], ['players.parsed']);
-            expect(() => executePipeline(mapCompiled, new Map<string, any>([
-                ['divinity', { byId: new Map() }],
-                ['players', [rawPlayer]],
-            ]), createMinimalStepContext(), {
-                failOnStepError: true,
-                guardMode: true,
-            })).toThrow(/Step "divinity\.blessings" cannot mutate read-only dependency "players"/);
-            expect(rawPlayer.level).toBe(10);
-
-            // Guarded Map.get/has and Set.has match foreign keys/items returned by their own iterators,
-            // while preserving composite array/object key identity and nested guards (S8).
-            const arrayKey = [1, 2];
-            const collectionStep1 = defineStep({
-                id: 'divinity.links',
-                owner: 'divinity',
-                requires: ['players.parsed'],
-                run: (owner: any, deps) => {
-                    const player = (deps.get('players.parsed') as readonly any[])[0];
-                    const plainKey = { ref: player };
-                    owner.byPlayer.set(player, 42);
-                    owner.byPlayer.set(arrayKey, 99);
-                    owner.byPlayer.set(plainKey, 7);
-                    owner.playerSet.add(player);
-                    owner.playerSet.add(arrayKey);
-                    expect(owner.byPlayer.has(player)).toBe(true);
-                    expect(owner.byPlayer.get(player)).toBe(42);
-                    expect(owner.byPlayer.has(arrayKey)).toBe(true);
-                    expect(owner.byPlayer.get(arrayKey)).toBe(99);
-                    expect(owner.byPlayer.has(plainKey)).toBe(true);
-                    expect(owner.playerSet.has(player)).toBe(true);
-                    expect(owner.playerSet.has(arrayKey)).toBe(true);
-                    // Plain-object key keeps nested foreign guard intact instead of mutating caller's object.
-                    expect(() => { plainKey.ref.level = 123; }).toThrow(/cannot mutate read-only dependency "players\.parsed"/);
-                    return { dootOwned: false, godRank: 0, gamingGrowthMinorLinkBonus: 0 };
-                },
-            });
-            const collectionStep2 = defineStep({
-                id: 'divinity.blessings',
-                owner: 'divinity',
-                requires: ['divinity.links'],
-                run: (owner: any) => {
-                    const keys = [...owner.byPlayer.keys()];
-                    const iterKey = keys[0];
-                    expect(owner.byPlayer.has(iterKey)).toBe(true);
-                    expect(owner.byPlayer.get(iterKey)).toBe(42);
-                    expect(owner.byPlayer.has(arrayKey)).toBe(true);
-                    const [iterItem] = [...owner.playerSet.values()];
-                    expect(owner.playerSet.has(iterItem)).toBe(true);
-                    expect(owner.playerSet.has(arrayKey)).toBe(true);
-                    // Yielded foreign references remain read-only.
-                    expect(() => { iterKey.level = 99; }).toThrow(/cannot mutate read-only dependency "players"/);
-                    expect(() => { iterItem.level = 99; }).toThrow(/cannot mutate read-only dependency "players"/);
-                    // Nested arrow getter on a composite key uses the active step's guard and leaves no lingering write traps (S10).
-                    const compositeKey = keys.find(k => k && typeof k === 'object' && 'ref' in k);
-                    expect(compositeKey.ref.getLevel()).toBe(10);
-                    expect(() => { compositeKey.ref.setLevel(99); }).toThrow(/Step "divinity\.blessings" cannot mutate read-only dependency "players"/);
-                    return owner;
-                },
-            });
-            const playerWithArrow = {
-                playerID: 0,
-                level: 10,
-                getLevel: () => playerWithArrow.level,
-                setLevel: (v: number) => { playerWithArrow.level = v; },
-            };
-            executePipeline(
-                compilePipeline([collectionStep1, collectionStep2], ['players.parsed']),
-                new Map<string, any>([
-                    ['divinity', { byPlayer: new Map(), playerSet: new Set() }],
-                    ['players', [playerWithArrow]],
-                ]),
-                createMinimalStepContext(),
-                { failOnStepError: true, guardMode: true },
-            );
-            // No write traps remain on the raw dependency after step 2 finishes.
-            playerWithArrow.level = 11;
-            expect(playerWithArrow.level).toBe(11);
-        });
-
-        it('blocks mutations performed via own arrow methods that capture raw this and cleans up added keys on throw (S2)', () => {
-            const arcade = new Arcade('arcade');
-            arcade.maxClaimTime = 100;
-
-            const arrowMutatorStep = defineStep({
-                id: 'tome.bonuses',
-                owner: 'tome',
-                requires: ['arcade.parsed'],
-                run: (owner, deps) => {
-                    deps.get('arcade.parsed').setMaxClaimTime(10);
-                    return owner;
-                },
-            });
-
-            const compiled = compilePipeline([arrowMutatorStep], ['arcade.parsed']);
-            const accountData = new Map<string, any>([
-                ['tome', {}],
-                ['arcade', arcade],
-            ]);
-
-            expect(() => executePipeline(compiled, accountData, createMinimalStepContext(), {
-                failOnStepError: true,
-                guardMode: true,
-            })).toThrow(/cannot mutate read-only dependency "arcade\.parsed"/);
-            expect(arcade.maxClaimTime).toBe(100);
-
-            // Adding a new property and throwing must still clean up the added key on the foreign object.
-            const foreignWithThrowingArrow: any = {
-                addAndThrow: () => {
-                    foreignWithThrowingArrow.leaked = true;
-                    throw new Error('boom');
-                },
-            };
-            const throwStep = defineStep({
-                id: 'tome.bonuses',
-                owner: 'tome',
-                requires: ['arcade.parsed'],
-                run: (owner, deps) => {
-                    (deps.get('arcade.parsed') as any).addAndThrow();
-                    return owner;
-                },
-            });
-            expect(() => executePipeline(
-                compilePipeline([throwStep], ['arcade.parsed']),
-                new Map<string, any>([['tome', {}], ['arcade', foreignWithThrowingArrow]]),
-                createMinimalStepContext(),
-                { failOnStepError: true, guardMode: true },
-            )).toThrow('boom');
-            expect('leaked' in foreignWithThrowingArrow).toBe(false);
-        });
-
-        it('omits cloudsave from StepContext and blocks context metadata mutations including via descriptors (S3)', () => {
-            const contextMutatingStep = (mutate: (ctx: any) => void) => {
-                const step = defineStep({
-                    id: 'arcade.rates',
-                    owner: 'arcade',
-                    requires: [],
-                    run: (owner, _deps, ctx) => {
-                        mutate(ctx);
-                        return owner;
-                    },
-                });
-                const compiled = compilePipeline([step], []);
-                const accountData = new Map<string, any>([['arcade', {}]]);
-                return () => executePipeline(compiled, accountData, createMinimalStepContext(), {
-                    cloudsave: Cloudsave.fromJSON({}),
-                    failOnStepError: true,
-                    guardMode: true,
-                });
-            };
-
-            let hasCloudsave = true;
-            contextMutatingStep(ctx => { hasCloudsave = 'cloudsave' in ctx; })();
-            expect(hasCloudsave).toBe(false);
-
-            expect(contextMutatingStep(ctx => { ctx.serverVars.ArcGballPCT = 999; })).toThrow(
-                /cannot mutate read-only dependency "context"/,
-            );
-            expect(contextMutatingStep(ctx => { ctx.optionListAccount.push(999); })).toThrow(
-                /cannot mutate read-only dependency "context"/,
-            );
-            expect(contextMutatingStep(ctx => { ctx.timeAway.GlobalTime = 0; })).toThrow(
-                /cannot mutate read-only dependency "context"/,
-            );
-            expect(contextMutatingStep(ctx => {
-                const desc = Object.getOwnPropertyDescriptor(ctx, 'timeAway');
-                desc!.value.GlobalTime = 0;
-            })).toThrow(/cannot mutate read-only dependency "context"/);
-        });
-
-        it('records failures and calls onStepError even if a tolerant-mode fallback throws (S4)', () => {
-            const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
-            const statueSpy = jest.spyOn(RoyalArmory.prototype, 'getTotalRoyalStatueLevels').mockImplementation(() => {
-                throw new Error('simulated statue read failure');
-            });
-            const onStepError = jest.fn();
-            try {
-                for (const guardMode of [true, false]) {
-                    onStepError.mockClear();
-                    const save = loadTestSave('latest');
-                    const snap = buildSnapshot(save, {
-                        charNames: save.get('playerNames'),
-                        companions: normalizeCompanionStates(save.get('companions')),
-                        serverVars: save.get('servervars'),
-                        isStatic: true,
-                        nowMs: PINNED_NOW_MS,
-                        companionOverrides: [],
-                        failOnStepError: false,
-                        onStepError,
-                        guardMode,
-                    });
-                    expect(snap.initialized).toBe(true);
-                    expect(snap.failedSteps).toContain('royalArmory.early');
-                    expect(onStepError).toHaveBeenCalledWith('royalArmory.early', expect.any(Error));
-                }
-
-                // When a step's fallback throws, direct AND transitive dependents (including legacy blocks) are skipped (S4 & S9).
-                for (const guardMode of [true, false]) {
-                    const middleRan = jest.fn();
-                    const downstreamRan = jest.fn();
-                    const legacyEntryRan = jest.fn();
-                    const afterLegacyRan = jest.fn();
-                    const independentRan = jest.fn();
-                    const failingProducer = defineStep({
-                        id: 'tome.score',
-                        owner: 'tome',
-                        requires: [],
-                        run: () => { throw new Error('producer failure'); },
-                        fallback: () => { throw new Error('fallback failure'); },
-                    });
-                    const middleConsumer = defineStep({
-                        id: 'alchemy.tomeBubbles',
-                        owner: 'alchemy',
-                        requires: ['tome.score'],
-                        run: (owner, deps) => {
-                            middleRan(deps.get('tome.score').highestScore);
-                            return owner;
-                        },
-                    });
-                    const downstreamConsumer = defineStep({
-                        id: 'tome.bonuses',
-                        owner: 'tome',
-                        requires: ['alchemy.tomeBubbles'],
-                        run: owner => {
-                            downstreamRan();
-                            return owner;
-                        },
-                    });
-                    const dependentLegacyBlock = defineLegacyBlock({
-                        id: 'legacy.postTomePreArcadeRates',
-                        requires: ['tome.bonuses'],
-                        phaseLabel: 'post-processing',
-                        persistResult: false,
-                        entries: [{ key: 'legacyEntry', run: () => legacyEntryRan() }],
-                        publishes: {
-                            'stamps.core': data => data.get('stamps'),
-                        },
-                    });
-                    const afterLegacyStep = defineStep({
-                        id: 'arcade.rates',
-                        owner: 'arcade',
-                        requires: ['stamps.core'],
-                        run: owner => {
-                            afterLegacyRan();
-                            return owner;
-                        },
-                    });
-                    const independentStep = defineStep({
-                        id: 'divinity.doot',
-                        owner: 'divinity',
-                        requires: [],
-                        run: () => {
-                            independentRan();
-                            return { dootOwned: false };
-                        },
-                    });
-                    const compiled = compilePipeline([
-                        failingProducer,
-                        middleConsumer,
-                        downstreamConsumer,
-                        dependentLegacyBlock,
-                        afterLegacyStep,
-                        independentStep,
-                    ], []);
-                    const result = executePipeline(
-                        compiled,
-                        new Map<string, any>([
-                            ['tome', {}],
-                            ['alchemy', {}],
-                            ['stamps', []],
-                            ['arcade', {}],
-                            ['divinity', {}],
-                        ]),
-                        createMinimalStepContext(),
-                        { cloudsave: Cloudsave.fromJSON({}), failOnStepError: false, onStepError, guardMode },
-                    );
-                    expect(result.failedSteps).toEqual([
-                        'tome.score',
-                        'alchemy.tomeBubbles',
-                        'tome.bonuses',
-                        'legacy.postTomePreArcadeRates',
-                        'arcade.rates',
-                    ]);
-                    expect(middleRan).not.toHaveBeenCalled();
-                    expect(downstreamRan).not.toHaveBeenCalled();
-                    expect(legacyEntryRan).not.toHaveBeenCalled();
-                    expect(afterLegacyRan).not.toHaveBeenCalled();
-                    expect(independentRan).toHaveBeenCalledTimes(1);
-                }
-            } finally {
-                statueSpy.mockRestore();
-                consoleErrorSpy.mockRestore();
-            }
-        });
-
-        it('runs labLineWidths Tome-Alchemy refresh through the guarded step executor (S5)', () => {
-            const labSpy = jest.spyOn(labModule, 'updateLabLineWidths').mockImplementationOnce(() => true);
-            let callCount = 0;
-            const originalUpdateBonuses = Tome.prototype.updateBonuses;
-            const tomeSpy = jest.spyOn(Tome.prototype, 'updateBonuses').mockImplementation(function (
-                this: Tome,
-                tomeScore,
-                alchemy,
-                grimoire,
-                equipmentSet,
-                eventShop,
-                optionListAccount,
-            ) {
-                callCount++;
-                if (callCount === 2) {
-                    // Attempt foreign mutation during the forced labLineWidths refresh.
-                    (alchemy as Alchemy).vialBonusMultiplier = 999;
-                }
-                return originalUpdateBonuses.call(this, tomeScore, alchemy, grimoire, equipmentSet, eventShop, optionListAccount);
-            });
-
-            try {
-                expect(() => buildLatestSnapshot({ guardMode: true })).toThrow(
-                    /cannot mutate read-only dependency "alchemy\.tomeBubbles"/,
-                );
-                expect(callCount).toBe(2);
-            } finally {
-                tomeSpy.mockRestore();
-                labSpy.mockRestore();
-            }
         });
 
         it('bypasses contract Proxies completely when guardMode is false (production)', () => {

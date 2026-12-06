@@ -3,7 +3,23 @@ import { Achievement } from "../achievements";
 import { Alchemy } from "./alchemy/alchemy";
 import { Domain, RawData } from "../base/domain";
 import { defineStep } from "../base/pipeline";
-import type { ArcadeBonusesOutput } from "../pipeline/capabilities";
+
+/** Read-only Arcade bonus outputs published after Reindeer applies, before Arcade rates run. */
+export interface ArcadeBonusesOutput {
+    readonly companion27Bonus: number;
+    readonly totalUpgradeLevel: number;
+    getBonus(index: number): number;
+}
+
+declare module "../pipeline/capabilities" {
+    interface DomainRegistry {
+        arcade: Arcade;
+    }
+    interface CapabilityMap {
+        "arcade.bonuses": ArcadeBonusesOutput;
+        "arcade.rates": Arcade;
+    }
+}
 import {
     baseContributor,
     createStatBreakdown,

@@ -40,6 +40,20 @@ import { Divinity } from './world-5/divinity';
 import { Deathnote } from './world-3/construction/deathnote';
 import { Domain, RawData } from './base/domain';
 import { defineStep } from './base/pipeline';
+
+/** Read-only active bubble summary published by players.activeBubbles. */
+export interface PlayerActiveBubblesOutput {
+    readonly sheepOwned: boolean;
+}
+
+declare module './pipeline/capabilities' {
+    interface DomainRegistry {
+        players: Player[];
+    }
+    interface CapabilityMap {
+        "players.activeBubbles": PlayerActiveBubblesOutput;
+    }
+}
 import { Equinox } from './world-3/equinox';
 import { Sneaking } from './world-6/sneaking';
 import { Account } from './account';

@@ -1,6 +1,22 @@
 import { Domain, RawData } from '../base/domain';
 import { defineStep } from '../base/pipeline';
-import type { TomeScoreOutput } from '../pipeline/capabilities';
+
+/** Read-only score summary published by tome.score before Tome bonuses run. */
+export interface TomeScoreOutput {
+    readonly highestScore: number;
+    readonly highestScoreIndex: number;
+    readonly unlocked: boolean;
+}
+
+declare module '../pipeline/capabilities' {
+    interface DomainRegistry {
+        tome: Tome;
+    }
+    interface CapabilityMap {
+        "tome.score": TomeScoreOutput;
+        "tome.bonuses": Tome;
+    }
+}
 import { Item } from '../items'
 import { lavaLog, nFormatter } from '../../utility';
 import { Stamp } from '../world-1/stamps';
