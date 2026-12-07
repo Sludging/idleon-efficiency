@@ -3,18 +3,23 @@
 import { useContext, useMemo, useState } from 'react';
 import { Anchor, Box, Grid, Heading, Meter, ResponsiveContext, Text } from 'grommet';
 import { Checkmark, CircleInformation } from 'grommet-icons';
-import { useShallow } from 'zustand/react/shallow';
 import ContentTabs from '../../../components/base/ContentTabs';
 import DataRow, { type DataRowField } from '../../../components/base/DataRow';
 import IconImage from '../../../components/base/IconImage';
 import ShadowBox from '../../../components/base/ShadowBox';
 import TextAndLabel, { ComponentAndLabel } from '../../../components/base/TextAndLabel';
 import TipDisplay from '../../../components/base/TipDisplay';
-import type { Account } from '../../../data/domain/account';
 import type { ImageData } from '../../../data/domain/imageData';
 import { Item } from '../../../data/domain/items';
 import { WeeklyShopSectionEnum } from '../../../data/domain/enum/weeklyShopSectionEnum';
-import type { WeeklyBoss, WeeklyBossPreparedCharacter, WeeklyBossPreparation, WeeklyBossShopReward } from '../../../data/domain/weekly-boss';
+import {
+    getWeeklyBossPageView,
+    type WeeklyBoss,
+    type WeeklyBossPageView,
+    type WeeklyBossPreparedCharacter,
+    type WeeklyBossPreparation,
+    type WeeklyBossShopReward,
+} from '../../../data/domain/weekly-boss';
 import { commaNotation, notateNumber, toTime } from '../../../data/utility';
 import useCurrentTime from '../../../lib/hooks/useCurrentTime';
 import useHydrated from '../../../lib/hooks/useHydrated';
@@ -171,8 +176,8 @@ function OfferArtwork({ intName, appearance, name }: { intName: string; appearan
     return <IconImage data={Item.getImageData(intName)} />;
 }
 
-function CharacterRewards({ weeklyBoss, entryId }: { weeklyBoss: WeeklyBoss; entryId: number }) {
-    const rewards = weeklyBoss.getShopRewards(entryId);
+function CharacterRewards({ pageView, entryId }: { pageView: WeeklyBossPageView; entryId: number }) {
+    const rewards = pageView.getShopRewards(entryId);
     const groups = new Map<string, { itemId: string; itemName: string; quantity: number; characters: WeeklyBossShopReward[] }>();
     for (const reward of rewards) {
         const key = `${reward.itemId}:${reward.quantity}`;
@@ -183,8 +188,8 @@ function CharacterRewards({ weeklyBoss, entryId }: { weeklyBoss: WeeklyBoss; ent
         }
         group.characters.push(reward);
     }
-    const unknownCharacters = weeklyBoss.getShopCharacters().filter(character => !rewards.some(reward => reward.playerIndex === character.playerIndex));
-    const rewardHelp = weeklyBoss.shopEntries[entryId].data.intName === 'EquipmentStatues' ? 'Which statue?' : 'Which food?';
+    const unknownCharacters = pageView.shopCharacters.filter(character => !rewards.some(reward => reward.playerIndex === character.playerIndex));
+    const rewardHelp = pageView.weeklyBoss.shopEntries[entryId].data.intName === 'EquipmentStatues' ? 'Which statue?' : 'Which food?';
 
     return <Box gap="small">
         {Array.from(groups, ([key, reward]) => <Box key={key} direction="row" align="center" gap="small">
@@ -208,10 +213,10 @@ function CharacterRewards({ weeklyBoss, entryId }: { weeklyBoss: WeeklyBoss; ent
     </Box>;
 }
 
-function WeeklyShop({ weeklyBoss, preparation }: {
-    weeklyBoss: WeeklyBoss;
-    preparation: WeeklyBossPreparation;
+function WeeklyShop({ pageView }: {
+    pageView: WeeklyBossPageView;
 }) {
+    const { weeklyBoss, preparation } = pageView;
     const size = useContext(ResponsiveContext);
 
     return <Grid columns={size === 'small' ? ['minmax(0, 1fr)'] : size === 'medium'
@@ -223,7 +228,7 @@ function WeeklyShop({ weeklyBoss, preparation }: {
             const name = offer.name.replace(/_/g, ' ');
             const appearance = offer.section === WeeklyShopSectionEnum.UI;
             const owned = appearance ? weeklyBoss.isUIOwned(entryId) : undefined;
-            const deposited = weeklyBoss.getShopHatDeposited(entryId);
+            const deposited = pageView.getShopHatDeposited(entryId);
             const generic = offer.intName === 'EquipmentStatues' || offer.intName === 'FoodG';
             const collected = owned === true || deposited === true;
 
@@ -235,7 +240,7 @@ function WeeklyShop({ weeklyBoss, preparation }: {
                     <IconImage data={trophyImage} />
                     <Text size="small">{commaNotation(offer.cost)}</Text>
                 </Box>} />
-                {generic ? <CharacterRewards weeklyBoss={weeklyBoss} entryId={entryId} />
+                {generic ? <CharacterRewards pageView={pageView} entryId={entryId} />
                     : !appearance && <Text size="xsmall" color="accent-2">{offer.desc.replace(/_/g, ' ')}</Text>}
                 {collected && <Box direction="row" align="center" gap="xsmall">
                     <Checkmark size="small" aria-label={appearance ? 'Appearance collected' : 'Deposited in Hat Rack'} />
@@ -252,17 +257,15 @@ export default function WeeklyBossesContent() {
     const hydrated = useHydrated();
     const [tab, setTab] = useState<'Preparation' | 'Weekly shop'>('Preparation');
     const currentTime = useCurrentTime();
-    const { theData, lastUpdated } = useAppDataStore(useShallow(state => ({
-        theData: state.data.getData(),
-        lastUpdated: state.lastUpdated,
-    })));
-    const account = theData.get('account') as Account | undefined;
-    const weeklyBoss = account?.weeklyBoss;
-    const preparation = useMemo(() => weeklyBoss ? weeklyBoss.getPreparation() : undefined,
-        [weeklyBoss, lastUpdated]);
+    const snapshot = useAppDataStore(state => state.data);
+    const pageView = useMemo(
+        () => hydrated && snapshot.getData().has('account') ? getWeeklyBossPageView(snapshot) : undefined,
+        [hydrated, snapshot],
+    );
 
-    if (!hydrated || currentTime === undefined || !weeklyBoss || !preparation) return <>Loading...</>;
+    if (!hydrated || currentTime === undefined || !pageView) return <>Loading...</>;
 
+    const { weeklyBoss, preparation } = pageView;
     const week = preparation.week;
     const boss = weeklyBoss.bosses[week.bossId].data;
     const nowSeconds = Math.floor(currentTime / 1000);
@@ -296,7 +299,7 @@ export default function WeeklyBossesContent() {
                     <Text size="xsmall" color="accent-2">Capacity uses this character's saved equipment, signs, prayers, talents, and map. This does not change character order.</Text>
                 </Box>}
                 <RequirementGroups weeklyBoss={weeklyBoss} preparation={preparation} />
-            </Box> : <WeeklyShop weeklyBoss={weeklyBoss} preparation={preparation} />}
+            </Box> : <WeeklyShop pageView={pageView} />}
         </Box>
     </Box>;
 }

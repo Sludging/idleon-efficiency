@@ -6,18 +6,23 @@ import {
 } from '../../data/domain/base/pipeline';
 import { Companion } from '../../data/domain/companions';
 import { normalizeCompanionStates } from '../../data/domain/companions/companionState';
+import { Account } from '../../data/domain/account';
+import { Alerts } from '../../data/domain/alerts';
+import { deriveResetLedger } from '../../data/domain/alerts/resets';
 import {
     AccountSnapshot,
+    buildEmptySnapshot,
     buildSnapshot,
     calculationPipelineNodes,
     defaultCompiledPipeline,
     parsedCapabilityIds,
 } from '../../data/domain/idleonData';
-import { Alerts } from '../../data/domain/alerts';
 import { Grimoire } from '../../data/domain/grimoire';
 import { MasterClasses } from '../../data/domain/masterClasses';
 import { EquipmentSets } from '../../data/domain/misc/equipmentSets';
 import { Player } from '../../data/domain/player';
+import { getSpeedrunPageView, Speedrun } from '../../data/domain/speedrun';
+import { getWeeklyBossPageView, WeeklyBoss } from '../../data/domain/weekly-boss';
 import { Alchemy, ImpactedByTheTomeBubble } from '../../data/domain/world-2/alchemy/alchemy';
 import { Arcade } from '../../data/domain/world-2/arcade';
 import { Tome } from '../../data/domain/world-4/tome';
@@ -471,5 +476,91 @@ describe('Phase 1 — Calculation Graph Engine and Pilot Slices', () => {
             });
             expect(observedRef).toBe(rawCompanions);
         });
+    });
+});
+
+describe('Phase 2 — On-Demand Page Views for Speedrun and Weekly Bosses', () => {
+    it('skips heavy Speedrun and Weekly Boss views during core build while settling shared core state', () => {
+        const buildRunnersSpy = jest.spyOn(Speedrun.prototype, 'buildRunners');
+        const buildPreparationSpy = jest.spyOn(WeeklyBoss.prototype, 'buildPreparation');
+        const calculateShopRewardsSpy = jest.spyOn(WeeklyBoss.prototype, 'calculateShopRewards');
+
+        try {
+            const snapshot = buildLatestSnapshot();
+
+            expect(buildRunnersSpy).not.toHaveBeenCalled();
+            expect(buildPreparationSpy).not.toHaveBeenCalled();
+            expect(calculateShopRewardsSpy).not.toHaveBeenCalled();
+
+            const speedrun = snapshot.getDomain<Speedrun>('speedrun');
+            expect(speedrun.highscore).toBeGreaterThan(0);
+            expect(speedrun.accountMultikillPerTierBonus).toBeGreaterThan(0);
+            expect(speedrun.equinoxGoal).toBe(75);
+            expect(typeof speedrun.equinoxChallengeComplete).toBe('boolean');
+
+            const weeklyBoss = snapshot.getDomain<Account>('account').weeklyBoss;
+            expect(weeklyBoss.currentWeekNumber).toBeGreaterThan(0);
+            expect(weeklyBoss.trophies).toBeGreaterThanOrEqual(0);
+            const resetItem = deriveResetLedger(snapshot.getData()).find(item => item.id === 'reset.weekly.weekly-boss');
+            expect(resetItem).toBeDefined();
+            expect(resetItem?.targetRoute).toBe('/world-2/weekly-bosses');
+        } finally {
+            buildRunnersSpy.mockRestore();
+            buildPreparationSpy.mockRestore();
+            calculateShopRewardsSpy.mockRestore();
+        }
+    });
+
+    it('computes Speedrun and Weekly Boss views on frozen snapshots and caches per snapshot via WeakMap', () => {
+        const snapshot = guardAndFreeze(buildLatestSnapshot());
+        const secondSnapshot = guardAndFreeze(buildLatestSnapshot());
+
+        const buildRunnersSpy = jest.spyOn(Speedrun.prototype, 'buildRunners');
+        const buildPreparationSpy = jest.spyOn(WeeklyBoss.prototype, 'buildPreparation');
+        const calculateShopRewardsSpy = jest.spyOn(WeeklyBoss.prototype, 'calculateShopRewards');
+
+        try {
+            const speedrunViewFirst = getSpeedrunPageView(snapshot);
+            const speedrunViewSecond = getSpeedrunPageView(snapshot);
+            expect(speedrunViewSecond).toBe(speedrunViewFirst);
+            expect(buildRunnersSpy).toHaveBeenCalledTimes(1);
+            expect(speedrunViewFirst.speedrun).toBe(snapshot.getDomain<Speedrun>('speedrun'));
+            expect(speedrunViewFirst.runners).toHaveLength(1);
+            expect(speedrunViewFirst.runners[0].portalComparisons).toHaveLength(109);
+            expect(speedrunViewFirst.runners[0].portalComparisons[0].normal.killsNeeded).toBeGreaterThan(0);
+
+            const weeklyViewFirst = getWeeklyBossPageView(snapshot);
+            const weeklyViewSecond = getWeeklyBossPageView(snapshot);
+            expect(weeklyViewSecond).toBe(weeklyViewFirst);
+            expect(buildPreparationSpy).toHaveBeenCalledTimes(1);
+            expect(calculateShopRewardsSpy).toHaveBeenCalledTimes(1);
+            expect(weeklyViewFirst.preparation.groups).toHaveLength(2);
+            expect(weeklyViewFirst.preparation.week.turns).toHaveLength(11);
+            expect(weeklyViewFirst.getWeek(0)).toEqual(weeklyViewFirst.preparation.week);
+            expect(weeklyViewFirst.shopCharacters).toHaveLength(11);
+
+            const otherSpeedrunView = getSpeedrunPageView(secondSnapshot);
+            const otherWeeklyView = getWeeklyBossPageView(secondSnapshot);
+            expect(otherSpeedrunView).not.toBe(speedrunViewFirst);
+            expect(otherWeeklyView).not.toBe(weeklyViewFirst);
+            expect(buildRunnersSpy).toHaveBeenCalledTimes(2);
+            expect(buildPreparationSpy).toHaveBeenCalledTimes(2);
+            expect(calculateShopRewardsSpy).toHaveBeenCalledTimes(2);
+        } finally {
+            buildRunnersSpy.mockRestore();
+            buildPreparationSpy.mockRestore();
+            calculateShopRewardsSpy.mockRestore();
+        }
+    });
+
+    it('supports pre-save empty snapshots for both on-demand page views', () => {
+        const empty = guardAndFreeze(buildEmptySnapshot());
+
+        const speedrunView = getSpeedrunPageView(empty);
+        expect(speedrunView.runners).toEqual([]);
+
+        const weeklyView = getWeeklyBossPageView(empty);
+        expect(weeklyView.preparation.groups).toEqual([]);
+        expect(weeklyView.shopCharacters).toEqual([]);
     });
 });
