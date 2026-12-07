@@ -59,7 +59,7 @@ describe('Weekly Bosses account state and numeric stats', () => {
   });
 
   it('matches the current boss, four shop offers, and every character task', () => {
-    const week = pageView.getWeek(0);
+    const week = pageView.preparation.week;
     const nativeWeek = Math.floor(native.clock.h.GlobalTime / 604800);
     compareNumber(week.weekNumber, nativeWeek, 'Current schedule week');
     compareNumber(week.startsAtSeconds, nativeWeek * 604800, 'Current week starts Thursday at 00:00 UTC');

@@ -103,9 +103,7 @@ describe('Weekly Bosses character shop rewards', () => {
   });
 
   it('calculates character rewards and matches Hat Rack deposits by exact item ID', () => {
-    const repositories = new StaticRepositories();
-    const weeklyBoss = new WeeklyBoss();
-    weeklyBoss.init(repositories);
+    const weeklyBoss = createWeeklyBoss();
     const statues = weeklyBoss.shopEntries.find(entry => entry.data.intName === 'EquipmentStatues')!;
     const food = weeklyBoss.shopEntries.find(entry => entry.data.intName === 'FoodG')!;
     const headband = weeklyBoss.shopEntries.find(entry => entry.data.intName === 'EquipmentHats10')!;
@@ -114,24 +112,24 @@ describe('Weekly Bosses character shop rewards', () => {
       world2KillsLeft: 0, world3KillsLeft: 0, world4KillsLeft: 0, world5KillsLeft: 0,
     });
 
-    const emptyRewards = weeklyBoss.calculateShopRewards([], [], repositories);
-    expect(emptyRewards.getRewards(statues.index)).toEqual([]);
-    expect(emptyRewards.getHatDeposited(statues.index)).toBeUndefined();
+    const emptyRewards = weeklyBoss.calculateShopRewards([], []);
+    expect(emptyRewards.rewardsByEntryId.get(statues.index)).toEqual([]);
+    expect(emptyRewards.hatDepositsByEntryId.get(statues.index)).toBeUndefined();
 
     const rewards = weeklyBoss.calculateShopRewards([character], [
       { internalName: 'EquipmentHats10', stored: true },
       { internalName: 'EquipmentHats84', stored: false },
       { internalName: 'EquipmentHats840', stored: true },
-    ], repositories);
+    ]);
 
-    expect(rewards.getRewards(statues.index)).toEqual([
+    expect(rewards.rewardsByEntryId.get(statues.index)).toEqual([
       expect.objectContaining({ playerIndex: 7, quantity: 1000 }),
     ]);
-    expect(rewards.getRewards(food.index)).toEqual([
+    expect(rewards.rewardsByEntryId.get(food.index)).toEqual([
       expect.objectContaining({ playerIndex: 7, quantity: 100 }),
     ]);
-    expect(rewards.getHatDeposited(headband.index)).toBe(true);
-    expect(rewards.getHatDeposited(crow.index)).toBe(false);
-    expect(rewards.getHatDeposited(statues.index)).toBeUndefined();
+    expect(rewards.hatDepositsByEntryId.get(headband.index)).toBe(true);
+    expect(rewards.hatDepositsByEntryId.get(crow.index)).toBe(false);
+    expect(rewards.hatDepositsByEntryId.get(statues.index)).toBeUndefined();
   });
 });

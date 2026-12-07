@@ -26,6 +26,7 @@ import { getWeeklyBossPageView, WeeklyBoss } from '../../data/domain/weekly-boss
 import { Alchemy, ImpactedByTheTomeBubble } from '../../data/domain/world-2/alchemy/alchemy';
 import { Arcade } from '../../data/domain/world-2/arcade';
 import { Tome } from '../../data/domain/world-4/tome';
+import { Equinox } from '../../data/domain/world-3/equinox';
 import { Divinity } from '../../data/domain/world-5/divinity';
 import { RoyalArmory } from '../../data/domain/world-6/royalArmory/royalArmory';
 import { loadTestSave } from '../utils/cloudsave-loader';
@@ -493,14 +494,17 @@ describe('Phase 2 — On-Demand Page Views for Speedrun and Weekly Bosses', () =
             expect(calculateShopRewardsSpy).not.toHaveBeenCalled();
 
             const speedrun = snapshot.getDomain<Speedrun>('speedrun');
+            const equinox = snapshot.getDomain<Equinox>('equinox');
             expect(speedrun.highscore).toBeGreaterThan(0);
             expect(speedrun.accountMultikillPerTierBonus).toBeGreaterThan(0);
             expect(speedrun.equinoxGoal).toBe(75);
-            expect(typeof speedrun.equinoxChallengeComplete).toBe('boolean');
+            expect(speedrun.equinoxChallengeComplete).toBe(
+                equinox.challenges.find(challenge => challenge.index === 32)!.complete,
+            );
 
             const weeklyBoss = snapshot.getDomain<Account>('account').weeklyBoss;
             expect(weeklyBoss.currentWeekNumber).toBeGreaterThan(0);
-            expect(weeklyBoss.trophies).toBeGreaterThanOrEqual(0);
+            expect(weeklyBoss.trophies).toBe(65);
             const resetItem = deriveResetLedger(snapshot.getData()).find(item => item.id === 'reset.weekly.weekly-boss');
             expect(resetItem).toBeDefined();
             expect(resetItem?.targetRoute).toBe('/world-2/weekly-bosses');
@@ -536,8 +540,7 @@ describe('Phase 2 — On-Demand Page Views for Speedrun and Weekly Bosses', () =
             expect(calculateShopRewardsSpy).toHaveBeenCalledTimes(1);
             expect(weeklyViewFirst.preparation.groups).toHaveLength(2);
             expect(weeklyViewFirst.preparation.week.turns).toHaveLength(11);
-            expect(weeklyViewFirst.getWeek(0)).toEqual(weeklyViewFirst.preparation.week);
-            expect(weeklyViewFirst.shopCharacters).toHaveLength(11);
+            expect(weeklyViewFirst.shop.characters).toHaveLength(11);
 
             const otherSpeedrunView = getSpeedrunPageView(secondSnapshot);
             const otherWeeklyView = getWeeklyBossPageView(secondSnapshot);
@@ -561,6 +564,6 @@ describe('Phase 2 — On-Demand Page Views for Speedrun and Weekly Bosses', () =
 
         const weeklyView = getWeeklyBossPageView(empty);
         expect(weeklyView.preparation.groups).toEqual([]);
-        expect(weeklyView.shopCharacters).toEqual([]);
+        expect(weeklyView.shop.characters).toEqual([]);
     });
 });

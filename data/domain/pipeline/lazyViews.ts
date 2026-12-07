@@ -1,29 +1,20 @@
 import type { AccountSnapshot } from "../idleonData";
-import { getSharedStaticRepositories, type StaticRepositories } from "../repositories";
-
-export type LazyView<T> = (
-    snapshot: AccountSnapshot,
-    repositories?: StaticRepositories,
-) => T;
 
 /**
- * Caches a pure page view per AccountSnapshot without mutating the snapshot.
- * Entries are garbage-collected automatically when the snapshot is replaced.
+ * Caches a pure page view per AccountSnapshot without mutating it.
+ * Entries are garbage-collected when the snapshot is replaced.
  */
 export const createLazyView = <T>(
-    compute: (snapshot: AccountSnapshot, repositories: StaticRepositories) => T,
-): LazyView<T> => {
+    compute: (snapshot: AccountSnapshot) => T,
+): ((snapshot: AccountSnapshot) => T) => {
     const cache = new WeakMap<AccountSnapshot, T>();
 
-    return (
-        snapshot: AccountSnapshot,
-        repositories: StaticRepositories = getSharedStaticRepositories(),
-    ): T => {
+    return (snapshot: AccountSnapshot): T => {
         if (cache.has(snapshot)) {
             return cache.get(snapshot)!;
         }
 
-        const result = compute(snapshot, repositories);
+        const result = compute(snapshot);
         cache.set(snapshot, result);
         return result;
     };

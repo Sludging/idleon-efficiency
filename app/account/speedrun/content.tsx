@@ -1,7 +1,7 @@
 "use client";
 
 import { Box, Heading, Select, Text } from "grommet";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import ContentTabs from "../../../components/base/ContentTabs";
 import IconImage from "../../../components/base/IconImage";
 import { SpeedrunOverview } from "../../../components/account/speedrun/speedrunOverview";
@@ -23,16 +23,12 @@ export default function SpeedrunContent() {
     const snapshot = useAppDataStore(state => state.data);
     const [section, setSection] = useState<SpeedrunSection>("portals");
     const [selectedPlayerID, setSelectedPlayerID] = useState<number | undefined>();
-    const pageView = useMemo(
-        () => hydrated && snapshot.getData().has("speedrun") ? getSpeedrunPageView(snapshot) : undefined,
-        [hydrated, snapshot],
-    );
 
-    if (!hydrated || !pageView) {
+    if (!hydrated) {
         return <>Loading...</>;
     }
 
-    const { speedrun, runners } = pageView;
+    const { speedrun, runners } = getSpeedrunPageView(snapshot);
     const runner = runners.find(candidate => candidate.playerID === selectedPlayerID) ?? runners[0];
     const runnerOptions = runners.map(candidate => ({
         value: candidate.playerID,

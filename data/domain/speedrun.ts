@@ -334,7 +334,6 @@ export const updateSpeedrunBonuses = (data: Map<string, any>): Speedrun => {
     return speedrun;
 };
 
-/** Computes Speedrun runner metrics and map portal comparisons on demand, cached per snapshot. */
 export const getSpeedrunPageView = createLazyView<SpeedrunPageView>((snapshot: AccountSnapshot) => {
     const data = snapshot.getData();
     const speedrun = snapshot.getDomain<Speedrun>('speedrun');

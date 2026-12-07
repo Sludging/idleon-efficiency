@@ -1,6 +1,6 @@
 'use client';
 
-import { useContext, useMemo, useState } from 'react';
+import { useContext, useState } from 'react';
 import { Anchor, Box, Grid, Heading, Meter, ResponsiveContext, Text } from 'grommet';
 import { Checkmark, CircleInformation } from 'grommet-icons';
 import ContentTabs from '../../../components/base/ContentTabs';
@@ -177,7 +177,7 @@ function OfferArtwork({ intName, appearance, name }: { intName: string; appearan
 }
 
 function CharacterRewards({ pageView, entryId }: { pageView: WeeklyBossPageView; entryId: number }) {
-    const rewards = pageView.getShopRewards(entryId);
+    const rewards = pageView.shop.rewardsByEntryId.get(entryId)!;
     const groups = new Map<string, { itemId: string; itemName: string; quantity: number; characters: WeeklyBossShopReward[] }>();
     for (const reward of rewards) {
         const key = `${reward.itemId}:${reward.quantity}`;
@@ -188,7 +188,7 @@ function CharacterRewards({ pageView, entryId }: { pageView: WeeklyBossPageView;
         }
         group.characters.push(reward);
     }
-    const unknownCharacters = pageView.shopCharacters.filter(character => !rewards.some(reward => reward.playerIndex === character.playerIndex));
+    const unknownCharacters = pageView.shop.characters.filter(character => !rewards.some(reward => reward.playerIndex === character.playerIndex));
     const rewardHelp = pageView.weeklyBoss.shopEntries[entryId].data.intName === 'EquipmentStatues' ? 'Which statue?' : 'Which food?';
 
     return <Box gap="small">
@@ -216,7 +216,7 @@ function CharacterRewards({ pageView, entryId }: { pageView: WeeklyBossPageView;
 function WeeklyShop({ pageView }: {
     pageView: WeeklyBossPageView;
 }) {
-    const { weeklyBoss, preparation } = pageView;
+    const { weeklyBoss, preparation, shop } = pageView;
     const size = useContext(ResponsiveContext);
 
     return <Grid columns={size === 'small' ? ['minmax(0, 1fr)'] : size === 'medium'
@@ -228,7 +228,7 @@ function WeeklyShop({ pageView }: {
             const name = offer.name.replace(/_/g, ' ');
             const appearance = offer.section === WeeklyShopSectionEnum.UI;
             const owned = appearance ? weeklyBoss.isUIOwned(entryId) : undefined;
-            const deposited = pageView.getShopHatDeposited(entryId);
+            const deposited = shop.hatDepositsByEntryId.get(entryId);
             const generic = offer.intName === 'EquipmentStatues' || offer.intName === 'FoodG';
             const collected = owned === true || deposited === true;
 
@@ -258,13 +258,10 @@ export default function WeeklyBossesContent() {
     const [tab, setTab] = useState<'Preparation' | 'Weekly shop'>('Preparation');
     const currentTime = useCurrentTime();
     const snapshot = useAppDataStore(state => state.data);
-    const pageView = useMemo(
-        () => hydrated && snapshot.getData().has('account') ? getWeeklyBossPageView(snapshot) : undefined,
-        [hydrated, snapshot],
-    );
 
-    if (!hydrated || currentTime === undefined || !pageView) return <>Loading...</>;
+    if (!hydrated || currentTime === undefined) return <>Loading...</>;
 
+    const pageView = getWeeklyBossPageView(snapshot);
     const { weeklyBoss, preparation } = pageView;
     const week = preparation.week;
     const boss = weeklyBoss.bosses[week.bossId].data;

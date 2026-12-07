@@ -10,7 +10,7 @@ import type { ImageData } from "./imageData";
 import type { AccountSnapshot } from "./idleonData";
 import { createLazyView } from "./pipeline/lazyViews";
 import type { Player } from "./player";
-import { getSharedStaticRepositories, type DeepReadonly, type StaticRepositories } from "./repositories";
+import type { DeepReadonly, StaticRepositories } from "./repositories";
 import type { RepositoryRecords } from "./repositories.generated";
 import { SkillsIndex } from "./SkillsIndex";
 import { BribeStatus, type Bribe } from "./world-1/bribes";
@@ -132,7 +132,6 @@ export class WeeklyBossShopCharacter implements WeeklyBossCharacterIdentity {
 }
 
 const secondsPerWeek = 604800;
-const emptyShopRewards: readonly WeeklyBossShopReward[] = [];
 const skillTasks = new Map<number, SkillsIndex>([
     [0, SkillsIndex.Mining], [1, SkillsIndex.Fishing], [2, SkillsIndex.Chopping],
     [3, SkillsIndex.Worship], [4, SkillsIndex.Alchemy], [5, SkillsIndex.Catching],
@@ -143,17 +142,62 @@ const killTasks = new Map([[17, 53], [19, 1], [20, 116], [21, 205], [23, 158]]);
 
 export interface WeeklyBossShopRewards {
     readonly characters: readonly WeeklyBossCharacterIdentity[];
-    getRewards(entryId: number): readonly WeeklyBossShopReward[];
-    getHatDeposited(entryId: number): boolean | undefined;
+    readonly rewardsByEntryId: ReadonlyMap<number, readonly WeeklyBossShopReward[]>;
+    readonly hatDepositsByEntryId: ReadonlyMap<number, boolean>;
 }
 
 export interface WeeklyBossPageView {
     readonly weeklyBoss: WeeklyBoss;
     readonly preparation: WeeklyBossPreparation;
-    readonly shopCharacters: readonly WeeklyBossCharacterIdentity[];
-    getWeek(offset: number): WeeklyBossWeek;
-    getShopRewards(entryId: number): readonly WeeklyBossShopReward[];
-    getShopHatDeposited(entryId: number): boolean | undefined;
+    readonly shop: WeeklyBossShopRewards;
+}
+
+function getWeeklyMaterialCapacity(
+    target: WeeklyCapacityInputs,
+    context: WeeklyCapacityInputs,
+    gemPurchases: number,
+): number | undefined {
+    // Weekly material capacity uses the target character's bag and Extra Bags talent.
+    // Shared capacity bonuses come from the selected character.
+    // Unlike normal capacity, this calculation does not add base capacity.
+    if (target.bagCapacity === undefined) {
+        return undefined;
+    }
+
+    return Math.floor(Math.min(2050000000,
+        target.bagCapacity *
+        (1 + context.materialStampBonus / 100) *
+        (1 + 25 * gemPurchases / 100) *
+        (1 + (context.allCarryStampBonus + context.starSignBonus) / 100) *
+        (1 + target.extraBagsBonus / 100) *
+        context.allCapacityMultiplier));
+}
+
+function findMaterialCapacityRecommendation(
+    playerIndices: readonly number[],
+    playerIdentities: readonly WeeklyBossCharacterIdentity[],
+    capacityInputs: readonly WeeklyCapacityInputs[],
+): WeeklyBossCapacityRecommendation | undefined {
+    let recommendation: WeeklyBossCapacityRecommendation | undefined;
+
+    for (const playerIndex of playerIndices) {
+        const context = capacityInputs[playerIndex];
+        const contextFactor = (1 + context.materialStampBonus / 100) *
+            (1 + (context.allCarryStampBonus + context.starSignBonus) / 100) *
+            context.allCapacityMultiplier;
+        if (!recommendation || contextFactor > recommendation.contextFactor ||
+            (contextFactor === recommendation.contextFactor && playerIndex < recommendation.playerIndex)) {
+            const identity = playerIdentities[playerIndex];
+            recommendation = {
+                playerIndex,
+                playerName: identity.playerName,
+                classImageData: identity.classImageData,
+                contextFactor,
+            };
+        }
+    }
+
+    return recommendation;
 }
 
 export class WeeklyBoss {
@@ -171,11 +215,15 @@ export class WeeklyBoss {
     private bossCatalog!: DeepReadonly<RepositoryRecords<"WeeklyBoss">>;
     private taskCatalog!: DeepReadonly<RepositoryRecords<"WeeklyTask">>;
     private shopCatalog!: DeepReadonly<RepositoryRecords<"WeeklyShop">>;
+    private itemCatalog!: DeepReadonly<RepositoryRecords<"Item">>;
+    private mapCatalog!: DeepReadonly<RepositoryRecords<"MapData">>;
 
     init(repositories: StaticRepositories): void {
         this.bossCatalog = repositories.get("WeeklyBoss");
         this.taskCatalog = repositories.get("WeeklyTask");
         this.shopCatalog = repositories.get("WeeklyShop");
+        this.itemCatalog = repositories.get("Item");
+        this.mapCatalog = repositories.get("MapData");
     }
 
     get bosses() { return this.bossCatalog; }
@@ -238,7 +286,7 @@ export class WeeklyBoss {
         return this.appearanceOwnershipKnown ? this.ownedAppearanceIds.has(shopEntryId) : undefined;
     }
 
-    getWeek(offset: number, playerIndices: readonly number[] = []): WeeklyBossWeek {
+    getWeek(offset: number, playerIndices: readonly number[]): WeeklyBossWeek {
         const weekNumber = this.currentWeekNumber + offset;
         const seedSample = Math.floor(1000 * new LavaRand(Math.round(weekNumber)).rand());
         const bossId = Math.max(0, Math.min(this.bosses.length - 1,
@@ -303,9 +351,8 @@ export class WeeklyBoss {
     calculateShopRewards(
         characters: readonly WeeklyBossShopCharacter[],
         hats: readonly Pick<HatRackHat, "internalName" | "stored">[],
-        repositories: StaticRepositories = getSharedStaticRepositories(),
     ): WeeklyBossShopRewards {
-        const itemsById = new Map(repositories.get("Item").map(candidate => [candidate.id, candidate]));
+        const itemsById = new Map(this.itemCatalog.map(candidate => [candidate.id, candidate]));
         const shopRewards = new Map<number, readonly WeeklyBossShopReward[]>();
         const shopHatDeposits = new Map<number, boolean>();
         const seedSample = Math.floor(1000 * new LavaRand(Math.round(this.currentWeekNumber)).rand());
@@ -343,15 +390,12 @@ export class WeeklyBoss {
 
         return {
             characters,
-            getRewards: (entryId: number) => shopRewards.get(entryId) ?? emptyShopRewards,
-            getHatDeposited: (entryId: number) => shopHatDeposits.get(entryId),
+            rewardsByEntryId: shopRewards,
+            hatDepositsByEntryId: shopHatDeposits,
         };
     }
 
-    buildPreparation(
-        data: Map<string, any>,
-        repositories: StaticRepositories = getSharedStaticRepositories(),
-    ): WeeklyBossPreparation {
+    buildPreparation(data: Map<string, any>): WeeklyBossPreparation {
         const players = data.get("players") as Player[];
         const deathnote = data.get("deathnote") as Deathnote;
         const capacity = data.get("capacity") as Capacity;
@@ -362,11 +406,10 @@ export class WeeklyBoss {
         const stamps = (data.get("stamps") as Stamp[][]).flat();
         const gems = data.get("gems") as GemStore;
         const companions = data.get("companions") as Companion[];
-        const maps = repositories.get("MapData");
         const killRequirements = Array.from(killTasks, ([taskId, mapId]) => ({
             taskId,
             mapId,
-            portalRequirement: maps.find(candidate => candidate.data.map.id === mapId)!.data.portalRequirements[0],
+            portalRequirement: this.mapCatalog.find(candidate => candidate.data.map.id === mapId)!.data.portalRequirements[0],
         }));
 
         const playerIndices = players.map(player => player.playerID);
@@ -427,58 +470,20 @@ export class WeeklyBoss {
             };
         }
 
-        const getTaskQuantity = (
-            playerIndex: number,
-            taskId: number,
-            capacityContextPlayerIndex: number,
-        ): number | undefined => {
-            if (taskId !== 15) {
-                return taskQuantities[playerIndex].get(taskId);
-            }
-
-            // Weekly material capacity uses the target character's bag and Extra Bags talent.
-            // Shared capacity bonuses come from the selected character.
-            // Unlike normal capacity, this calculation does not add base capacity.
-            const target = capacityInputs[playerIndex];
-            const context = capacityInputs[capacityContextPlayerIndex];
-            if (target.bagCapacity === undefined) {
-                return undefined;
-            }
-            return Math.floor(Math.min(2050000000,
-                target.bagCapacity *
-                (1 + context.materialStampBonus / 100) *
-                (1 + 25 * capacityGemPurchases / 100) *
-                (1 + (context.allCarryStampBonus + context.starSignBonus) / 100) *
-                (1 + target.extraBagsBonus / 100) *
-                context.allCapacityMultiplier));
-        };
-
         const week = this.getWeek(0, playerIndices);
-        let capacityRecommendation: WeeklyBossCapacityRecommendation | undefined;
-        if (week.turns.some(turn => turn.taskId === 15)) {
-            for (const playerIndex of playerIndices) {
-                const context = capacityInputs[playerIndex];
-                const contextFactor = (1 + context.materialStampBonus / 100) *
-                    (1 + (context.allCarryStampBonus + context.starSignBonus) / 100) *
-                    context.allCapacityMultiplier;
-                if (!capacityRecommendation || contextFactor > capacityRecommendation.contextFactor ||
-                    (contextFactor === capacityRecommendation.contextFactor && playerIndex < capacityRecommendation.playerIndex)) {
-                    const identity = playerIdentities[playerIndex];
-                    capacityRecommendation = {
-                        playerIndex,
-                        playerName: identity.playerName,
-                        classImageData: identity.classImageData,
-                        contextFactor,
-                    };
-                }
-            }
-        }
+        const capacityRecommendation = week.turns.some(turn => turn.taskId === 15)
+            ? findMaterialCapacityRecommendation(playerIndices, playerIdentities, capacityInputs)
+            : undefined;
 
         const groups = new Map<number, WeeklyBossPreparedCharacter[]>();
         for (const turn of week.turns) {
-            const quantity = getTaskQuantity(
-                turn.playerIndex, turn.taskId, capacityRecommendation?.playerIndex ?? turn.playerIndex,
-            );
+            const quantity = turn.taskId === 15
+                ? getWeeklyMaterialCapacity(
+                    capacityInputs[turn.playerIndex],
+                    capacityInputs[capacityRecommendation?.playerIndex ?? turn.playerIndex],
+                    capacityGemPurchases,
+                )
+                : taskQuantities[turn.playerIndex].get(turn.taskId);
             const characters = groups.get(turn.taskId) ?? [];
             const identity = playerIdentities[turn.playerIndex];
             characters.push({
@@ -502,20 +507,14 @@ export class WeeklyBoss {
     }
 }
 
-/** Computes Weekly Boss task preparation and shop rewards on demand, cached per snapshot. */
-export const getWeeklyBossPageView = createLazyView<WeeklyBossPageView>((
-    snapshot: AccountSnapshot,
-    repositories: StaticRepositories,
-) => {
+export const getWeeklyBossPageView = createLazyView<WeeklyBossPageView>((snapshot: AccountSnapshot) => {
     const data = snapshot.getData();
-    const account = snapshot.getDomain<Account>("account");
-    const weeklyBoss = account.weeklyBoss;
+    const weeklyBoss = snapshot.getDomain<Account>("account").weeklyBoss;
     const players = snapshot.getDomain<Player[]>("players");
     const deathnote = snapshot.getDomain<Deathnote>("deathnote");
     const hatRack = snapshot.getDomain<HatRack>("hatRack");
 
-    const playerIndices = players.map(player => player.playerID);
-    const preparation = weeklyBoss.buildPreparation(data, repositories);
+    const preparation = weeklyBoss.buildPreparation(data);
     const shopCharacters = players.map(player => new WeeklyBossShopCharacter({
         playerIndex: player.playerID,
         playerName: player.playerName,
@@ -526,14 +525,11 @@ export const getWeeklyBossPageView = createLazyView<WeeklyBossPageView>((
         world4KillsLeft: deathnote.getKillsLeftToAdvance(player.playerID, 100),
         world5KillsLeft: deathnote.getKillsLeftToAdvance(player.playerID, 150),
     }));
-    const shop = weeklyBoss.calculateShopRewards(shopCharacters, hatRack.hats, repositories);
+    const shop = weeklyBoss.calculateShopRewards(shopCharacters, hatRack.hats);
 
     return {
         weeklyBoss,
         preparation,
-        shopCharacters: shop.characters,
-        getWeek: (offset: number) => weeklyBoss.getWeek(offset, playerIndices),
-        getShopRewards: shop.getRewards,
-        getShopHatDeposited: shop.getHatDeposited,
+        shop,
     };
 });
