@@ -1,4 +1,26 @@
 import { Domain, RawData } from "../../base/domain";
+import { defineStep } from "../../base/pipeline";
+
+/** Read-only early Armory outputs published before Master Classes and Tome run. */
+export interface RoyalArmoryEarlyOutput {
+    readonly bargainBonus: number;
+    readonly selectedOutpostBonusIndex: number;
+    readonly compoundingOutpostingBonus: number;
+    readonly totalRoyalStatueLevels: number;
+    readonly builtOutpostCount: number;
+    readonly totalResourceGrade: number;
+    readonly allTalentCapBonus: number;
+}
+
+declare module "../../pipeline/capabilities" {
+    interface DomainRegistry {
+        royalArmory: RoyalArmory;
+    }
+    interface CapabilityMap {
+        "royalArmory.early": RoyalArmoryEarlyOutput;
+        "royalArmory.final": RoyalArmory;
+    }
+}
 import { initRoyalArmoryUpgradeRepo } from "../../data/RoyalArmoryUpgradeRepo";
 import { initOrbletMarketBonusRepo } from "../../data/OrbletMarketBonusRepo";
 import { initRoyalResourceRepo } from "../../data/RoyalResourceRepo";
@@ -11,11 +33,12 @@ import type { BigFish } from "../../world-7/bigFish";
 import type { JellyOperator } from "../../world-7/jellyOperator";
 import type { Spelunking } from "../../world-7/spelunking";
 import { lavaLog } from "../../../utility";
-import type { Arcade } from "../../world-2/arcade";
 import type { Alchemy } from "../../world-2/alchemy/alchemy";
 import { getCompanionActiveBonus, type Companion } from "../../companions";
 import type { Storage } from "../../storage";
 import type { MasterClasses } from "../../masterClasses";
+import type { SushiStation } from "../../world-7/sushi";
+import type { ZenithMarket } from "../../world-7/zenithShop";
 import { RoyalArmoryUpgrade } from "./upgrades";
 import { RoyalArmoryOrbletMarketBonus } from "./orblets";
 import { RoyalStatue } from "./statues";
@@ -47,7 +70,7 @@ const emptyRankExperienceBonuses: RankExperienceBonuses = {
 };
 
 // Each character keeps their talent allocations and presets. Use this Guardian's shared talent modifiers.
-export const getRoyalGuardianContribution = (player: Player, alchemy: Alchemy, players: readonly Player[]): RoyalGuardianContribution => ({
+export const getRoyalGuardianContribution = (player: Player, alchemy: Readonly<Alchemy>, players: readonly Player[]): RoyalGuardianContribution => ({
     playerID: player.playerID,
     level: player.level,
     w14Bonus: alchemy.getBubbleBonusForKey("W14", player),
@@ -308,7 +331,7 @@ export class RoyalArmory extends Domain {
         return (10 + this.getUpgradeBonus(35)) * (1 + this.getUpgradeBonus(36) / 100);
     }
 
-    updateExtraClearKills(players: Player[], bigFish: BigFish, jellyOperator: JellyOperator): void {
+    updateExtraClearKills(players: readonly Player[], bigFish: Readonly<BigFish>, jellyOperator: Readonly<JellyOperator>): void {
         const maxTalent231 = players.reduce((maximum, player) => Math.max(maximum, player.getTalentBonus(231)), 0);
         this.extraClearKills =
             Math.max(1, maxTalent231) *
@@ -328,7 +351,7 @@ export class RoyalArmory extends Domain {
         for (const statue of this.statues) statue.updateBonusInput(reverenceBonus);
     }
 
-    updateStatueMaterialInputs(storage: Storage): void {
+    updateStatueMaterialInputs(storage: Readonly<Storage>): void {
         const parchmentOwned = storage.amountInStorage(this.statues[0].enchantmentMaterial.internalName);
         for (const statue of this.statues) {
             statue.updateMaterialInputs(storage.amountInStorage(statue.restorationMaterial.internalName), parchmentOwned);
@@ -366,7 +389,7 @@ export class RoyalArmory extends Domain {
         };
     }
 
-    updateOutpostResourceRateLateInputs(players: Player[], companionCollectionBonus: number, arcadeCollectionBonus: number, alchemy: Alchemy): void {
+    updateOutpostResourceRateLateInputs(players: readonly Player[], companionCollectionBonus: number, arcadeCollectionBonus: number, alchemy: Readonly<Alchemy>): void {
         this.resourceCollectionBonuses = { ...this.resourceCollectionBonuses, guardianBonuses: {
             companionCollectionBonus, arcadeCollectionBonus,
         } };
@@ -392,7 +415,7 @@ export class RoyalArmory extends Domain {
             ? map.getResourceCollectionRate(this.resourceCollectionBonuses, this.selectedRoyalGuardian) : 0;
     }
 
-    updateOutpostRankExperience(spelunking: Spelunking, jellyExperienceBonus: number): void {
+    updateOutpostRankExperience(spelunking: Readonly<Spelunking>, jellyExperienceBonus: number): void {
         const purityUpgrade = spelunking.upgrades.find(upgrade => upgrade.index === 65);
         this.rankExperienceBonuses = {
             orbletExperienceBonus: this.getOrbletMarketBonus(6),
@@ -479,7 +502,7 @@ export class RoyalArmory extends Domain {
         return supports;
     }
 
-    updateOutpostUnusedPoints(jellyOperator: JellyOperator): void {
+    updateOutpostUnusedPoints(jellyOperator: Readonly<JellyOperator>): void {
         // Worlds 7 and 8 share Jelly 61; the Armory point upgrade remains world-specific.
         const jellyByWorld = [3, 15, 32, 43, 48, 52, 61, 61];
         const tradingUpgradeBonus = this.getUpgradeBonus(71);
@@ -490,56 +513,128 @@ export class RoyalArmory extends Domain {
             map.updateUnusedPoints(jellyBonus, this.getUpgradeBonus(9 + world), tradingUpgradeBonus);
         }
     }
+
+    getEarlyOutput(): RoyalArmoryEarlyOutput {
+        return {
+            bargainBonus: this.getOrbletMarketBonus(7),
+            selectedOutpostBonusIndex: this.getSelectedOutpostBonusIndex(),
+            compoundingOutpostingBonus: this.getUpgradeBonus(79),
+            totalRoyalStatueLevels: this.getTotalRoyalStatueLevels(),
+            builtOutpostCount: this.builtOutpostCount,
+            totalResourceGrade: this.totalResourceGrade,
+            allTalentCapBonus: this.getUpgradeBonus(55),
+        };
+    }
+
+    updateEarlyState(
+        jellyOperator: Readonly<JellyOperator>,
+        sushi: Readonly<SushiStation>,
+        zenithMarket: Readonly<ZenithMarket>,
+        spelunking: Readonly<Spelunking>,
+    ): RoyalArmoryEarlyOutput {
+        this.updateUpgradeUnlocks();
+        this.updateStatueBonusInputs();
+        this.updateOutpostExperienceRanks();
+        this.updateMapPurificationStates();
+        this.updateOutpostUnits();
+        this.orbletMarketBonuses.forEach(bonus => bonus.updateBonus());
+        this.units.prepareEffects(index => this.getUpgradeBonus(index));
+        const orbletRangeBonus = this.getOrbletMarketBonus(8);
+        const guardRangeBonus = this.units.getRole(RoyalUnitRole.Guard).effect;
+        const militaryRankRangeBonus = this.getUpgradeBonus(74);
+        for (const map of this.mapStates.values()) {
+            if (map.isOutpost()) map.updateConnectionRange(orbletRangeBonus, guardRangeBonus, militaryRankRangeBonus);
+        }
+        this.updateTotals();
+        this.updateOutpostResourceRateEarlyInputs(
+            sushi.getBonusFromIndex(60),
+            zenithMarket.getBonusForId(10),
+            jellyOperator.obstructions.find(obstruction => obstruction.index === 41)!.getBonus(),
+        );
+        this.updateOutpostRankExperience(
+            spelunking,
+            jellyOperator.obstructions.find(obstruction => obstruction.index === 1)!.getBonus(),
+        );
+        this.productionBonuses.savageCollectionMultiplier = 5 * (1 + this.getUpgradeBonus(69) / 100);
+        this.updateOutpostProduction();
+
+        return this.getEarlyOutput();
+    }
+
+    updateFinalState(
+        players: readonly Player[],
+        alchemy: Readonly<Alchemy>,
+        arcadeCollectionBonus: number,
+        storage: Readonly<Storage>,
+        bigFish: Readonly<BigFish>,
+        jellyOperator: Readonly<JellyOperator>,
+        companions: readonly Companion[],
+        masterClasses: Readonly<MasterClasses>,
+    ): void {
+        this.updateOrbletsOwned(storage.amountInStorage("Orblet"));
+        this.updateStatueMaterialInputs(storage);
+        this.updateParchmentDropInputs(
+            getCompanionActiveBonus(companions, 172),
+            jellyOperator.obstructions.find(obstruction => obstruction.index === 40)!.getBonus(),
+        );
+        this.updateExtraClearKills(players, bigFish, jellyOperator);
+        this.units.prepareMilitiaEffect(this.getUpgradeBonus(23), this.getExtraClearKills());
+        this.updateOutpostResourceRateLateInputs(
+            players,
+            getCompanionActiveBonus(companions, 141),
+            arcadeCollectionBonus,
+            alchemy,
+        );
+        this.updateOutpostProduction();
+        this.updateOutpostUnusedPoints(jellyOperator);
+        const masterClassCostMultiplier = masterClasses.getUpgradeCostMultiplier();
+        const jellyObstruction11Bonus = jellyOperator.obstructions.find(obstruction => obstruction.index === 11)!.getBonus();
+        const jellyObstruction26Bonus = jellyOperator.obstructions.find(obstruction => obstruction.index === 26)!.getBonus();
+        for (const upgrade of this.upgrades) {
+            upgrade.updateCostInputs(masterClassCostMultiplier, jellyObstruction11Bonus, jellyObstruction26Bonus);
+        }
+    }
 }
 
-export const updateRoyalArmory = (accountData: Map<string, unknown>) => {
-    const armory = accountData.get("royalArmory") as RoyalArmory;
-    armory.updateUpgradeUnlocks();
-    armory.updateStatueBonusInputs();
-    armory.updateOutpostExperienceRanks();
-    armory.updateMapPurificationStates();
-    armory.updateOutpostUnits();
-    armory.orbletMarketBonuses.forEach(bonus => bonus.updateBonus());
-    armory.units.prepareEffects(index => armory.getUpgradeBonus(index));
-    const orbletRangeBonus = armory.getOrbletMarketBonus(8);
-    const guardRangeBonus = armory.units.getRole(RoyalUnitRole.Guard).effect;
-    const militaryRankRangeBonus = armory.getUpgradeBonus(74);
-    for (const map of armory.mapStates.values()) {
-        if (map.isOutpost()) map.updateConnectionRange(orbletRangeBonus, guardRangeBonus, militaryRankRangeBonus);
-    }
-    armory.updateTotals();
-    const jellyOperator = accountData.get("jellyOperator") as JellyOperator;
-    const sushi = accountData.get("sushi") as { getBonusFromIndex(index: number): number };
-    const zenithMarket = accountData.get("zenithMarket") as { getBonusForId(index: number): number };
-    armory.updateOutpostResourceRateEarlyInputs(sushi.getBonusFromIndex(60), zenithMarket.getBonusForId(10),
-        jellyOperator.obstructions.find(obstruction => obstruction.index === 41)!.getBonus());
-    armory.updateOutpostRankExperience(accountData.get("spelunking") as Spelunking,
-        jellyOperator.obstructions.find(obstruction => obstruction.index === 1)!.getBonus());
-    armory.productionBonuses.savageCollectionMultiplier = 5 * (1 + armory.getUpgradeBonus(69) / 100);
-    armory.updateOutpostProduction();
-};
+export const royalArmoryEarlyStep = defineStep({
+    id: "royalArmory.early",
+    owner: "royalArmory",
+    requires: ["jellyOperator.core", "sushi.parsed", "zenithMarket.parsed", "spelunking.parsed"],
+    run: (armory, deps) => armory.updateEarlyState(
+        deps.get("jellyOperator.core"),
+        deps.get("sushi.parsed"),
+        deps.get("zenithMarket.parsed"),
+        deps.get("spelunking.parsed"),
+    ),
+    fallback: armory => armory.getEarlyOutput(),
+});
 
-export const updateRoyalArmoryLateInputs = (accountData: Map<string, unknown>) => {
-    const armory = accountData.get("royalArmory") as RoyalArmory;
-    const players = accountData.get("players") as Player[];
-    const alchemy = accountData.get("alchemy") as Alchemy;
-    const arcade = accountData.get("arcade") as Arcade;
-    const storage = accountData.get("storage") as Storage;
-    const jellyOperator = accountData.get("jellyOperator") as JellyOperator;
-    armory.updateOrbletsOwned(storage.amountInStorage("Orblet"));
-    armory.updateStatueMaterialInputs(storage);
-    armory.updateParchmentDropInputs(getCompanionActiveBonus(accountData.get("companions") as Companion[], 172),
-        jellyOperator.obstructions.find(obstruction => obstruction.index === 40)!.getBonus());
-    armory.updateExtraClearKills(players, accountData.get("bigFish") as BigFish, jellyOperator);
-    armory.units.prepareMilitiaEffect(armory.getUpgradeBonus(23), armory.getExtraClearKills());
-    armory.updateOutpostResourceRateLateInputs(players, getCompanionActiveBonus(accountData.get("companions") as Companion[], 141),
-        arcade.bonuses.find(bonus => bonus.index === 70)!.getBonus(), alchemy);
-    armory.updateOutpostProduction();
-    armory.updateOutpostUnusedPoints(jellyOperator);
-    const masterClasses = accountData.get("masterClasses") as MasterClasses;
-    const masterClassCostMultiplier = masterClasses.getUpgradeCostMultiplier();
-    const jellyObstruction11Bonus = jellyOperator.obstructions.find(obstruction => obstruction.index === 11)!.getBonus();
-    const jellyObstruction26Bonus = jellyOperator.obstructions.find(obstruction => obstruction.index === 26)!.getBonus();
-    for (const upgrade of armory.upgrades) upgrade.updateCostInputs(masterClassCostMultiplier, jellyObstruction11Bonus, jellyObstruction26Bonus);
-    return armory;
-};
+export const royalArmoryFinalStep = defineStep({
+    id: "royalArmory.final",
+    owner: "royalArmory",
+    requires: [
+        "royalArmory.early",
+        "masterClasses.core",
+        "players.final",
+        "alchemy.core",
+        "alchemy.settled",
+        "arcade.bonuses",
+        "storage.core",
+        "bigFish.core",
+        "jellyOperator.core",
+        "companions.parsed",
+    ],
+    run: (armory, deps) => {
+        armory.updateFinalState(
+            deps.get("players.final"),
+            deps.get("alchemy.settled"),
+            deps.get("arcade.bonuses").getBonus(70),
+            deps.get("storage.core"),
+            deps.get("bigFish.core"),
+            deps.get("jellyOperator.core"),
+            deps.get("companions.parsed"),
+            deps.get("masterClasses.core"),
+        );
+        return armory;
+    },
+});

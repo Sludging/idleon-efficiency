@@ -2,6 +2,24 @@ import { lavaFunc, nFormatter, range } from "../../utility"
 import { Achievement } from "../achievements";
 import { Alchemy } from "./alchemy/alchemy";
 import { Domain, RawData } from "../base/domain";
+import { defineStep } from "../base/pipeline";
+
+/** Read-only Arcade bonus outputs published after Reindeer applies, before Arcade rates run. */
+export interface ArcadeBonusesOutput {
+    readonly companion27Bonus: number;
+    readonly totalUpgradeLevel: number;
+    getBonus(index: number): number;
+}
+
+declare module "../pipeline/capabilities" {
+    interface DomainRegistry {
+        arcade: Arcade;
+    }
+    interface CapabilityMap {
+        "arcade.bonuses": ArcadeBonusesOutput;
+        "arcade.rates": Arcade;
+    }
+}
 import {
     baseContributor,
     createStatBreakdown,
@@ -224,7 +242,7 @@ export class Arcade extends Domain {
         this.maxClaimTime = Math.ceil(3600 * (48 + Math.min(10, stampBonus)));
     }
 
-    getBallBonus = (achivements: Achievement[], ballVialBonus: number = 0, meritLevel: number = 0, stampBonus: number = 0) => {
+    getBallBonus = (achivements: readonly Achievement[], ballVialBonus: number = 0, meritLevel: number = 0, stampBonus: number = 0) => {
         let totalBonus = 0;
         achivementsWithBallBonus.forEach(achi => {
             if (achi[0] < achivements.length) {
@@ -237,10 +255,83 @@ export class Arcade extends Domain {
         return totalBonus + ballVialBonus + (5 * meritLevel + Math.min(50, stampBonus));
     }
 
-    setSecondsPerBall = (achivements: Achievement[], ballVialBonus: number = 0, meritLevel: number = 0, stampBonus: number = 0, bribeBonus: number = 0) => {
+    setSecondsPerBall = (achivements: readonly Achievement[], ballVialBonus: number = 0, meritLevel: number = 0, stampBonus: number = 0, bribeBonus: number = 0) => {
         this.secondsPerBall = Math.max(
             4000 / (1 + (this.getBallBonus(achivements, ballVialBonus, meritLevel, stampBonus) + bribeBonus) / 100),
             1800);
+    }
+
+    getBonusesOutput(): ArcadeBonusesOutput {
+        const companion27Bonus = this.bonuses[0]?.companion27Bonus ?? 0;
+        const totalUpgradeLevel = this.bonuses.reduce((sum, bonus) => sum + bonus.level, 0);
+        return {
+            companion27Bonus,
+            totalUpgradeLevel,
+            getBonus: (index: number) => this.bonuses.find(bonus => bonus.index === index)!.getBonus(),
+        };
+    }
+
+    updateCompanionBonuses(companions: readonly Companion[]): ArcadeBonusesOutput {
+        const companion27Bonus = getCompanionActiveBonus(companions, 27);
+        this.bonuses.forEach(bonus => {
+            bonus.companion27Bonus = companion27Bonus;
+        });
+
+        return this.getBonusesOutput();
+    }
+
+    updateRates(
+        alchemy: Readonly<Alchemy>,
+        stamps: readonly (readonly Stamp[])[],
+        achievements: readonly Achievement[],
+        taskboard: Readonly<TaskBoard>,
+        bribes: readonly Bribe[],
+        gaming: Readonly<Gaming>,
+        tesseract: Readonly<Tesseract>,
+        farming: Readonly<Farming>,
+        coralKid: Readonly<CoralKid>,
+        companions: readonly Companion[],
+        timeAway: Readonly<Record<string, number>>,
+        serverVars: Readonly<Record<string, unknown>>,
+        nowMs: number,
+    ): void {
+        this.updateGoldBallGainInputs(
+            gaming.getPaletteBonus(15),
+            tesseract.upgrades[16].getBonus(tesseract.upgrades),
+            farming.getExoticMarketBonusValue(57),
+            coralKid.coralKidBonuses[0].level,
+            getCompanionActiveBonus(companions, 0),
+            getCompanionActiveBonus(companions, 36),
+            Number(serverVars.ArcGballPCT ?? 0),
+        );
+
+        // Balls per Second
+        const ballVialBonus = alchemy.vials.find(vial => vial.name == "Ball Pickle Jar")?.getBonus() ?? 0;
+        const ballMeritLevel = taskboard.merits.find(merit => merit.descLine1.includes("arcade ball gain rate"))?.level ?? 0;
+        const stampBonus = stamps.flatMap(stamp => stamp).find(stamp => stamp.raw_name == "StampC4")?.getBonus() ?? 0;
+        const bribeBonus = bribes[14].getBonus();
+        this.setSecondsPerBall(achievements, ballVialBonus, ballMeritLevel, stampBonus, bribeBonus);
+
+        // Max Claim time
+        const claimStampBonus = getStampBonusForKey(stamps as Stamp[][], "ArcadeTimeMax");
+        this.setMaxClaimTime(claimStampBonus);
+
+        // Balls available to claim.
+        if (timeAway["Arcade"]) {
+            const gapFromLastSave = (nowMs / 1000) - timeAway["GlobalTime"];
+
+            let timeSinceLastClaim = timeAway["GlobalTime"] - timeAway["Arcade"];
+            if (gapFromLastSave > 60 * 5) {
+                timeSinceLastClaim += gapFromLastSave;
+            }
+
+            if (timeSinceLastClaim) {
+                this.ballsToClaim = Math.floor(Math.min(timeSinceLastClaim, this.maxClaimTime) / Math.max(this.secondsPerBall, 1800));
+            }
+        }
+
+        // Max balls
+        this.maxBalls = Math.floor(this.maxClaimTime / this.secondsPerBall);
     }
 
     static silverBallImageData = (): ImageData => {
@@ -290,58 +381,46 @@ export class Arcade extends Domain {
     }
 }
 
-export const updateArcade = (data: Map<string, any>) => {
-    const arcade = data.get("arcade") as Arcade;
-    const timeAway = data.get("timeAway") as { [k: string]: number };
-    const alchemyData = data.get("alchemy") as Alchemy;
-    const stampData = data.get("stamps") as Stamp[][];
-    const achievementData = data.get("achievements") as Achievement[];
-    const taskboardData = data.get("taskboard") as TaskBoard;
-    const bribeData = data.get("bribes") as Bribe[];
-    const gaming = data.get("gaming") as Gaming;
-    const tesseract = data.get("tesseract") as Tesseract;
-    const farming = data.get("farming") as Farming;
-    const coralKid = data.get("coralKid") as CoralKid;
-    const companions = data.get("companions") as Companion[];
-    const serverVars = data.get("servervars") as Record<string, unknown>;
+export const arcadeBonusesStep = defineStep({
+    id: "arcade.bonuses",
+    owner: "arcade",
+    requires: ["companions.parsed"],
+    run: (arcade, deps) => arcade.updateCompanionBonuses(deps.get("companions.parsed")),
+    fallback: arcade => arcade.getBonusesOutput(),
+});
 
-    arcade.updateGoldBallGainInputs(
-        gaming.getPaletteBonus(15),
-        tesseract.upgrades[16].getBonus(tesseract.upgrades),
-        farming.getExoticMarketBonusValue(57),
-        coralKid.coralKidBonuses[0].level,
-        getCompanionActiveBonus(companions, 0),
-        getCompanionActiveBonus(companions, 36),
-        Number(serverVars.ArcGballPCT ?? 0),
-    );
-
-    // Balls per Second
-    const ballVialBonus = alchemyData?.vials.find(vial => vial.name == "Ball Pickle Jar")?.getBonus() ?? 0;
-    const ballMeritLevel = taskboardData?.merits.find(merit => merit.descLine1.includes("arcade ball gain rate"))?.level ?? 0;
-    const stampBonus = stampData.flatMap(stamp => stamp).find(stamp => stamp.raw_name == "StampC4")?.getBonus() ?? 0;
-    const bribeBonus = bribeData[14].getBonus();
-    arcade.setSecondsPerBall(achievementData, ballVialBonus, ballMeritLevel, stampBonus, bribeBonus);
-
-    // Max Claim time
-    const claimStampBonus = getStampBonusForKey(stampData, "ArcadeTimeMax");
-    arcade.setMaxClaimTime(claimStampBonus);
-
-    // Balls available to claim.
-    if (timeAway["Arcade"]) { // confirm 'arcade' timer exists
-        const time = new Date()
-        const gapFromLastSave = (time.getTime() / 1000) - timeAway['GlobalTime'];
-
-        let timeSinceLastClaim = timeAway["GlobalTime"] - timeAway["Arcade"];
-        if (gapFromLastSave > 60 * 5) {
-            timeSinceLastClaim += gapFromLastSave;
-        }
-
-        if (timeSinceLastClaim) {
-            arcade.ballsToClaim = Math.floor(Math.min(timeSinceLastClaim, arcade.maxClaimTime) / Math.max(arcade.secondsPerBall, 1800));
-        }
-    }
-
-    // Max balls
-    arcade.maxBalls = Math.floor(arcade.maxClaimTime / arcade.secondsPerBall);
-    return arcade;
-}
+export const arcadeRatesStep = defineStep({
+    id: "arcade.rates",
+    owner: "arcade",
+    requires: [
+        "arcade.bonuses",
+        "alchemy.core",
+        "stamps.core",
+        "gaming.core",
+        "tesseract.core",
+        "farming.core",
+        "coralKid.core",
+        "companions.parsed",
+        "achievements.parsed",
+        "taskboard.parsed",
+        "bribes.parsed",
+    ],
+    run: (arcade, deps, context) => {
+        arcade.updateRates(
+            deps.get("alchemy.core"),
+            deps.get("stamps.core"),
+            deps.get("achievements.parsed"),
+            deps.get("taskboard.parsed"),
+            deps.get("bribes.parsed"),
+            deps.get("gaming.core"),
+            deps.get("tesseract.core"),
+            deps.get("farming.core"),
+            deps.get("coralKid.core"),
+            deps.get("companions.parsed"),
+            context.timeAway,
+            context.serverVars,
+            context.nowMs,
+        );
+        return arcade;
+    },
+});
