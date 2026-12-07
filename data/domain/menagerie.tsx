@@ -1,4 +1,5 @@
 import { Domain, RawData } from "./base/domain";
+import { defineStep } from "./base/pipeline";
 import { initMenagerieMissionRepo, MenagerieMissionBase } from "./data/MenagerieMissionRepo";
 import { MenagerieMissionModel } from "./model/menagerieMissionModel";
 import { initMenagerieBonusRepo, MenagerieBonusBase } from "./data/MenagerieBonusRepo";
@@ -7,8 +8,55 @@ import { MenagerieBonusModel } from "./model/menagerieBonusModel";
 import { MenagerieUnlockModel } from "./model/menagerieUnlockModel";
 import { Item } from "./items";
 import { ImageData } from "./imageData";
+import type { Account } from "./account";
+import type { Card } from "./cards";
 import { EventShop } from "./eventShop";
 import { Companion, getCompanionActiveBonus } from "./companions";
+import type { Player } from "./player";
+import type { Storage } from "./storage";
+import type { Alchemy } from "./world-2/alchemy/alchemy";
+import type { ArcadeBonusesOutput } from "./world-2/arcade";
+import type { Bubba } from "./world-3/bubba";
+import type { AtomCollider } from "./world-3/construction/atomCollider";
+import type { Printer } from "./world-3/construction/printer";
+import type { Worship } from "./world-3/worship";
+import type { Breeding } from "./world-4/breeding";
+import type { Cooking } from "./world-4/cooking";
+import type { Tome } from "./world-4/tome";
+import type { Gaming } from "./world-5/gaming";
+import type { Hole } from "./world-5/hole/hole";
+import type { Sailing } from "./world-5/sailing/sailing";
+import type { Sigils } from "./world-2/alchemy/sigils";
+import type { Farming } from "./world-6/farming";
+import type { Sneaking } from "./world-6/sneaking";
+import type { Clamworks } from "./world-7/clamworks";
+import type { CoralKid } from "./world-7/coralKid";
+import type { DancingCoral } from "./world-7/dancingCoral";
+import type { Glimbo } from "./world-7/glimbo";
+import type { ResearchCoreOutput } from "./world-7/research";
+import type { SushiStation } from "./world-7/sushi";
+import type { ZenithMarket } from "./world-7/zenithShop";
+
+/** Read-only Menagerie unlock, bonus, and doubler state published before missions run. */
+export interface MenageriePreparedOutput {
+    readonly unlocks: readonly MenagerieUnlock[];
+    readonly resourceBalances: Readonly<MenagerieResourceBalances>;
+    getBonusValue(index: number): number;
+    getBonusMultiplier(index: number): number;
+    isMineheadUpgradeDoubled(index: number): boolean;
+    isSushiUpgradeDoubled(index: number): boolean;
+    isJellyOperatorUpgradeDoubled(index: number): boolean;
+}
+
+declare module "./pipeline/capabilities" {
+    interface DomainRegistry {
+        menagerie: Menagerie;
+    }
+    interface CapabilityMap {
+        "menagerie.prepared": MenageriePreparedOutput;
+        "menagerie.missions": Menagerie;
+    }
+}
 
 import { initMenagerieJellyfishRepo } from "./data/MenagerieJellyfishRepo";
 import {
@@ -501,17 +549,27 @@ export class Menagerie extends Domain {
         };
     }
 
-    prepare(accountData: Map<string, unknown>): void {
-        const account = accountData.get("account") as {
-            hasBundleL: boolean;
-            hasBundleM: boolean;
+    getPreparedOutput(): MenageriePreparedOutput {
+        return {
+            unlocks: this.unlocks,
+            resourceBalances: this.resourceBalances,
+            getBonusValue: index => this.getBonusValue(index),
+            getBonusMultiplier: index => this.getBonusMultiplier(index),
+            isMineheadUpgradeDoubled: index => this.isMineheadUpgradeDoubled(index),
+            isSushiUpgradeDoubled: index => this.isSushiUpgradeDoubled(index),
+            isJellyOperatorUpgradeDoubled: index => this.isJellyOperatorUpgradeDoubled(index),
         };
+    }
+
+    prepare(
+        account: Readonly<Account>,
+        eventShop: Readonly<EventShop>,
+        companions: readonly Companion[],
+    ): MenageriePreparedOutput {
         const bankBundleL = Number(account.hasBundleL);
         const bankBundleM = Number(account.hasBundleM);
-        const eventShop = accountData.get("eventShop") as EventShop;
         const eventShopBlackStars = Number(eventShop.isBonusOwned(60));
         const eventShopOrganicLabels = 5 * Number(eventShop.isBonusOwned(61));
-        const companions = accountData.get("companions") as Companion[];
         const ancientfishDoublers = getCompanionActiveBonus(companions, 149);
 
         this.availableUnlockCount = Math.round(
@@ -565,14 +623,15 @@ export class Menagerie extends Domain {
             jellyOperatorDoublersOwned,
             jellyOperatorDoublers: Math.round(jellyOperatorDoublersOwned - this.consumedDoublerCounts[2]),
         };
+
+        return this.getPreparedOutput();
     }
 
-    private updateSideJellyfish(accountData: Map<string, unknown>): void {
-        const account = accountData.get("account") as { totalMoney: number; obolFragments: number };
-        const storage = accountData.get("storage") as { amountInStorage(itemName: string): number };
-        const players = accountData.get("players") as {
-            gear: { equipment: ({ internalName: string } | undefined)[] };
-        }[];
+    private updateSideJellyfish(
+        account: Readonly<Account>,
+        storage: Readonly<Storage>,
+        players: readonly Player[],
+    ): void {
         const equippedCount = (item: string): number => players.reduce(
             (count, player) => count + player.gear.equipment.filter(equipped => equipped?.internalName === item).length,
             0,
@@ -600,47 +659,66 @@ export class Menagerie extends Domain {
         );
     }
 
-    update(accountData: Map<string, unknown>): void {
-        const tome = accountData.get("tome") as { totalAccountLevel: number; totalBestWorshipWaves: number; getHighestScore(): number };
-        const spelunking = accountData.get("spelunking") as { bestDepthTotal: number; manic: { totalDepth: number } };
-        const farming = accountData.get("farming") as { getTotalStickers(): number };
-        const cooking = accountData.get("cooking") as { meals: { level: number }[] };
-        const sushi = accountData.get("sushi") as { getUniqueSushi(): number };
-        const hole = accountData.get("hole") as { opalLedger: { earned: number } };
-        const gaming = accountData.get("gaming") as {
-            reclaimedCrownCount: number;
-            bits: number;
-            palette: { totalLevels: number };
-            isSuperbitPurchased(index: number): boolean;
-        };
-        const bubba = accountData.get("bubba") as { ownedMegaflesh: number };
-        const summoning = accountData.get("summoning") as { summonBattles: { allVictories: number[] } };
-        const sailing = accountData.get("sailing") as { artifacts: { status: number }[] };
-        const sigils = accountData.get("sigils") as { sigils: { boostLevel: number }[] };
-        const printer = accountData.get("printer") as { samples: { item: string; quantity: number }[][] };
-        const slab = accountData.get("slab") as { registeredItemCount: number };
-
-        const worship = accountData.get("worship") as { totemInfo: { maxWave: number }[] };
-        const research = accountData.get("research") as { getBonusForId(index: number, mode?: number): number };
-        const sneaking = accountData.get("sneaking") as { jadeUpgrades: { index: number; purchased: boolean }[] };
-        const account = accountData.get("account") as {
-            hasBankBundle: boolean;
-            hasBundleL: boolean;
-            hasBundleM: boolean;
-        };
-        const coralKid = accountData.get("coralKid") as { getLumiGenerationBonus(): number };
-        const arcade = accountData.get("arcade") as { bonuses: { getBonus(): number }[] };
-        const clamworks = accountData.get("clamworks") as { isBonusUnlocked(index: number): boolean };
-        const collider = accountData.get("collider") as { atoms: { getBonus(): number }[] };
-        const zenithMarket = accountData.get("zenithMarket") as { getBonusForId(index: number): number };
-        const dancingCoral = accountData.get("dancingCoral") as {
-            getBonusFromIndex(index: number): number;
-        };
-        const alchemy = accountData.get("alchemy") as { getVialBonusForKey(bonusKey: string): number };
-        const cards = accountData.get("cards") as { id: string; getLevels(): number }[];
-        const breeding = accountData.get("breeding") as { getCrucibleBonus(index: number): number };
-        const eventShop = accountData.get("eventShop") as EventShop;
-        const companions = accountData.get("companions") as Companion[];
+    updateMissions(inputs: {
+        tome: Readonly<Tome>;
+        farming: Readonly<Farming>;
+        cooking: Readonly<Cooking>;
+        sushi: Readonly<SushiStation>;
+        hole: Readonly<Hole>;
+        gaming: Readonly<Gaming>;
+        bubba: Readonly<Bubba>;
+        sailing: Readonly<Sailing>;
+        sigils: Readonly<Sigils>;
+        printer: Readonly<Printer>;
+        worship: Readonly<Worship>;
+        research: Readonly<ResearchCoreOutput>;
+        sneaking: Readonly<Sneaking>;
+        account: Readonly<Account>;
+        coralKid: Readonly<CoralKid>;
+        arcade: Readonly<ArcadeBonusesOutput>;
+        clamworks: Readonly<Clamworks>;
+        collider: Readonly<AtomCollider>;
+        zenithMarket: Readonly<ZenithMarket>;
+        dancingCoral: Readonly<DancingCoral>;
+        alchemy: Readonly<Alchemy>;
+        cards: readonly Card[];
+        breeding: Readonly<Breeding>;
+        eventShop: Readonly<EventShop>;
+        companions: readonly Companion[];
+        glimbo: Readonly<Glimbo>;
+        storage: Readonly<Storage>;
+        players: readonly Player[];
+    }): void {
+        const {
+            tome,
+            farming,
+            cooking,
+            sushi,
+            hole,
+            gaming,
+            bubba,
+            sailing,
+            sigils,
+            printer,
+            worship,
+            research,
+            sneaking,
+            account,
+            coralKid,
+            arcade,
+            clamworks,
+            collider,
+            zenithMarket,
+            dancingCoral,
+            alchemy,
+            cards,
+            breeding,
+            eventShop,
+            companions,
+            glimbo,
+            storage,
+            players,
+        } = inputs;
         const bankBundleK = Number(account.hasBankBundle);
         const bankBundleL = Number(account.hasBundleL);
         const bankBundleM = Number(account.hasBundleM);
@@ -666,7 +744,7 @@ export class Menagerie extends Domain {
         this.lumiInputs = {
             coralKidBonus10: coralKid.getLumiGenerationBonus(),
             superbitType69: Number(gaming.isSuperbitPurchased(69)),
-            arcadeBonus73: arcade.bonuses[73].getBonus(),
+            arcadeBonus73: arcade.getBonus(73),
             ninjaEmporium47: Number(jadeUpgrade47.purchased),
             menagerieBonus1: this.getBonusValue(1),
             researchBonus165: research.getBonusForId(165),
@@ -725,8 +803,8 @@ export class Menagerie extends Domain {
                 case 5: mission.progress = worship.totemInfo.reduce((total, totem) => total + totem.maxWave, 0); break;
                 case 7: mission.progress = cooking.meals[0].level; break;
                 case 10: mission.progress = sushi.getUniqueSushi(); break;
-                case 12: mission.progress = hole.opalLedger.earned; break;
-                case 13: mission.progress = (accountData.get("glimbo") as { totalTrades: number }).totalTrades; break;
+                case 12: mission.progress = hole.opalLedger.earned!; break;
+                case 13: mission.progress = glimbo.totalTrades; break;
                 case 15: mission.progress = farming.getTotalStickers(); break;
                 case 16: mission.progress = tome.getHighestScore(); break;
                 case 17: mission.progress = gaming.reclaimedCrownCount; break;
@@ -749,29 +827,88 @@ export class Menagerie extends Domain {
             mission.progress,
             mission.index < this.availableMissionCount,
         ));
-        this.updateSideJellyfish(accountData);
+        this.updateSideJellyfish(account, storage, players);
     }
 }
 
-export const updateMenagerieMissions = (accountData: Map<string, unknown>): void => {
-    (accountData.get("menagerie") as Menagerie).update(accountData);
-};
+export const menageriePreparedStep = defineStep({
+    id: "menagerie.prepared",
+    owner: "menagerie",
+    requires: ["account.parsed", "eventShop.parsed", "companions.parsed"],
+    run: (menagerie, deps) => menagerie.prepare(
+        deps.get("account.parsed"),
+        deps.get("eventShop.parsed"),
+        deps.get("companions.parsed"),
+    ),
+    fallback: menagerie => menagerie.getPreparedOutput(),
+});
 
-export const prepareMenagerie = (accountData: Map<string, unknown>): void => {
-    const menagerie = accountData.get("menagerie") as Menagerie;
-    menagerie.prepare(accountData);
-
-    const minehead = accountData.get("minehead") as {
-        prepareMenagerieDoublerSelections(menagerie: Menagerie): void;
-    };
-    const sushi = accountData.get("sushi") as {
-        prepareMenagerieDoublerSelections(menagerie: Menagerie): void;
-    };
-    const jellyOperator = accountData.get("jellyOperator") as {
-        prepareMenagerieDoublerSelections(menagerie: Menagerie): void;
-    };
-    minehead.prepareMenagerieDoublerSelections(menagerie);
-    sushi.prepareMenagerieDoublerSelections(menagerie);
-    jellyOperator.prepareMenagerieDoublerSelections(menagerie);
-};
+export const menagerieMissionsStep = defineStep({
+    id: "menagerie.missions",
+    owner: "menagerie",
+    requires: [
+        "menagerie.prepared",
+        "tome.bonuses",
+        "farming.stickers",
+        "cooking.parsed",
+        "sushi.parsed",
+        "hole.presentation",
+        "gaming.core",
+        "bubba.core",
+        "sailing.artifacts",
+        "sigils.core",
+        "printer.core",
+        "worship.totalizer",
+        "research.core",
+        "sneaking.parsed",
+        "account.core",
+        "coralKid.core",
+        "arcade.bonuses",
+        "clamworks.core",
+        "collider.core",
+        "zenithMarket.parsed",
+        "dancingCoral.parsed",
+        "alchemy.settled",
+        "cards.core",
+        "breeding.shinies",
+        "eventShop.parsed",
+        "companions.parsed",
+        "glimbo.core",
+        "storage.core",
+        "players.final",
+    ],
+    run: (menagerie, deps) => {
+        menagerie.updateMissions({
+            tome: deps.get("tome.bonuses"),
+            farming: deps.get("farming.stickers"),
+            cooking: deps.get("cooking.parsed"),
+            sushi: deps.get("sushi.parsed"),
+            hole: deps.get("hole.presentation"),
+            gaming: deps.get("gaming.core"),
+            bubba: deps.get("bubba.core"),
+            sailing: deps.get("sailing.artifacts"),
+            sigils: deps.get("sigils.core"),
+            printer: deps.get("printer.core"),
+            worship: deps.get("worship.totalizer"),
+            research: deps.get("research.core"),
+            sneaking: deps.get("sneaking.parsed"),
+            account: deps.get("account.core"),
+            coralKid: deps.get("coralKid.core"),
+            arcade: deps.get("arcade.bonuses"),
+            clamworks: deps.get("clamworks.core"),
+            collider: deps.get("collider.core"),
+            zenithMarket: deps.get("zenithMarket.parsed"),
+            dancingCoral: deps.get("dancingCoral.parsed"),
+            alchemy: deps.get("alchemy.settled"),
+            cards: deps.get("cards.core"),
+            breeding: deps.get("breeding.shinies"),
+            eventShop: deps.get("eventShop.parsed"),
+            companions: deps.get("companions.parsed"),
+            glimbo: deps.get("glimbo.core"),
+            storage: deps.get("storage.core"),
+            players: deps.get("players.final"),
+        });
+        return menagerie;
+    },
+});
 

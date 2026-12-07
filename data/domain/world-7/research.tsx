@@ -1,5 +1,6 @@
 import type { StaticRepositories } from "../repositories";
 import { Domain, RawData } from "../base/domain";
+import { defineStep } from "../base/pipeline";
 import {
  baseContributor,
  createStatBreakdown,
@@ -38,12 +39,12 @@ import { Spelunking } from "./spelunking";
 import { Tome } from "../world-4/tome";
 import { Grimoire } from "../grimoire";
 import { EquipmentSets } from "../misc/equipmentSets";
-import { Arcade } from "../world-2/arcade";
-import { Button } from "./button";
+import type { ArcadeBonusesOutput } from "../world-2/arcade";
+import type { ButtonCoreOutput } from "./button";
 import { KillRoy } from "../world-2/killroy";
 import { Hole } from "../world-5/hole/hole";
-import { JellyOperator } from "./jellyOperator";
-import { Minehead } from "./minehead";
+import type { JellyOperatorCoreOutput } from "./jellyOperator";
+import type { MineheadCoreOutput } from "./minehead";
 import { Sneaking } from "../world-6/sneaking";
 import { EventShop } from "../eventShop";
 import { RoyalArmory } from "../world-6/royalArmory/royalArmory";
@@ -52,12 +53,29 @@ import { Glimbo } from "./glimbo";
 import { TaskBoard } from "../tasks";
 import { Rift, SkillMastery } from "../world-4/rift";
 import { commaNotation, nFormatter, notateNumber } from "../../utility";
-import type { Menagerie } from "../menagerie";
+import type { MenageriePreparedOutput } from "../menagerie";
 import type { Gallery } from "./gallery";
 import type { Clamworks } from "./clamworks";
 import type { Breeding } from "../world-4/breeding";
 import type { Account } from "../account";
 import { SkillsIndex } from "../SkillsIndex";
+
+/** Read-only Research Grid bonus state published before late display breakdowns run. */
+export interface ResearchCoreOutput {
+ readonly bonuses: readonly ResearchGridBonus[];
+ readonly allBonusMultiplier: number;
+ getBonusForId(index: number, mode?: number): number;
+}
+
+declare module "../pipeline/capabilities" {
+ interface DomainRegistry {
+  research: ResearchGrid;
+ }
+ interface CapabilityMap {
+  "research.core": ResearchCoreOutput;
+  "research.display": ResearchGrid;
+ }
+}
 
 const RESEARCH_GRID_ALL_MULTI_CHALLENGES = [71, 72, 76];
 const RESEARCH_GRID_ALL_MULTI_COMPANION = 55;
@@ -1158,7 +1176,25 @@ export class ResearchGrid extends Domain {
   * 1 + (Companions(55) + Divine Design's Doot contribution +
   * CloudBonus(71, 72, 76) + SushiStuff(53)) / 100.
   */
- updateCalculationState(companions: Companion[], equinox: Equinox, sushi: SushiStation): void {
+ getCoreOutput(): ResearchCoreOutput {
+  return {
+   bonuses: this.bonuses,
+   allBonusMultiplier: this.allBonusMultiplier,
+   getBonusForId: (index, mode) => this.getBonusForId(index, mode),
+  };
+ }
+
+ updateCalculationState(
+  companions: readonly Companion[],
+  equinox: Readonly<Equinox>,
+  sushi: Readonly<SushiStation>,
+  gaming: Readonly<Gaming>,
+  glimbo: Readonly<Glimbo>,
+ ): ResearchCoreOutput {
+  for (const index of [67, 68, 107]) {
+   (this.bonuses[index] as CrownCountResearchGridBonus).crownCount = gaming.reclaimedCrownCount;
+  }
+  (this.bonuses[168] as GlimboTradesResearchGridBonus).totalGlimboTrades = glimbo.totalTrades;
   const divineDesignActiveBonus = getCompanionActiveBonus(companions, DOOT_COMPANION);
   (this.bonuses[DOOT_RESEARCH_INDEX] as DivineDesignResearchGridBonus).activeDootBonus = divineDesignActiveBonus;
   this.progress.eligibleObservationCount = getOccurrencesToBeFound(
@@ -1213,6 +1249,7 @@ export class ResearchGrid extends Domain {
    bonus.allBonusMultiplier = this.allBonusMultiplier;
    bonus.updateDerivedValues();
   });
+  return this.getCoreOutput();
  }
  prepareDisplay(inputs: ResearchDisplayInputs): void {
   const level = this.progress.highestLevel;
@@ -1589,21 +1626,25 @@ const getOccurrencesToBeFound = (
  Number(occurrenceFoundState[0]) !== 0,
 );
 
-export const updateResearchGrid = (data: Map<string, any>) => {
- const researchGrid = data.get("research") as ResearchGrid;
- const companions = data.get("companions") as Companion[];
- const equinox = data.get("equinox") as Equinox;
- const sushi = data.get("sushi") as SushiStation;
- const gaming = data.get("gaming") as Gaming;
- const glimbo = data.get("glimbo") as Glimbo;
-
- for (const index of [67, 68, 107]) {
-  (researchGrid.bonuses[index] as CrownCountResearchGridBonus).crownCount = gaming.reclaimedCrownCount;
- }
- (researchGrid.bonuses[168] as GlimboTradesResearchGridBonus).totalGlimboTrades = glimbo.totalTrades;
- researchGrid.updateCalculationState(companions, equinox, sushi);
- return researchGrid;
-};
+export const researchCoreStep = defineStep({
+ id: "research.core",
+ owner: "research",
+ requires: [
+  "companions.parsed",
+  "equinox.parsed",
+  "sushi.parsed",
+  "gaming.parsed",
+  "glimbo.parsed",
+ ],
+ run: (researchGrid, deps) => researchGrid.updateCalculationState(
+  deps.get("companions.parsed"),
+  deps.get("equinox.parsed"),
+  deps.get("sushi.parsed"),
+  deps.get("gaming.parsed"),
+  deps.get("glimbo.parsed"),
+ ),
+ fallback: researchGrid => researchGrid.getCoreOutput(),
+});
 
 // These records supply both displayed contributors and the actual Research totals.
 const researchContribution = (
@@ -1670,8 +1711,8 @@ class ResearchSource implements ResearchContributor {
  */
 class ResearchSourceCatalogue {
  private readonly records: ResearchSource[] = [];
- private data!: Map<string, any>;
- private mastery!: SkillMastery;
+ private data?: ReadonlyMap<string, unknown>;
+ private mastery?: SkillMastery;
  private readonly farmingStickerExp: ResearchContributor;
  readonly inputs: ResearchDisplayInputs;
  readonly minimumRoll: ResearchSource[];
@@ -1785,15 +1826,15 @@ class ResearchSourceCatalogue {
     () => 1 + 0.25 * Number(this.get<Clamworks>("clamworks").isBonusUnlocked(9)), "multiply"),
    this.percent(`Equinox: ${this.repositories!.get("DreamUpgrade").find(entry => entry.index === 12)!.data.name}`,
     () => this.get<Equinox>("equinox").getResearchExpBonus()),
-   this.percent(`The Button: ${buttonBonus.data.name}`, () => this.get<Button>("button").getBonusForIndex(0)),
-   this.percent(`Arcade: ${this.repositories!.get("ArcadeBonus")[63].data.effect}`, () => this.get<Arcade>("arcade").bonuses[63].getBonus()),
+   this.percent(`The Button: ${buttonBonus.data.name}`, () => this.get<ButtonCoreOutput>("button").getBonusForIndex(0)),
+   this.percent(`Arcade: ${this.repositories!.get("ArcadeBonus")[63].data.effect}`, () => this.get<ArcadeBonusesOutput>("arcade").getBonus(63)),
    this.add("Killroy: Research EXP", () => Math.max(1, this.get<KillRoy>("killroy").spelunkingExpMulti), "multiply"),
    companionFactor,
    this.asMultiplier(this.sushi(0)),
    this.percent("The Hole: Researchy", () => this.get<Hole>("hole").getResearchExpUpgradeBonus()),
    this.asMultiplier(fountainExp),
    ...[0, 23, 46, 54].map(index => this.asMultiplier(this.jelly(index))),
-   this.add("Menagerie: Research EXP", () => this.get<Menagerie>("menagerie").getBonusMultiplier(3), "multiply"),
+   this.add("Menagerie: Research EXP", () => this.get<MenageriePreparedOutput>("menagerie").getBonusMultiplier(3), "multiply"),
    outpostExp,
    this.masteryBonus(5, "multiply"),
   ];
@@ -1917,12 +1958,12 @@ class ResearchSourceCatalogue {
  }
 
  private get<T>(key: string): T {
-  return this.data.get(key) as T;
+  return this.data!.get(key) as T;
  }
 
  private masteryBonus(slot: number, operation: ResearchContributor["operation"] = "addPercent"): ResearchSource {
   const source = `Rift Skill Mastery: Research tier ${slot + 1}`;
-  const read = () => this.mastery.getSkillBonus(SkillsIndex.Research, slot);
+  const read = () => this.mastery!.getSkillBonus(SkillsIndex.Research, slot);
   return operation === "multiply" ? this.percent(source, read) : this.add(source, read, operation);
  }
 
@@ -2002,10 +2043,10 @@ class ResearchSourceCatalogue {
  private jelly(index: number, operation: ResearchContributor["operation"] = "addPercent", unit = "EXP"): ResearchSource {
   const obstruction = this.repositories!.get("JellyObstruction").find(entry => entry.index === index)!;
   const entry = this.add(`Jelly Operator: ${obstruction.data.name}`,
-   () => this.get<JellyOperator>("jellyOperator").getObstructionBonus(index), operation, undefined, "Completed obstruction");
+   () => this.get<JellyOperatorCoreOutput>("jellyOperator").getObstructionBonus(index), operation, undefined, "Completed obstruction");
   entry.reward = this.reward(obstruction.data.bonusValue, operation, unit, "unlock");
   entry.onUpdate(() => {
-   const current = this.get<JellyOperator>("jellyOperator").obstructions.find(value => value.index === index)!;
+   const current = this.get<JellyOperatorCoreOutput>("jellyOperator").obstructions.find(value => value.index === index)!;
    entry.reward!.value = current.getBaseBonus();
    entry.setRewardState(current.completed);
   });
@@ -2014,11 +2055,11 @@ class ResearchSourceCatalogue {
 
  private minehead(index: number, operation: ResearchContributor["operation"]): ResearchSource {
   const opponent = this.repositories!.get("MineheadOpponent").find(entry => entry.index === index)!;
-  const entry = this.add(`Minehead: ${opponent.data.name}`, () => this.get<Minehead>("minehead").getBonusFromIndex(index),
+  const entry = this.add(`Minehead: ${opponent.data.name}`, () => this.get<MineheadCoreOutput>("minehead").getBonusFromIndex(index),
    operation, undefined, "Defeated opponent reward");
   entry.reward = this.reward(opponent.data.bonusValue, operation, operation === "addPercent" ? "AFK gains" : "Magnifying Glasses", "unlock");
   entry.onUpdate(() => {
-   const current = this.get<Minehead>("minehead").opponents.find(value => value.index === index)!;
+   const current = this.get<MineheadCoreOutput>("minehead").opponents.find(value => value.index === index)!;
    entry.reward!.value = current.getBaseBonus();
    entry.setRewardState(current.defeated);
   });
@@ -2121,38 +2162,115 @@ class ResearchSourceCatalogue {
   this.research.prepareGridDisplay(this.points, this.linked);
  }
 
- update(data: Map<string, any>): void {
+ update(data: ReadonlyMap<string, unknown>): void {
   this.data = data;
-  this.mastery = this.get<Rift>("rift").bonuses.find(bonus => bonus.name === SkillMastery.displayName) as SkillMastery;
-  const farmingStickerExpPercent = this.get<Farming>("farming").getStickerBonus(1);
-  const farmingStickerExpConverted = this.get<Menagerie>("menagerie").getUnlocks()[22].owned;
-  const previousStickerSources = this.farmingStickerExp.operation === "multiply"
-   ? this.inputs.expMultipliers : this.inputs.additiveExp;
-  previousStickerSources.splice(previousStickerSources.indexOf(this.farmingStickerExp), 1);
-  Object.assign(this.farmingStickerExp, farmingStickerExpConverted
-   ? researchPercentMultiplier(this.farmingStickerExp.source, farmingStickerExpPercent)
-   : researchContribution(this.farmingStickerExp.source, farmingStickerExpPercent, "addPercent"));
-  if (farmingStickerExpConverted) {
-   this.inputs.expMultipliers.splice(2, 0, this.farmingStickerExp);
-  } else {
-   this.inputs.additiveExp.unshift(this.farmingStickerExp);
+  try {
+   this.mastery = this.get<Rift>("rift").bonuses.find(bonus => bonus.name === SkillMastery.displayName) as SkillMastery;
+   const farmingStickerExpPercent = this.get<Farming>("farming").getStickerBonus(1);
+   const farmingStickerExpConverted = this.get<MenageriePreparedOutput>("menagerie").unlocks[22].owned;
+   const previousStickerSources = this.farmingStickerExp.operation === "multiply"
+    ? this.inputs.expMultipliers : this.inputs.additiveExp;
+   previousStickerSources.splice(previousStickerSources.indexOf(this.farmingStickerExp), 1);
+   Object.assign(this.farmingStickerExp, farmingStickerExpConverted
+    ? researchPercentMultiplier(this.farmingStickerExp.source, farmingStickerExpPercent)
+    : researchContribution(this.farmingStickerExp.source, farmingStickerExpPercent, "addPercent"));
+   if (farmingStickerExpConverted) {
+    this.inputs.expMultipliers.splice(2, 0, this.farmingStickerExp);
+   } else {
+    this.inputs.additiveExp.unshift(this.farmingStickerExp);
+   }
+   for (const source of this.records) source.update();
+   this.inputs.opticalMonocles = Math.round(this.monocles.value);
+   this.inputs.kaleidoscopes = Math.round(sumContributors(this.kaleidoscopeSources));
+   this.inputs.papers.consumable.count = this.get<Storage>("storage").amountInStorage("Quest115");
+   this.inputs.papers.permanent.purchasedCount = this.get<GemStore>("gems").purchases.find(entry => entry.no === 45)!.pucrhased;
+   this.inputs.papers.permanent.offlinePercent = this.papersOffline.value;
+   this.linked.sigilLore.completed = this.get<Spelunking>("spelunking").tunnels.find(entry => entry.index === 6)!.loreCompleted;
+   this.linked.cookingMasteryUnlocked = this.get<Cooking>("cooking").isCookingMasteryUnlocked(this.get<Rift>("rift"), this.get<Companion[]>("companions"));
+   Object.assign(this.linked.undeadBattalion, this.get<Sailing>("sailing").getUndeadBattalionQualification());
+   this.prepare();
+  } finally {
+   // Release temporary lookup references so freezing the snapshot does not retain foreign proxies.
+   this.data = undefined;
+   this.mastery = undefined;
   }
-  for (const source of this.records) source.update();
-  this.inputs.opticalMonocles = Math.round(this.monocles.value);
-  this.inputs.kaleidoscopes = Math.round(sumContributors(this.kaleidoscopeSources));
-  this.inputs.papers.consumable.count = this.get<Storage>("storage").amountInStorage("Quest115");
-  this.inputs.papers.permanent.purchasedCount = this.get<GemStore>("gems").purchases.find(entry => entry.no === 45)!.pucrhased;
-  this.inputs.papers.permanent.offlinePercent = this.papersOffline.value;
-  this.linked.sigilLore.completed = this.get<Spelunking>("spelunking").tunnels.find(entry => entry.index === 6)!.loreCompleted;
-  this.linked.cookingMasteryUnlocked = this.get<Cooking>("cooking").isCookingMasteryUnlocked(this.get<Rift>("rift"), this.get<Companion[]>("companions"));
-  Object.assign(this.linked.undeadBattalion, this.get<Sailing>("sailing").getUndeadBattalionQualification());
-  this.prepare();
  }
 }
 
 /** Static metadata is bound during init; account callbacks refresh during calculate after producers settle. */
-export const updateResearchDisplay = (data: Map<string, any>): ResearchGrid => {
- const research = data.get("research") as ResearchGrid;
- research.sources.update(data);
- return research;
-};
+export const researchDisplayStep = defineStep({
+ id: "research.display",
+ owner: "research",
+ requires: [
+  "research.core",
+  "rift.parsed",
+  "farming.core",
+  "menagerie.prepared",
+  "spelunking.parsed",
+  "equipmentSets.core",
+  "cards.core",
+  "cooking.core",
+  "dancingCoral.parsed",
+  "zenithMarket.parsed",
+  "worship.totalizer",
+  "sailing.core",
+  "tome.bonuses",
+  "grimoire.parsed",
+  "breeding.shinies",
+  "companions.parsed",
+  "hole.core",
+  "royalArmory.final",
+  "gallery.core",
+  "clamworks.core",
+  "equinox.core",
+  "button.core",
+  "arcade.bonuses",
+  "killroy.core",
+  "sushi.core",
+  "jellyOperator.core",
+  "gems.parsed",
+  "minehead.core",
+  "eventShop.parsed",
+  "sneaking.parsed",
+  "account.parsed",
+  "taskboard.parsed",
+  "storage.core",
+ ],
+ run: (research, deps) => {
+  research.sources.update(new Map<string, unknown>([
+   ["rift", deps.get("rift.parsed")],
+   ["farming", deps.get("farming.core")],
+   ["menagerie", deps.get("menagerie.prepared")],
+   ["spelunking", deps.get("spelunking.parsed")],
+   ["equipmentSets", deps.get("equipmentSets.core")],
+   ["cards", deps.get("cards.core")],
+   ["cooking", deps.get("cooking.core")],
+   ["dancingCoral", deps.get("dancingCoral.parsed")],
+   ["zenithMarket", deps.get("zenithMarket.parsed")],
+   ["worship", deps.get("worship.totalizer")],
+   ["sailing", deps.get("sailing.core")],
+   ["tome", deps.get("tome.bonuses")],
+   ["grimoire", deps.get("grimoire.parsed")],
+   ["breeding", deps.get("breeding.shinies")],
+   ["companions", deps.get("companions.parsed")],
+   ["hole", deps.get("hole.core")],
+   ["royalArmory", deps.get("royalArmory.final")],
+   ["gallery", deps.get("gallery.core")],
+   ["clamworks", deps.get("clamworks.core")],
+   ["equinox", deps.get("equinox.core")],
+   ["button", deps.get("button.core")],
+   ["arcade", deps.get("arcade.bonuses")],
+   ["killroy", deps.get("killroy.core")],
+   ["sushi", deps.get("sushi.core")],
+   ["jellyOperator", deps.get("jellyOperator.core")],
+   ["gems", deps.get("gems.parsed")],
+   ["minehead", deps.get("minehead.core")],
+   ["eventShop", deps.get("eventShop.parsed")],
+   ["sneaking", deps.get("sneaking.parsed")],
+   ["account", deps.get("account.parsed")],
+   ["taskboard", deps.get("taskboard.parsed")],
+   ["storage", deps.get("storage.core")],
+  ]));
+  return research;
+ },
+});

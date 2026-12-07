@@ -1,6 +1,7 @@
 import { Alchemy } from "../world-2/alchemy/alchemy";
-import { Arcade } from "../world-2/arcade";
+import type { ArcadeBonusesOutput } from "../world-2/arcade";
 import { Domain, RawData } from "../base/domain";
+import { defineStep } from "../base/pipeline";
 import type { ImageData } from "../imageData";
 import { Card } from "../cards";
 import { Companion, getCompanionActiveBonus } from "../companions";
@@ -17,7 +18,6 @@ import { Sneaking } from "../world-6/sneaking";
 import { Clamworks } from "./clamworks";
 import { CoralKid } from "./coralKid";
 import { DancingCoral } from "./dancingCoral";
-import { Menagerie } from "../menagerie";
 import { LegendTalents } from "./legendTalents";
 import {
     baseContributor,
@@ -26,6 +26,16 @@ import {
     percentContributor,
     type StatBreakdown,
 } from "../base/statBreakdown";
+
+declare module "../pipeline/capabilities" {
+    interface DomainRegistry {
+        coralReef: CoralReef;
+    }
+    interface CapabilityMap {
+        "coralReef.maximumLevels": void;
+        "coralReef.dailyGain": CoralReef;
+    }
+}
 
 export class CoralReefUpgrade {
     level: number = 0;
@@ -164,91 +174,147 @@ export class CoralReef extends Domain {
     getBonusNextlevelCost(index: number): number {
         return this.upgrades.find(upgrade => upgrade.index == index)?.getUpgradeCost() || 0;
     }
+
+    updateDailyGain(inputs: {
+        companions: readonly Companion[];
+        eventShop: Readonly<EventShop>;
+        gemStore: Readonly<GemStore>;
+        coralKid: Readonly<CoralKid>;
+        dancingCoral: Readonly<DancingCoral>;
+        clamworks: Readonly<Clamworks>;
+        killRoy: Readonly<KillRoy>;
+        stamps: readonly (readonly Stamp[])[];
+        alchemy: Readonly<Alchemy>;
+        legendTalents: Readonly<LegendTalents>;
+        arcade: Readonly<ArcadeBonusesOutput>;
+        sneaking: Readonly<Sneaking>;
+        cards: readonly Card[];
+        statues: readonly PlayerStatues[];
+    }): void {
+        const {
+            companions,
+            eventShop,
+            gemStore,
+            coralKid,
+            dancingCoral,
+            clamworks,
+            killRoy,
+            stamps,
+            alchemy,
+            legendTalents,
+            arcade,
+            sneaking,
+            cards,
+            statues,
+        } = inputs;
+
+        const companion40 = companions.find(c => c.id === 40)!;
+        const companionBonus40 = 1 + getCompanionActiveBonus(companions, 40);
+        const eventShop25 = eventShop.bonuses.find(b => b.index === 25)!;
+        const eventShopBonus25 = 1 + (eventShop.isBonusOwned(25) ? 0.3 : 0);
+        const gemPurchase41 = gemStore.purchases.find(purchase => purchase.no == 41)!;
+        const gemShopBonus41 = 1 + 20 * gemPurchase41.pucrhased / 100;
+
+        const dancingCoral0 = dancingCoral.bonuses.find(u => u.index === 0)!;
+        const legendTalent0 = legendTalents.talents.find(t => t.index === 0)!;
+        const jadeUpgrade43 = sneaking.jadeUpgrades.find(upgrade => upgrade.index == 43)!;
+        const demonblubCard = cards.find(card => card.id == "w7a9")!;
+        const statue31 = statues[0].statues[31];
+
+        this.dailyCoralGainBreakdown = createStatBreakdown({
+            id: 'coralReef.dailyGain',
+            name: 'Daily Reef Coral',
+            format: 'number',
+            suffix: ' / day',
+            pools: [
+                {
+                    id: 'coralReef.base',
+                    label: 'Base',
+                    kind: 'base',
+                    contributors: [baseContributor('coralReef.base10', 'Base Daily Coral', 10, { maxed: true })],
+                },
+                {
+                    id: 'coralReef.multipliers',
+                    label: 'Multipliers',
+                    kind: 'multiply',
+                    contributors: [
+                        multiplierContributor('coralReef.companion40', `Companion — ${companion40.name}`, companionBonus40, { sourceDomain: 'companions' }),
+                        multiplierContributor('coralReef.eventShop25', `Event Shop — ${eventShop25.data.name}`, eventShopBonus25, { sourceDomain: 'eventShop' }),
+                        multiplierContributor('coralReef.gemShop41', `Gem Shop — ${gemPurchase41.mtxName}`, gemShopBonus41, { sourceDomain: 'gemShop' }),
+                    ],
+                },
+                {
+                    id: 'coralReef.additive',
+                    label: 'Additive Bonuses',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    reductionOrder: 'right',
+                    contributors: [
+                        percentContributor('coralReef.coralKid5', 'Coral Kid — Daily Reef Coral', coralKid.getBonusFromIndex(5), { sourceDomain: 'coralKid' }),
+                        percentContributor('coralReef.dancingCoral0', `Dancing Coral — ${dancingCoral0.data.name}`, dancingCoral.getBonusFromIndex(0), { sourceDomain: 'dancingCoral' }),
+                        percentContributor('coralReef.clamworks5', 'Clamworks — Daily Reef Coral', clamworks.isBonusUnlocked(5) ? 20 : 0, { sourceDomain: 'clamworks' }),
+                        percentContributor('coralReef.killroy', 'Killroy — Daily Reef Coral', killRoy.dailyCoralReefGains, { sourceDomain: 'killroy' }),
+                        percentContributor('coralReef.stamp', 'Stamp — Corale Stamp', getStampBonusForKey(stamps as Stamp[][], "corale"), { sourceDomain: 'stamps' }),
+                        percentContributor('coralReef.vial', 'Alchemy Vial — Reef Coral', alchemy.getVialBonusForKey("7corale"), { sourceDomain: 'alchemy' }),
+                        percentContributor('coralReef.legendTalent0', `Legend Talent — ${legendTalent0.data.name}`, legendTalents.getBonusFromIndex(0), { sourceDomain: 'legendTalents' }),
+                        percentContributor('coralReef.arcade57', 'Arcade — Daily Reef Coral', arcade.getBonus(57), { sourceDomain: 'arcade' }),
+                        percentContributor('coralReef.jade43', `Sneaking Emporium — ${jadeUpgrade43.data.name}`, jadeUpgrade43.purchased ? 20 : 0, { sourceDomain: 'sneaking' }),
+                        percentContributor('coralReef.card', `Card — ${demonblubCard.displayName}`, Math.min(15, demonblubCard.getBonus()), { sourceDomain: 'cards', cap: 15 }),
+                        percentContributor('coralReef.statue31', `Statue — ${statue31.displayName}`, statue31.getBonus(), { sourceDomain: 'statues' }),
+                    ],
+                },
+            ],
+        });
+        this.dailyCoralGains = this.dailyCoralGainBreakdown.value;
+    }
 }
 
-export const updateCoralReefMaximumLevels = (data: Map<string, any>): void => {
-    const coralReef = data.get("coralReef") as CoralReef;
-    const menagerie = data.get("menagerie") as Menagerie;
+export const coralReefMaximumLevelsStep = defineStep({
+    id: "coralReef.maximumLevels",
+    owner: "coralReef",
+    requires: ["menagerie.parsed"],
+    run: (coralReef, deps) => {
+        coralReef.updateMaximumLevels(deps.get("menagerie.parsed").getUnlocks()[9].owned);
+    },
+});
 
-    coralReef.updateMaximumLevels(menagerie.getUnlocks()[9].owned);
-};
-
-export const updateCoralReefDailyGain = (data: Map<string, any>) => {
-    const coralReef = data.get("coralReef") as CoralReef;
-    const companions = data.get("companions") as Companion[];
-    const eventShop = data.get("eventShop") as EventShop;
-    const gemStore = data.get("gems") as GemStore;
-    const coralKid = data.get("coralKid") as CoralKid;
-    const dancingCoral = data.get("dancingCoral") as DancingCoral;
-    const clamworks = data.get("clamworks") as Clamworks;
-    const killRoy = data.get("killroy") as KillRoy;
-    const stamps = data.get("stamps") as Stamp[][];
-    const alchemy = data.get("alchemy") as Alchemy;
-    const legendTalents = data.get("legendTalents") as LegendTalents;
-    const arcade = data.get("arcade") as Arcade;
-    const sneaking = data.get("sneaking") as Sneaking;
-    const cards = data.get("cards") as Card[];
-    const statues = data.get("statues") as PlayerStatues[];
-
-    // Multiplicative bonuses
-    const companion40 = companions.find(c => c.id === 40)!;
-    const companionBonus40 = 1 + getCompanionActiveBonus(companions, 40);
-    const eventShop25 = eventShop.bonuses.find(b => b.index === 25)!;
-    const eventShopBonus25 = 1 + (eventShop.isBonusOwned(25) ? 0.3 : 0);
-    const gemPurchase41 = gemStore.purchases.find(purchase => purchase.no == 41)!;
-    const gemShopBonus41 = 1 + 20 * gemPurchase41.pucrhased / 100;
-
-    const dancingCoral0 = dancingCoral.bonuses.find(u => u.index === 0)!;
-    const legendTalent0 = legendTalents.talents.find(t => t.index === 0)!;
-    const jadeUpgrade43 = sneaking.jadeUpgrades.find(upgrade => upgrade.index == 43)!;
-    const demonblubCard = cards.find(card => card.id == "w7a9")!;
-    const statue31 = statues[0].statues[31];
-
-    coralReef.dailyCoralGainBreakdown = createStatBreakdown({
-        id: 'coralReef.dailyGain',
-        name: 'Daily Reef Coral',
-        format: 'number',
-        suffix: ' / day',
-        pools: [
-            {
-                id: 'coralReef.base',
-                label: 'Base',
-                kind: 'base',
-                contributors: [baseContributor('coralReef.base10', 'Base Daily Coral', 10, { maxed: true })],
-            },
-            {
-                id: 'coralReef.multipliers',
-                label: 'Multipliers',
-                kind: 'multiply',
-                contributors: [
-                    multiplierContributor('coralReef.companion40', `Companion — ${companion40.name}`, companionBonus40, { sourceDomain: 'companions' }),
-                    multiplierContributor('coralReef.eventShop25', `Event Shop — ${eventShop25.data.name}`, eventShopBonus25, { sourceDomain: 'eventShop' }),
-                    multiplierContributor('coralReef.gemShop41', `Gem Shop — ${gemPurchase41.mtxName}`, gemShopBonus41, { sourceDomain: 'gemShop' }),
-                ],
-            },
-            {
-                id: 'coralReef.additive',
-                label: 'Additive Bonuses',
-                kind: 'addPercent',
-                percentMode: 'factor',
-                reductionOrder: 'right',
-                contributors: [
-                    percentContributor('coralReef.coralKid5', 'Coral Kid — Daily Reef Coral', coralKid.getBonusFromIndex(5), { sourceDomain: 'coralKid' }),
-                    percentContributor('coralReef.dancingCoral0', `Dancing Coral — ${dancingCoral0.data.name}`, dancingCoral.getBonusFromIndex(0), { sourceDomain: 'dancingCoral' }),
-                    percentContributor('coralReef.clamworks5', 'Clamworks — Daily Reef Coral', clamworks.isBonusUnlocked(5) ? 20 : 0, { sourceDomain: 'clamworks' }),
-                    percentContributor('coralReef.killroy', 'Killroy — Daily Reef Coral', killRoy.dailyCoralReefGains, { sourceDomain: 'killroy' }),
-                    percentContributor('coralReef.stamp', 'Stamp — Corale Stamp', getStampBonusForKey(stamps, "corale"), { sourceDomain: 'stamps' }),
-                    percentContributor('coralReef.vial', 'Alchemy Vial — Reef Coral', alchemy.getVialBonusForKey("7corale"), { sourceDomain: 'alchemy' }),
-                    percentContributor('coralReef.legendTalent0', `Legend Talent — ${legendTalent0.data.name}`, legendTalents.getBonusFromIndex(0), { sourceDomain: 'legendTalents' }),
-                    percentContributor('coralReef.arcade57', 'Arcade — Daily Reef Coral', arcade.bonuses.find(bonus => bonus.index == 57)!.getBonus(), { sourceDomain: 'arcade' }),
-                    percentContributor('coralReef.jade43', `Sneaking Emporium — ${jadeUpgrade43.data.name}`, jadeUpgrade43.purchased ? 20 : 0, { sourceDomain: 'sneaking' }),
-                    percentContributor('coralReef.card', `Card — ${demonblubCard.displayName}`, Math.min(15, demonblubCard.getBonus()), { sourceDomain: 'cards', cap: 15 }),
-                    percentContributor('coralReef.statue31', `Statue — ${statue31.displayName}`, statue31.getBonus(), { sourceDomain: 'statues' }),
-                ],
-            },
-        ],
-    });
-    coralReef.dailyCoralGains = coralReef.dailyCoralGainBreakdown.value;
-
-    return coralReef;
-}
+export const coralReefDailyGainStep = defineStep({
+    id: "coralReef.dailyGain",
+    owner: "coralReef",
+    requires: [
+        "coralReef.maximumLevels",
+        "companions.parsed",
+        "eventShop.parsed",
+        "gems.parsed",
+        "coralKid.core",
+        "dancingCoral.parsed",
+        "clamworks.core",
+        "killroy.core",
+        "stamps.settled",
+        "alchemy.settled",
+        "legendTalents.core",
+        "arcade.bonuses",
+        "sneaking.parsed",
+        "cards.core",
+        "statues.core",
+    ],
+    run: (coralReef, deps) => {
+        coralReef.updateDailyGain({
+            companions: deps.get("companions.parsed"),
+            eventShop: deps.get("eventShop.parsed"),
+            gemStore: deps.get("gems.parsed"),
+            coralKid: deps.get("coralKid.core"),
+            dancingCoral: deps.get("dancingCoral.parsed"),
+            clamworks: deps.get("clamworks.core"),
+            killRoy: deps.get("killroy.core"),
+            stamps: deps.get("stamps.settled"),
+            alchemy: deps.get("alchemy.settled"),
+            legendTalents: deps.get("legendTalents.core"),
+            arcade: deps.get("arcade.bonuses"),
+            sneaking: deps.get("sneaking.parsed"),
+            cards: deps.get("cards.core"),
+            statues: deps.get("statues.core"),
+        });
+        return coralReef;
+    },
+});

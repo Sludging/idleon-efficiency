@@ -68,9 +68,9 @@ import { Bubba } from '../world-3/bubba';
 import { CoralReef } from '../world-7/coralReef';
 import { Spelunking } from '../world-7/spelunking';
 import { HatRack } from '../world-7/hatRack';
-import type { CrownCountResearchGridBonus, GlimboTradesResearchGridBonus, ResearchGrid } from '../world-7/research';
-import { Minehead } from '../world-7/minehead';
-import { JellyOperator } from '../world-7/jellyOperator';
+import type { CrownCountResearchGridBonus, GlimboTradesResearchGridBonus, ResearchCoreOutput } from '../world-7/research';
+import type { MineheadCoreOutput } from '../world-7/minehead';
+import type { JellyOperatorCoreOutput } from '../world-7/jellyOperator';
 import { EventShop } from '../eventShop';
 import { IslandExpeditions } from '../world-2/islandExpedition';
 import { Menagerie } from '../menagerie';
@@ -532,9 +532,9 @@ interface TomeScoreInputs {
     readonly coralReef: Readonly<CoralReef>;
     readonly spelunking: Readonly<Spelunking>;
     readonly hatRack: Readonly<HatRack>;
-    readonly researchGrid: Readonly<ResearchGrid>;
-    readonly minehead: Readonly<Minehead>;
-    readonly jellyOperator: Readonly<JellyOperator>;
+    readonly researchGrid: Readonly<ResearchCoreOutput>;
+    readonly minehead: Readonly<MineheadCoreOutput>;
+    readonly jellyOperator: Readonly<JellyOperatorCoreOutput>;
     readonly slab: Readonly<Slab>;
     readonly menagerie: Readonly<Menagerie>;
 }

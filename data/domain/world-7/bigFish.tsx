@@ -1,10 +1,20 @@
 import { ImageData } from "../imageData";
 import { notateNumber } from "../../utility";
 import { Domain, RawData } from "../base/domain";
+import { defineStep } from "../base/pipeline";
 import { BigFishBonusBase, initBigFishBonusRepo } from "../data/BigFishBonusRepo";
 import { Item } from "../items";
 import { BigFishBonusModel } from "../model/bigFishBonusModel";
 import { Player } from "../player";
+
+declare module "../pipeline/capabilities" {
+    interface DomainRegistry {
+        bigFish: BigFish;
+    }
+    interface CapabilityMap {
+        "bigFish.core": BigFish;
+    }
+}
 
 export class BigFishBonus {
     level: number = 0;
@@ -87,16 +97,22 @@ export class BigFish extends Domain {
     getBonusNextlevelCost(index: number): number {
         return this.bonuses.find(bonus => bonus.index == index)?.getUpgradeCost() || 0; 
     }
+    updateUnlocked(players: readonly Player[]): void {
+        const totalPlayersLevels = players.reduce((sum, player) => sum + player.level, 0);
+        this.familyLevel = totalPlayersLevels;
+
+        this.bonuses.forEach(bonus => {
+            bonus.unlocked = totalPlayersLevels > bonus.getUnlockLevelRequired();
+        });
+    }
 }
 
-export const updateBigFishUnlocked = (data: Map<string, any>) => {
-    const bigFish = data.get("bigFish") as BigFish;
-    const players = data.get("players") as Player[];
-
-    const totalPlayersLevels = players.reduce((sum, player) => sum + player.level, 0);
-    bigFish.familyLevel = totalPlayersLevels;
-
-    bigFish.bonuses.forEach(bonus => {
-        bonus.unlocked = totalPlayersLevels > bonus.getUnlockLevelRequired();
-    });
-}
+export const bigFishCoreStep = defineStep({
+    id: "bigFish.core",
+    owner: "bigFish",
+    requires: ["players.parsed"],
+    run: (bigFish, deps) => {
+        bigFish.updateUnlocked(deps.get("players.parsed"));
+        return bigFish;
+    },
+});

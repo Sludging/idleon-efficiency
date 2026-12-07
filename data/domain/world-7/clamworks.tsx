@@ -1,10 +1,19 @@
-import { Domain, RawData } from "../base/domain"
+import { Domain, RawData } from "../base/domain";
+import { defineStep } from "../base/pipeline";
 import { ClamworksBonusBase, initClamworksBonusRepo } from "../data/ClamworksBonusRepo";
 import { ClamworksRewardBase, initClamworksRewardRepo } from "../data/ClamworksRewardRepo";
 import { Item } from "../items";
 import { ClamworksBonusModel } from "../model/clamworksBonusModel";
-import { Menagerie } from "../menagerie";
 import { ClamworksRewardModel } from "../model/clamworksRewardModel";
+
+declare module "../pipeline/capabilities" {
+    interface DomainRegistry {
+        clamworks: Clamworks;
+    }
+    interface CapabilityMap {
+        "clamworks.core": Clamworks;
+    }
+}
 
 
 export class ClamworksBonus {
@@ -86,12 +95,12 @@ export class Clamworks extends Domain {
         return this.compensationRewards.find(reward => !reward.earned);
     }
 
-    getScurgeBonus(index: number, spentLevels: number[]): number {
+    getScurgeBonus(index: number, spentLevels: readonly number[]): number {
         const bonus = this.workBonuses.find(workBonus => workBonus.index === index + 9);
         return bonus ? spentLevels[index] * bonus.data.value : 0;
     }
 
-    updateClamWorkOutputs(scurgeLevel: number, scurgeSpentLevels: number[], _scurgeUnlocked: boolean): void {
+    updateClamWorkOutputs(scurgeLevel: number, scurgeSpentLevels: readonly number[], _scurgeUnlocked: boolean): void {
         // Scurge upgrades apply one global pearl discount and one per-upgrade discount.
         this.scurgeGlobalPearlCostDiscount = this.getScurgeBonus(3, scurgeSpentLevels);
         const scurgeDiscountPerUpgradeLevel = this.getScurgeBonus(5, scurgeSpentLevels);
@@ -187,9 +196,13 @@ export class Clamworks extends Domain {
     }
 }
 
-export const updateClamWorkOutputs = (accountData: Map<string, unknown>): void => {
-    const clamworks = accountData.get("clamworks") as Clamworks;
-    const menagerie = accountData.get("menagerie") as Pick<Menagerie, 'scurgeLevel' | 'scurgeSpentLevels' | 'scurgeUnlocked'>;
-
-    clamworks.updateClamWorkOutputs(menagerie.scurgeLevel, menagerie.scurgeSpentLevels, menagerie.scurgeUnlocked);
-};
+export const clamworksCoreStep = defineStep({
+    id: "clamworks.core",
+    owner: "clamworks",
+    requires: ["menagerie.parsed"],
+    run: (clamworks, deps) => {
+        const menagerie = deps.get("menagerie.parsed");
+        clamworks.updateClamWorkOutputs(menagerie.scurgeLevel, menagerie.scurgeSpentLevels, menagerie.scurgeUnlocked);
+        return clamworks;
+    },
+});

@@ -1,4 +1,5 @@
 import { Domain, RawData } from "../base/domain";
+import { defineStep } from "../base/pipeline";
 import {
     baseContributor,
     createStatBreakdown,
@@ -19,9 +20,30 @@ import { JellyOperatorUpgradeModel } from "../model/jellyOperatorUpgradeModel";
 import { lavaLog, lavaLog2, nFormatter } from "../../utility";
 import type { ImageData } from "../imageData";
 import type { EventShop } from "../eventShop";
-import type { Arcade } from "../world-2/arcade";
+import type { MenageriePreparedOutput } from "../menagerie";
+import type { ArcadeBonusesOutput } from "../world-2/arcade";
 import type { AtomCollider } from "../world-3/construction/atomCollider";
-import type { ResearchGrid } from "./research";
+import type { ResearchCoreOutput } from "./research";
+
+/** Read-only Jelly Operator obstruction and upgrade state published before presentation runs. */
+export interface JellyOperatorCoreOutput {
+    readonly obstructions: readonly JellyObstruction[];
+    readonly upgrades: readonly JellyOperatorUpgrade[];
+    readonly successfulOperations: number;
+    getSuccessfulOperations(): number;
+    getObstructionBonus(index: number, preview?: boolean): number;
+    getUpgradeQuantity(index: number): number;
+}
+
+declare module "../pipeline/capabilities" {
+    interface DomainRegistry {
+        jellyOperator: JellyOperator;
+    }
+    interface CapabilityMap {
+        "jellyOperator.core": JellyOperatorCoreOutput;
+        "jellyOperator.presentation": JellyOperator;
+    }
+}
 
 // Image dimensions cover the eight obtainable cells.
 const CELL_DIMENSIONS: [number, number][] = [
@@ -406,175 +428,208 @@ export class JellyOperator extends Domain {
         const upgrade = this.upgrades.find(candidate => candidate.index === index);
         return upgrade !== undefined && upgrade.isUnlocked() && this.canAffordUpgrade(index);
     }
-}
 
-export const updateJellyOperator = (data: Map<string, any>) => {
-    const jellyOperator = data.get("jellyOperator") as JellyOperator;
-    const menagerie = data.get("menagerie") as {
-        getResourceBalances(): { jellyOperatorDoublersOwned: number; jellyOperatorDoublers: number };
-    };
-    const resources = menagerie.getResourceBalances();
-    jellyOperator.jellyOperatorDoublersOwned = resources.jellyOperatorDoublersOwned;
-    jellyOperator.jellyOperatorDoublersRemaining = resources.jellyOperatorDoublers;
+    getCoreOutput(): JellyOperatorCoreOutput {
+        return {
+            obstructions: this.obstructions,
+            upgrades: this.upgrades,
+            successfulOperations: this.successfulOperations,
+            getSuccessfulOperations: () => this.getSuccessfulOperations(),
+            getObstructionBonus: (index, preview) => this.getObstructionBonus(index, preview),
+            getUpgradeQuantity: index => this.getUpgradeQuantity(index),
+        };
+    }
 
-    const lowerCholesterolQuantity = jellyOperator.upgrades.find(upgrade => upgrade.index === 34)?.getQuantity() ?? 0;
-    const costReduction = 1 / (1 + lowerCholesterolQuantity / 100);
+    updateCore(menagerie: Readonly<MenageriePreparedOutput>): JellyOperatorCoreOutput {
+        this.prepareMenagerieDoublerSelections(menagerie);
+        this.jellyOperatorDoublersOwned = menagerie.resourceBalances.jellyOperatorDoublersOwned;
+        this.jellyOperatorDoublersRemaining = menagerie.resourceBalances.jellyOperatorDoublers;
 
-    jellyOperator.upgrades.forEach(upgrade => {
-        upgrade.costReduction = costReduction;
-        const previousUpgrade = jellyOperator.upgrades.find(candidate => candidate.data.displayIndex === upgrade.data.displayIndex - 1);
-        upgrade.previousUpgradePurchased = upgrade.data.displayIndex === 0 || (previousUpgrade?.level ?? 0) >= 1;
-    });
+        const lowerCholesterolQuantity = this.upgrades.find(upgrade => upgrade.index === 34)?.getQuantity() ?? 0;
+        const costReduction = 1 / (1 + lowerCholesterolQuantity / 100);
 
-    return jellyOperator;
-};
+        this.upgrades.forEach(upgrade => {
+            upgrade.costReduction = costReduction;
+            const previousUpgrade = this.upgrades.find(candidate => candidate.data.displayIndex === upgrade.data.displayIndex - 1);
+            upgrade.previousUpgradePurchased = upgrade.data.displayIndex === 0 || (previousUpgrade?.level ?? 0) >= 1;
+        });
 
-// Presentation consumes settled Arcade, Collider, and Research state in the late phase.
-export const updateJellyOperatorPresentation = (data: Map<string, any>) => {
-    const jellyOperator = data.get("jellyOperator") as JellyOperator;
-    const researchGrid = data.get("research") as ResearchGrid;
-    const arcade = data.get("arcade") as Arcade;
-    const collider = data.get("collider") as AtomCollider;
-    const eventShop = data.get("eventShop") as EventShop;
-    const eventShopBloodcellMultiplier = 1 + Number(eventShop.isBonusOwned(56));
-    const eventShopPlotCapacity = 3 * Number(eventShop.isBonusOwned(57));
-    const arcadeBonus72 = arcade.bonuses.find(bonus => bonus.index === 72)!.getBonus();
-    const atomBonus15 = collider.atoms.find(atom => atom.index === 15)!.getBonus();
-    const totalCellLevels = jellyOperator.getTotalCellLevels();
+        return this.getCoreOutput();
+    }
 
-    jellyOperator.dailyAllowance = Math.round(2 + researchGrid.getBonusForId(186, 1));
-    jellyOperator.selectedFever = jellyOperator.getUpgradeQuantity(16) >= 1
-        ? jellyOperator.fevers.find(fever => fever.index === jellyOperator.selectedFeverIndex) ?? null
-        : null;
+    updatePresentation(
+        researchGrid: Readonly<ResearchCoreOutput>,
+        arcade: Readonly<ArcadeBonusesOutput>,
+        collider: Readonly<AtomCollider>,
+        eventShop: Readonly<EventShop>,
+    ): void {
+        const eventShopBloodcellMultiplier = 1 + Number(eventShop.isBonusOwned(56));
+        const eventShopPlotCapacity = 3 * Number(eventShop.isBonusOwned(57));
+        const arcadeBonus72 = arcade.getBonus(72);
+        const atomBonus15 = collider.atoms.find(atom => atom.index === 15)!.getBonus();
+        const totalCellLevels = this.getTotalCellLevels();
 
-    const upgradeLabel = (index: number): string =>
-        jellyOperator.upgrades.find(u => u.index === index)!.data.name;
-    const MULTI = { id: "multipliers", label: "Multipliers" } as const;
+        this.dailyAllowance = Math.round(2 + researchGrid.getBonusForId(186, 1));
+        this.selectedFever = this.getUpgradeQuantity(16) >= 1
+            ? this.fevers.find(fever => fever.index === this.selectedFeverIndex) ?? null
+            : null;
 
-    // The fixed 11 percentage points belong in the initial additive gain pool.
-    jellyOperator.bloodcellGainBreakdown = createStatBreakdown({
-        id: "jellyOperator.bloodcellGain",
-        name: "Bloodcell Gain per Damage",
-        format: "multiplier",
-        suffix: "x",
-        pools: [
-            {
-                id: "jelly.bloodcell.base",
-                label: "Base",
-                kind: "base",
-                contributors: [baseContributor("jelly.bloodcell.base1", "Base", 1, { maxed: true })],
-            },
-            {
-                id: "jelly.bloodcell.upgradesPool",
-                label: "Bloodcell Upgrades",
-                displayGroup: MULTI,
-                kind: "addPercent",
-                percentMode: "factor",
-                reductionOrder: "right",
-                contributors: [
-                    percentContributor("jelly.bloodcell.upg23", `Jelly Upgrade — ${upgradeLabel(23)}`, jellyOperator.getUpgradeQuantity(23), { sourceDomain: "jellyOperator" }),
-                    percentContributor("jelly.bloodcell.upg24", `Jelly Upgrade — ${upgradeLabel(24)}`, jellyOperator.getUpgradeQuantity(24), { sourceDomain: "jellyOperator" }),
-                    percentContributor("jelly.bloodcell.upg25", `Jelly Upgrade — ${upgradeLabel(25)}`, jellyOperator.getUpgradeQuantity(25), { sourceDomain: "jellyOperator" }),
-                    percentContributor("jelly.bloodcell.upg33", `Jelly Upgrade — ${upgradeLabel(33)}`, jellyOperator.getUpgradeQuantity(33) * totalCellLevels, { sourceDomain: "jellyOperator", note: `${totalCellLevels} cell levels` }),
-                    percentContributor("jelly.bloodcell.base11", "Base Bloodcell Bonus", 11, { sourceDomain: "jellyOperator", maxed: true }),
-                ],
-            },
-            {
-                id: "jelly.bloodcell.multipliers",
-                label: "Multipliers",
-                displayGroup: MULTI,
-                kind: "multiply",
-                contributors: [
-                    multiplierContributor("jelly.bloodcell.arcade72", "Arcade — Bloodcell Gain", 1 + arcadeBonus72 / 100, { sourceDomain: "arcade" }),
-                    multiplierContributor("jelly.bloodcell.research187", "Research Grid — Bloodcell Gain", 1 + researchGrid.getBonusForId(187, 0) / 100, { sourceDomain: "research" }),
-                    multiplierContributor("jelly.bloodcell.fever2", "Jelly Fever — Bloodcell Gain", 1 + jellyOperator.getFeverBonus(2) / 100, { sourceDomain: "jellyOperator" }),
-                    multiplierContributor("jelly.bloodcell.bundle", "Gem Shop — Jelly Bundle", 1 + Number(jellyOperator.jellyBundleOwned), { sourceDomain: "bundles" }),
-                    multiplierContributor("jelly.bloodcell.obstruction24", `Jelly Obstruction — ${jellyOperator.obstructions[24].data.name}`, 1 + jellyOperator.obstructions[24].getBonus() / 100, { sourceDomain: "jellyOperator" }),
-                    multiplierContributor("jelly.bloodcell.dpsMulti", "Jelly Operator — DPS Bloodcell Multiplier", jellyOperator.getDPSBloodcellMultiplier(), { sourceDomain: "jellyOperator" }),
-                    multiplierContributor("jelly.bloodcell.upg26", `Jelly Upgrade — ${upgradeLabel(26)}`, 1 + jellyOperator.getUpgradeQuantity(26) / 100, { sourceDomain: "jellyOperator" }),
-                    multiplierContributor("jelly.bloodcell.upg27", `Jelly Upgrade — ${upgradeLabel(27)}`, 1 + jellyOperator.getUpgradeQuantity(27) / 100, { sourceDomain: "jellyOperator" }),
-                    multiplierContributor("jelly.bloodcell.eventShop56", "Event Shop — Bloodcell Gain", eventShopBloodcellMultiplier, { sourceDomain: "eventShop" }),
-                    multiplierContributor("jelly.bloodcell.atom15", "Atom Collider — Bloodcell Gain", 1 + atomBonus15 / 100, { sourceDomain: "collider" }),
-                ],
-            },
-        ],
-    });
-    jellyOperator.bloodcellGainPerDamage = jellyOperator.bloodcellGainBreakdown.value;
+        const upgradeLabel = (index: number): string =>
+            this.upgrades.find(u => u.index === index)!.data.name;
+        const MULTI = { id: "multipliers", label: "Multipliers" } as const;
 
-    // XP per hit has a base value before Biology is unlocked, but landed hits award no XP then.
-    const biologyUnlocked = jellyOperator.getUpgradeQuantity(10) >= 1;
-    jellyOperator.xpPerHitBreakdown = createStatBreakdown({
-        id: "jellyOperator.xpPerHit",
-        name: "Jelly Operator XP per Hit",
-        format: "number",
-        pools: biologyUnlocked
-            ? [
+        // The fixed 11 percentage points belong in the initial additive gain pool.
+        this.bloodcellGainBreakdown = createStatBreakdown({
+            id: "jellyOperator.bloodcellGain",
+            name: "Bloodcell Gain per Damage",
+            format: "multiplier",
+            suffix: "x",
+            pools: [
                 {
-                    id: "jelly.xp.base",
+                    id: "jelly.bloodcell.base",
                     label: "Base",
                     kind: "base",
-                    contributors: [baseContributor("jelly.xp.base1", "Base XP per Hit", 1, { maxed: true })],
+                    contributors: [baseContributor("jelly.bloodcell.base1", "Base", 1, { maxed: true })],
                 },
                 {
-                    id: "jelly.xp.fever",
-                    label: "Fever Multiplier",
-                    displayGroup: MULTI,
-                    kind: "multiply",
-                    contributors: [
-                        multiplierContributor("jelly.xp.fever3", "Jelly Fever — XP per Hit", 1 + jellyOperator.getFeverBonus(3) / 100, { sourceDomain: "jellyOperator" }),
-                    ],
-                },
-                {
-                    id: "jelly.xp.upgradesPool",
-                    label: "XP Upgrades",
+                    id: "jelly.bloodcell.upgradesPool",
+                    label: "Bloodcell Upgrades",
                     displayGroup: MULTI,
                     kind: "addPercent",
                     percentMode: "factor",
                     reductionOrder: "right",
                     contributors: [
-                        percentContributor("jelly.xp.upg30", `Jelly Upgrade — ${upgradeLabel(30)}`, jellyOperator.getUpgradeQuantity(30), { sourceDomain: "jellyOperator" }),
-                        percentContributor("jelly.xp.upg31", `Jelly Upgrade — ${upgradeLabel(31)}`, jellyOperator.getUpgradeQuantity(31), { sourceDomain: "jellyOperator" }),
-                        percentContributor("jelly.xp.upg10", `Jelly Upgrade — ${upgradeLabel(10)}`, jellyOperator.getUpgradeQuantity(10), { sourceDomain: "jellyOperator" }),
+                        percentContributor("jelly.bloodcell.upg23", `Jelly Upgrade — ${upgradeLabel(23)}`, this.getUpgradeQuantity(23), { sourceDomain: "jellyOperator" }),
+                        percentContributor("jelly.bloodcell.upg24", `Jelly Upgrade — ${upgradeLabel(24)}`, this.getUpgradeQuantity(24), { sourceDomain: "jellyOperator" }),
+                        percentContributor("jelly.bloodcell.upg25", `Jelly Upgrade — ${upgradeLabel(25)}`, this.getUpgradeQuantity(25), { sourceDomain: "jellyOperator" }),
+                        percentContributor("jelly.bloodcell.upg33", `Jelly Upgrade — ${upgradeLabel(33)}`, this.getUpgradeQuantity(33) * totalCellLevels, { sourceDomain: "jellyOperator", note: `${totalCellLevels} cell levels` }),
+                        percentContributor("jelly.bloodcell.base11", "Base Bloodcell Bonus", 11, { sourceDomain: "jellyOperator", maxed: true }),
                     ],
                 },
                 {
-                    id: "jelly.xp.upg11",
-                    label: "XP Multiplier",
+                    id: "jelly.bloodcell.multipliers",
+                    label: "Multipliers",
                     displayGroup: MULTI,
                     kind: "multiply",
                     contributors: [
-                        multiplierContributor("jelly.xp.upg11", `Jelly Upgrade — ${upgradeLabel(11)}`, 1 + jellyOperator.getUpgradeQuantity(11) / 100, { sourceDomain: "jellyOperator" }),
+                        multiplierContributor("jelly.bloodcell.arcade72", "Arcade — Bloodcell Gain", 1 + arcadeBonus72 / 100, { sourceDomain: "arcade" }),
+                        multiplierContributor("jelly.bloodcell.research187", "Research Grid — Bloodcell Gain", 1 + researchGrid.getBonusForId(187, 0) / 100, { sourceDomain: "research" }),
+                        multiplierContributor("jelly.bloodcell.fever2", "Jelly Fever — Bloodcell Gain", 1 + this.getFeverBonus(2) / 100, { sourceDomain: "jellyOperator" }),
+                        multiplierContributor("jelly.bloodcell.bundle", "Gem Shop — Jelly Bundle", 1 + Number(this.jellyBundleOwned), { sourceDomain: "bundles" }),
+                        multiplierContributor("jelly.bloodcell.obstruction24", `Jelly Obstruction — ${this.obstructions[24].data.name}`, 1 + this.obstructions[24].getBonus() / 100, { sourceDomain: "jellyOperator" }),
+                        multiplierContributor("jelly.bloodcell.dpsMulti", "Jelly Operator — DPS Bloodcell Multiplier", this.getDPSBloodcellMultiplier(), { sourceDomain: "jellyOperator" }),
+                        multiplierContributor("jelly.bloodcell.upg26", `Jelly Upgrade — ${upgradeLabel(26)}`, 1 + this.getUpgradeQuantity(26) / 100, { sourceDomain: "jellyOperator" }),
+                        multiplierContributor("jelly.bloodcell.upg27", `Jelly Upgrade — ${upgradeLabel(27)}`, 1 + this.getUpgradeQuantity(27) / 100, { sourceDomain: "jellyOperator" }),
+                        multiplierContributor("jelly.bloodcell.eventShop56", "Event Shop — Bloodcell Gain", eventShopBloodcellMultiplier, { sourceDomain: "eventShop" }),
+                        multiplierContributor("jelly.bloodcell.atom15", "Atom Collider — Bloodcell Gain", 1 + atomBonus15 / 100, { sourceDomain: "collider" }),
                     ],
                 },
-            ]
-            : [
-                {
-                    id: "jelly.xp.locked",
-                    label: "Locked",
-                    kind: "base",
-                    contributors: [baseContributor("jelly.xp.locked", `Requires ${upgradeLabel(10)}`, 0, { sourceDomain: "jellyOperator", gate: "Unlock Biology upgrade" })],
-                },
             ],
-    });
-    jellyOperator.xpPerHit = jellyOperator.xpPerHitBreakdown.value;
+        });
+        this.bloodcellGainPerDamage = this.bloodcellGainBreakdown.value;
 
-    jellyOperator.plotPurchasesLeft = Math.round(jellyOperator.getUpgradeQuantity(9)
-        + (jellyOperator.getUpgradeQuantity(8)
-            + (jellyOperator.obstructions[44].getBonus()
-                + (Number(jellyOperator.jellyBundleOwned)
-                    + (jellyOperator.superTalentPlotCapacity + eventShopPlotCapacity))))
-        - jellyOperator.purchasedPlotCount);
-    jellyOperator.unlockedTileCount = jellyOperator.calculateUnlockedTileCount();
+        // XP per hit has a base value before Biology is unlocked, but landed hits award no XP then.
+        const biologyUnlocked = this.getUpgradeQuantity(10) >= 1;
+        this.xpPerHitBreakdown = createStatBreakdown({
+            id: "jellyOperator.xpPerHit",
+            name: "Jelly Operator XP per Hit",
+            format: "number",
+            pools: biologyUnlocked
+                ? [
+                    {
+                        id: "jelly.xp.base",
+                        label: "Base",
+                        kind: "base",
+                        contributors: [baseContributor("jelly.xp.base1", "Base XP per Hit", 1, { maxed: true })],
+                    },
+                    {
+                        id: "jelly.xp.fever",
+                        label: "Fever Multiplier",
+                        displayGroup: MULTI,
+                        kind: "multiply",
+                        contributors: [
+                            multiplierContributor("jelly.xp.fever3", "Jelly Fever — XP per Hit", 1 + this.getFeverBonus(3) / 100, { sourceDomain: "jellyOperator" }),
+                        ],
+                    },
+                    {
+                        id: "jelly.xp.upgradesPool",
+                        label: "XP Upgrades",
+                        displayGroup: MULTI,
+                        kind: "addPercent",
+                        percentMode: "factor",
+                        reductionOrder: "right",
+                        contributors: [
+                            percentContributor("jelly.xp.upg30", `Jelly Upgrade — ${upgradeLabel(30)}`, this.getUpgradeQuantity(30), { sourceDomain: "jellyOperator" }),
+                            percentContributor("jelly.xp.upg31", `Jelly Upgrade — ${upgradeLabel(31)}`, this.getUpgradeQuantity(31), { sourceDomain: "jellyOperator" }),
+                            percentContributor("jelly.xp.upg10", `Jelly Upgrade — ${upgradeLabel(10)}`, this.getUpgradeQuantity(10), { sourceDomain: "jellyOperator" }),
+                        ],
+                    },
+                    {
+                        id: "jelly.xp.upg11",
+                        label: "XP Multiplier",
+                        displayGroup: MULTI,
+                        kind: "multiply",
+                        contributors: [
+                            multiplierContributor("jelly.xp.upg11", `Jelly Upgrade — ${upgradeLabel(11)}`, 1 + this.getUpgradeQuantity(11) / 100, { sourceDomain: "jellyOperator" }),
+                        ],
+                    },
+                ]
+                : [
+                    {
+                        id: "jelly.xp.locked",
+                        label: "Locked",
+                        kind: "base",
+                        contributors: [baseContributor("jelly.xp.locked", `Requires ${upgradeLabel(10)}`, 0, { sourceDomain: "jellyOperator", gate: "Unlock Biology upgrade" })],
+                    },
+                ],
+        });
+        this.xpPerHit = this.xpPerHitBreakdown.value;
 
-    const unlockedCellCount = jellyOperator.getUnlockedCellCount();
-    for (const cell of jellyOperator.cells) {
-        cell.unlocked = cell.data.passiveDescription != null && cell.index < unlockedCellCount;
+        this.plotPurchasesLeft = Math.round(this.getUpgradeQuantity(9)
+            + (this.getUpgradeQuantity(8)
+                + (this.obstructions[44].getBonus()
+                    + (Number(this.jellyBundleOwned)
+                        + (this.superTalentPlotCapacity + eventShopPlotCapacity))))
+            - this.purchasedPlotCount);
+        this.unlockedTileCount = this.calculateUnlockedTileCount();
+
+        const unlockedCellCount = this.getUnlockedCellCount();
+        for (const cell of this.cells) {
+            cell.unlocked = cell.data.passiveDescription != null && cell.index < unlockedCellCount;
+        }
+        for (const upgrade of this.upgrades) {
+            upgrade.prepareDescription(this);
+        }
     }
-    for (const upgrade of jellyOperator.upgrades) {
-        upgrade.prepareDescription(jellyOperator);
-    }
+}
 
-    return jellyOperator;
-};
+export const jellyOperatorCoreStep = defineStep({
+    id: "jellyOperator.core",
+    owner: "jellyOperator",
+    requires: ["menagerie.prepared"],
+    run: (jellyOperator, deps) => jellyOperator.updateCore(deps.get("menagerie.prepared")),
+    fallback: jellyOperator => jellyOperator.getCoreOutput(),
+});
+
+export const jellyOperatorPresentationStep = defineStep({
+    id: "jellyOperator.presentation",
+    owner: "jellyOperator",
+    requires: [
+        "jellyOperator.core",
+        "research.core",
+        "arcade.bonuses",
+        "collider.core",
+        "eventShop.parsed",
+    ],
+    run: (jellyOperator, deps) => {
+        jellyOperator.updatePresentation(
+            deps.get("research.core"),
+            deps.get("arcade.bonuses"),
+            deps.get("collider.core"),
+            deps.get("eventShop.parsed"),
+        );
+        return jellyOperator;
+    },
+});
 
 

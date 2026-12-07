@@ -1,11 +1,12 @@
 import { Domain, RawData } from "../base/domain";
+import { defineStep } from "../base/pipeline";
 import { Companion, getCompanionActiveBonus } from "../companions";
 import { initLegendTalentMetadataRepo } from "../data/LegendTalentMetadataRepo";
 import { initLegendTalentsRepo, LegendTalentBase } from "../data/LegendTalentsRepo";
 import { EventShop } from "../eventShop";
 import { GemStore } from "../gemPurchases";
 import { Item } from "../items";
-import { Menagerie, MenagerieUnlock } from "../menagerie";
+import { MenagerieUnlock } from "../menagerie";
 import { LegendTalentActivationModel } from "../model/legendTalentActivationModel";
 import { LegendTalentMenagerieCapSourceModel } from "../model/legendTalentMenagerieCapSourceModel";
 import { LegendTalentMetadataModel } from "../model/legendTalentMetadataModel";
@@ -14,9 +15,18 @@ import { LegendTalentResearchCapSourceModel } from "../model/legendTalentResearc
 import { Player } from "../player";
 import { Sailing } from "../world-5/sailing/sailing";
 import { Clamworks } from "./clamworks";
-import { ResearchGrid } from "./research";
+import type { ResearchCoreOutput } from "./research";
 import { SushiStation } from "./sushi";
 import { ZenithMarket } from "./zenithShop";
+
+declare module "../pipeline/capabilities" {
+    interface DomainRegistry {
+        legendTalents: LegendTalents;
+    }
+    interface CapabilityMap {
+        "legendTalents.core": LegendTalents;
+    }
+}
 
 export const BASE_SUPER_TALENT_LEVELS = 50;
 
@@ -54,7 +64,7 @@ export class LegendTalent {
         this.activationOwned = false;
     }
 
-    update(research: ResearchGrid, menagerieUnlocks: MenagerieUnlock[]): void {
+    update(research: Readonly<ResearchCoreOutput>, menagerieUnlocks: readonly MenagerieUnlock[]): void {
         this.researchMaximumLevelBonus = this.researchCapSource === undefined
             ? 0
             : research.getBonusForId(this.researchCapSource.researchGridIndex, 1);
@@ -159,53 +169,92 @@ export class LegendTalents extends Domain {
 
         return 0;
     }
+
+    update(inputs: {
+        players: readonly Player[];
+        companions: readonly Companion[];
+        gemStore: Readonly<GemStore>;
+        sailing: Readonly<Sailing>;
+        clamworks: Readonly<Clamworks>;
+        eventShop: Readonly<EventShop>;
+        zenithMarket: Readonly<ZenithMarket>;
+        sushiStation: Readonly<SushiStation>;
+        research: Readonly<ResearchCoreOutput>;
+        menagerieUnlocks: readonly MenagerieUnlock[];
+    }): void {
+        const {
+            players,
+            companions,
+            gemStore,
+            sailing,
+            clamworks,
+            eventShop,
+            zenithMarket,
+            sushiStation,
+            research,
+            menagerieUnlocks,
+        } = inputs;
+
+        this.talents.forEach(talent => talent.update(research, menagerieUnlocks));
+
+        let pointsOwned = 0;
+
+        players.forEach(player => {
+            pointsOwned += Math.max(0, Math.floor((player.level - 400) / 100));
+        });
+
+        const clamBonus1 = clamworks.isBonusUnlocked(1) ? 1 : 0;
+        const clamBonus4 = clamworks.isBonusUnlocked(4) ? 1 : 0;
+        const companionBonus37 = getCompanionActiveBonus(companions, 37) * 10;
+        const gemBonus42 = gemStore.purchases.find(purchase => purchase.no == 42)?.pucrhased ?? 0;
+        const artifactBonus34 = Math.min(6, sailing.artifacts.find(artifact => artifact.index == 34)?.getBonus() ?? 0);
+        const evenShopBonus32 = eventShop.isBonusOwned(32) ? 2 : 0;
+        const sushiBonus = sushiStation.getUniqueSushi() > 19 ? 1 : 0;
+
+        pointsOwned += clamBonus1 + clamBonus4 + companionBonus37 + gemBonus42 + artifactBonus34 + evenShopBonus32 + sushiBonus;
+
+        this.pointsOwned = pointsOwned;
+        this.pointsSpent = this.talents.reduce((sum, talent) => sum += talent.level, 0);
+        this.pointsAvaible = this.pointsOwned - this.pointsSpent;
+
+        this.superTalentUnlocked = this.getBonusFromIndex(39) >= 1;
+        const legendTalentBonus7 = this.getBonusFromIndex(7);
+        const zenithMarketBonus5 = zenithMarket.getBonusForId(5);
+        this.superTalentBonusLevels = Math.round(BASE_SUPER_TALENT_LEVELS + legendTalentBonus7 + zenithMarketBonus5);
+    }
 }
 
-export const updateLegendTalents = (data: Map<string, any>) => {
-    const legendTalents = data.get("legendTalents") as LegendTalents;
-    const players = data.get("players") as Player[];
-    const companions = data.get("companions") as Companion[];
-    const gemStore = data.get("gems") as GemStore;
-    const sailing = data.get("sailing") as Sailing;
-    const clamworks = data.get("clamworks") as Clamworks;
-    const eventShop = data.get("eventShop") as EventShop;
-    const zenithMarket = data.get("zenithMarket") as ZenithMarket;
-    const sushiStation = data.get("sushi") as SushiStation;
-    const research = data.get("research") as ResearchGrid;
-    const menagerie = data.get("menagerie") as Menagerie;
-
-    const menagerieUnlocks = menagerie.getUnlocks();
-    legendTalents.talents.forEach(talent => talent.update(research, menagerieUnlocks));
-
-    // Legend Talents Points
-    let pointsOwned = 0;
-
-    players.forEach(player => {
-        pointsOwned += Math.max(0, Math.floor((player.level - 400) / 100));
-    });
-
-    const clamBonus1 = clamworks.isBonusUnlocked(1) ? 1 : 0;
-    const clamBonus4 = clamworks.isBonusUnlocked(4) ? 1 : 0;
-    const companionBonus37 = getCompanionActiveBonus(companions, 37) * 10;
-    const gemBonus42 = gemStore.purchases.find(purchase => purchase.no == 42)?.pucrhased ?? 0;
-    const artifactBonus34 = Math.min(6, sailing.artifacts.find(artifact => artifact.index == 34)?.getBonus() ?? 0);
-    const evenShopBonus32 = eventShop.isBonusOwned(32) ? 2 : 0;
-    const sushiBonus = sushiStation.getUniqueSushi() > 19 ? 1 : 0;
-    
-    pointsOwned += clamBonus1 + clamBonus4 + companionBonus37 + gemBonus42 + artifactBonus34 + evenShopBonus32 + sushiBonus;
-
-    legendTalents.pointsOwned = pointsOwned;
-    legendTalents.pointsSpent = legendTalents.talents.reduce((sum, talent) => sum += talent.level, 0);
-    legendTalents.pointsAvaible = legendTalents.pointsOwned - legendTalents.pointsSpent;
-
-    // Super Talents
-    legendTalents.superTalentUnlocked = legendTalents.getBonusFromIndex(39) >= 1;
-    const legendTalentBonus7 = legendTalents.getBonusFromIndex(7);
-    const zenithMarketBonus5 = zenithMarket.getBonusForId(5);
-    legendTalents.superTalentBonusLevels = Math.round(BASE_SUPER_TALENT_LEVELS + legendTalentBonus7 + zenithMarketBonus5);
-
-    return legendTalents;
-}
+export const legendTalentsCoreStep = defineStep({
+    id: "legendTalents.core",
+    owner: "legendTalents",
+    requires: [
+        "players.parsed",
+        "companions.parsed",
+        "gems.parsed",
+        "sailing.parsed",
+        "clamworks.core",
+        "eventShop.parsed",
+        "zenithMarket.parsed",
+        "sushi.parsed",
+        "research.core",
+        "menagerie.prepared",
+    ],
+    run: (legendTalents, deps) => {
+        legendTalents.update({
+            players: deps.get("players.parsed"),
+            companions: deps.get("companions.parsed"),
+            gemStore: deps.get("gems.parsed"),
+            sailing: deps.get("sailing.parsed"),
+            clamworks: deps.get("clamworks.core"),
+            eventShop: deps.get("eventShop.parsed"),
+            zenithMarket: deps.get("zenithMarket.parsed"),
+            sushiStation: deps.get("sushi.parsed"),
+            research: deps.get("research.core"),
+            menagerieUnlocks: deps.get("menagerie.prepared").unlocks,
+        });
+        return legendTalents;
+    },
+});
 
 // CustomLists.Spelunky[26]
 export const legendTalentsDisplayOrder = [

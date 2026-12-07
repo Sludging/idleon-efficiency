@@ -19,9 +19,11 @@ import {
 } from '../../data/domain/idleonData';
 import { Grimoire } from '../../data/domain/grimoire';
 import { MasterClasses } from '../../data/domain/masterClasses';
+import { Menagerie, menageriePreparedStep } from '../../data/domain/menagerie';
 import { EquipmentSets } from '../../data/domain/misc/equipmentSets';
 import { Player } from '../../data/domain/player';
 import { getSpeedrunPageView, Speedrun } from '../../data/domain/speedrun';
+import { UpgradeVault } from '../../data/domain/upgradeVault';
 import { getWeeklyBossPageView, WeeklyBoss } from '../../data/domain/weekly-boss';
 import { Alchemy, ImpactedByTheTomeBubble } from '../../data/domain/world-2/alchemy/alchemy';
 import { Arcade } from '../../data/domain/world-2/arcade';
@@ -29,6 +31,19 @@ import { Tome } from '../../data/domain/world-4/tome';
 import { Equinox } from '../../data/domain/world-3/equinox';
 import { Divinity } from '../../data/domain/world-5/divinity';
 import { RoyalArmory } from '../../data/domain/world-6/royalArmory/royalArmory';
+import { BigFish } from '../../data/domain/world-7/bigFish';
+import { Button } from '../../data/domain/world-7/button';
+import { Clamworks } from '../../data/domain/world-7/clamworks';
+import { CoralKid } from '../../data/domain/world-7/coralKid';
+import { CoralReef } from '../../data/domain/world-7/coralReef';
+import { Glimbo, glimboCoreStep } from '../../data/domain/world-7/glimbo';
+import { JellyOperator } from '../../data/domain/world-7/jellyOperator';
+import { LegendTalents } from '../../data/domain/world-7/legendTalents';
+import { Meritocraty } from '../../data/domain/world-7/meritocraty';
+import { Minehead } from '../../data/domain/world-7/minehead';
+import { ResearchGrid } from '../../data/domain/world-7/research';
+import { Spelunking } from '../../data/domain/world-7/spelunking';
+import { SushiStation } from '../../data/domain/world-7/sushi';
 import { loadTestSave } from '../utils/cloudsave-loader';
 import { guardAndFreeze } from '../utils/readonly-game-data';
 
@@ -565,5 +580,253 @@ describe('Phase 2 — On-Demand Page Views for Speedrun and Weekly Bosses', () =
         const weeklyView = getWeeklyBossPageView(empty);
         expect(weeklyView.preparation.groups).toEqual([]);
         expect(weeklyView.shop.characters).toEqual([]);
+    });
+});
+
+const extractSlice3ASummary = (snapshot: AccountSnapshot) => {
+    const menagerie = snapshot.getDomain<Menagerie>('menagerie');
+    const glimbo = snapshot.getDomain<Glimbo>('glimbo');
+    const upgradeVault = snapshot.getDomain<UpgradeVault>('upgradeVault');
+    const minehead = snapshot.getDomain<Minehead>('minehead');
+    const sushi = snapshot.getDomain<SushiStation>('sushi');
+    const jellyOperator = snapshot.getDomain<JellyOperator>('jellyOperator');
+    const research = snapshot.getDomain<ResearchGrid>('research');
+    const button = snapshot.getDomain<Button>('button');
+    const meritocraty = snapshot.getDomain<Meritocraty>('meritocraty');
+    const legendTalents = snapshot.getDomain<LegendTalents>('legendTalents');
+    const clamworks = snapshot.getDomain<Clamworks>('clamworks');
+    const coralReef = snapshot.getDomain<CoralReef>('coralReef');
+    const coralKid = snapshot.getDomain<CoralKid>('coralKid');
+    const bigFish = snapshot.getDomain<BigFish>('bigFish');
+    const spelunking = snapshot.getDomain<Spelunking>('spelunking');
+
+    return {
+        menagerie: {
+            lumiPerHour: menagerie.getProgression().lumiPerHour,
+            resourceBalances: menagerie.getResourceBalances(),
+            availableMissionCount: menagerie.availableMissionCount,
+            missions: menagerie.missions.map(mission => ({
+                index: mission.index,
+                progress: mission.progress,
+                available: mission.available,
+                ready: mission.ready,
+            })),
+        },
+        glimbo: {
+            totalTrades: glimbo.totalTrades,
+            dropRateBonusMultiplier: glimbo.dropRateBonusMultiplier,
+            trade0: {
+                cost: glimbo.trades[0].cost,
+                maximumLevel: glimbo.trades[0].maximumLevel,
+                nextMaximumLevel: glimbo.trades[0].nextMaximumLevel,
+                budgetNoGS: glimbo.getResourceBudget(0, false),
+            },
+        },
+        upgradeVault: {
+            costReductionMultiplier: upgradeVault.getCostReductionMultiplier(),
+            bonuses: upgradeVault.bonuses.map(bonus => ({
+                id: bonus.id,
+                maxLevel: bonus.getMaxLevel(),
+                cost: bonus.cost,
+                costToMax: bonus.costToMax,
+            })),
+        },
+        minehead: {
+            doublersOwned: minehead.mineheadDoublersOwned,
+            doublersRemaining: minehead.mineheadDoublersRemaining,
+            doubledIds: minehead.upgrades.filter(upgrade => upgrade.menagerieDoubled).map(upgrade => upgrade.index),
+            dailyTries: minehead.dailyTries,
+            baseDamage: minehead.baseDamage,
+            currencyGain: minehead.currencyGain,
+            tradeDropRateMultiplier: minehead.getTradeDropRateMultiplier(),
+            depthChargesSample: minehead.opponents.slice(0, 10).map(opponent => opponent.depthCharges),
+        },
+        sushi: {
+            doublersOwned: sushi.sushiDoublersOwned,
+            doublersRemaining: sushi.sushiDoublersRemaining,
+            doubledIds: sushi.upgrades.filter(upgrade => upgrade.menagerieDoubled).map(upgrade => upgrade.index),
+            bucksPerHour: sushi.getBucksPerHour(),
+            fuelPerHour: sushi.getFuelPerHour(),
+            fuelCapacity: sushi.getFuelCapacity(),
+            dailyKnowledgeEnabled: sushi.dailyKnowledgeEnabled,
+        },
+        jellyOperator: {
+            doublersOwned: jellyOperator.jellyOperatorDoublersOwned,
+            doublersRemaining: jellyOperator.jellyOperatorDoublersRemaining,
+            doubledIds: jellyOperator.upgrades.filter(upgrade => upgrade.menagerieDoubled).map(upgrade => upgrade.index),
+            dailyAllowance: jellyOperator.dailyAllowance,
+            bloodcellGainPerDamage: jellyOperator.bloodcellGainPerDamage,
+            xpPerHit: jellyOperator.xpPerHit,
+            plotPurchasesLeft: jellyOperator.plotPurchasesLeft,
+        },
+        research: {
+            allBonusMultiplier: research.allBonusMultiplier,
+            opticalMonocles: research.sources.inputs.opticalMonocles,
+            kaleidoscopes: research.sources.inputs.kaleidoscopes,
+            linked: research.sources.linked,
+        },
+        button: {
+            pressCount: button.pressCount,
+            bonusMultiplier: button.getBonusMultiplier(),
+            upcomingTasks: button.getUpcomingTasks(),
+        },
+        meritocraty: {
+            bonusMultiplier: meritocraty.getBonusMultiplier(),
+            currentBonus: meritocraty.getCurrentBonus(meritocraty.currentBonusIndex),
+        },
+        legendTalents: {
+            pointsOwned: legendTalents.pointsOwned,
+            pointsAvaible: legendTalents.pointsAvaible,
+            superTalentBonusLevels: legendTalents.superTalentBonusLevels,
+            maxLevelsSample: legendTalents.talents.slice(0, 15).map(talent => talent.getMaxLevel()),
+        },
+        clamworks: {
+            basePearlValue: clamworks.basePearlValue,
+            scurgePointsRemaining: clamworks.scurgePointsRemaining,
+            scurgeExpPerKill: clamworks.scurgeExpPerKill,
+        },
+        coralReef: {
+            dailyCoralGains: coralReef.dailyCoralGains,
+            upgrade3MaxLevel: coralReef.upgrades[3].getMaxLevel(),
+        },
+        coralKid: {
+            totalDivinityLevel: coralKid.totalDivinityLevel,
+            classExpMultiplier: coralKid.classExpMultiplier,
+            spiralsOnClaim: coralKid.singularity.spiralsOnClaim,
+        },
+        bigFish: {
+            familyLevel: bigFish.familyLevel,
+            unlockedCount: bigFish.bonuses.filter(bonus => bonus.unlocked).length,
+        },
+        spelunking: {
+            persistentPower: spelunking.persistentPower,
+            hourlyRecharge: spelunking.hourlyRecharge,
+            dailyReadLimit: spelunking.dailyReadLimit,
+            deepPocketsMultiplier: spelunking.deepPocketsMultiplier,
+            char0Efficiency: spelunking.characters[0].efficiency,
+            chapter0PageStacks: spelunking.chapters[0].pageStacks,
+        },
+    };
+};
+
+describe('Phase 3A — World 7 & Modern Account', () => {
+    it('matches pre-migration baseline values across all Slice 3A domains and freezes cleanly without leaked proxies', () => {
+        const snapshot = buildLatestSnapshot();
+        const summary = extractSlice3ASummary(snapshot);
+
+        expect(snapshot.failedSteps).toEqual([]);
+        expect(summary.menagerie.lumiPerHour).toBeCloseTo(814.0277554208001, 10);
+        expect(summary.menagerie.availableMissionCount).toBe(16);
+        expect(summary.menagerie.missions.find(m => m.index === 12)?.progress).toBe(402);
+        expect(summary.menagerie.missions.find(m => m.index === 13)?.progress).toBe(1362);
+
+        expect(summary.glimbo.totalTrades).toBe(1362);
+        expect(summary.glimbo.dropRateBonusMultiplier).toBeCloseTo(1.20436, 10);
+        expect(summary.glimbo.trade0).toEqual({
+            cost: 6045,
+            maximumLevel: 672,
+            nextMaximumLevel: 674,
+            budgetNoGS: 1402,
+        });
+        expect(summary.upgradeVault.costReductionMultiplier).toBe(8);
+        const firstGlimboVaultId = snapshot.getDomain<Glimbo>('glimbo').trades[0].data.vaultUpgradeIndex;
+        expect(summary.upgradeVault.bonuses.find(b => b.id === firstGlimboVaultId)?.maxLevel).toBe(670);
+
+        expect(summary.minehead.doubledIds).toEqual([5, 7]);
+        expect(summary.minehead.dailyTries).toBe(4);
+        expect(summary.minehead.baseDamage).toBeCloseTo(18290.136592, 6);
+        expect(summary.minehead.currencyGain).toBeCloseTo(27016.3211819476, 6);
+        expect(summary.minehead.tradeDropRateMultiplier).toBeCloseTo(1.20436, 10);
+
+        expect(summary.sushi.doubledIds).toEqual([21, 36]);
+        expect(summary.sushi.dailyKnowledgeEnabled).toBe(true);
+        expect(summary.sushi.bucksPerHour).toBeCloseTo(1.734329763230137e+32, -20);
+        expect(summary.sushi.fuelPerHour).toBeCloseTo(52100496527.74372, 4);
+
+        expect(summary.jellyOperator.doubledIds).toEqual([17, 38]);
+        expect(summary.jellyOperator.dailyAllowance).toBe(4);
+        expect(summary.jellyOperator.bloodcellGainPerDamage).toBeCloseTo(83.69782392826848, 10);
+        expect(summary.jellyOperator.xpPerHit).toBe(11);
+
+        expect(summary.research.allBonusMultiplier).toBe(1.31);
+        expect(summary.research.opticalMonocles).toBe(4);
+        expect(summary.research.kaleidoscopes).toBe(4);
+
+        expect(summary.button.pressCount).toBe(144);
+        expect(summary.button.bonusMultiplier).toBeCloseTo(2.093875, 10);
+
+        expect(summary.meritocraty.bonusMultiplier).toBe(5.25);
+        expect(summary.meritocraty.currentBonus).toBe(262.5);
+
+        expect(summary.legendTalents.pointsOwned).toBe(133);
+        expect(summary.legendTalents.superTalentBonusLevels).toBe(117);
+
+        expect(summary.clamworks.basePearlValue).toBeCloseTo(3385.8, 10);
+        expect(summary.clamworks.scurgePointsRemaining).toBe(0);
+
+        expect(summary.coralReef.dailyCoralGains).toBeCloseTo(550.2496807559338, 10);
+        expect(summary.coralReef.upgrade3MaxLevel).toBe(15);
+
+        expect(summary.coralKid.classExpMultiplier).toBeCloseTo(9.090039776347721, 10);
+        expect(summary.coralKid.spiralsOnClaim).toBe(4028);
+
+        expect(summary.bigFish.familyLevel).toBe(15357);
+        expect(summary.bigFish.unlockedCount).toBe(7);
+
+        expect(summary.spelunking.persistentPower).toBeCloseTo(2.9326077123856983e+26, -15);
+        expect(summary.spelunking.hourlyRecharge).toBeCloseTo(25.92742784899369, 10);
+        expect(summary.spelunking.dailyReadLimit).toBe(8);
+        expect(summary.spelunking.char0Efficiency).toBeCloseTo(1574317478.3451126, 4);
+
+        expect(() => guardAndFreeze(snapshot.getData())).not.toThrow();
+    });
+
+    it('produces identical Slice 3A outputs across forward and reverse topological sorts', () => {
+        const forwardPipeline = compilePipeline(
+            calculationPipelineNodes,
+            parsedCapabilityIds,
+            { compareReady: (left, right) => left.id.localeCompare(right.id) },
+        );
+        const reversePipeline = compilePipeline(
+            calculationPipelineNodes,
+            parsedCapabilityIds,
+            { compareReady: (left, right) => right.id.localeCompare(left.id) },
+        );
+
+        expect(forwardPipeline.orderedNodes.map(node => node.id)).not.toEqual(
+            reversePipeline.orderedNodes.map(node => node.id),
+        );
+
+        const forwardSnapshot = buildLatestSnapshot({ pipeline: forwardPipeline });
+        const reverseSnapshot = buildLatestSnapshot({ pipeline: reversePipeline });
+
+        expect(extractSlice3ASummary(reverseSnapshot)).toEqual(extractSlice3ASummary(forwardSnapshot));
+    });
+
+    it('keeps Menagerie and Glimbo steps strictly single-owner without mutating foreign domains', () => {
+        const menagerieOnlyPipeline = compilePipeline([menageriePreparedStep], parsedCapabilityIds);
+        const menagerieOnlySnapshot = buildLatestSnapshot({ pipeline: menagerieOnlyPipeline });
+
+        // Running menagerie.prepared alone must not write doubler flags onto Minehead, Sushi, or Jelly Operator.
+        expect(menagerieOnlySnapshot.getDomain<Minehead>('minehead').upgrades.some(u => u.menagerieDoubled)).toBe(false);
+        expect(menagerieOnlySnapshot.getDomain<SushiStation>('sushi').upgrades.some(u => u.menagerieDoubled)).toBe(false);
+        expect(menagerieOnlySnapshot.getDomain<JellyOperator>('jellyOperator').upgrades.some(u => u.menagerieDoubled)).toBe(false);
+
+        const glimboDeps = calculationPipelineNodes.filter(node =>
+            node.id === 'research.core'
+            || node.id === 'glimbo.core',
+        );
+        const storageStub = defineStep({
+            id: 'storage.core',
+            owner: 'storage',
+            requires: [],
+            run: owner => owner,
+        });
+        const glimboOnlyPipeline = compilePipeline([storageStub, ...glimboDeps], parsedCapabilityIds);
+        const glimboOnlySnapshot = buildLatestSnapshot({ pipeline: glimboOnlyPipeline });
+
+        // Running glimbo.core alone must not write prices or max levels onto UpgradeVault.
+        expect(glimboOnlySnapshot.getDomain<UpgradeVault>('upgradeVault').getCostReductionMultipliers().sushiRoll).toBe(1);
+        expect(glimboOnlySnapshot.getDomain<UpgradeVault>('upgradeVault').getCostReductionMultipliers().sushiStation).toBe(1);
     });
 });

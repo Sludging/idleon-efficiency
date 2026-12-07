@@ -1,6 +1,7 @@
 import { Coins } from "../../utility";
 import { Domain } from "../base/domain";
 import type { RawData } from "../base/domain";
+import { defineStep } from "../base/pipeline";
 import { initButtonBonusRepo } from "../data/ButtonBonusRepo";
 import type { ButtonBonusBase } from "../data/ButtonBonusRepo";
 import type { ImageData } from "../imageData";
@@ -9,11 +10,27 @@ import { Skilling } from "../skilling";
 import { SkillsIndex } from "../SkillsIndex";
 import { ClassIndex } from "../talents";
 import { Companion, getCompanionActiveBonus } from "../companions";
-import { ResearchGrid } from "./research";
+import type { ResearchCoreOutput } from "./research";
 import { initButtonTaskRepo } from "../data/ButtonTaskRepo";
 import type { ButtonTaskBase } from "../data/ButtonTaskRepo";
 import type { ButtonTaskModel } from "../model/buttonTaskModel";
 import { sushiBucksImage } from "components/world-7/sushi/sushiImages";
+
+/** Read-only Button bonus outputs published before late task progress runs. */
+export interface ButtonCoreOutput {
+ readonly pressCount: number;
+ readonly bonusMultiplier: number;
+ getBonusForIndex(index: number): number;
+}
+
+declare module "../pipeline/capabilities" {
+ interface DomainRegistry {
+  button: Button;
+ }
+ interface CapabilityMap {
+  "button.core": ButtonCoreOutput;
+ }
+}
 
 const BUTTON_TASK_CYCLE_LENGTH = 100;
 export const UPCOMING_BUTTON_TASK_COUNT = 5;
@@ -186,22 +203,33 @@ export class Button extends Domain {
   });
  }
 
- updateCalculationState(companions: Companion[], researchGrid: ResearchGrid): void {
+ getCoreOutput(): ButtonCoreOutput {
+  return {
+   pressCount: this.pressCount,
+   bonusMultiplier: this.bonusMultiplier,
+   getBonusForIndex: index => this.getBonusForIndex(index),
+  };
+ }
+
+ updateCalculationState(companions: readonly Companion[], researchGrid: Readonly<ResearchCoreOutput>): ButtonCoreOutput {
   this.bonusMultiplier = (1 + getCompanionActiveBonus(companions, BUTTON_COMPANION) / 100)
    * (1 + researchGrid.getBonusForId(BUTTON_RESEARCH_INDEX) / 100);
 
   this.bonuses.forEach(bonus => {
    bonus.bonusMultiplier = this.bonusMultiplier;
   });
+
+  return this.getCoreOutput();
  }
 }
 
-
-export const updateButton = (data: Map<string, any>) => {
- const button = data.get("button") as Button;
- const companions = data.get("companions") as Companion[];
- const researchGrid = data.get("research") as ResearchGrid;
-
- button.updateCalculationState(companions, researchGrid);
- return button;
-};
+export const buttonCoreStep = defineStep({
+ id: "button.core",
+ owner: "button",
+ requires: ["companions.parsed", "research.core"],
+ run: (button, deps) => button.updateCalculationState(
+  deps.get("companions.parsed"),
+  deps.get("research.core"),
+ ),
+ fallback: button => button.getCoreOutput(),
+});

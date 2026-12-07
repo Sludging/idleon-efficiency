@@ -1,14 +1,23 @@
 import { nFormatter } from "../utility";
 import { Domain, RawData } from "./base/domain";
+import { defineStep } from "./base/pipeline";
 import { UpgradeVaultBase, initUpgradeVaultRepo } from "./data/UpgradeVaultRepo";
 import { ImageData } from "./imageData";
 import { Item } from "./items";
 import { UpgradeVaultModel } from "./model/upgradeVaultModel";
 import { EventShop } from "./eventShop";
-import { ResearchGrid } from "./world-7/research";
 import type { Glimbo, GlimboTrade } from "./world-7/glimbo";
 import { getCompanionActiveBonus, type Companion } from "./companions";
 import type { SushiStation } from "./world-7/sushi";
+
+declare module "./pipeline/capabilities" {
+    interface DomainRegistry {
+        upgradeVault: UpgradeVault;
+    }
+    interface CapabilityMap {
+        "upgradeVault.core": UpgradeVault;
+    }
+}
 
 export class VaultUpgBonus {
     public level: number = 0;
@@ -312,15 +321,12 @@ export class UpgradeVault extends Domain {
     }
 
     updateMaximumLevels(
-        eventShop: EventShop,
-        research: ResearchGrid,
-        glimbo: Glimbo,
-        companions: Companion[],
-        sushi: SushiStation,
+        eventShop: Readonly<EventShop>,
+        glimbo: Readonly<Glimbo>,
+        companions: readonly Companion[],
+        sushi: Readonly<SushiStation>,
     ): void {
         const gildedAwningsOwned = eventShop.isBonusOwned(65);
-        const enhancedMaximumIncrease = 1
-            + (research.bonuses[169].getLevel() + Number(eventShop.isBonusOwned(40)));
         const companionDiscountPercent = getCompanionActiveBonus(companions, 99);
         const sushiDiscountPercent = Math.max(sushi.getBonusFromIndex(38), sushi.getBonusFromIndex(47));
         this.companionDiscountPercent = companionDiscountPercent;
@@ -329,7 +335,7 @@ export class UpgradeVault extends Domain {
         this.bonuses.forEach(upgrade => {
             const trade = glimbo.trades.find(trade => trade.data.vaultUpgradeIndex === upgrade.id);
             upgrade.prepareMaximumLevelInputs(
-                gildedAwningsOwned, glimbo.bundleUpgradeCount, trade, enhancedMaximumIncrease,
+                gildedAwningsOwned, glimbo.bundleUpgradeCount, trade, glimbo.enhancedMaximumIncrease,
             );
             upgrade.preparePriceInputs(companionDiscountPercent, sushiDiscountPercent);
             upgrade.cost = upgrade.getCost(this.bonuses);
@@ -346,3 +352,23 @@ export class UpgradeVault extends Domain {
         return upgrade.getBonus(this.bonuses);
     }
 }
+
+export const upgradeVaultCoreStep = defineStep({
+    id: "upgradeVault.core",
+    owner: "upgradeVault",
+    requires: [
+        "glimbo.core",
+        "eventShop.parsed",
+        "companions.parsed",
+        "sushi.parsed",
+    ],
+    run: (upgradeVault, deps) => {
+        upgradeVault.updateMaximumLevels(
+            deps.get("eventShop.parsed"),
+            deps.get("glimbo.core"),
+            deps.get("companions.parsed"),
+            deps.get("sushi.parsed"),
+        );
+        return upgradeVault;
+    },
+});

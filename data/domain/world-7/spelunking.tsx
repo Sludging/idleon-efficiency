@@ -1,5 +1,6 @@
 import { commaNotation, lavaFunc, lavaLog, notateNumber } from "../../utility";
 import { Domain, RawData } from "../base/domain";
+import { defineStep } from "../base/pipeline";
 import {
     baseContributor,
     compositeContributor,
@@ -49,10 +50,10 @@ import type { LegendTalents } from "./legendTalents";
 import type { Meritocraty } from "./meritocraty";
 import type { SushiStation } from "./sushi";
 import type { Cooking } from "../world-4/cooking";
-import type { JellyOperator } from "./jellyOperator";
+import type { JellyOperatorCoreOutput } from "./jellyOperator";
 import type { Account } from "../account";
 import type { GemStore } from "../gemPurchases";
-import type { Menagerie } from "../menagerie";
+import type { MenageriePreparedOutput } from "../menagerie";
 import { TotalizerBonus, type Worship } from "../world-3/worship";
 import type { Breeding } from "../world-4/breeding";
 import type { Lab } from "../world-4/lab";
@@ -60,16 +61,25 @@ import type { Gaming } from "../world-5/gaming";
 import type { Slab } from "../world-5/slab";
 import { CropScientistBonusText, type Farming } from "../world-6/farming";
 import type { Summoning } from "../world-6/summoning";
-import type { Button } from "./button";
+import type { ButtonCoreOutput } from "./button";
 import type { Clamworks } from "./clamworks";
 import type { DancingCoral } from "./dancingCoral";
 import { getStampBonusForKey, type Stamp } from "../world-1/stamps";
-import type { Arcade } from "../world-2/arcade";
+import type { ArcadeBonusesOutput } from "../world-2/arcade";
 import type { Hole } from "../world-5/hole/hole";
 import type { Skilling } from "../skilling";
-import type { Minehead } from "./minehead";
+import type { MineheadCoreOutput } from "./minehead";
 import type { ZenithMarket } from "./zenithShop";
 import { Talent } from "../talents";
+
+declare module "../pipeline/capabilities" {
+    interface DomainRegistry {
+        spelunking: Spelunking;
+    }
+    interface CapabilityMap {
+        "spelunking.core": Spelunking;
+    }
+}
 
 const ELIXIR_EFFECT_QUANTITIES = [25, 1, 30, 1, 20, 60, 25, 30, 1, 1, 1, 0];
 const GRAND_DISCOVERIES_PER_TUNNEL = 10;
@@ -1936,260 +1946,424 @@ export class Spelunking extends Domain {
         );
         this.hourlyRecharge = this.hourlyRechargeBreakdown.value;
     }
+
+    updateChapterBonuses(sailing: Readonly<Sailing>): void {
+        const artifactBonus = sailing.artifacts[35].getBonus();
+        this.chapters.forEach(chapter => chapter.prepareArtifactBonus(artifactBonus));
+        this.elixirs.prepareChapterConsumptionReduction(this.chapters[3].bonuses[2].getBonus());
+    }
+
+    updateUpgradeBonuses(players: readonly Player[]): void {
+        let skillLevelTotal = 0;
+        for (const player of players) {
+            skillLevelTotal = Math.round(skillLevelTotal + Math.max(0, player.skills.get(SkillsIndex.Spelunking)!.level));
+        }
+        this.spelunkingSkillLevelTotal = skillLevelTotal;
+
+        let bestDepthTotal = 0;
+        let biggestHaulDigitTotal = 0;
+        for (const tunnel of this.tunnels) {
+            bestDepthTotal = Math.round(bestDepthTotal + tunnel.bestDepth);
+            biggestHaulDigitTotal = Math.round(biggestHaulDigitTotal + Math.ceil(lavaLog(tunnel.biggestHaul)));
+        }
+        this.bestDepthTotal = bestDepthTotal;
+        this.biggestHaulDigitTotal = biggestHaulDigitTotal;
+        this.grandDiscoveryCount = this.grandSummary.found;
+        this.prepareUpgradeBonuses();
+    }
+
+    updatePower(inputs: {
+        summoning: Readonly<Summoning>;
+        sushi: Readonly<SushiStation>;
+        clamworks: Readonly<Clamworks>;
+        breeding: Readonly<Breeding>;
+        menagerie: Readonly<MenageriePreparedOutput>;
+        jellyOperator: Readonly<JellyOperatorCoreOutput>;
+        button: Readonly<ButtonCoreOutput>;
+        taskBoard: Readonly<TaskBoard>;
+        gems: Readonly<GemStore>;
+        companions: readonly Companion[];
+        dancingCoral: Readonly<DancingCoral>;
+        farming: Readonly<Farming>;
+        slab: Readonly<Slab>;
+        lab: Readonly<Lab>;
+        gaming: Readonly<Gaming>;
+        worship: Readonly<Worship>;
+        cooking: Readonly<Cooking>;
+        account: Readonly<Account>;
+        cards: readonly Card[];
+    }): void {
+        const {
+            summoning,
+            sushi,
+            clamworks,
+            breeding,
+            menagerie,
+            jellyOperator,
+            button,
+            taskBoard,
+            gems,
+            companions,
+            dancingCoral,
+            farming,
+            slab,
+            lab,
+            gaming,
+            worship,
+            cooking,
+            account,
+            cards,
+        } = inputs;
+
+        this.calculatePersistentPower({
+            summoningWinnerBonus: summoning.getSummoningWinnerBonusFromIndex(27),
+            sushiBonus: sushi.getBonusFromIndex(20),
+            clamWorkReward: Number(clamworks.isBonusUnlocked(11)),
+            crucibleReward3: breeding.getCrucibleBonus(3),
+            crucibleReward8: breeding.getCrucibleBonus(8),
+            menagerieMultiplier: menagerie.getBonusMultiplier(22),
+            jellyObstruction38: jellyOperator.getObstructionBonus(38),
+            jellyObstruction21: jellyOperator.getObstructionBonus(21),
+            buttonBonus: button.getBonusForIndex(6),
+            meritLevel: taskBoard.merits.find(merit => merit.index === 48)!.level,
+            gemPurchaseCount: gems.purchases.find(purchase => purchase.no === 43)?.pucrhased ?? 0,
+            companionBonus: getCompanionActiveBonus(companions, 143),
+            dancingCoralBonus: dancingCoral.getBonusFromIndex(1),
+            cropScientistBonus: farming.cropScientist.getBonus(CropScientistBonusText.Spelunky),
+            slabBonus: slab.getSpelunkingPowerBonus(lab.bonuses[15].getBonus(), gaming.isSuperbitPurchased(25)),
+            totalizerBonus: worship.totalizer.getBonus(TotalizerBonus.SpelunkingPow),
+            mealBonus: cooking.getMealBonusForKey("SplkPOW"),
+            accountPowerBonus: account.spelunkingPowerBonus,
+            stickerBonus: farming.getStickerBonus(6),
+            paletteBonus: gaming.getPaletteBonus(13),
+            exoticMarketBonus: farming.getExoticMarketBonusValue(42),
+            cardLevel: cards.find(card => card.id === "w7a5")!.getLevels(),
+        });
+    }
+
+    updateAccountMetrics(inputs: {
+        players: readonly Player[];
+        cards: readonly Card[];
+        stamps: readonly (readonly Stamp[])[];
+        arcade: Readonly<ArcadeBonusesOutput>;
+        sushi: Readonly<SushiStation>;
+        farming: Readonly<Farming>;
+        hole: Readonly<Hole>;
+        alchemy: Readonly<Alchemy>;
+        cooking: Readonly<Cooking>;
+        dancingCoral: Readonly<DancingCoral>;
+        summoning: Readonly<Summoning>;
+        tome: Readonly<Tome>;
+        rift: Readonly<Rift>;
+        skilling: Readonly<Skilling>;
+        zenithMarket: Readonly<ZenithMarket>;
+        jellyOperator: Readonly<JellyOperatorCoreOutput>;
+        minehead: Readonly<MineheadCoreOutput>;
+    }): void {
+        const {
+            players,
+            cards,
+            stamps,
+            arcade,
+            sushi,
+            farming,
+            hole,
+            alchemy,
+            cooking,
+            dancingCoral,
+            summoning,
+            tome,
+            rift,
+            skilling,
+            zenithMarket,
+            jellyOperator,
+            minehead,
+        } = inputs;
+        const mastery = rift.bonuses.find(bonus => bonus.name === SkillMastery.displayName) as SkillMastery;
+
+        this.prepareSavedAmberGain({
+            arcadeBonus: arcade.getBonus(55),
+            sushiBonus: sushi.getBonusFromIndex(28),
+            cropScientistBonus: farming.cropScientist.getBonus(CropScientistBonusText.Spelunky),
+            lampBonus: hole.lamp.getBonus(false, 3, 0),
+            stampBonus: getStampBonusForKey(stamps as Stamp[][], "spelunkamb"),
+            vialBonus: alchemy.getVialBonusForKey("7amber"),
+            mealBonus: cooking.getMealBonusForKey("SplkAmb"),
+            dancingCoralBonus: dancingCoral.getBonusFromIndex(2),
+            cardLevel: cards.find(card => card.id === "w7a7")!.getLevels(),
+            summoningWinnerBonus: summoning.getSummoningWinnerBonusFromIndex(28),
+            masteryAmberPercent: mastery.getSkillBonus(SkillsIndex.Spelunking, 6),
+            loreEpilogueBonus: tome.getEpilogueBonus(4),
+            exoticMarketBonus: farming.getExoticMarketBonusValue(43),
+        });
+
+        let grandTalentMultiplier = 0;
+        for (const player of players) {
+            grandTalentMultiplier = Math.max(grandTalentMultiplier,
+                player.getTalentBonusAtInputs(238, player.finalTalentInputs));
+        }
+        this.prepareCharacterMetrics({
+            masteryEfficiencyPercent: mastery.getSkillBonus(SkillsIndex.Spelunking, 1),
+            efficiencyStampBonus: getStampBonusForKey(stamps as Stamp[][], "spelunkeff"),
+            efficiencyVialBonus: alchemy.getVialBonusForKey("7spelunkeff"),
+            efficiencyBubbleBonus: alchemy.getBubbleBonusForKey("A11"),
+            zenithMarketBonus: zenithMarket.getBonusForId(6),
+            jellyObstructionBonus: jellyOperator.getObstructionBonus(31),
+            mineheadBonus: minehead.getBonusFromIndex(14),
+            sushiBonus: sushi.getBonusFromIndex(21),
+            coveBonus: hole.cove.upgrades[20].getBonus(),
+            grandTalentMultiplier,
+        }, players.map(player => ({
+            playerID: player.playerID,
+            playerName: player.playerName,
+            skillLevel: player.skills.get(SkillsIndex.Spelunking)!.level,
+            allEfficiencyMultiplier: skilling.getAllEfficiencies(player),
+            efficiencyTalentMultiplier: Talent.getAccountTalentBonus(players as Player[], 237, player.finalTalentInputs),
+            efficiencyCardBonus: Card.GetTotalBonusForId(
+                player.cardInfo!.cards.filter(card => card.passive || player.cardInfo!.equippedCards.includes(card)), 98
+            ),
+        })));
+    }
+
+    updateLateCalculations(inputs: {
+        players: readonly Player[];
+        playerNames: readonly string[];
+        taskBoard: Readonly<TaskBoard>;
+        companions: readonly Companion[];
+        rift: Readonly<Rift>;
+        bigFish: Readonly<BigFish>;
+        meritocracy: Readonly<Meritocraty>;
+        legendTalents: Readonly<LegendTalents>;
+        royalArmory: Readonly<RoyalArmory>;
+        sushi: Readonly<SushiStation>;
+        alchemy: Readonly<Alchemy>;
+        cards: readonly Card[];
+        cooking: Readonly<Cooking>;
+        jellyOperator: Readonly<JellyOperatorCoreOutput>;
+        storage: Readonly<Storage>;
+    }): void {
+        const {
+            players,
+            playerNames,
+            taskBoard,
+            companions,
+            rift,
+            bigFish,
+            meritocracy,
+            legendTalents,
+            royalArmory,
+            sushi,
+            alchemy,
+            cards,
+            cooking,
+            jellyOperator,
+            storage,
+        } = inputs;
+        const mastery = rift.bonuses.find(bonus => bonus.name === SkillMastery.displayName) as SkillMastery;
+        const rechargeCard = cards.find(card => card.id === "w7a10")!;
+        const nativeCardLevel = rechargeCard.getLevels();
+        let highestSpecialty = 0;
+        // Each contributor supplies its own final talent context, not the recipient's context.
+        players.forEach(player => {
+            highestSpecialty = Math.max(highestSpecialty, player.getTalentBonus(236));
+        });
+
+        this.deepPocketsMultiplier = 1 + 7 * this.getUpgradeBonus(21) / 100;
+
+        const firstSavedUsernamePlayer = players.find(player => player.playerName === playerNames[0])!;
+        // Cave Node prowess needs each player's final Star Sign bonuses after late Meritocracy.
+        this.prepareCaveNodeHarvests({
+            bubbleProwessMultiplier: alchemy.getBubbleBonusForKey("ProwessMulti"),
+            mealProwessPercent: cooking.getMealBonusForKey("Sprow"),
+        }, players.map(player => ({
+            playerID: player.playerID,
+            starSignProwess: player.starSigns.reduce(
+                (sum, sign) => sum + sign.getBonus("All Skill Prowess"), 0
+            ),
+        })));
+        let maximumTalentBonus = 0;
+        for (const player of players) {
+            maximumTalentBonus = Math.max(maximumTalentBonus,
+                player.getTalentBonusAtInputs(235, player.finalTalentInputs));
+        }
+
+        const talentDiscount = 1 / (1
+            + Math.max(0, maximumTalentBonus * royalArmory.getTotalRoyalStatueLevels()) / 100);
+        const mealLevelScale = Math.min(2,
+            Math.max(1, 1 + Math.floor(firstSavedUsernamePlayer.skills.get(SkillsIndex.Spelunking)!.level / 50)));
+        const mealDiscount = 1 / (1 + cooking.getMealBonusForKey("SplkUpg") * mealLevelScale / 100);
+        const retention = Math.max(0.1, 1
+            - (Math.max(sushi.getBonusFromIndex(6), sushi.getBonusFromIndex(27))
+                + jellyOperator.getObstructionBonus(22)) / 100);
+        this.prepareUpgradePrices({ talentDiscount, mealDiscount, retention });
+
+        const upgrade5 = this.getUpgradeBonus(5);
+        const maximumInputs: StaminaMaximumInputs = {
+            upgrade4: this.getUpgradeBonus(4),
+            upgrade5,
+            trackometerStamina: this.trackometer.maxStaminaBonus,
+            meritStamina: taskBoard.merits.find(merit => merit.index === 50)!.getBonus(),
+            companion: getCompanionActiveBonus(companions, 148),
+            chapterStamina: this.chapters[2].bonuses[0].getBonus(),
+            masteryStamina: mastery.getSkillBonus(SkillsIndex.Spelunking, 3),
+            chapterSpecialty: this.chapters[3].bonuses[0].getBonus(),
+            highestSpecialty,
+            fishAdvice: bigFish.getBonusFromIndex(1),
+        };
+        // Mastery already returns the full reward amounts, not unlock indicators.
+        this.dailyReadLimit = 5 + mastery.getSkillBonus(SkillsIndex.Spelunking, 4);
+        // Recharge uses the native card level; equipped card boosts do not apply.
+        this.updateRechargeContributors({
+            additive: {
+                upgrade: upgrade5,
+                alchemyBubble: alchemy.getBubbleBonusForKey("Y11"),
+                chapterThree: this.chapters[2].bonuses[1].getBonus(),
+                chapterSix: this.chapters[5].bonuses[2].getBonus(),
+                skillMastery: mastery.getSkillBonus(SkillsIndex.Spelunking, 5),
+                card: Math.min(2 * nativeCardLevel, 20),
+            },
+            multiplier: {
+                meritocracy: 1 + meritocracy.getCurrentBonus(17) / 100,
+                legendTalent: 1 + legendTalents.getBonusFromIndex(30) / 100,
+                royalArmory: Math.max(1, royalArmory.getSpelunkingRechargeOutpostMultiplier()),
+                sushi: 1 + sushi.getBonusFromIndex(11) / 100,
+            },
+        });
+
+        players.forEach(player => {
+            this.stamina[player.playerID].prepareMaximum(
+                player.skills.get(SkillsIndex.Spelunking)!.level, maximumInputs
+            );
+        });
+        // Native overflow pools recharge from actual characters, not padded saved stamina slots.
+        let totalHourlyRecharge = 0;
+        for (let playerIndex = 0; playerIndex < players.length; playerIndex++) {
+            totalHourlyRecharge += this.hourlyRecharge;
+        }
+        this.overstim.preparePotentialFillRate(
+            this.chapters[2].bonuses[2].getBonus(), totalHourlyRecharge
+        );
+        this.overstim.prepareNextLevelEstimate(
+            players.map(player => this.stamina[player.playerID]), this.hourlyRecharge
+        );
+        this.chapters.forEach(chapter => chapter.preparePageStacks(storage as Storage));
+    }
 }
 
+export const spelunkingCoreStep = defineStep({
+    id: "spelunking.core",
+    owner: "spelunking",
+    requires: [
+        "sailing.artifacts",
+        "players.final",
+        "starsigns.settled",
+        "summoning.core",
+        "sushi.core",
+        "clamworks.core",
+        "breeding.shinies",
+        "menagerie.prepared",
+        "jellyOperator.core",
+        "button.core",
+        "taskboard.parsed",
+        "gems.parsed",
+        "companions.parsed",
+        "dancingCoral.parsed",
+        "farming.core",
+        "slab.core",
+        "lab.settled",
+        "gaming.core",
+        "worship.totalizer",
+        "cooking.core",
+        "account.core",
+        "cards.core",
+        "stamps.settled",
+        "arcade.bonuses",
+        "hole.core",
+        "alchemy.settled",
+        "tome.bonuses",
+        "rift.parsed",
+        "skilling.allEfficiencies",
+        "zenithMarket.parsed",
+        "minehead.core",
+        "bigFish.core",
+        "meritocraty.core",
+        "legendTalents.core",
+        "royalArmory.final",
+        "storage.core",
+    ],
+    run: (spelunking, deps, context) => {
+        const players = deps.get("players.final");
+        const sushi = deps.get("sushi.core");
+        const jellyOperator = deps.get("jellyOperator.core");
+        const taskBoard = deps.get("taskboard.parsed");
+        const companions = deps.get("companions.parsed");
+        const dancingCoral = deps.get("dancingCoral.parsed");
+        const farming = deps.get("farming.core");
+        const cooking = deps.get("cooking.core");
+        const cards = deps.get("cards.core");
+        const summoning = deps.get("summoning.core");
+        const alchemy = deps.get("alchemy.settled");
+        const rift = deps.get("rift.parsed");
 
-
-export const updateSpelunkingChapterBonuses = (data: Map<string, any>): void => {
-    const spelunking = data.get("spelunking") as Spelunking;
-    const sailing = data.get("sailing") as Sailing;
-    const artifactBonus = sailing.artifacts[35].getBonus();
-    spelunking.chapters.forEach(chapter => chapter.prepareArtifactBonus(artifactBonus));
-    spelunking.elixirs.prepareChapterConsumptionReduction(spelunking.chapters[3].bonuses[2].getBonus());
-};
-
-export const updateSpelunkingUpgradeBonuses = (data: Map<string, any>): void => {
-    const spelunking = data.get("spelunking") as Spelunking;
-    const players = data.get("players") as Player[];
-
-    let skillLevelTotal = 0;
-    for (const player of players) {
-        skillLevelTotal = Math.round(skillLevelTotal + Math.max(0, player.skills.get(SkillsIndex.Spelunking)!.level));
-    }
-    spelunking.spelunkingSkillLevelTotal = skillLevelTotal;
-
-    let bestDepthTotal = 0;
-    let biggestHaulDigitTotal = 0;
-    for (const tunnel of spelunking.tunnels) {
-        bestDepthTotal = Math.round(bestDepthTotal + tunnel.bestDepth);
-        biggestHaulDigitTotal = Math.round(biggestHaulDigitTotal + Math.ceil(lavaLog(tunnel.biggestHaul)));
-    }
-    spelunking.bestDepthTotal = bestDepthTotal;
-    spelunking.biggestHaulDigitTotal = biggestHaulDigitTotal;
-    spelunking.grandDiscoveryCount = spelunking.grandSummary.found;
-    spelunking.prepareUpgradeBonuses();
-};
-
-export const updateSpelunkingPower = (data: Map<string, any>): void => {
-    const spelunking = data.get("spelunking") as Spelunking;
-    const summoning = data.get("summoning") as Summoning;
-    const sushi = data.get("sushi") as SushiStation;
-    const clamworks = data.get("clamworks") as Clamworks;
-    const breeding = data.get("breeding") as Breeding;
-    const menagerie = data.get("menagerie") as Menagerie;
-    const jellyOperator = data.get("jellyOperator") as JellyOperator;
-    const button = data.get("button") as Button;
-    const taskBoard = data.get("taskboard") as TaskBoard;
-    const gems = data.get("gems") as GemStore;
-    const companions = data.get("companions") as Companion[];
-    const dancingCoral = data.get("dancingCoral") as DancingCoral;
-    const farming = data.get("farming") as Farming;
-    const slab = data.get("slab") as Slab;
-    const lab = data.get("lab") as Lab;
-    const gaming = data.get("gaming") as Gaming;
-    const worship = data.get("worship") as Worship;
-    const cooking = data.get("cooking") as Cooking;
-    const account = data.get("account") as Account;
-    const cards = data.get("cards") as Card[];
-
-    spelunking.calculatePersistentPower({
-        summoningWinnerBonus: summoning.getSummoningWinnerBonusFromIndex(27),
-        sushiBonus: sushi.getBonusFromIndex(20),
-        clamWorkReward: Number(clamworks.isBonusUnlocked(11)),
-        crucibleReward3: breeding.getCrucibleBonus(3),
-        crucibleReward8: breeding.getCrucibleBonus(8),
-        menagerieMultiplier: menagerie.getBonusMultiplier(22),
-        jellyObstruction38: jellyOperator.getObstructionBonus(38),
-        jellyObstruction21: jellyOperator.getObstructionBonus(21),
-        buttonBonus: button.getBonusForIndex(6),
-        meritLevel: taskBoard.merits.find(merit => merit.index === 48)!.level,
-        gemPurchaseCount: gems.purchases.find(purchase => purchase.no === 43)?.pucrhased ?? 0,
-        companionBonus: getCompanionActiveBonus(companions, 143),
-        dancingCoralBonus: dancingCoral.getBonusFromIndex(1),
-        cropScientistBonus: farming.cropScientist.getBonus(CropScientistBonusText.Spelunky),
-        slabBonus: slab.getSpelunkingPowerBonus(lab.bonuses[15].getBonus(), gaming.isSuperbitPurchased(25)),
-        totalizerBonus: worship.totalizer.getBonus(TotalizerBonus.SpelunkingPow),
-        mealBonus: cooking.getMealBonusForKey("SplkPOW"),
-        accountPowerBonus: account.spelunkingPowerBonus,
-        stickerBonus: farming.getStickerBonus(6),
-        paletteBonus: gaming.getPaletteBonus(13),
-        exoticMarketBonus: farming.getExoticMarketBonusValue(42),
-        cardLevel: cards.find(card => card.id === "w7a5")!.getLevels(),
-    });
-};
-
-export const updateSpelunkingAccountMetrics = (data: Map<string, any>): void => {
-    const spelunking = data.get("spelunking") as Spelunking;
-    const players = data.get("players") as Player[];
-    const cards = data.get("cards") as Card[];
-    const stamps = data.get("stamps") as Stamp[][];
-    const arcade = data.get("arcade") as Arcade;
-    const sushi = data.get("sushi") as SushiStation;
-    const farming = data.get("farming") as Farming;
-    const hole = data.get("hole") as Hole;
-    const alchemy = data.get("alchemy") as Alchemy;
-    const cooking = data.get("cooking") as Cooking;
-    const dancingCoral = data.get("dancingCoral") as DancingCoral;
-    const summoning = data.get("summoning") as Summoning;
-    const tome = data.get("tome") as Tome;
-    const rift = data.get("rift") as Rift;
-    const mastery = rift.bonuses.find(bonus => bonus.name === SkillMastery.displayName) as SkillMastery;
-    const skilling = data.get("skilling") as Skilling;
-    const zenithMarket = data.get("zenithMarket") as ZenithMarket;
-    const jellyOperator = data.get("jellyOperator") as JellyOperator;
-    const minehead = data.get("minehead") as Minehead;
-
-    spelunking.prepareSavedAmberGain({
-        arcadeBonus: arcade.bonuses.find(bonus => bonus.index === 55)!.getBonus(),
-        sushiBonus: sushi.getBonusFromIndex(28),
-        cropScientistBonus: farming.cropScientist.getBonus(CropScientistBonusText.Spelunky),
-        lampBonus: hole.lamp.getBonus(false, 3, 0),
-        stampBonus: getStampBonusForKey(stamps, "spelunkamb"),
-        vialBonus: alchemy.getVialBonusForKey("7amber"),
-        mealBonus: cooking.getMealBonusForKey("SplkAmb"),
-        dancingCoralBonus: dancingCoral.getBonusFromIndex(2),
-        cardLevel: cards.find(card => card.id === "w7a7")!.getLevels(),
-        summoningWinnerBonus: summoning.getSummoningWinnerBonusFromIndex(28),
-        masteryAmberPercent: mastery.getSkillBonus(SkillsIndex.Spelunking, 6),
-        loreEpilogueBonus: tome.getEpilogueBonus(4),
-        exoticMarketBonus: farming.getExoticMarketBonusValue(43),
-    });
-
-    let grandTalentMultiplier = 0;
-    for (const player of players) {
-        grandTalentMultiplier = Math.max(grandTalentMultiplier,
-            player.getTalentBonusAtInputs(238, player.finalTalentInputs));
-    }
-    spelunking.prepareCharacterMetrics({
-        masteryEfficiencyPercent: mastery.getSkillBonus(SkillsIndex.Spelunking, 1),
-        efficiencyStampBonus: getStampBonusForKey(stamps, "spelunkeff"),
-        efficiencyVialBonus: alchemy.getVialBonusForKey("7spelunkeff"),
-        efficiencyBubbleBonus: alchemy.getBubbleBonusForKey("A11"),
-        zenithMarketBonus: zenithMarket.getBonusForId(6),
-        jellyObstructionBonus: jellyOperator.getObstructionBonus(31),
-        mineheadBonus: minehead.getBonusFromIndex(14),
-        sushiBonus: sushi.getBonusFromIndex(21),
-        coveBonus: hole.cove.upgrades[20].getBonus(),
-        grandTalentMultiplier,
-    }, players.map(player => ({
-        playerID: player.playerID,
-        playerName: player.playerName,
-        skillLevel: player.skills.get(SkillsIndex.Spelunking)!.level,
-        allEfficiencyMultiplier: skilling.getAllEfficiencies(player),
-        efficiencyTalentMultiplier: Talent.getAccountTalentBonus(players, 237, player.finalTalentInputs),
-        efficiencyCardBonus: Card.GetTotalBonusForId(
-            player.cardInfo!.cards.filter(card => card.passive || player.cardInfo!.equippedCards.includes(card)), 98
-        ),
-    })));
-};
-
-export const updateSpelunkingLateCalculations = (data: Map<string, any>): void => {
-    const spelunking = data.get("spelunking") as Spelunking;
-    const players = data.get("players") as Player[];
-    const taskBoard = data.get("taskboard") as TaskBoard;
-    const companions = data.get("companions") as Companion[];
-    const rift = data.get("rift") as Rift;
-    const mastery = rift.bonuses.find(bonus => bonus.name === SkillMastery.displayName) as SkillMastery;
-    const bigFish = data.get("bigFish") as BigFish;
-    const meritocracy = data.get("meritocraty") as Meritocraty;
-    const legendTalents = data.get("legendTalents") as LegendTalents;
-    const royalArmory = data.get("royalArmory") as RoyalArmory;
-    const sushi = data.get("sushi") as SushiStation;
-    const alchemy = data.get("alchemy") as Alchemy;
-    const cards = data.get("cards") as Card[];
-    const rechargeCard = cards.find(card => card.id === "w7a10")!;
-    const nativeCardLevel = rechargeCard.getLevels();
-    let highestSpecialty = 0;
-    // Each contributor supplies its own final talent context, not the recipient's context.
-    players.forEach(player => {
-        highestSpecialty = Math.max(highestSpecialty, player.getTalentBonus(236));
-    });
-
-    spelunking.deepPocketsMultiplier = 1 + 7 * spelunking.getUpgradeBonus(21) / 100;
-
-    const savedPlayerNames = data.get("playerNames") as string[];
-    const firstSavedUsernamePlayer = players.find(player => player.playerName === savedPlayerNames[0])!;
-    const cooking = data.get("cooking") as Cooking;
-    // Cave Node prowess needs each player's final Star Sign bonuses after late Meritocracy.
-    spelunking.prepareCaveNodeHarvests({
-        bubbleProwessMultiplier: alchemy.getBubbleBonusForKey("ProwessMulti"),
-        mealProwessPercent: cooking.getMealBonusForKey("Sprow"),
-    }, players.map(player => ({
-        playerID: player.playerID,
-        starSignProwess: player.starSigns.reduce(
-            (sum, sign) => sum + sign.getBonus("All Skill Prowess"), 0
-        ),
-    })));
-    const jellyOperator = data.get("jellyOperator") as JellyOperator;
-    let maximumTalentBonus = 0;
-    for (const player of players) {
-        maximumTalentBonus = Math.max(maximumTalentBonus,
-            player.getTalentBonusAtInputs(235, player.finalTalentInputs));
-    }
-
-    const talentDiscount = 1 / (1
-        + Math.max(0, maximumTalentBonus * royalArmory.getTotalRoyalStatueLevels()) / 100);
-    const mealLevelScale = Math.min(2,
-        Math.max(1, 1 + Math.floor(firstSavedUsernamePlayer.skills.get(SkillsIndex.Spelunking)!.level / 50)));
-    const mealDiscount = 1 / (1 + cooking.getMealBonusForKey("SplkUpg") * mealLevelScale / 100);
-    const retention = Math.max(0.1, 1
-        - (Math.max(sushi.getBonusFromIndex(6), sushi.getBonusFromIndex(27))
-            + jellyOperator.getObstructionBonus(22)) / 100);
-    spelunking.prepareUpgradePrices({ talentDiscount, mealDiscount, retention });
-
-    const upgrade5 = spelunking.getUpgradeBonus(5);
-    const maximumInputs: StaminaMaximumInputs = {
-        upgrade4: spelunking.getUpgradeBonus(4),
-        upgrade5,
-        trackometerStamina: spelunking.trackometer.maxStaminaBonus,
-        meritStamina: taskBoard.merits.find(merit => merit.index === 50)!.getBonus(),
-        companion: getCompanionActiveBonus(companions, 148),
-        chapterStamina: spelunking.chapters[2].bonuses[0].getBonus(),
-        masteryStamina: mastery.getSkillBonus(SkillsIndex.Spelunking, 3),
-        chapterSpecialty: spelunking.chapters[3].bonuses[0].getBonus(),
-        highestSpecialty,
-        fishAdvice: bigFish.getBonusFromIndex(1),
-    };
-    // Mastery already returns the full reward amounts, not unlock indicators.
-    spelunking.dailyReadLimit = 5 + mastery.getSkillBonus(SkillsIndex.Spelunking, 4);
-    // Recharge uses the native card level; equipped card boosts do not apply.
-    spelunking.updateRechargeContributors({
-        additive: {
-            upgrade: upgrade5,
-            alchemyBubble: alchemy.getBubbleBonusForKey("Y11"),
-            chapterThree: spelunking.chapters[2].bonuses[1].getBonus(),
-            chapterSix: spelunking.chapters[5].bonuses[2].getBonus(),
-            skillMastery: mastery.getSkillBonus(SkillsIndex.Spelunking, 5),
-            card: Math.min(2 * nativeCardLevel, 20),
-        },
-        multiplier: {
-            meritocracy: 1 + meritocracy.getCurrentBonus(17) / 100,
-            legendTalent: 1 + legendTalents.getBonusFromIndex(30) / 100,
-            royalArmory: Math.max(1, royalArmory.getSpelunkingRechargeOutpostMultiplier()),
-            sushi: 1 + sushi.getBonusFromIndex(11) / 100,
-        },
-    });
-
-    players.forEach(player => {
-        spelunking.stamina[player.playerID].prepareMaximum(
-            player.skills.get(SkillsIndex.Spelunking)!.level, maximumInputs
-        );
-    });
-    // Native overflow pools recharge from actual characters, not padded saved stamina slots.
-    let totalHourlyRecharge = 0;
-    for (let playerIndex = 0; playerIndex < players.length; playerIndex++) {
-        totalHourlyRecharge += spelunking.hourlyRecharge;
-    }
-    spelunking.overstim.preparePotentialFillRate(
-        spelunking.chapters[2].bonuses[2].getBonus(), totalHourlyRecharge
-    );
-    spelunking.overstim.prepareNextLevelEstimate(
-        players.map(player => spelunking.stamina[player.playerID]), spelunking.hourlyRecharge
-    );
-};
-
-export const updateSpelunkingPresentation = (data: Map<string, any>): void => {
-    const spelunking = data.get("spelunking") as Spelunking;
-    const storage = data.get("storage") as Storage;
-    spelunking.chapters.forEach(chapter => chapter.preparePageStacks(storage));
-};
+        spelunking.updateChapterBonuses(deps.get("sailing.artifacts"));
+        spelunking.updateUpgradeBonuses(players);
+        spelunking.updatePower({
+            summoning,
+            sushi,
+            clamworks: deps.get("clamworks.core"),
+            breeding: deps.get("breeding.shinies"),
+            menagerie: deps.get("menagerie.prepared"),
+            jellyOperator,
+            button: deps.get("button.core"),
+            taskBoard,
+            gems: deps.get("gems.parsed"),
+            companions,
+            dancingCoral,
+            farming,
+            slab: deps.get("slab.core"),
+            lab: deps.get("lab.settled"),
+            gaming: deps.get("gaming.core"),
+            worship: deps.get("worship.totalizer"),
+            cooking,
+            account: deps.get("account.core"),
+            cards,
+        });
+        spelunking.updateAccountMetrics({
+            players,
+            cards,
+            stamps: deps.get("stamps.settled"),
+            arcade: deps.get("arcade.bonuses"),
+            sushi,
+            farming,
+            hole: deps.get("hole.core"),
+            alchemy,
+            cooking,
+            dancingCoral,
+            summoning,
+            tome: deps.get("tome.bonuses"),
+            rift,
+            skilling: deps.get("skilling.allEfficiencies"),
+            zenithMarket: deps.get("zenithMarket.parsed"),
+            jellyOperator,
+            minehead: deps.get("minehead.core"),
+        });
+        spelunking.updateLateCalculations({
+            players,
+            playerNames: context.playerNames,
+            taskBoard,
+            companions,
+            rift,
+            bigFish: deps.get("bigFish.core"),
+            meritocracy: deps.get("meritocraty.core"),
+            legendTalents: deps.get("legendTalents.core"),
+            royalArmory: deps.get("royalArmory.final"),
+            sushi,
+            alchemy,
+            cards,
+            cooking,
+            jellyOperator,
+            storage: deps.get("storage.core"),
+        });
+        return spelunking;
+    },
+});

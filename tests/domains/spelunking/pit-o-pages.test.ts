@@ -12,7 +12,6 @@ import {
     SpelunkingStamina,
     Tunnel,
     Upgrade,
-    updateSpelunkingAccountMetrics,
 } from '../../../data/domain/world-7/spelunking';
 
 const talentInputs = (overrides: Partial<TalentLevelInputs> = {}): TalentLevelInputs => ({
@@ -71,27 +70,25 @@ const prepareSpelunking = (players: readonly Player[]): Spelunking => {
 
 const updateMetrics = (players: Player[], spelunking = prepareSpelunking(players)): Spelunking => {
     const zero = () => 0;
-    const data = new Map<string, unknown>([
-        ['spelunking', spelunking],
-        ['players', players],
-        ['cards', [{ id: 'w7a7', getLevels: zero }]],
-        ['stamps', []],
-        ['arcade', { bonuses: [{ index: 55, getBonus: zero }] }],
-        ['sushi', { getBonusFromIndex: zero }],
-        ['farming', { cropScientist: { getBonus: zero }, getExoticMarketBonusValue: zero }],
-        ['hole', { lamp: { getBonus: zero }, cove: { upgrades: Array.from({ length: 21 }, () => ({ getBonus: zero })) } }],
-        ['alchemy', { getVialBonusForKey: zero, getBubbleBonusForKey: zero }],
-        ['cooking', { getMealBonusForKey: zero }],
-        ['dancingCoral', { getBonusFromIndex: zero }],
-        ['summoning', { getSummoningWinnerBonusFromIndex: zero }],
-        ['tome', { getEpilogueBonus: zero }],
-        ['rift', { bonuses: [{ name: SkillMastery.displayName, getSkillBonus: zero }] }],
-        ['skilling', { getAllEfficiencies: () => 1 }],
-        ['zenithMarket', { getBonusForId: zero }],
-        ['jellyOperator', { getObstructionBonus: zero }],
-        ['minehead', { getBonusFromIndex: zero }],
-    ]);
-    updateSpelunkingAccountMetrics(data);
+    spelunking.updateAccountMetrics({
+        players,
+        cards: [{ id: 'w7a7', getLevels: zero }] as any,
+        stamps: [],
+        arcade: { getBonus: zero } as any,
+        sushi: { getBonusFromIndex: zero } as any,
+        farming: { cropScientist: { getBonus: zero }, getExoticMarketBonusValue: zero } as any,
+        hole: { lamp: { getBonus: zero }, cove: { upgrades: Array.from({ length: 21 }, () => ({ getBonus: zero })) } } as any,
+        alchemy: { getVialBonusForKey: zero, getBubbleBonusForKey: zero } as any,
+        cooking: { getMealBonusForKey: zero } as any,
+        dancingCoral: { getBonusFromIndex: zero } as any,
+        summoning: { getSummoningWinnerBonusFromIndex: zero } as any,
+        tome: { getEpilogueBonus: zero } as any,
+        rift: { bonuses: [{ name: SkillMastery.displayName, getSkillBonus: zero }] } as any,
+        skilling: { getAllEfficiencies: () => 1 } as any,
+        zenithMarket: { getBonusForId: zero } as any,
+        jellyOperator: { getObstructionBonus: zero } as any,
+        minehead: { getBonusFromIndex: zero } as any,
+    });
     return spelunking;
 };
 

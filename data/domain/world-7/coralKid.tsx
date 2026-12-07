@@ -1,4 +1,5 @@
 import { Domain, RawData } from "../base/domain";
+import { defineStep } from "../base/pipeline";
 import { CoralKidUpgradeBase, initCoralKidUpgradeRepo } from "../data/CoralKidUpgradeRepo";
 import { Item } from "../items";
 import type { Menagerie } from "../menagerie";
@@ -6,8 +7,16 @@ import type { CoralKidUpgradeModel } from "../model/coralKidUpgradeModel";
 import type { Player } from "../player";
 import { SkillsIndex } from "../SkillsIndex";
 import type { Storage } from "../storage";
-import type { Divinity } from "../world-5/divinity";
 import type { CoralReef } from "./coralReef";
+
+declare module "../pipeline/capabilities" {
+    interface DomainRegistry {
+        coralKid: CoralKid;
+    }
+    interface CapabilityMap {
+        "coralKid.core": CoralKid;
+    }
+}
 
 export class CoralKidBonus {
     level: number = 0;
@@ -173,11 +182,18 @@ export class CoralKid extends Domain {
         return this.coralKidBonuses.find(bonus => bonus.index == index)?.getUpgradeCost() || 0; 
     }
 
-    update(players: Player[], divinity: Divinity, coralReef: CoralReef, menagerie: Menagerie, storage: Storage): void {
+    update(
+        players: readonly Player[],
+        godRank: number,
+        currentDivinity: number,
+        coralReef: Readonly<CoralReef>,
+        menagerie: Readonly<Menagerie>,
+        storage: Readonly<Storage>,
+    ): void {
         this.totalDivinityLevel = players.reduce((total, player) => total + player.skills.get(SkillsIndex.Divinity)!.level, 0);
         const reefLevels = coralReef.upgrades.reduce((total, upgrade) => total + (upgrade.index < 6 ? upgrade.level : 0), 0);
         for (const upgrade of this.coralKidBonuses) {
-            upgrade.godRank = divinity.godRank;
+            upgrade.godRank = godRank;
             // The game counts only the original six Coral Reef upgrades.
             upgrade.coralReefUpgradeLevels = reefLevels;
         }
@@ -192,7 +208,7 @@ export class CoralKid extends Domain {
                 this.coralKidBonuses[3].getMinorLinkSkillMultiplier(divinityLevel);
         }
         this.singularity.update(
-            divinity.currentDivinity,
+            currentDivinity,
             this.getBonusFromIndex(7),
             menagerie.unlocks[2].owned,
             storage.amountInStorage('CKsing'),
@@ -200,13 +216,26 @@ export class CoralKid extends Domain {
     }
 }
 
-export const updateCoralKid = (data: Map<string, any>): void => {
-    const coralKid = data.get("coralKid") as CoralKid;
-    coralKid.update(
-        data.get("players") as Player[],
-        data.get("divinity") as Divinity,
-        data.get("coralReef") as CoralReef,
-        data.get("menagerie") as Menagerie,
-        data.get("storage") as Storage,
-    );
-};
+export const coralKidCoreStep = defineStep({
+    id: "coralKid.core",
+    owner: "coralKid",
+    requires: [
+        "players.parsed",
+        "divinity.links",
+        "divinity.parsed",
+        "coralReef.parsed",
+        "menagerie.parsed",
+        "storage.core",
+    ],
+    run: (coralKid, deps) => {
+        coralKid.update(
+            deps.get("players.parsed"),
+            deps.get("divinity.links").godRank,
+            deps.get("divinity.parsed").currentDivinity,
+            deps.get("coralReef.parsed"),
+            deps.get("menagerie.parsed"),
+            deps.get("storage.core"),
+        );
+        return coralKid;
+    },
+});
