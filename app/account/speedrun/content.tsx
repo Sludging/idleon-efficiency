@@ -2,7 +2,6 @@
 
 import { Box, Heading, Select, Text } from "grommet";
 import { useState } from "react";
-import { useShallow } from "zustand/react/shallow";
 import ContentTabs from "../../../components/base/ContentTabs";
 import IconImage from "../../../components/base/IconImage";
 import { SpeedrunOverview } from "../../../components/account/speedrun/speedrunOverview";
@@ -10,7 +9,7 @@ import { SpeedrunPortals } from "../../../components/account/speedrun/speedrunPo
 import { SpeedrunBosses } from "../../../components/account/speedrun/speedrunBosses";
 import { MapInfo } from "../../../data/domain/maps";
 import { EnemyInfo } from "../../../data/domain/enemies";
-import type { Speedrun } from "../../../data/domain/speedrun";
+import { getSpeedrunPageView } from "../../../data/domain/speedrun";
 import useHydrated from "../../../lib/hooks/useHydrated";
 import { useAppDataStore } from "../../../lib/providers/appDataStoreProvider";
 
@@ -21,19 +20,17 @@ const enemies = new Map(EnemyInfo.map(enemy => [enemy.id, enemy]));
 
 export default function SpeedrunContent() {
     const hydrated = useHydrated();
-    const { theData } = useAppDataStore(useShallow(
-        state => ({ theData: state.data.getData(), lastUpdated: state.lastUpdated })
-    ));
+    const snapshot = useAppDataStore(state => state.data);
     const [section, setSection] = useState<SpeedrunSection>("portals");
     const [selectedPlayerID, setSelectedPlayerID] = useState<number | undefined>();
-    const speedrun = theData.get("speedrun") as Speedrun | undefined;
 
-    if (!hydrated || !speedrun) {
+    if (!hydrated) {
         return <>Loading...</>;
     }
 
-    const runner = speedrun.runners.find(candidate => candidate.playerID === selectedPlayerID) ?? speedrun.runners[0];
-    const runnerOptions = speedrun.runners.map(candidate => ({
+    const { speedrun, runners } = getSpeedrunPageView(snapshot);
+    const runner = runners.find(candidate => candidate.playerID === selectedPlayerID) ?? runners[0];
+    const runnerOptions = runners.map(candidate => ({
         value: candidate.playerID,
         label: candidate.playerName,
     }));
@@ -44,7 +41,7 @@ export default function SpeedrunContent() {
             {runner && (
                 <Box direction="row" gap="small" align="center">
                     <IconImage data={runner.classImageData} />
-                    {speedrun.runners.length > 1 ? (
+                    {runners.length > 1 ? (
                         <Select
                             aria-label="Speedrun character"
                             options={runnerOptions}

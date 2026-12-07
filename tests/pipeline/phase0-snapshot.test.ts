@@ -1,5 +1,6 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { Account } from '../../data/domain/account';
 import { Cloudsave } from '../../data/domain/cloudsave';
 import { Companion } from '../../data/domain/companions';
 import { Arcade } from '../../data/domain/world-2/arcade';
@@ -147,7 +148,7 @@ describe('Phase 0 — Snapshot Isolation, Caching, and Purity', () => {
             }, getSharedStaticRepositories());
 
             expect(snapshot.failedSteps).toEqual([]);
-            expect(snapshot.getData().get('weeklyBoss')).toBeDefined();
+            expect(snapshot.getDomain<Account>('account').weeklyBoss).toBeDefined();
             guardAndFreeze(snapshot.getData());
 
             const repos = getSharedStaticRepositories();

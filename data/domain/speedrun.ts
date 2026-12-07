@@ -6,8 +6,10 @@ import { initMapPortalsRepo } from './data/MapPortalsRepo';
 import { EnemyData, EnemyInfo } from './enemies';
 import { AFKTypeEnum } from './enum/aFKTypeEnum';
 import type { ImageData } from './imageData';
+import type { AccountSnapshot } from './idleonData';
 import { MapInfo } from './maps';
 import type { Item } from './items';
+import { createLazyView } from './pipeline/lazyViews';
 import type { Player } from './player';
 import { ClassIndex, Talent, TalentLevelInputs } from './talents';
 import { getSpeedrunPortalEstimate, SpeedrunComparison } from './speedrun-comparison';
@@ -215,7 +217,6 @@ export class Speedrun extends Domain {
     equinoxGoal = initDreamChallengeRepo().find(challenge => challenge.index === 32)!.data.req;
     equinoxChallengeProgress = 0;
     equinoxChallengeComplete = false;
-    runners: SpeedrunRunner[] = [];
     bosses: SpeedrunBoss[] = [];
     private savedBuffs = new Map<number, Map<number, SavedSpeedrunBuff>>();
 
@@ -250,6 +251,27 @@ export class Speedrun extends Domain {
             : Talent.getAccountTalentBonus(players, 58, players[0].currentTalentInputs) * this.completedPortalSteps;
     }
 
+    updateEquinoxStatus(equinox: Equinox): void {
+        const challenge = equinox.challenges.find(candidate => candidate.index === 32)!;
+        this.equinoxGoal = challenge.data.req;
+        this.equinoxChallengeComplete = challenge.complete;
+    }
+
+    buildRunners(data: Map<string, any>, players: readonly Player[], deathnote: Deathnote): readonly SpeedrunRunner[] {
+        return players.filter(player => Speedrun.isEligibleClass(player.classId)).map(player => {
+            const buffs = this.savedBuffs.get(player.playerID)!;
+            const runner = new SpeedrunRunner(
+                player,
+                this.highscore,
+                this.accountMultikillPerTierBonus,
+                buffs.get(45),
+                buffs.get(46),
+            );
+            runner.prepareComparisons(data, player, players, deathnote);
+            return runner;
+        });
+    }
+
     getRawKeys(): RawData[] {
         return [
             { key: 'OptLacc', perPlayer: false, default: [] },
@@ -275,7 +297,6 @@ export class Speedrun extends Domain {
             ? speedrun.equinoxGoal : savedChallengeProgress;
         speedrun.equinoxChallengeComplete = false;
         speedrun.accountMultikillPerTierBonus = 0;
-        speedrun.runners = [];
         speedrun.savedBuffs = new Map();
         for (let playerID = 0; playerID < charCount; playerID++) {
             const buffs = data.get(`BuffsActive_${playerID}`) as Record<number, number>[];
@@ -299,28 +320,28 @@ export class Speedrun extends Domain {
             Number(bossInfo[index === 5 ? 4 : index]?.[0] ?? 0),
         ));
     }
+}
 
-    update(players: readonly Player[], equinox: Equinox, data: Map<string, any>): void {
-        const challenge = equinox.challenges.find(candidate => candidate.index === 32)!;
-        this.equinoxGoal = challenge.data.req;
-        this.equinoxChallengeComplete = challenge.complete;
-        this.runners = players.filter(player => Speedrun.isEligibleClass(player.classId)).map(player => {
-            const buffs = this.savedBuffs.get(player.playerID)!;
-            const runner = new SpeedrunRunner(player, this.highscore, this.accountMultikillPerTierBonus, buffs.get(45), buffs.get(46));
-            runner.prepareComparisons(data, player, players, data.get('deathnote') as Deathnote);
-            return runner;
-        });
-    }
+export interface SpeedrunPageView {
+    readonly speedrun: Speedrun;
+    readonly runners: readonly SpeedrunRunner[];
 }
 
 export const updateSpeedrunBonuses = (data: Map<string, any>): Speedrun => {
     const speedrun = data.get('speedrun') as Speedrun;
+    speedrun.updateEquinoxStatus(data.get('equinox') as Equinox);
     speedrun.updateAccountBonus(data.get('players') as Player[]);
     return speedrun;
 };
 
-export const updateSpeedrun = (data: Map<string, any>): Speedrun => {
-    const speedrun = data.get('speedrun') as Speedrun;
-    speedrun.update(data.get('players') as Player[], data.get('equinox') as Equinox, data);
-    return speedrun;
-};
+export const getSpeedrunPageView = createLazyView<SpeedrunPageView>((snapshot: AccountSnapshot) => {
+    const data = snapshot.getData();
+    const speedrun = snapshot.getDomain<Speedrun>('speedrun');
+    const players = snapshot.getDomain<Player[]>('players');
+    const deathnote = snapshot.getDomain<Deathnote>('deathnote');
+
+    return {
+        speedrun,
+        runners: speedrun.buildRunners(data, players, deathnote),
+    };
+});

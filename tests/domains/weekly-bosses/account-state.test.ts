@@ -1,7 +1,11 @@
 import { Account } from '../../../data/domain/account';
-import { WeeklyBoss } from '../../../data/domain/weekly-boss';
+import {
+  getWeeklyBossPageView,
+  type WeeklyBoss,
+  type WeeklyBossPageView,
+} from '../../../data/domain/weekly-boss';
 import { WeeklyShopSectionEnum } from '../../../data/domain/enum/weeklyShopSectionEnum';
-import { loadGameDataFromSave } from '../../utils/cloudsave-loader';
+import { loadAccountSnapshotFromSave } from '../../utils/cloudsave-loader';
 import { loadExtractionResults, validateExtractionHealth } from '../../utils/live-game-data-loader';
 
 interface NativeWeeklyPacket {
@@ -31,6 +35,7 @@ function compareNumber(actual: number | undefined, expected: number, context: st
 
 describe('Weekly Bosses account state and numeric stats', () => {
   let weeklyBoss: WeeklyBoss;
+  let pageView: WeeklyBossPageView;
   let native: NativeWeeklyPacket;
   let nativeKills: NativeKillPacket;
 
@@ -39,7 +44,9 @@ describe('Weekly Bosses account state and numeric stats', () => {
     validateExtractionHealth(results);
     native = JSON.parse(results.extractions.native_weekly_packet.result) as NativeWeeklyPacket;
     nativeKills = JSON.parse(results.extractions.native_weekly_kill_operands.result) as NativeKillPacket;
-    weeklyBoss = (loadGameDataFromSave('latest').get('account') as Account).weeklyBoss;
+    const snapshot = loadAccountSnapshotFromSave('latest');
+    weeklyBoss = snapshot.getDomain<Account>('account').weeklyBoss;
+    pageView = getWeeklyBossPageView(snapshot);
   });
 
   it('matches Trophies, current character, saved battle week, and account-clock week', () => {
@@ -52,7 +59,7 @@ describe('Weekly Bosses account state and numeric stats', () => {
   });
 
   it('matches the current boss, four shop offers, and every character task', () => {
-    const week = weeklyBoss.getWeek(0);
+    const week = pageView.preparation.week;
     const nativeWeek = Math.floor(native.clock.h.GlobalTime / 604800);
     compareNumber(week.weekNumber, nativeWeek, 'Current schedule week');
     compareNumber(week.startsAtSeconds, nativeWeek * 604800, 'Current week starts Thursday at 00:00 UTC');

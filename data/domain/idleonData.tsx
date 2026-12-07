@@ -115,8 +115,7 @@ import { Skilling, updateAllEfficiencies, updateAllSkillExperienceMultiplier, up
 import { updateAttributeTalents, updatePowerTalents, updateRightHandOfActionBonuses } from './talents';
 import { updatePlayerHealth } from './player-health';
 import { Menagerie, prepareMenagerie, updateMenagerieMissions } from "./menagerie";
-import { Speedrun, updateSpeedrunBonuses, updateSpeedrun } from './speedrun';
-import { updateWeeklyBoss } from './weekly-boss';
+import { Speedrun, updateSpeedrunBonuses } from './speedrun';
 
 export interface IParser {
     (raw: Cloudsave, data: Map<string, any>): void
@@ -821,16 +820,6 @@ const legacyPostLateBlock = defineLegacyBlock({
         // Talent presentation needs final character inputs, account sources, and prepared Library eligibility.
         "playerTalentPresentation": (_doc, accountData) => updatePlayerTalentPresentation(accountData),
         "divinityRates": (_doc, accountData) => updateDivinityRates(accountData),
-        // Weekly task inputs need final character, capacity, stamp, shrine, prayer, and companion preparation.
-        "weeklyBoss": (_doc, accountData) => {
-            updateWeeklyBoss(accountData);
-            return (accountData.get("account") as Account).weeklyBoss;
-        },
-        "speedrun": (_doc, accountData) => {
-            updateSpeedrun(accountData);
-            // This map stores updater returns, so retain the registered domain.
-            return accountData.get("speedrun");
-        },
         // Brewing needs final attributes, talent bonuses, Star Signs, and shared bonuses. Liquids need final capacity bonuses.
         "alchemy": (_doc, accountData) => {
             updateAlchemyBrewing(accountData);
