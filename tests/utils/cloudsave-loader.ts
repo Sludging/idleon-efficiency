@@ -60,6 +60,7 @@ export const loadAccountSnapshotFromSave = (saveName: string): AccountSnapshot =
     isStatic: true,
     companionOverrides: [],
     failOnStepError: true,
+    guardMode: true,
   }, getSharedStaticRepositories());
 
   const gameData = snapshot.getData();

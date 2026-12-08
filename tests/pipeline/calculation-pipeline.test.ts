@@ -13,7 +13,7 @@ import {
     AccountSnapshot,
     buildEmptySnapshot,
     buildSnapshot,
-    calculationPipelineNodes,
+    calculationPipelineSteps,
     defaultCompiledPipeline,
     parsedCapabilityIds,
 } from '../../data/domain/idleonData';
@@ -241,18 +241,18 @@ let cachedTopologicalPair: {
 const getTopologicalPairSnapshots = () => {
     if (!cachedTopologicalPair) {
         const forwardPipeline = compilePipeline(
-            calculationPipelineNodes,
+            calculationPipelineSteps,
             parsedCapabilityIds,
             { compareReady: (left, right) => left.id.localeCompare(right.id) },
         );
         const reversePipeline = compilePipeline(
-            calculationPipelineNodes,
+            calculationPipelineSteps,
             parsedCapabilityIds,
             { compareReady: (left, right) => right.id.localeCompare(left.id) },
         );
         cachedTopologicalPair = {
-            forwardOrder: forwardPipeline.orderedNodes.map(node => node.id),
-            reverseOrder: reversePipeline.orderedNodes.map(node => node.id),
+            forwardOrder: forwardPipeline.orderedSteps.map(step => step.id),
+            reverseOrder: reversePipeline.orderedSteps.map(step => step.id),
             forwardSnapshot: buildLatestSnapshot({ pipeline: forwardPipeline }),
             reverseSnapshot: buildLatestSnapshot({ pipeline: reversePipeline }),
         };
@@ -523,6 +523,28 @@ describe('Phase 1 — Calculation Graph Engine and Pilot Slices', () => {
             expect(runMutationCase(foreign => { foreign.tags.add('y'); })).toThrow(
                 /cannot mutate read-only dependency "divinity\.parsed"/,
             );
+        });
+
+        it('enables the single-owner write guard by default in test mode when guardMode is omitted', () => {
+            const mutatingStep = defineStep({
+                id: 'arcade.rates',
+                owner: 'arcade',
+                requires: ['divinity.parsed'],
+                run: (owner, deps) => {
+                    (deps.get('divinity.parsed') as any).godRank = 99;
+                    return owner;
+                },
+            });
+
+            const compiled = compilePipeline([mutatingStep], ['divinity.parsed']);
+            const accountData = new Map<string, any>([
+                ['arcade', {}],
+                ['divinity', { godRank: 1 }],
+            ]);
+
+            expect(() => executePipeline(compiled, accountData, createMinimalStepContext(), {
+                failOnStepError: true,
+            })).toThrow(/cannot mutate read-only dependency "divinity\.parsed"/);
         });
 
         it('bypasses contract Proxies completely when guardMode is false (production)', () => {
@@ -855,9 +877,9 @@ describe('Phase 3A — World 7 & Modern Account', () => {
         expect(menagerieOnlySnapshot.getDomain<SushiStation>('sushi').upgrades.some(u => u.menagerieDoubled)).toBe(false);
         expect(menagerieOnlySnapshot.getDomain<JellyOperator>('jellyOperator').upgrades.some(u => u.menagerieDoubled)).toBe(false);
 
-        const glimboDeps = calculationPipelineNodes.filter(node =>
-            node.id === 'research.core'
-            || node.id === 'glimbo.core',
+        const glimboDeps = calculationPipelineSteps.filter(step =>
+            step.id === 'research.core'
+            || step.id === 'glimbo.core',
         );
         const storageStub = defineStep({
             id: 'storage.core',
@@ -996,14 +1018,9 @@ const extractSlice3BSummary = (snapshot: AccountSnapshot) => {
 };
 
 const collectPipelineSubgraph = (targetIds: readonly string[]) => {
-    const producerByCap = new Map<string, (typeof calculationPipelineNodes)[number]>();
-    for (const node of calculationPipelineNodes) {
-        producerByCap.set(node.id, node);
-        if (node.kind === 'legacy' && node.publishes) {
-            for (const cap of Object.keys(node.publishes)) {
-                producerByCap.set(cap, node);
-            }
-        }
+    const producerByCap = new Map<string, (typeof calculationPipelineSteps)[number]>();
+    for (const step of calculationPipelineSteps) {
+        producerByCap.set(step.id, step);
     }
     const included = new Set<string>();
     const visit = (capId: string) => {
@@ -1022,7 +1039,7 @@ const collectPipelineSubgraph = (targetIds: readonly string[]) => {
     for (const targetId of targetIds) {
         visit(targetId);
     }
-    return calculationPipelineNodes.filter(node => included.has(node.id));
+    return calculationPipelineSteps.filter(step => included.has(step.id));
 };
 
 describe('Phase 3B — World 5 & World 6', () => {
@@ -1585,10 +1602,9 @@ const extractSlice3DSummary = (snapshot: AccountSnapshot) => {
 
 describe('Phase 3D — World 1-2, Characters & Alerts', () => {
     it('matches pre-migration baseline values across Slice 3D domains, character stats, and Alerts with zero legacy blocks', () => {
-        expect(calculationPipelineNodes.every(node => node.kind === 'step')).toBe(true);
-        expect(defaultCompiledPipeline.orderedNodes[defaultCompiledPipeline.orderedNodes.length - 1].id).toBe('alerts.core');
+        expect(defaultCompiledPipeline.orderedSteps[defaultCompiledPipeline.orderedSteps.length - 1].id).toBe('alerts.core');
 
-        const deferForgePipeline = compilePipeline(calculationPipelineNodes, parsedCapabilityIds, {
+        const deferForgePipeline = compilePipeline(calculationPipelineSteps, parsedCapabilityIds, {
             compareReady: (left, right) => {
                 if (left.id === 'forge.core') return 1;
                 if (right.id === 'forge.core') return -1;
@@ -1597,7 +1613,7 @@ describe('Phase 3D — World 1-2, Characters & Alerts', () => {
                 return left.id.localeCompare(right.id);
             },
         });
-        expect(deferForgePipeline.orderedNodes[deferForgePipeline.orderedNodes.length - 1].id).toBe('alerts.core');
+        expect(deferForgePipeline.orderedSteps[deferForgePipeline.orderedSteps.length - 1].id).toBe('alerts.core');
 
         const snapshot = getDefaultLatestSnapshot();
         const summary = extractSlice3DSummary(snapshot);

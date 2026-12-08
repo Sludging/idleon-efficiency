@@ -100,8 +100,8 @@ import type { Domain } from './base/domain';
 import {
     compilePipeline,
     executePipeline,
+    type CalculationStep,
     type CompiledPipeline,
-    type PipelineNode,
     type StepContext,
 } from './base/pipeline';
 import { Guild } from './guild';
@@ -199,10 +199,6 @@ import {
 } from './skilling';
 import { Menagerie, menagerieMissionsStep, menageriePreparedStep } from "./menagerie";
 import { Speedrun, speedrunCoreStep } from './speedrun';
-
-export interface IParser {
-    (raw: Cloudsave, data: Map<string, any>): void
-}
 
 // Create fresh domain instances for each snapshot so state never leaks across builds.
 export const createDomainList = (): Domain[] => [
@@ -421,7 +417,7 @@ declare module './pipeline/capabilities' {
     }
 }
 
-export const calculationPipelineNodes: readonly PipelineNode[] = [
+export const calculationPipelineSteps: readonly CalculationStep<any, any, any>[] = [
     arcadeBonusesStep,
     divinityDootStep,
     playersActiveBubblesStep,
@@ -589,7 +585,7 @@ export const parsedCapabilityIds: readonly string[] = createDomainList().map(
 
 // Compile once at module startup so missing prerequisites or cycles fail immediately.
 export const defaultCompiledPipeline: CompiledPipeline = compilePipeline(
-    calculationPipelineNodes,
+    calculationPipelineSteps,
     parsedCapabilityIds,
 );
 
@@ -621,7 +617,6 @@ const runPipeline = (
     accountData.set("rawData", rawJson);
     accountData.set("timeAway", timeAway);
     accountData.set("ownedCompanions", companions);
-    accountData.set("buildNowMs", nowMs);
 
     // Validate raw save timestamp and Date range before committing lastUpdated.
     const saveGlobalTime = timeAway["GlobalTime"];
@@ -678,7 +673,6 @@ const runPipeline = (
     };
 
     const { failedSteps } = executePipeline(pipeline, accountData, stepContext, {
-        cloudsave: data,
         failOnStepError,
         onStepError,
         guardMode,
