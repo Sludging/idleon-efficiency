@@ -387,7 +387,7 @@ export const refineryCoreStep = defineStep({
         "breeding.shinies",
         "lab.network",
         "sigils.core",
-        "alchemy.settled",
+        "alchemy.tomeBubbles",
         "saltLick.parsed",
         "stamps.settled",
         "family.core",
@@ -406,7 +406,7 @@ export const refineryCoreStep = defineStep({
         const breeding = deps.get("breeding.shinies");
         const lab = deps.get("lab.network");
         const sigils = deps.get("sigils.core");
-        const alchemy = deps.get("alchemy.settled");
+        const alchemy = deps.get("alchemy.tomeBubbles");
         const saltLick = deps.get("saltLick.parsed");
         const stamps = deps.get("stamps.settled") as Stamp[][];
         const family = deps.get("family.core");

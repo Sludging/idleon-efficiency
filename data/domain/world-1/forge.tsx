@@ -1,7 +1,8 @@
 import { lavaFunc, range } from "../../utility";
 import { Domain, RawData } from "../base/domain";
+import { defineStep } from "../base/pipeline";
 import { GemStore } from "../gemPurchases";
-import type { Menagerie } from "../menagerie";
+import type { MenageriePreparedOutput } from "../menagerie";
 import type { Card } from "../cards";
 import { Item } from "../items";
 
@@ -204,7 +205,22 @@ export class Forge extends Domain {
     }
 }
 
-export const updateForge = (forge: Forge, gemStore: GemStore, menagerie: Menagerie, cards: Card[]) => {
+declare module "../pipeline/capabilities" {
+    interface DomainRegistry {
+        forge: Forge;
+    }
+
+    interface CapabilityMap {
+        "forge.core": Forge;
+    }
+}
+
+export const updateForge = (
+    forge: Forge,
+    gemStore: Readonly<GemStore>,
+    menagerie: Readonly<MenageriePreparedOutput>,
+    cards: readonly Card[],
+) => {
     const brimeStoneBought = gemStore.purchases.find(purchase => purchase.no == 104)?.pucrhased ?? 0;
     const godshardCardBonus = 30 * cards.find(card => card.id === "Godshard")!.getLevels();
     const menagerieMultiplier = menagerie.getBonusMultiplier(11);
@@ -217,3 +233,15 @@ export const updateForge = (forge: Forge, gemStore: GemStore, menagerie: Menager
 
     return forge;
 }
+
+export const forgeCoreStep = defineStep({
+    id: "forge.core",
+    owner: "forge",
+    requires: ["gems.parsed", "menagerie.prepared", "cards.core"],
+    run: (forge, deps) => updateForge(
+        forge,
+        deps.get("gems.parsed"),
+        deps.get("menagerie.prepared"),
+        deps.get("cards.core"),
+    ),
+});

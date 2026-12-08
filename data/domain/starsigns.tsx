@@ -1,11 +1,9 @@
 import { Domain, RawData } from './base/domain';
 import { defineStep } from './base/pipeline';
 import { Item } from "./items";
-import { InfiniteStarsBonus, Rift } from "./world-4/rift";
-import { Tesseract } from './tesseract';
+import { InfiniteStarsBonus } from "./world-4/rift";
 import type { Player } from './player';
 import { SkillsIndex } from './SkillsIndex';
-import { Meritocraty } from './world-7/meritocraty';
 
 interface StarBonus {
     text: string,
@@ -63,10 +61,8 @@ export class StarSign {
     }
 
     duplicate(noDownside: boolean = false) {
-        let bonuses = this.bonuses;
-        if (noDownside) {
-            bonuses = bonuses.filter(bonus => bonus.bonus > 0);
-        }
+        const bonuses = (noDownside ? this.bonuses.filter(bonus => bonus.bonus > 0) : this.bonuses)
+            .map(bonus => ({ text: bonus.text, bonus: bonus.bonus, percent: bonus.percent }));
 
         const duplicateSign = new StarSign(this.name, bonuses);
         duplicateSign.hasChip = this.hasChip;
@@ -138,74 +134,75 @@ export class StarSigns extends Domain  {
     }
 }
 
-export const updateStarSignsUnlocked = (data: Map<string, any>) => {
-    const starSigns = data.get("starsigns") as StarSigns;
-    const players = data.get("players") as Player[];
-    const tesseract = data.get("tesseract") as Tesseract;
-
-    starSigns.summoningLevel = Math.max(...players.map(player => player.skills.get(SkillsIndex.Summoning)?.level ?? 0));
-    starSigns.tesseractBonusToSeraph = tesseract.getUpgradeBonus(40);
-    const seraphCosmosBonus = starSigns.getSeraphCosmosBonus();
-    starSigns.unlockedStarSigns.filter(sign => !["Chronus Cosmos", "Hydron Cosmos", "Seraph Cosmos"].includes(sign.name)).forEach(sign => {
-        if (sign.seraphCosmosBonus != seraphCosmosBonus) {
-            sign.seraphCosmosBonus = seraphCosmosBonus
-        }
-    })
-
-    return starSigns;
-}
-
-export const updateInfinityStarSigns = (data: Map<string, any>) =>  {
-    const rift = data.get("rift") as Rift;
-    const starSigns = data.get("starsigns") as StarSigns;
-
-    const infiniteBonus = rift.bonuses.find(bonus => bonus.name == "Infinite Stars") as InfiniteStarsBonus;
-    const infiniteStars = infiniteBonus.getBonus();
-
-    starSigns.infinityStarSigns = [];
-
-    Object.entries(StarSignMap).slice(0, infiniteStars).forEach(([_, starSign]) => {
-        if (starSigns.isStarSignUnlocked(starSign.name) && !starSigns.infinityStarSigns.find(sign => sign.name == starSign.name)) {
-            starSigns.infinityStarSigns.push(starSign.duplicate(true));
-        }
-    })
-
-    const seraphCosmosBonus = starSigns.getSeraphCosmosBonus();
-    starSigns.infinityStarSigns.filter(sign => !["Chronus Cosmos", "Hydron Cosmos", "Seraph Cosmos"].includes(sign.name)).forEach(sign => {
-        if (sign.seraphCosmosBonus != seraphCosmosBonus) {
-            sign.seraphCosmosBonus = seraphCosmosBonus
-        }
-    })
-}
-
-export const updateStarSignMeritocracyBonus = (data: Map<string, any>) => {
-    const starSigns = data.get("starsigns") as StarSigns;
-    const players = data.get("players") as Player[];
-    const meritocraty = data.get("meritocraty") as Meritocraty;
-    const currentBonus = meritocraty.getCurrentBonus(22);
-    const meritocratyBonus = starSigns.isStarSignUnlocked("Seraph Cosmos") ? currentBonus : 0;
-
-    for (const player of players) {
-        for (const sign of player.starSigns) {
-            sign.meritocratyBonus = meritocratyBonus;
-        }
-    }
-}
-
 declare module "./pipeline/capabilities" {
     interface DomainRegistry {
         starsigns: StarSigns;
     }
 
     interface CapabilityMap {
+        "starsigns.unlocked": StarSigns;
+        "starsigns.infinity": StarSigns;
         "starsigns.labChip": StarSigns;
     }
 }
 
+export const starSignsUnlockedStep = defineStep({
+    id: "starsigns.unlocked",
+    owner: "starsigns",
+    requires: ["players.parsed", "tesseract.core"],
+    run: (starSigns, deps) => {
+        const players = deps.get("players.parsed");
+        const tesseract = deps.get("tesseract.core");
+
+        starSigns.summoningLevel = Math.max(...players.map(player => player.skills.get(SkillsIndex.Summoning)?.level ?? 0));
+        starSigns.tesseractBonusToSeraph = tesseract.getUpgradeBonus(40);
+        const seraphCosmosBonus = starSigns.getSeraphCosmosBonus();
+        starSigns.unlockedStarSigns
+            .filter(sign => !["Chronus Cosmos", "Hydron Cosmos", "Seraph Cosmos"].includes(sign.name))
+            .forEach(sign => {
+                if (sign.seraphCosmosBonus != seraphCosmosBonus) {
+                    sign.seraphCosmosBonus = seraphCosmosBonus;
+                }
+            });
+
+        return starSigns;
+    },
+});
+
+export const starSignsInfinityStep = defineStep({
+    id: "starsigns.infinity",
+    owner: "starsigns",
+    requires: ["starsigns.unlocked", "rift.infiniteStars"],
+    run: (starSigns, deps) => {
+        const rift = deps.get("rift.infiniteStars");
+        const infiniteBonus = rift.bonuses.find(bonus => bonus.name == "Infinite Stars") as InfiniteStarsBonus;
+        const infiniteStars = infiniteBonus.getBonus();
+
+        starSigns.infinityStarSigns = [];
+
+        Object.entries(StarSignMap).slice(0, infiniteStars).forEach(([_, starSign]) => {
+            if (starSigns.isStarSignUnlocked(starSign.name) && !starSigns.infinityStarSigns.find(sign => sign.name == starSign.name)) {
+                starSigns.infinityStarSigns.push(starSign.duplicate(true));
+            }
+        });
+
+        const seraphCosmosBonus = starSigns.getSeraphCosmosBonus();
+        starSigns.infinityStarSigns
+            .filter(sign => !["Chronus Cosmos", "Hydron Cosmos", "Seraph Cosmos"].includes(sign.name))
+            .forEach(sign => {
+                if (sign.seraphCosmosBonus != seraphCosmosBonus) {
+                    sign.seraphCosmosBonus = seraphCosmosBonus;
+                }
+            });
+
+        return starSigns;
+    },
+});
+
 export const starSignsLabChipStep = defineStep({
     id: "starsigns.labChip",
     owner: "starsigns",
-    requires: ["lab.loadouts", "legacy.postDivinityPreLab"],
+    requires: ["lab.loadouts", "starsigns.infinity"],
     run: (starSigns, deps) => {
         const hasGlobalStarSignChip = deps.get("lab.loadouts").hasGlobalStarSignChip();
         starSigns.unlockedStarSigns.forEach(sign => sign.hasChip = hasGlobalStarSignChip);

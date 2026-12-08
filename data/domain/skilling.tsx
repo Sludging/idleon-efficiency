@@ -1,6 +1,7 @@
 import { Card } from "./cards";
 import { Companion, getCompanionActiveBonus } from "./companions";
 import { Domain, RawData } from "./base/domain";
+import { defineStep } from "./base/pipeline";
 import { Family } from "./family";
 import { Item } from "./items";
 import { Player } from "./player";
@@ -41,8 +42,6 @@ import { getStatCards } from "./player-stats";
 import type { SkillStatsDNSkill } from "./player-stats";
 import { lavaLog } from "../utility";
 import type { Sneaking } from "./world-6/sneaking";
-import { Meritocraty } from "./world-7/meritocraty";
-import { LegendTalents } from "./world-7/legendTalents";
 import { Arcade } from "./world-2/arcade";
 import { Orion } from "./world-1/orion";
 import {
@@ -1141,21 +1140,159 @@ export class Skilling extends Domain {
     }
 }
 
-export const updateAllEfficiencies = (data: Map<string, any>): void => {
-    (data.get("skilling") as Skilling).updateAllEfficiencies(data);
-};
-export const updateSkillEfficiencies = (data: Map<string, any>): void => {
-    (data.get("skilling") as Skilling).updateSkillEfficiencies(data);
-};
-export const updateAllSkillExperienceMultiplier = (data: Map<string, unknown>): void => {
-    const skilling = data.get("skilling") as Skilling;
-    const meritocraty = data.get("meritocraty") as Meritocraty;
-    const legendTalents = data.get("legendTalents") as LegendTalents;
-    const companions = data.get("companions") as Companion[];
+declare module "./pipeline/capabilities" {
+    interface DomainRegistry {
+        skilling: Skilling;
+    }
 
-    skilling.updateAllSkillExperienceMultiplier(
-        meritocraty.getCurrentBonus(10),
-        legendTalents.getBonusFromIndex(20),
-        getCompanionActiveBonus(companions, 32),
-    );
-};
+    interface CapabilityMap {
+        "skilling.allEfficiencies": Skilling;
+        "skilling.skillEfficiencies": Skilling;
+        "skilling.allSkillExperienceMultiplier": Skilling;
+        "skilling.allSkillExperienceBonuses": Skilling;
+    }
+}
+
+export const skillingAllEfficienciesStep = defineStep({
+    id: "skilling.allEfficiencies",
+    owner: "skilling",
+    requires: [
+        "players.final",
+        "family.core",
+        "alchemy.tomeBubbles",
+        "sailing.artifactSlabBoost",
+        "quests.parsed",
+        "cooking.core",
+        "tome.bonuses",
+        "gaming.core",
+        "cards.core",
+        "friends.core",
+        "rift.infiniteStars",
+        "hole.core",
+        "hoops.parsed",
+        "islandExpeditions.core",
+        "companions.parsed",
+        "summoning.core",
+        "guild.parsed",
+        "prayers.core",
+    ],
+    run: (skilling, deps) => {
+        skilling.updateAllEfficiencies(new Map<string, any>([
+            ["players", deps.get("players.final")],
+            ["family", deps.get("family.core")],
+            ["alchemy", deps.get("alchemy.tomeBubbles")],
+            ["sailing", deps.get("sailing.artifactSlabBoost")],
+            ["quests", deps.get("quests.parsed")],
+            ["cooking", deps.get("cooking.core")],
+            ["tome", deps.get("tome.bonuses")],
+            ["gaming", deps.get("gaming.core")],
+            ["cards", deps.get("cards.core")],
+            ["friends", deps.get("friends.core")],
+            ["rift", deps.get("rift.infiniteStars")],
+            ["hole", deps.get("hole.core")],
+            ["hoops", deps.get("hoops.parsed")],
+            ["islandExpeditions", deps.get("islandExpeditions.core")],
+            ["companions", deps.get("companions.parsed")],
+            ["summoning", deps.get("summoning.core")],
+            ["guild", deps.get("guild.parsed")],
+            ["prayers", deps.get("prayers.core")],
+        ]));
+        return skilling;
+    },
+});
+
+export const skillingSkillEfficienciesStep = defineStep({
+    id: "skilling.skillEfficiencies",
+    owner: "skilling",
+    requires: [
+        "skilling.allEfficiencies",
+        "players.skillStatsDN",
+        "stamps.settled",
+        "breeding.shinies",
+        "divinity.blessings",
+        "alchemy.tomeBubbles",
+        "hole.core",
+        "rift.infiniteStars",
+        "votes.core",
+        "equipmentSets.core",
+        "goldenFood.core",
+        "collider.core",
+        "storage.core",
+        "statues.core",
+        "achievements.parsed",
+        "bribes.parsed",
+        "lab.network",
+        "sneaking.core",
+        "poppy.fishPerCatch",
+    ],
+    run: (skilling, deps) => {
+        skilling.updateSkillEfficiencies(new Map<string, any>([
+            ["players", deps.get("players.skillStatsDN")],
+            ["stamps", deps.get("stamps.settled")],
+            ["breeding", deps.get("breeding.shinies")],
+            ["divinity", deps.get("divinity.blessings")],
+            ["alchemy", deps.get("alchemy.tomeBubbles")],
+            ["hole", deps.get("hole.core")],
+            ["rift", deps.get("rift.infiniteStars")],
+            ["votes", deps.get("votes.core")],
+            ["equipmentSets", deps.get("equipmentSets.core")],
+            ["goldenFood", deps.get("goldenFood.core")],
+            ["collider", deps.get("collider.core")],
+            ["storage", deps.get("storage.core")],
+            ["statues", deps.get("statues.core")],
+            ["achievements", deps.get("achievements.parsed")],
+            ["bribes", deps.get("bribes.parsed")],
+            ["lab", deps.get("lab.network")],
+            ["sneaking", deps.get("sneaking.core")],
+            ["poppy", deps.get("poppy.fishPerCatch")],
+        ]));
+        return skilling;
+    },
+});
+
+export const skillingAllSkillExperienceMultiplierStep = defineStep({
+    id: "skilling.allSkillExperienceMultiplier",
+    owner: "skilling",
+    requires: ["meritocraty.core", "legendTalents.core", "companions.parsed"],
+    run: (skilling, deps) => {
+        skilling.updateAllSkillExperienceMultiplier(
+            deps.get("meritocraty.core").getCurrentBonus(10),
+            deps.get("legendTalents.core").getBonusFromIndex(20),
+            getCompanionActiveBonus(deps.get("companions.parsed"), 32),
+        );
+        return skilling;
+    },
+});
+
+export const skillingAllSkillExperienceBonusesStep = defineStep({
+    id: "skilling.allSkillExperienceBonuses",
+    owner: "skilling",
+    requires: [
+        "skilling.allSkillExperienceMultiplier",
+        "players.starSignMeritocracy",
+        "cards.core",
+        "arcade.rates",
+        "lab.network",
+        "achievements.parsed",
+        "companions.parsed",
+        "orion.core",
+        "hole.core",
+        "equipmentSets.core",
+        "friends.core",
+    ],
+    run: (skilling, deps) => {
+        skilling.updateAllSkillExperienceBonuses(new Map<string, any>([
+            ["players", deps.get("players.starSignMeritocracy")],
+            ["cards", deps.get("cards.core")],
+            ["arcade", deps.get("arcade.rates")],
+            ["lab", deps.get("lab.network")],
+            ["achievements", deps.get("achievements.parsed")],
+            ["companions", deps.get("companions.parsed")],
+            ["orion", deps.get("orion.core")],
+            ["hole", deps.get("hole.core")],
+            ["equipmentSets", deps.get("equipmentSets.core")],
+            ["friends", deps.get("friends.core")],
+        ]));
+        return skilling;
+    },
+});

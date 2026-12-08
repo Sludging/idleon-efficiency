@@ -8,6 +8,7 @@ import { defineStep } from "../base/pipeline";
 export interface ArcadeBonusesOutput {
     readonly companion27Bonus: number;
     readonly totalUpgradeLevel: number;
+    readonly bonuses: readonly ArcadeBonus[];
     getBonus(index: number): number;
 }
 
@@ -267,6 +268,7 @@ export class Arcade extends Domain {
         return {
             companion27Bonus,
             totalUpgradeLevel,
+            bonuses: this.bonuses,
             getBonus: (index: number) => this.bonuses.find(bonus => bonus.index === index)!.getBonus(),
         };
     }
@@ -395,7 +397,7 @@ export const arcadeRatesStep = defineStep({
     requires: [
         "arcade.bonuses",
         "alchemy.core",
-        "stamps.core",
+        "stamps.settled",
         "gaming.core",
         "tesseract.core",
         "farming.core",
@@ -408,7 +410,7 @@ export const arcadeRatesStep = defineStep({
     run: (arcade, deps, context) => {
         arcade.updateRates(
             deps.get("alchemy.core"),
-            deps.get("stamps.core"),
+            deps.get("stamps.settled"),
             deps.get("achievements.parsed"),
             deps.get("taskboard.parsed"),
             deps.get("bribes.parsed"),

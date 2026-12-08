@@ -51,6 +51,16 @@ import { Cooking } from '../../data/domain/world-4/cooking';
 import { Lab } from '../../data/domain/world-4/lab';
 import { InfiniteStars, Rift, SneakMastery } from '../../data/domain/world-4/rift';
 import { StarSigns } from '../../data/domain/starsigns';
+import { Card } from '../../data/domain/cards';
+import { EquipmentBonus } from '../../data/domain/equipment-effects';
+import { AnvilWrapper } from '../../data/domain/world-1/anvil';
+import { Forge } from '../../data/domain/world-1/forge';
+import { Stamp, StampAutomaticProgression } from '../../data/domain/world-1/stamps';
+import { PlayerStatues } from '../../data/domain/world-1/statues';
+import { ObolsData } from '../../data/domain/world-2/obols';
+import { Votes } from '../../data/domain/world-2/votes';
+import { Compass } from '../../data/domain/compass';
+import { ZenithMarket } from '../../data/domain/world-7/zenithShop';
 import { BigFish } from '../../data/domain/world-7/bigFish';
 import { Button } from '../../data/domain/world-7/button';
 import { Clamworks } from '../../data/domain/world-7/clamworks';
@@ -214,10 +224,47 @@ const buildLatestSnapshot = (overrides: {
     });
 };
 
+let cachedDefaultLatestSnapshot: AccountSnapshot | undefined;
+const getDefaultLatestSnapshot = (): AccountSnapshot => {
+    if (!cachedDefaultLatestSnapshot) {
+        cachedDefaultLatestSnapshot = buildLatestSnapshot();
+    }
+    return cachedDefaultLatestSnapshot;
+};
+
+let cachedTopologicalPair: {
+    forwardOrder: string[];
+    reverseOrder: string[];
+    forwardSnapshot: AccountSnapshot;
+    reverseSnapshot: AccountSnapshot;
+} | undefined;
+const getTopologicalPairSnapshots = () => {
+    if (!cachedTopologicalPair) {
+        const forwardPipeline = compilePipeline(
+            calculationPipelineNodes,
+            parsedCapabilityIds,
+            { compareReady: (left, right) => left.id.localeCompare(right.id) },
+        );
+        const reversePipeline = compilePipeline(
+            calculationPipelineNodes,
+            parsedCapabilityIds,
+            { compareReady: (left, right) => right.id.localeCompare(left.id) },
+        );
+        cachedTopologicalPair = {
+            forwardOrder: forwardPipeline.orderedNodes.map(node => node.id),
+            reverseOrder: reversePipeline.orderedNodes.map(node => node.id),
+            forwardSnapshot: buildLatestSnapshot({ pipeline: forwardPipeline }),
+            reverseSnapshot: buildLatestSnapshot({ pipeline: reversePipeline }),
+        };
+    }
+    return cachedTopologicalPair;
+};
+
 const createMinimalStepContext = (): StepContext => ({
     optionListAccount: [1, 2, 3],
     serverVars: { ArcGballPCT: 0 },
     timeAway: { GlobalTime: 1000 },
+    rawData: {},
     nowMs: PINNED_NOW_MS,
     lastUpdatedMs: PINNED_NOW_MS,
     charCount: 1,
@@ -226,8 +273,13 @@ const createMinimalStepContext = (): StepContext => ({
 
 describe('Phase 1 — Calculation Graph Engine and Pilot Slices', () => {
     describe('Baseline parity on latest.json across all three pilot slices', () => {
-        const snapshot = buildLatestSnapshot();
-        const summary = extractPilotSummary(snapshot);
+        let snapshot: AccountSnapshot;
+        let summary: ReturnType<typeof extractPilotSummary>;
+
+        beforeAll(() => {
+            snapshot = getDefaultLatestSnapshot();
+            summary = extractPilotSummary(snapshot);
+        });
 
         it('settles Tome <-> Alchemy including all six Tome-scaled bubbles and modifiers without proxy leaks', () => {
             expect(summary.failedSteps).toEqual([]);
@@ -335,23 +387,8 @@ describe('Phase 1 — Calculation Graph Engine and Pilot Slices', () => {
 
     describe('Deterministic parity across two different valid topological sorts', () => {
         it('produces identical outputs across forward and reverse-tie-broken topological orderings', () => {
-            const forwardPipeline = compilePipeline(
-                calculationPipelineNodes,
-                parsedCapabilityIds,
-                { compareReady: (left, right) => left.id.localeCompare(right.id) },
-            );
-            const reversePipeline = compilePipeline(
-                calculationPipelineNodes,
-                parsedCapabilityIds,
-                { compareReady: (left, right) => right.id.localeCompare(left.id) },
-            );
-
-            const forwardOrder = forwardPipeline.orderedNodes.map(node => node.id);
-            const reverseOrder = reversePipeline.orderedNodes.map(node => node.id);
+            const { forwardOrder, reverseOrder, forwardSnapshot, reverseSnapshot } = getTopologicalPairSnapshots();
             expect(forwardOrder).not.toEqual(reverseOrder);
-
-            const forwardSnapshot = buildLatestSnapshot({ pipeline: forwardPipeline });
-            const reverseSnapshot = buildLatestSnapshot({ pipeline: reversePipeline });
 
             expect(extractPilotSummary(reverseSnapshot)).toEqual(extractPilotSummary(forwardSnapshot));
         });
@@ -732,7 +769,7 @@ const extractSlice3ASummary = (snapshot: AccountSnapshot) => {
 
 describe('Phase 3A — World 7 & Modern Account', () => {
     it('matches pre-migration baseline values across all Slice 3A domains and freezes cleanly without leaked proxies', () => {
-        const snapshot = buildLatestSnapshot();
+        const snapshot = getDefaultLatestSnapshot();
         const summary = extractSlice3ASummary(snapshot);
 
         expect(snapshot.failedSteps).toEqual([]);
@@ -803,23 +840,8 @@ describe('Phase 3A — World 7 & Modern Account', () => {
     });
 
     it('produces identical Slice 3A outputs across forward and reverse topological sorts', () => {
-        const forwardPipeline = compilePipeline(
-            calculationPipelineNodes,
-            parsedCapabilityIds,
-            { compareReady: (left, right) => left.id.localeCompare(right.id) },
-        );
-        const reversePipeline = compilePipeline(
-            calculationPipelineNodes,
-            parsedCapabilityIds,
-            { compareReady: (left, right) => right.id.localeCompare(left.id) },
-        );
-
-        expect(forwardPipeline.orderedNodes.map(node => node.id)).not.toEqual(
-            reversePipeline.orderedNodes.map(node => node.id),
-        );
-
-        const forwardSnapshot = buildLatestSnapshot({ pipeline: forwardPipeline });
-        const reverseSnapshot = buildLatestSnapshot({ pipeline: reversePipeline });
+        const { forwardOrder, reverseOrder, forwardSnapshot, reverseSnapshot } = getTopologicalPairSnapshots();
+        expect(forwardOrder).not.toEqual(reverseOrder);
 
         expect(extractSlice3ASummary(reverseSnapshot)).toEqual(extractSlice3ASummary(forwardSnapshot));
     });
@@ -1005,7 +1027,7 @@ const collectPipelineSubgraph = (targetIds: readonly string[]) => {
 
 describe('Phase 3B — World 5 & World 6', () => {
     it('matches pre-migration baseline values across all Slice 3B domains, keeps Item free of obtained state, and freezes cleanly', () => {
-        const snapshot = buildLatestSnapshot();
+        const snapshot = getDefaultLatestSnapshot();
         const summary = extractSlice3BSummary(snapshot);
         const slab = snapshot.getDomain<Slab>('slab');
 
@@ -1054,23 +1076,8 @@ describe('Phase 3B — World 5 & World 6', () => {
     });
 
     it('produces identical Slice 3B outputs across forward and reverse topological sorts', () => {
-        const forwardPipeline = compilePipeline(
-            calculationPipelineNodes,
-            parsedCapabilityIds,
-            { compareReady: (left, right) => left.id.localeCompare(right.id) },
-        );
-        const reversePipeline = compilePipeline(
-            calculationPipelineNodes,
-            parsedCapabilityIds,
-            { compareReady: (left, right) => right.id.localeCompare(left.id) },
-        );
-
-        expect(forwardPipeline.orderedNodes.map(node => node.id)).not.toEqual(
-            reversePipeline.orderedNodes.map(node => node.id),
-        );
-
-        const forwardSnapshot = buildLatestSnapshot({ pipeline: forwardPipeline });
-        const reverseSnapshot = buildLatestSnapshot({ pipeline: reversePipeline });
+        const { forwardOrder, reverseOrder, forwardSnapshot, reverseSnapshot } = getTopologicalPairSnapshots();
+        expect(forwardOrder).not.toEqual(reverseOrder);
 
         expect(extractSlice3BSummary(reverseSnapshot)).toEqual(extractSlice3BSummary(forwardSnapshot));
     });
@@ -1095,7 +1102,7 @@ describe('Phase 3B — World 5 & World 6', () => {
         expect(summoningOnlySnapshot.getDomain<Cooking>('cooking').meals[0].winnerBonus).toBe(0);
 
         const alchemyStub = defineStep({
-            id: 'alchemy.settled',
+            id: 'alchemy.tomeBubbles',
             owner: 'alchemy',
             requires: [],
             run: owner => owner,
@@ -1279,7 +1286,7 @@ const extractSlice3CSummary = (snapshot: AccountSnapshot) => {
 
 describe('Phase 3C — World 3 & World 4', () => {
     it('matches pre-migration baseline values across all Slice 3C domains, foreign pulls, and freezes cleanly', () => {
-        const snapshot = buildLatestSnapshot();
+        const snapshot = getDefaultLatestSnapshot();
         const summary = extractSlice3CSummary(snapshot);
 
         expect(snapshot.failedSteps).toEqual([]);
@@ -1383,23 +1390,8 @@ describe('Phase 3C — World 3 & World 4', () => {
     });
 
     it('produces identical Slice 3C outputs across forward and reverse topological sorts', () => {
-        const forwardPipeline = compilePipeline(
-            calculationPipelineNodes,
-            parsedCapabilityIds,
-            { compareReady: (left, right) => left.id.localeCompare(right.id) },
-        );
-        const reversePipeline = compilePipeline(
-            calculationPipelineNodes,
-            parsedCapabilityIds,
-            { compareReady: (left, right) => right.id.localeCompare(left.id) },
-        );
-
-        expect(forwardPipeline.orderedNodes.map(node => node.id)).not.toEqual(
-            reversePipeline.orderedNodes.map(node => node.id),
-        );
-
-        const forwardSnapshot = buildLatestSnapshot({ pipeline: forwardPipeline });
-        const reverseSnapshot = buildLatestSnapshot({ pipeline: reversePipeline });
+        const { forwardOrder, reverseOrder, forwardSnapshot, reverseSnapshot } = getTopologicalPairSnapshots();
+        expect(forwardOrder).not.toEqual(reverseOrder);
 
         expect(extractSlice3CSummary(reverseSnapshot)).toEqual(extractSlice3CSummary(forwardSnapshot));
     });
@@ -1449,7 +1441,7 @@ describe('Phase 3C — World 3 & World 4', () => {
     });
 
     it('reflects Silkrode Nanochip unequip cleanly in a rebuilt snapshot without mutating the prior snapshot', () => {
-        const originalSnapshot = buildLatestSnapshot();
+        const originalSnapshot = getDefaultLatestSnapshot();
         const saveWithoutSilkrode = loadTestSave('latest');
         const rawLab = saveWithoutSilkrode.getJson<number[][]>('Lab', []).map(row => [...row]);
         for (let playerIndex = 1; playerIndex <= 11 && playerIndex < rawLab.length; playerIndex++) {
@@ -1474,5 +1466,248 @@ describe('Phase 3C — World 3 & World 4', () => {
         expect(updatedSnapshot.getDomain<StarSigns>('starsigns').unlockedStarSigns.some(sign => sign.hasChip)).toBe(false);
         expect(updatedSnapshot.getDomain<StarSigns>('starsigns').infinityStarSigns.some(sign => sign.hasChip)).toBe(false);
         expect(updatedSnapshot.getDomain<Player[]>('players')[0].starSigns.some(sign => sign.hasChip)).toBe(false);
+    });
+});
+
+const extractSlice3DSummary = (snapshot: AccountSnapshot) => {
+    const stamps = snapshot.getDomain<Stamp[][]>('stamps');
+    const stampAutomaticProgression = snapshot.getDomain<StampAutomaticProgression>('stampAutomaticProgression');
+    const obols = snapshot.getDomain<ObolsData>('obols');
+    const cards = snapshot.getDomain<Card[]>('cards');
+    const statues = snapshot.getDomain<PlayerStatues[]>('statues');
+    const anvil = snapshot.getDomain<AnvilWrapper>('anvil');
+    const forge = snapshot.getDomain<Forge>('forge');
+    const starSigns = snapshot.getDomain<StarSigns>('starsigns');
+    const players = snapshot.getDomain<Player[]>('players');
+    const alerts = snapshot.getDomain<Alerts>('alerts');
+    const account = snapshot.getDomain<Account>('account');
+    const votes = snapshot.getDomain<Votes>('votes');
+    const compass = snapshot.getDomain<Compass>('compass');
+    const zenithMarket = snapshot.getDomain<ZenithMarket>('zenithMarket');
+    const alchemy = snapshot.getDomain<Alchemy>('alchemy');
+    const firstStamp = stamps[0][0];
+    const firstPlayer = players[0];
+    const firstObolStats = obols.getStats(firstPlayer.playerID);
+    const firstAnvil = anvil.playerAnvils[firstPlayer.playerID];
+
+    return {
+        stamps: {
+            firstBonus: firstStamp.getBonus(),
+            labMultiplier: firstStamp.labMultiplier,
+            baseStatVaultMultiplier: firstStamp.baseStatVaultMultiplier,
+            pristineCharmMultiplier: firstStamp.pristineCharmMultiplier,
+            sigilDiscount: firstStamp.sigilDiscount,
+            atomDiscount: firstStamp.atomDiscount,
+            vialDiscount: firstStamp.vialDiscount,
+            gildedAvailable: firstStamp.gildedAvailable,
+            gildedCount: firstStamp.gildedCount,
+            maxCarryAmount: firstStamp.maxCarryAmount,
+            canUpgradeWithMats: firstStamp.canUpgradeWithMats,
+            exaltedBonus: compass.getExaltedStampBonus(),
+        },
+        stampAutomaticProgression: {
+            gildedStampGainChancePercent: stampAutomaticProgression.gildedStampGainChancePercent,
+            noStampLeftBehindLevelsPerDay: stampAutomaticProgression.noStampLeftBehindLevelsPerDay,
+            noStampLeftBehindSources: { ...stampAutomaticProgression.noStampLeftBehindSources },
+        },
+        obols: {
+            player0Str: firstObolStats.getProperty('STR'),
+            player0Agi: firstObolStats.getProperty('AGI'),
+            player0Wis: firstObolStats.getProperty('WIS'),
+            player0Luk: firstObolStats.getProperty('LUK'),
+            player0WeaponPower: firstObolStats.getProperty('Weapon_Power'),
+            player0DropRarity: firstObolStats.getBonus(EquipmentBonus.DropRarity),
+        },
+        cards: {
+            passiveCount: cards.filter(card => card.passive).length,
+            gameThresholdCount: cards[0].gameThresholdCount,
+            player0Card0: {
+                id: firstPlayer.cardInfo.equippedCards[0].id,
+                bonus: firstPlayer.cardInfo.equippedCards[0].getBonus(),
+                legendTalentBoost: firstPlayer.cardInfo.equippedCards[0].legendTalentBoost,
+            },
+        },
+        statues: {
+            player0Sample: statues[0].statues.slice(0, 3).map(statue => statue.getBonus(firstPlayer)),
+        },
+        anvil: {
+            player0Speed: firstAnvil.anvilSpeed,
+            player0XP: firstAnvil.anvilXP,
+            player0Capacity: firstAnvil.productCapacity,
+            player0Discount: firstAnvil.costDiscount,
+            player0SmithingPoints: firstAnvil.pointsFromSmithing,
+        },
+        forge: {
+            slot0Brimestone: forge.slots[0].brimestone,
+            slot0GodshardCardBonus: forge.slots[0].godshardCardBonus,
+            slot0MenagerieMultiplier: forge.slots[0].menagerieMultiplier,
+        },
+        starsigns: {
+            summoningLevel: starSigns.summoningLevel,
+            tesseractBonusToSeraph: starSigns.tesseractBonusToSeraph,
+            seraphCosmosBonus: starSigns.getSeraphCosmosBonus(),
+            unlockedCount: starSigns.unlockedStarSigns.length,
+            infinityCount: starSigns.infinityStarSigns.length,
+        },
+        account: {
+            totalMoney: account.totalMoney,
+            votesCurrentBonus: votes.getCurrentBonus(votes.currentBonusIndex),
+            nonDepositedClusters: zenithMarket.nonDepositedClusters,
+            liquid0Capacity: alchemy.liquids[0].capacity,
+        },
+        players: players.map(player => ({
+            playerID: player.playerID,
+            str: player.stats.strength,
+            agi: player.stats.agility,
+            wis: player.stats.wisdom,
+            luk: player.stats.luck,
+            maxHP: player.health.maxHPBreakdown.value,
+            maxMP: player.health.maxMPBreakdown.value,
+            weaponPower: player.stats.weaponPower,
+            defence: player.stats.defence,
+            accuracy: player.stats.accuracy,
+            dropRate: player.stats.dropRateMultiplier,
+            maxDamage: player.stats.maxDamage,
+            classExp: player.stats.classExpMultiplier,
+            gearStr: player.gear.getProperty('STR'),
+            gearWeaponPower: player.gear.getProperty('Weapon_Power'),
+            talentPoints0: player.talentPoints[0],
+        })),
+        alerts: {
+            total: alerts.allAlerts.length,
+            general: alerts.generalAlerts.length,
+            wasting: alerts.wastingAlerts.length,
+            ready: alerts.readyAlerts.length,
+            ids: alerts.allAlerts.map(alert => alert.id),
+        },
+    };
+};
+
+describe('Phase 3D — World 1-2, Characters & Alerts', () => {
+    it('matches pre-migration baseline values across Slice 3D domains, character stats, and Alerts with zero legacy blocks', () => {
+        expect(calculationPipelineNodes.every(node => node.kind === 'step')).toBe(true);
+        expect(defaultCompiledPipeline.orderedNodes[defaultCompiledPipeline.orderedNodes.length - 1].id).toBe('alerts.core');
+
+        const deferForgePipeline = compilePipeline(calculationPipelineNodes, parsedCapabilityIds, {
+            compareReady: (left, right) => {
+                if (left.id === 'forge.core') return 1;
+                if (right.id === 'forge.core') return -1;
+                if (left.id === 'alerts.core') return -1;
+                if (right.id === 'alerts.core') return 1;
+                return left.id.localeCompare(right.id);
+            },
+        });
+        expect(deferForgePipeline.orderedNodes[deferForgePipeline.orderedNodes.length - 1].id).toBe('alerts.core');
+
+        const snapshot = getDefaultLatestSnapshot();
+        const summary = extractSlice3DSummary(snapshot);
+        const players = snapshot.getDomain<Player[]>('players');
+        const alerts = snapshot.getDomain<Alerts>('alerts');
+
+        expect(snapshot.failedSteps).toEqual([]);
+
+        expect(summary.stamps).toEqual({
+            firstBonus: 1827.5,
+            labMultiplier: 2,
+            baseStatVaultMultiplier: 4.3,
+            pristineCharmMultiplier: 1.25,
+            sigilDiscount: 455,
+            atomDiscount: 90,
+            vialDiscount: 242.06,
+            gildedAvailable: true,
+            gildedCount: 219,
+            maxCarryAmount: 14167311942,
+            canUpgradeWithMats: true,
+            exaltedBonus: 226.53372434017595,
+        });
+        expect(summary.stampAutomaticProgression).toEqual({
+            gildedStampGainChancePercent: 180.32,
+            noStampLeftBehindLevelsPerDay: 11,
+            noStampLeftBehindSources: { bundle: 5, eventShop: 0, summoning: 6 },
+        });
+        expect(summary.obols.player0Str).toBeCloseTo(63.09677419354839, 10);
+        expect(summary.obols.player0Luk).toBe(175);
+        expect(summary.obols.player0WeaponPower).toBe(24);
+        expect(summary.cards).toEqual({
+            passiveCount: 132,
+            gameThresholdCount: 6,
+            player0Card0: { id: 'babaMummy', bonus: 126, legendTalentBoost: 75 },
+        });
+        expect(summary.statues.player0Sample[0]).toBeCloseTo(29530864.178386606, 6);
+        expect(summary.anvil.player0Speed).toBeCloseTo(776510798501.3976, 2);
+        expect(summary.anvil.player0XP).toBeCloseTo(6858.161187145777, 8);
+        expect(summary.anvil.player0Capacity).toBe(475478725);
+        expect(summary.anvil.player0SmithingPoints).toBe(162);
+        expect(summary.forge).toEqual({
+            slot0Brimestone: true,
+            slot0GodshardCardBonus: 150,
+            slot0MenagerieMultiplier: 1,
+        });
+        expect(summary.starsigns).toEqual({
+            summoningLevel: 218,
+            tesseractBonusToSeraph: 6,
+            seraphCosmosBonus: 5,
+            unlockedCount: 80,
+            infinityCount: 80,
+        });
+        expect(summary.players[0].str).toBe(3692959);
+        expect(summary.players[0].maxHP).toBeCloseTo(367549378781.6569, 2);
+        expect(summary.players[0].maxMP).toBe(2200759);
+        expect(summary.players[0].weaponPower).toBeCloseTo(2975.091938761032, 8);
+        expect(summary.players[0].dropRate).toBeCloseTo(8588.342657865438, 8);
+        expect(summary.players[0].maxDamage).toBeCloseTo(3.725294937026197e+28, -17);
+        expect(summary.players[0].classExp).toBeCloseTo(25112045283244.29, 0);
+        expect(summary.players[0].talentPoints0).toEqual({ tab: 'Basics', spent: 4569, totalOwned: 15842 });
+
+        expect(summary.alerts.total).toBe(60);
+        expect(summary.alerts.general).toBe(33);
+        expect(summary.alerts.wasting).toBe(33);
+        expect(summary.alerts.ready).toBe(27);
+
+        // Stored player references on alerts must unwrap cleanly to real Player instances.
+        const playerAlert = alerts.allAlerts.find(alert => alert.player !== undefined);
+        expect(playerAlert).toBeDefined();
+        expect(playerAlert!.player).toBe(players[playerAlert!.playerId!]);
+
+        expect(() => guardAndFreeze(snapshot.getData())).not.toThrow();
+    });
+
+    it('produces identical Slice 3D outputs across forward and reverse topological sorts', () => {
+        const { forwardOrder, reverseOrder, forwardSnapshot, reverseSnapshot } = getTopologicalPairSnapshots();
+        expect(forwardOrder).not.toEqual(reverseOrder);
+
+        expect(extractSlice3DSummary(reverseSnapshot)).toEqual(extractSlice3DSummary(forwardSnapshot));
+    });
+
+    it('keeps Stamps, Cards, Obols, and StarSigns steps strictly single-owner without mutating foreign domains', () => {
+        const stampsOnlySnapshot = buildLatestSnapshot({
+            pipeline: compilePipeline(collectPipelineSubgraph(['stamps.settled']), parsedCapabilityIds),
+        });
+        expect(stampsOnlySnapshot.getDomain<Stamp[][]>('stamps')[0][0].labMultiplier).toBe(2);
+        expect(
+            stampsOnlySnapshot.getDomain<StampAutomaticProgression>('stampAutomaticProgression').gildedStampGainChancePercent,
+        ).toBe(0);
+        expect(
+            stampsOnlySnapshot.getDomain<StampAutomaticProgression>('stampAutomaticProgression').noStampLeftBehindLevelsPerDay,
+        ).toBe(0);
+
+        const cardsOnlySnapshot = buildLatestSnapshot({
+            pipeline: compilePipeline(collectPipelineSubgraph(['cards.core']), parsedCapabilityIds),
+        });
+        expect(cardsOnlySnapshot.getDomain<Card[]>('cards').filter(card => card.passive).length).toBe(132);
+        expect(cardsOnlySnapshot.getDomain<Player[]>('players')[0].cardInfo.equippedCards[0].legendTalentBoost).toBe(0);
+        expect(cardsOnlySnapshot.getDomain<Player[]>('players')[0].cardInfo.equippedCards[0].gameThresholdCount).toBe(4);
+
+        const obolsOnlySnapshot = buildLatestSnapshot({
+            pipeline: compilePipeline(collectPipelineSubgraph(['obols.properties']), parsedCapabilityIds),
+        });
+        expect(obolsOnlySnapshot.getDomain<ObolsData>('obols').getStats(0).getProperty('STR')).toBeCloseTo(63.09677419354839, 10);
+        expect(obolsOnlySnapshot.getDomain<Player[]>('players')[0].gear.getProperty('STR')).toBe(0);
+
+        const starSignsOnlySnapshot = buildLatestSnapshot({
+            pipeline: compilePipeline(collectPipelineSubgraph(['starsigns.labChip']), parsedCapabilityIds),
+        });
+        expect(starSignsOnlySnapshot.getDomain<StarSigns>('starsigns').unlockedStarSigns[0].hasChip).toBe(true);
+        expect(starSignsOnlySnapshot.getDomain<Player[]>('players')[0].starSigns.every(sign => !sign.hasChip && sign.meritocratyBonus === 0)).toBe(true);
     });
 });

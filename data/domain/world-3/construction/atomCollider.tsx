@@ -1,20 +1,11 @@
-import { Cooking } from '../../world-4/cooking';
-import { Construction } from './construction';
 import { AtomColliderBase, initAtomColliderRepo } from '../../data/AtomColliderRepo';
 import { AtomColliderModel } from '../../model/atomColliderModel';
-import { Alchemy } from '../../world-2/alchemy/alchemy';
 import { ImageData } from '../../imageData';
 import { nFormatter, range } from '../../../utility';
-import { TaskBoard } from '../../tasks';
 import { Domain, RawData } from '../../base/domain';
+import { defineStep } from '../../base/pipeline';
 import { Item } from '../../items';
-import { getStampBonusForKey, Stamp } from '../../world-1/stamps';
-import { Grimoire } from '../../grimoire';
-import { Compass } from '../../compass';
-import { Bubba } from '../bubba';
-import { EventShop } from '../../eventShop';
-import { Gaming } from '../../world-5/gaming';
-import { Menagerie } from '../../menagerie';
+import { getStampBonusForKey } from '../../world-1/stamps';
 
 export class Atom {
     level: number = 0;
@@ -179,58 +170,82 @@ export class AtomCollider extends Domain {
     }
 }
 
-// Currently all data only requires parsing, can be very high on post processing list.
-export function updateAtomCollider(data: Map<string, any>) {
-    const collider = data.get("collider") as AtomCollider;
-    const optLacc = data.get("OptLacc");
-    const cooking = data.get("cooking") as Cooking;
-    const construction = data.get("construction") as Construction;
-    const alchemy = data.get("alchemy") as Alchemy;
-    const taskBoard = data.get("taskboard") as TaskBoard;
-    const stamps = data.get("stamps") as Stamp[][];
-    const grimoire = data.get("grimoire") as Grimoire;
-    const compass = data.get("compass") as Compass;
-    const bubba = data.get("bubba") as Bubba;
-    const eventShop = data.get("eventShop") as EventShop;
-    const menagerie = data.get("menagerie") as Menagerie;
-    const gaming = data.get("gaming") as Gaming;
+declare module '../../pipeline/capabilities' {
+    interface DomainRegistry {
+        collider: AtomCollider;
+    }
 
-    (collider.atoms[0] as HydrogenAtom).daysSinceUpgrade = optLacc[134];
-    (collider.atoms[5] as CarbonAtom).wizardTowersOver50 = construction.buildings.slice(9, 18).reduce((sum, tower) => sum += Math.max(0, tower.level - 50), 0);
-    (collider.atoms[8] as FluorideAtom).voidMeals = cooking.meals.reduce((count, meal) => count += meal.level >= 30 ? 1 : 0, 0);
-
-    const colliderBuildingLevel = construction.buildings.find(building => building.name == "Atom Collider")?.level ?? 0;
-    const nenoBonus = collider.atoms[9].getBonus();
-    const bubbleBonusY5 = alchemy.getBubbleBonusForKey("Y5");
-    // Not using getBonus here since Lava says the bonus is 5 but it's really 7.
-    const meritBonus = (taskBoard.merits.find(merit => merit.descLine1.includes("reduction in Atom Upgrade Costs"))?.level ?? 0) * 7;
-    const stampBonus = getStampBonusForKey(stamps, "AtomCost");
-    const paletteBonus35 = gaming.getPaletteBonus(35);
-    const superbit21Discount = gaming.isSuperbitPurchased(21) ? 10 : 0;
-    const superbit23MaxLevelBoost = gaming.isSuperbitPurchased(23) ? 10 : 0;
-    const grimoireBonus51 = grimoire.getUpgradeBonus(51);
-    const compassBonus50 = compass.getUpgradeBonus(50);
-    const bubbaBonus7 = bubba.getGlobalBonus(7);
-    const compass53MaxLevelBoost = compass.getUpgradeBonus(53);
-    const eventShop28MaxLevelBoost = eventShop.isBonusOwned(28) ? 20 : 0;
-    const menagerie17MaxLevelBoost = menagerie.getBonusValue(17);
-
-    collider.atoms.forEach(atom => {
-        atom.bubbleBonus = bubbleBonusY5;
-        atom.colliderBuildingLevel = colliderBuildingLevel;
-        atom.nenoBonus = nenoBonus;
-        atom.meritBonus = meritBonus;
-        atom.stampDiscount = stampBonus;
-        atom.paletteBonus35 = paletteBonus35;
-        atom.superbit21Discount = superbit21Discount;
-        atom.superbit23MaxLevelBoost = superbit23MaxLevelBoost;
-        atom.grimoireBonus51 = grimoireBonus51;
-        atom.compassBonus50 = compassBonus50;
-        atom.bubbaBonus7 = bubbaBonus7;
-        atom.compass53MaxLevelBoost = compass53MaxLevelBoost;
-        atom.eventShop28MaxLevelBoost = eventShop28MaxLevelBoost;
-        atom.menagerie17MaxLevelBoost = menagerie17MaxLevelBoost;
-    })
-
-    return collider;
+    interface CapabilityMap {
+        "collider.core": AtomCollider;
+    }
 }
+
+export const atomColliderCoreStep = defineStep({
+    id: "collider.core",
+    owner: "collider",
+    requires: [
+        "cooking.parsed",
+        "construction.parsed",
+        "alchemy.core",
+        "taskboard.parsed",
+        "stamps.parsed",
+        "grimoire.core",
+        "compass.upgradeCosts",
+        "bubba.core",
+        "eventShop.parsed",
+        "menagerie.prepared",
+        "gaming.core",
+    ],
+    run: (collider, deps, context) => {
+        const cooking = deps.get("cooking.parsed");
+        const construction = deps.get("construction.parsed");
+        const alchemy = deps.get("alchemy.core");
+        const taskBoard = deps.get("taskboard.parsed");
+        const stamps = deps.get("stamps.parsed");
+        const grimoire = deps.get("grimoire.core");
+        const compass = deps.get("compass.upgradeCosts");
+        const bubba = deps.get("bubba.core");
+        const eventShop = deps.get("eventShop.parsed");
+        const menagerie = deps.get("menagerie.prepared");
+        const gaming = deps.get("gaming.core");
+
+        (collider.atoms[0] as HydrogenAtom).daysSinceUpgrade = context.optionListAccount[134] as number;
+        (collider.atoms[5] as CarbonAtom).wizardTowersOver50 = construction.buildings.slice(9, 18).reduce((sum, tower) => sum += Math.max(0, tower.level - 50), 0);
+        (collider.atoms[8] as FluorideAtom).voidMeals = cooking.meals.reduce((count, meal) => count += meal.level >= 30 ? 1 : 0, 0);
+
+        const colliderBuildingLevel = construction.buildings.find(building => building.name == "Atom Collider")?.level ?? 0;
+        const nenoBonus = collider.atoms[9].getBonus();
+        const bubbleBonusY5 = alchemy.getBubbleBonusForKey("Y5");
+        // Not using getBonus here since Lava says the bonus is 5 but it's really 7.
+        const meritBonus = (taskBoard.merits.find(merit => merit.descLine1.includes("reduction in Atom Upgrade Costs"))?.level ?? 0) * 7;
+        const stampBonus = getStampBonusForKey(stamps, "AtomCost");
+        const paletteBonus35 = gaming.getPaletteBonus(35);
+        const superbit21Discount = gaming.isSuperbitPurchased(21) ? 10 : 0;
+        const superbit23MaxLevelBoost = gaming.isSuperbitPurchased(23) ? 10 : 0;
+        const grimoireBonus51 = grimoire.getUpgradeBonus(51);
+        const compassBonus50 = compass.getUpgradeBonus(50);
+        const bubbaBonus7 = bubba.getGlobalBonus(7);
+        const compass53MaxLevelBoost = compass.getUpgradeBonus(53);
+        const eventShop28MaxLevelBoost = eventShop.isBonusOwned(28) ? 20 : 0;
+        const menagerie17MaxLevelBoost = menagerie.getBonusValue(17);
+
+        collider.atoms.forEach(atom => {
+            atom.bubbleBonus = bubbleBonusY5;
+            atom.colliderBuildingLevel = colliderBuildingLevel;
+            atom.nenoBonus = nenoBonus;
+            atom.meritBonus = meritBonus;
+            atom.stampDiscount = stampBonus;
+            atom.paletteBonus35 = paletteBonus35;
+            atom.superbit21Discount = superbit21Discount;
+            atom.superbit23MaxLevelBoost = superbit23MaxLevelBoost;
+            atom.grimoireBonus51 = grimoireBonus51;
+            atom.compassBonus50 = compassBonus50;
+            atom.bubbaBonus7 = bubbaBonus7;
+            atom.compass53MaxLevelBoost = compass53MaxLevelBoost;
+            atom.eventShop28MaxLevelBoost = eventShop28MaxLevelBoost;
+            atom.menagerie17MaxLevelBoost = menagerie17MaxLevelBoost;
+        });
+
+        return collider;
+    },
+});

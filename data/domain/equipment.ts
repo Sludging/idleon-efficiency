@@ -7,8 +7,6 @@ import type { Gallery } from './world-7/gallery';
 import type { HatRack } from './world-7/hatRack';
 import type { CapeVine } from './world-4/capeVine';
 import type { ObolsData, ObolStats } from './world-2/obols';
-import type { Gaming } from './world-5/gaming';
-import type { Menagerie } from './menagerie';
 import { getStampBonusForKey, type Stamp } from './world-1/stamps';
 
 const powerSuffixes = initEquipmentMetadataRepo()[0].data.powerSuffixes;
@@ -218,31 +216,27 @@ export class PlayerEquipment {
 
 }
 
-export const updateEquipmentProperties = (data: Map<string, any>): void => {
- const players = data.get('players') as Player[];
- const gallery = data.get('gallery') as Gallery;
- const hatRack = data.get('hatRack') as HatRack;
- const capeVine = data.get('capeVine') as CapeVine;
- const obols = data.get('obols') as ObolsData;
- const gaming = data.get('gaming') as Gaming;
- const menagerie = data.get('menagerie') as Menagerie;
- const stamps = data.get('stamps') as Stamp[][];
+export const updatePlayerEquipmentProperties = (
+ players: Player[],
+ gallery: Readonly<Gallery>,
+ hatRack: Readonly<HatRack>,
+ capeVine: Readonly<CapeVine>,
+ obols: Readonly<ObolsData>,
+ stamps: readonly (readonly Stamp[])[],
+): void => {
  const stampPercent = {
   STR: getStampBonusForKey(stamps, 'PctSTR'),
   AGI: getStampBonusForKey(stamps, 'PctAGI'),
   WIS: getStampBonusForKey(stamps, 'PctWIS'),
   LUK: getStampBonusForKey(stamps, 'PctLUK'),
  };
- const superbitBonus = Number(gaming.isSuperbitPurchased(2));
  for (const player of players) {
-  const combinedObols = obols.getStats(player.playerID);
-  combinedObols.updateProperties({
-   STR: { talentPercent: player.getTalentBonus(111), superbitBonus },
-   AGI: { talentPercent: player.getTalentBonus(291), superbitBonus },
-   WIS: { talentPercent: player.getTalentBonus(486), superbitBonus },
-   LUK: { talentPercent: player.getTalentBonus(36), superbitBonus },
-  }, menagerie.silverJellyfish.miscMultiplier);
-  player.gear.updateProperties(player, { gallery, hatRack, capeVine, obols: combinedObols }, {
+  player.gear.updateProperties(player, {
+   gallery: gallery as Gallery,
+   hatRack: hatRack as HatRack,
+   capeVine: capeVine as CapeVine,
+   obols: obols.getStats(player.playerID),
+  }, {
    STR: { talentPercent: player.getTalentBonus(96), stampPercent: stampPercent.STR },
    AGI: { talentPercent: player.getTalentBonus(276), stampPercent: stampPercent.AGI },
    WIS: { talentPercent: player.getTalentBonus(456), stampPercent: stampPercent.WIS },

@@ -16,6 +16,8 @@ export interface DivinityLinksOutput {
     getMajorBonus(playerIndex: number, bonusIndex: number): number;
     isPlayerLinkedToGod(playerIndex: number, godIndex: number): boolean;
     getGodLinkedPlayerIds(godIndex: number): readonly number[];
+    getGodMinorLinkBonus(godIndex: number, player: Player): number;
+    getGodPassiveMax(godIndex: number): number;
 }
 
 declare module "../pipeline/capabilities" {
@@ -26,6 +28,7 @@ declare module "../pipeline/capabilities" {
         "divinity.doot": DivinityDootOutput;
         "divinity.links": DivinityLinksOutput;
         "divinity.blessings": Divinity;
+        "divinity.rates": Divinity;
     }
 }
 import {
@@ -890,6 +893,10 @@ export class Divinity extends Domain {
         divinity.offerings.push(new GodOffering(1, divinityData[27]));
     }
 
+    getGodMinorLinkBonus = (godIndex: number, player: Player): number => {
+        return this.gods[godIndex].getMinorLinkBonus(player);
+    }
+
     updateDootUnlocks(companions: readonly Companion[], players: readonly Player[]): DivinityDootOutput {
         const dootOwned = getCompanionActiveBonus(companions, 0) > 0;
         if (dootOwned) {
@@ -975,6 +982,8 @@ export class Divinity extends Domain {
                 this.playerInfo[playerIndex]?.isLinkedToGod(godIndex) ?? false,
             getGodLinkedPlayerIds: (godIndex: number) =>
                 this.gods[godIndex]?.linkedPlayers.map(linked => linked.playerID) ?? [],
+            getGodMinorLinkBonus: (godIndex: number, player: Player) => this.gods[godIndex].getMinorLinkBonus(player),
+            getGodPassiveMax: (godIndex: number) => this.gods[godIndex].data.passiveMax,
         };
     }
 }
@@ -1019,24 +1028,84 @@ export const divinityLinksStep = defineStep({
         getMajorBonus: () => 0,
         isPlayerLinkedToGod: () => false,
         getGodLinkedPlayerIds: () => [],
+        getGodMinorLinkBonus: () => 0,
+        getGodPassiveMax: () => 0,
     }),
 });
 
 export const divinityBlessingsStep = defineStep({
     id: "divinity.blessings",
     owner: "divinity",
-    requires: ["divinity.links", "players.final", "alchemy.settled", "skilling.allEfficiencies"],
+    requires: ["divinity.links", "players.final", "alchemy.tomeBubbles", "skilling.allEfficiencies"],
     run: (divinity, deps) => {
         (divinity.gods[2] as NobisectGod).updateBlessings(
             deps.get("players.final"),
-            deps.get("alchemy.settled"),
+            deps.get("alchemy.tomeBubbles"),
             deps.get("skilling.allEfficiencies"),
         );
         return divinity;
     },
 });
 
-export const updateDivinityRates = (data: Map<string, unknown>): void => {
-    const divinity = data.get("divinity") as Divinity;
-    divinity.updateRates(data);
-}
+export const divinityRatesStep = defineStep({
+    id: "divinity.rates",
+    owner: "divinity",
+    requires: [
+        "divinity.blessings",
+        "players.starSignMeritocracy",
+        "coralKid.core",
+        "coralReef.dailyGain",
+        "gems.parsed",
+        "companions.parsed",
+        "hole.presentation",
+        "sneaking.core",
+        "sailing.artifactSlabBoost",
+        "alchemy.tomeBubbles",
+        "legendTalents.core",
+        "sushi.core",
+        "skilling.allSkillExperienceMultiplier",
+        "achievements.parsed",
+        "bribes.parsed",
+        "guild.parsed",
+        "taskboard.parsed",
+        "arcade.rates",
+        "cooking.core",
+        "statues.core",
+        "sigils.core",
+        "rift.infiniteStars",
+        "equipmentSets.core",
+        "votes.core",
+        "upgradeVault.core",
+        "stamps.settled",
+    ],
+    run: (divinity, deps) => {
+        divinity.updateRates(new Map<string, unknown>([
+            ["players", deps.get("players.starSignMeritocracy")],
+            ["coralKid", deps.get("coralKid.core")],
+            ["coralReef", deps.get("coralReef.dailyGain")],
+            ["gems", deps.get("gems.parsed")],
+            ["companions", deps.get("companions.parsed")],
+            ["hole", deps.get("hole.presentation")],
+            ["sneaking", deps.get("sneaking.core")],
+            ["sailing", deps.get("sailing.artifactSlabBoost")],
+            ["alchemy", deps.get("alchemy.tomeBubbles")],
+            ["legendTalents", deps.get("legendTalents.core")],
+            ["sushi", deps.get("sushi.core")],
+            ["skilling", deps.get("skilling.allSkillExperienceMultiplier")],
+            ["achievements", deps.get("achievements.parsed")],
+            ["bribes", deps.get("bribes.parsed")],
+            ["guild", deps.get("guild.parsed")],
+            ["taskboard", deps.get("taskboard.parsed")],
+            ["arcade", deps.get("arcade.rates")],
+            ["cooking", deps.get("cooking.core")],
+            ["statues", deps.get("statues.core")],
+            ["sigils", deps.get("sigils.core")],
+            ["rift", deps.get("rift.infiniteStars")],
+            ["equipmentSets", deps.get("equipmentSets.core")],
+            ["votes", deps.get("votes.core")],
+            ["upgradeVault", deps.get("upgradeVault.core")],
+            ["stamps", deps.get("stamps.settled")],
+        ]));
+        return divinity;
+    },
+});

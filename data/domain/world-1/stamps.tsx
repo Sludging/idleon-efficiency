@@ -1,26 +1,18 @@
-import { Compass } from '../compass';
 import { lavaFunc, range } from '../../utility'
 import { Account } from '../account';
-import { Alchemy } from '../world-2/alchemy/alchemy';
 import { AtomCollider } from '../world-3/construction/atomCollider';
 import { Domain, RawData } from '../base/domain';
-import { Bribe, BribeConst, BribeStatus } from './bribes';
+import { defineStep } from '../base/pipeline';
+import { BribeConst, BribeStatus } from './bribes';
 import { Capacity } from '../capacity';
-import { EventShop } from '../eventShop';
 import { ImageData } from '../imageData';
 import { Item } from '../items';
-import { Lab } from '../world-4/lab';
 import { BaseItemModel } from '../model/baseItemModel';
 import { StampDataModel } from '../model/stampDataModel';
 import { StampItemModel } from '../model/stampItemModel';
 import { StampUpgradeCalculator } from './stampUpgradeCalculator';
 import { Player } from '../player';
-import { Rift } from '../world-4/rift';
-import { Sigils } from '../world-2/alchemy/sigils';
 import { Storage } from '../storage';
-import { Sneaking } from '../world-6/sneaking';
-import { Summoning } from '../world-6/summoning';
-import { UpgradeVault } from '../upgradeVault';
 
 export enum StampTab {
     Combat = 0,
@@ -366,7 +358,7 @@ export class Stamps extends Domain {
     }
 }
 
-export const getStampBonusForKey = (stamps: Stamp[][], key: string, player?: Player) => {
+export const getStampBonusForKey = (stamps: readonly (readonly Stamp[])[], key: string, player?: Player) => {
     return stamps.flatMap(tab => tab).filter(stamp => stamp.data.effect == key)
         .reduce((sum, stamp) => sum += player ? stamp.getBonusForPlayer(player) : stamp.getBonus(), 0);
 }
@@ -380,77 +372,120 @@ const convertToItemClass = (stamps: Stamp[][], allItems: Item[]) => {
     });
 }
 
-export function updateStamps(data: Map<string, any>) {
-    const stamps = data.get("stamps") as Stamp[][];
-    const lab = data.get("lab") as Lab;
-    const sigils = data.get("sigils") as Sigils;
-    const bribes = data.get("bribes") as Bribe[];
-    const alchemy = data.get("alchemy") as Alchemy;
-    const collider = data.get("collider") as AtomCollider;
-    const rift = data.get("rift") as Rift;
-    const sneaking = data.get("sneaking") as Sneaking;
-    const compass = data.get("compass") as Compass;
-    const upgradeVault = data.get("upgradeVault") as UpgradeVault;
-    const account = data.get("account") as Account;
-    const eventShop = data.get("eventShop") as EventShop;
-    const summoning = data.get("summoning") as Summoning;
-    const automaticProgression = data.get("stampAutomaticProgression") as StampAutomaticProgression;
-    // Update gilded stamps (this can totally be done in parse if needed)
-    const optLacc = data.get("OptLacc");
-    const gildedStampCount = parseInt(optLacc[154]);
-    const stampMastery = rift.bonuses.find(bonus => bonus.name == "Stamp Mastery");
+declare module '../pipeline/capabilities' {
+    interface DomainRegistry {
+        stamps: Stamp[][];
+        stampAutomaticProgression: StampAutomaticProgression;
+    }
 
-    const pristineCharm17 = sneaking.pristineCharms.find(charm => charm.data.itemId == 17);
-    const baseStatVaultMultiplier = 1 + upgradeVault.getBonusForId(16) / 100;
-    const labBonus = (lab.bonuses.find(bonus => bonus.name == "Certified Stamp Book")?.active ?? false) ? 2 : 1;
-    const exaltedMultiplier = 1 + compass.getExaltedStampBonus() / 100;
-    const allButMisc = stamps.flatMap(tab => tab).filter(stamp => stamp.type != "Misc Stamp");
-    allButMisc.forEach(stamp => {
-        stamp.labMultiplier = labBonus;
-        // The Vault boosts base damage, HP, Accuracy and Defence after Lab and before the Pristine Charm.
-        // Game 1.22: StampBonusOfTypeX, lines 103250–103256.
-        const receivesBaseStatBoost = stamp.data.effect === "BaseDmg" || stamp.data.effect === "BaseHP"
-            || stamp.data.effect === "BaseAcc" || stamp.data.effect === "BaseDef";
-        stamp.baseStatVaultMultiplier = receivesBaseStatBoost ? baseStatVaultMultiplier : 1;
-        stamp.pristineCharmMultiplier = (pristineCharm17 && pristineCharm17.unlocked) ? (1 + pristineCharm17.data.x1 / 100) : 1;
-        // Compass bonus applies only to exalted stamps.
-        stamp.exaltedMultiplier = compass.exaltedStampNames.has(stamp.raw_name) ? exaltedMultiplier : 1;
-
-    })
-
-    const limitIsRemoved = sneaking.jadeUpgrades.find(upgrade => upgrade.index == 5)?.purchased ?? false;
-    const discountBribe = bribes[BribeConst.StampBribe];
-    const vialDiscount = alchemy.getVialBonusForKey("MatCostStamp");
-    stamps.flatMap(tab => tab).forEach(stamp => {
-        stamp.sigilDiscount = sigils.sigils[6].getBonus();
-        stamp.atomDiscount = collider.atoms[0].getBonus();
-        stamp.vialDiscount = vialDiscount;
-        stamp.hasBribe = discountBribe.status == BribeStatus.Purchased;
-        stamp.gildedAvailable = stampMastery?.active ?? false;
-        stamp.gildedCount = gildedStampCount;
-        stamp.removeLimitFromUnderLevel = limitIsRemoved;
-        stamp.exaltedMultiplier = compass.exaltedStampNames.has(stamp.raw_name) ? exaltedMultiplier : 1;
-    })
-
-    automaticProgression.prepare({
-        stamps,
-        riftLevel: rift.level,
-        bundleOwned: account.hasNoMealLeftBehindBundle,
-        stampStackOwned: eventShop.isBonusOwned(1),
-        summoningStampLevels: summoning.getSummoningWinnerBonusFromIndex(20),
-    });
-
-    return stamps;
+    interface CapabilityMap {
+        "stamps.settled": Stamp[][];
+        "stampAutomaticProgression.core": StampAutomaticProgression;
+        "stamps.maxCarry": Stamp[][];
+    }
 }
 
-// Carry cap is influenced by stamps, so this has to be done in a separate function after carry caps are calculated.
-export function updateStampMaxCarry(data: Map<string, any>) {
-    const stamps = data.get("stamps") as Stamp[][];
-    const capacity = data.get("capacity") as Capacity;
-    const collider = data.get("collider") as AtomCollider;
-    const storage = data.get("storage") as Storage;
-    const account = data.get("account") as Account;
+export const stampsSettledStep = defineStep({
+    id: "stamps.settled",
+    owner: "stamps",
+    requires: [
+        "lab.network",
+        "sigils.core",
+        "bribes.parsed",
+        "alchemy.tomeBubbles",
+        "collider.core",
+        "rift.parsed",
+        "sneaking.parsed",
+        "compass.exaltedStampBonus",
+        "upgradeVault.parsed",
+        "account.parsed",
+        "eventShop.parsed",
+    ],
+    run: (stamps, deps, context) => {
+        const lab = deps.get("lab.network");
+        const sigils = deps.get("sigils.core");
+        const bribes = deps.get("bribes.parsed");
+        const alchemy = deps.get("alchemy.tomeBubbles");
+        const collider = deps.get("collider.core");
+        const rift = deps.get("rift.parsed");
+        const sneaking = deps.get("sneaking.parsed");
+        const compass = deps.get("compass.exaltedStampBonus");
+        const upgradeVault = deps.get("upgradeVault.parsed");
 
+        const gildedStampCount = parseInt(String(context.optionListAccount[154]));
+        const stampMastery = rift.bonuses.find(bonus => bonus.name == "Stamp Mastery");
+
+        const pristineCharm17 = sneaking.pristineCharms.find(charm => charm.data.itemId == 17);
+        const baseStatVaultMultiplier = 1 + upgradeVault.getBonusForId(16) / 100;
+        const labBonus = (lab.bonuses.find(bonus => bonus.name == "Certified Stamp Book")?.active ?? false) ? 2 : 1;
+        const exaltedMultiplier = 1 + compass.getExaltedStampBonus() / 100;
+        const allButMisc = stamps.flatMap(tab => tab).filter(stamp => stamp.type != "Misc Stamp");
+        allButMisc.forEach(stamp => {
+            stamp.labMultiplier = labBonus;
+            // The Vault boosts base damage, HP, Accuracy and Defence after Lab and before the Pristine Charm.
+            // Game 1.22: StampBonusOfTypeX, lines 103250–103256.
+            const receivesBaseStatBoost = stamp.data.effect === "BaseDmg" || stamp.data.effect === "BaseHP"
+                || stamp.data.effect === "BaseAcc" || stamp.data.effect === "BaseDef";
+            stamp.baseStatVaultMultiplier = receivesBaseStatBoost ? baseStatVaultMultiplier : 1;
+            stamp.pristineCharmMultiplier = (pristineCharm17 && pristineCharm17.unlocked) ? (1 + pristineCharm17.data.x1 / 100) : 1;
+            // Compass bonus applies only to exalted stamps.
+            stamp.exaltedMultiplier = compass.exaltedStampNames.has(stamp.raw_name) ? exaltedMultiplier : 1;
+        });
+
+        const limitIsRemoved = sneaking.jadeUpgrades.find(upgrade => upgrade.index == 5)?.purchased ?? false;
+        const discountBribe = bribes[BribeConst.StampBribe];
+        const vialDiscount = alchemy.getVialBonusForKey("MatCostStamp");
+        stamps.flatMap(tab => tab).forEach(stamp => {
+            stamp.sigilDiscount = sigils.sigils[6].getBonus();
+            stamp.atomDiscount = collider.atoms[0].getBonus();
+            stamp.vialDiscount = vialDiscount;
+            stamp.hasBribe = discountBribe.status == BribeStatus.Purchased;
+            stamp.gildedAvailable = stampMastery?.active ?? false;
+            stamp.gildedCount = gildedStampCount;
+            stamp.removeLimitFromUnderLevel = limitIsRemoved;
+            stamp.exaltedMultiplier = compass.exaltedStampNames.has(stamp.raw_name) ? exaltedMultiplier : 1;
+        });
+
+        return stamps;
+    },
+});
+
+export const stampAutomaticProgressionCoreStep = defineStep({
+    id: "stampAutomaticProgression.core",
+    owner: "stampAutomaticProgression",
+    requires: [
+        "stamps.settled",
+        "rift.parsed",
+        "account.parsed",
+        "eventShop.parsed",
+        "summoning.core",
+    ],
+    run: (automaticProgression, deps) => {
+        const stamps = deps.get("stamps.settled") as Stamp[][];
+        const rift = deps.get("rift.parsed");
+        const account = deps.get("account.parsed");
+        const eventShop = deps.get("eventShop.parsed");
+        const summoning = deps.get("summoning.core");
+
+        automaticProgression.prepare({
+            stamps,
+            riftLevel: rift.level,
+            bundleOwned: account.hasNoMealLeftBehindBundle,
+            stampStackOwned: eventShop.isBonusOwned(1),
+            summoningStampLevels: summoning.getSummoningWinnerBonusFromIndex(20),
+        });
+
+        return automaticProgression;
+    },
+});
+
+const applyStampMaxCarry = (
+    stamps: Stamp[][],
+    capacity: Readonly<Capacity>,
+    collider: Readonly<AtomCollider>,
+    storage: Readonly<Storage>,
+    account: Readonly<Account>,
+): Stamp[][] => {
     const dailyAtomDiscountIncrease = collider.atoms[0].level * collider.atoms[0].data.bonusPerLv;
     stamps.flatMap(tab => tab).forEach(stamp => {
         // Identify the max possible level for this stamp based on current carry caps.
@@ -480,7 +515,7 @@ export function updateStampMaxCarry(data: Map<string, any>) {
             if (stamp.isMaxLevel()) {
                 const nextTierLevel = stamp.maxLevel + stamp.data.upgradeInterval;
                 const nextTierInfo = stamp.maxCarryInfo[nextTierLevel];
-                const matInStorage = storage?.amountInStorage(stamp.materialItem?.internalName ?? "");
+                const matInStorage = storage.amountInStorage(stamp.materialItem?.internalName ?? "");
 
                 // Use the calculator to determine upgrade possibilities
                 const canUpgradeWithoutDiscounts = stamp.upgradeCalculator.canUpgradeWithoutDiscounts();
@@ -511,9 +546,39 @@ export function updateStampMaxCarry(data: Map<string, any>) {
                 }
             }
         }
-    })
+    });
 
     return stamps;
+};
+
+// Carry cap is influenced by stamps, so this runs after carry caps settle.
+export const stampsMaxCarryStep = defineStep({
+    id: "stamps.maxCarry",
+    owner: "stamps",
+    requires: [
+        "stamps.settled",
+        "capacity.core",
+        "collider.core",
+        "storage.core",
+        "account.core",
+    ],
+    run: (stamps, deps) => applyStampMaxCarry(
+        stamps,
+        deps.get("capacity.core"),
+        deps.get("collider.core"),
+        deps.get("storage.core"),
+        deps.get("account.core"),
+    ),
+});
+
+export function updateStampMaxCarry(data: Map<string, any>) {
+    return applyStampMaxCarry(
+        data.get("stamps") as Stamp[][],
+        data.get("capacity") as Capacity,
+        data.get("collider") as AtomCollider,
+        data.get("storage") as Storage,
+        data.get("account") as Account,
+    );
 }
 
 // Example function to demonstrate how to use the new filtering capabilities

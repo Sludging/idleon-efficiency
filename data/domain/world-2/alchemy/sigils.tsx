@@ -1,15 +1,9 @@
-import { Achievement } from "../../achievements";
 import { Domain, RawData } from "../../base/domain";
+import { defineStep } from "../../base/pipeline";
 import { initSigilRepo, SigilBase } from "../../data/SigilRepo";
-import { GemStore } from "../../gemPurchases";
 import { ImageData } from "../../imageData";
 import { Item } from "../../items";
 import { SigilModel } from "../../model/sigilModel";
-import { Sailing } from "../../world-5/sailing/sailing";
-import { Stamp } from "../../world-1/stamps";
-import { Alchemy as AlchemyData } from './alchemy';
-import { Summoning } from "../../world-6/summoning";
-import { Sneaking } from "../../world-6/sneaking";
 
 export class Sigil {
     progress: number = 0
@@ -120,38 +114,60 @@ export class Sigils extends Domain {
     }
 }
 
-// Currently only requires artifact to be post processed, can be below it.
-export const updateSigils = (data: Map<string, any>) => {
-    const sigils = data.get("sigils") as Sigils;
-    const sailing = data.get("sailing") as Sailing;
-    const sneaking = data.get("sneaking") as Sneaking; // Need only parsed data
-    
-    const artifactBonus = sailing.artifacts[16].getBonus();
-    const canBeIonized = (sneaking.jadeUpgrades.find(upgrade => upgrade.data.name == "Ionized Sigils")?.purchased ?? false);
-    sigils.sigils.forEach(sigil => {
-        sigil.artifactBoost = artifactBonus;
-        sigil.canBeIonized = canBeIonized;
-    })
+declare module "../../pipeline/capabilities" {
+    interface DomainRegistry {
+        sigils: Sigils;
+    }
 
-    return sigils;
+    interface CapabilityMap {
+        "sigils.core": Sigils;
+        "sigils.chargeSpeed": Sigils;
+    }
 }
 
-export const updateSigilsChargeSpeed = (data: Map<string, any>) => {
-    const sigils = data.get("sigils") as Sigils;
-    const gemStore = data.get("gems") as GemStore;
-    const achievements = data.get("achievements") as Achievement[];
-    const stampData = data.get("stamps") as Stamp[][];
-    const alchemy = data.get("alchemy") as AlchemyData;
-    const summoning = data.get("summoning") as Summoning;
+export const sigilsCoreStep = defineStep({
+    id: "sigils.core",
+    owner: "sigils",
+    requires: ["sailing.artifacts", "sneaking.parsed"],
+    run: (sigils, deps) => {
+        const artifactBonus = deps.get("sailing.artifacts").artifacts[16].getBonus();
+        const canBeIonized = deps.get("sneaking.parsed").jadeUpgrades.find(upgrade => upgrade.data.name == "Ionized Sigils")?.purchased ?? false;
+        sigils.sigils.forEach(sigil => {
+            sigil.artifactBoost = artifactBonus;
+            sigil.canBeIonized = canBeIonized;
+        });
 
-    const sigilAchiev = achievements[112].completed ? 20 : 0;
-    const sigilGemBonus = (gemStore.purchases.find(purchase => purchase.no == 110)?.pucrhased ?? 0) * 20;
-    const stampBonus = stampData[2]?.find(stamp => stamp.raw_name == "StampC12")?.getBonus() || 0;
-    const vialBonus61 = alchemy.vials?.find(vial => vial.vialIndex == 61)?.getBonus() || 0;
-    const turtleVialBonus = alchemy.getVialBonusForKey("6turtle");
-    const summoningBonus = 1 + (summoning.summonBonuses?.find(bonus => bonus.data.bonusId == 8)?.getBonus() ?? 0) / 100;
+        return sigils;
+    },
+});
 
-    sigils.setSigilSpeed(sigilAchiev, sigilGemBonus, stampBonus, vialBonus61, summoningBonus, turtleVialBonus);
+export const sigilsChargeSpeedStep = defineStep({
+    id: "sigils.chargeSpeed",
+    owner: "sigils",
+    requires: [
+        "sigils.core",
+        "gems.parsed",
+        "achievements.parsed",
+        "stamps.settled",
+        "alchemy.tomeBubbles",
+        "summoning.core",
+    ],
+    run: (sigils, deps) => {
+        const gemStore = deps.get("gems.parsed");
+        const achievements = deps.get("achievements.parsed");
+        const stampData = deps.get("stamps.settled");
+        const alchemy = deps.get("alchemy.tomeBubbles");
+        const summoning = deps.get("summoning.core");
 
-    return sigils;
-}
+        const sigilAchiev = achievements[112].completed ? 20 : 0;
+        const sigilGemBonus = (gemStore.purchases.find(purchase => purchase.no == 110)?.pucrhased ?? 0) * 20;
+        const stampBonus = stampData[2]?.find(stamp => stamp.raw_name == "StampC12")?.getBonus() || 0;
+        const vialBonus61 = alchemy.vials?.find(vial => vial.vialIndex == 61)?.getBonus() || 0;
+        const turtleVialBonus = alchemy.getVialBonusForKey("6turtle");
+        const summoningBonus = 1 + (summoning.summonBonuses?.find(bonus => bonus.data.bonusId == 8)?.getBonus() ?? 0) / 100;
+
+        sigils.setSigilSpeed(sigilAchiev, sigilGemBonus, stampBonus, vialBonus61, summoningBonus, turtleVialBonus);
+
+        return sigils;
+    },
+});

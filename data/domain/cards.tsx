@@ -1,18 +1,16 @@
 import { NumberMap } from "../maps";
 import { SkillsIndex } from "./SkillsIndex";
 import { Domain, RawData } from "./base/domain";
+import { defineStep } from "./base/pipeline";
 import { CardDataBase, initCardRepo } from "./data/CardRepo";
 import { EnemyInfo } from "./enemies";
 import { ImageData } from "./imageData";
 import { Item } from "./items";
 import { IDforCardSETbonus, cardSetMap } from "./cardSets";
 import { CardDataModel } from "./model/cardDataModel";
-import { Player } from "./player";
-import { Rift, SkillMastery } from "./world-4/rift";
+import { SkillMastery } from "./world-4/rift";
 import { initCardDropChanceRepo } from './data/CardDropChanceRepo';
 import { nFormatter } from '../utility';
-import { LegendTalents } from "./world-7/legendTalents";
-import { Spelunking } from "./world-7/spelunking";
 
 export class Card {
     count: number = 0;
@@ -259,50 +257,52 @@ export const initCards = () => {
     return Card.fromBase(initCardRepo());
 }
 
-export const updateCards = (data: Map<string, any>) => {
-    const cards = data.get("cards") as Card[];
-    const rift = data.get("rift") as Rift;
-    const players = data.get("players") as Player[];
-    const spelunking = data.get("spelunking") as Spelunking;
-    const legendTalents = data.get("legendTalents") as LegendTalents;
-
-    const skillMastery = rift.bonuses.find(bonus => bonus.name == "Skill Mastery") as SkillMastery;
-    const bonusEffectFromLegendTalents = legendTalents.getBonusFromIndex(21);
-    const rubyCardsUnlocked = rift.bonuses.find(bonus => bonus.name == "Ruby Cards")?.active || false;
-    const sixStarCardsUnlocked = spelunking.tunnels[2].loreCompleted;
-
-    // Rift and Spelunking unlock count thresholds; cardifiers only set native minimums.
-    const gameThresholdCount = Math.round(4 + Number(rubyCardsUnlocked) + Number(sixStarCardsUnlocked));
-    cards.forEach(card => {
-        card.gameThresholdCount = gameThresholdCount;
-        // Rebuild Skill Mastery state without removing cards that are inherently passive.
-        card.passive = card.data.effect.endsWith("(Passive)");
-    });
-
-    if (skillMastery?.active) {
-        Object.entries(skillMastery.skillLevels).forEach(([skillAsString]) => {
-            const skillIndex = parseInt(skillAsString) as SkillsIndex;
-            if (skillMastery.getSkillRank(skillIndex) >= 3) {
-                cards.forEach(card => {
-                    if (SkillsforIDCardPassiveBonus[skillIndex].includes(card.bonusID)) {
-                        card.passive = true;
-                    }
-                });
-            }
-        });
+declare module "./pipeline/capabilities" {
+    interface DomainRegistry {
+        cards: Card[];
     }
 
-    const cardsById = new Map(cards.map(card => [card.id, card]));
-    // Update existing player objects so equipped references and slot-chip boosts remain intact.
-    players.forEach(player => player.cardInfo?.cards.forEach(card => {
-        const accountCard = cardsById.get(card.id)!;
-        card.count = accountCard.count;
-        card.gameThresholdCount = accountCard.gameThresholdCount;
-        card.cardifiedLevel = accountCard.cardifiedLevel;
-        card.passive = accountCard.passive;
-        card.legendTalentBoost = bonusEffectFromLegendTalents;
-    }));
+    interface CapabilityMap {
+        "cards.core": Card[];
+    }
 }
+
+export const cardsCoreStep = defineStep({
+    id: "cards.core",
+    owner: "cards",
+    requires: ["rift.parsed", "spelunking.parsed"],
+    run: (cards, deps) => {
+        const rift = deps.get("rift.parsed");
+        const spelunking = deps.get("spelunking.parsed");
+
+        const skillMastery = rift.bonuses.find(bonus => bonus.name == "Skill Mastery") as SkillMastery;
+        const rubyCardsUnlocked = rift.bonuses.find(bonus => bonus.name == "Ruby Cards")?.active || false;
+        const sixStarCardsUnlocked = spelunking.tunnels[2].loreCompleted;
+
+        // Rift and Spelunking unlock count thresholds; cardifiers only set native minimums.
+        const gameThresholdCount = Math.round(4 + Number(rubyCardsUnlocked) + Number(sixStarCardsUnlocked));
+        cards.forEach(card => {
+            card.gameThresholdCount = gameThresholdCount;
+            // Rebuild Skill Mastery state without removing cards that are inherently passive.
+            card.passive = card.data.effect.endsWith("(Passive)");
+        });
+
+        if (skillMastery?.active) {
+            Object.entries(skillMastery.skillLevels).forEach(([skillAsString]) => {
+                const skillIndex = parseInt(skillAsString) as SkillsIndex;
+                if (skillMastery.getSkillRank(skillIndex) >= 3) {
+                    cards.forEach(card => {
+                        if (SkillsforIDCardPassiveBonus[skillIndex].includes(card.bonusID)) {
+                            card.passive = true;
+                        }
+                    });
+                }
+            });
+        }
+
+        return cards;
+    },
+});
 
 export const SkillsforIDCardPassiveBonus: Record<SkillsIndex, number[]> = {
     [SkillsIndex.Mining]: [24, 25, 33, 34],

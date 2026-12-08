@@ -1,17 +1,14 @@
 import { range } from "../utility";
 import { Domain, RawData } from "./base/domain";
+import { defineStep } from "./base/pipeline";
 import { Item, StoneProps } from "./items";
-import { Refinery, RefineryStorage } from "./world-3/construction/refinery";
+import { RefineryStorage } from "./world-3/construction/refinery";
 import { initSlabItemSortRepo } from "./data/SlabItemSortRepo";
 import type { DeepReadonly, StaticRepositories } from "./repositories";
 import { nonStorableGreenstackItems, unobtainableGreenstackItems, unrealisticGreenstackItems } from "./storage-greenstack-policy";
 import type { CommonItemBase } from "./data/ItemDetailRepo";
 import type { BundleOwnership } from "./bundleOwnership";
-import type { Account } from "./account";
-import type { Construction } from "./world-3/construction/construction";
-import type { GemStore } from "./gemPurchases";
 import type { EventShop } from "./eventShop";
-import type { UpgradeVault } from "./upgradeVault";
 
 export class StorageChestUpgrade {
     internalName: string;
@@ -231,30 +228,56 @@ export class Storage extends Domain {
     }
 }
 
-export const updateStorage = (data: Map<string, any>) => {
-    const storage = data.get("storage") as Storage;
-    const refinery = data.get("refinery") as Refinery;
-    const construction = data.get("construction") as Construction;
-    const account = data.get("account") as Account;
-    const gemStore = data.get("gems") as GemStore;
-    const eventShop = data.get("eventShop") as EventShop;
-    const upgradeVault = data.get("upgradeVault") as UpgradeVault;
-    const moreStorage = gemStore.purchases.find(purchase => purchase.no === 109)!;
+declare module "./pipeline/capabilities" {
+    interface DomainRegistry {
+        storage: Storage;
+    }
 
-    storage.refinery = refinery.storage;
-    storage.prepareSlotCount(
-        construction.buildings[4].level,
-        account.bundles,
-        moreStorage.pucrhased,
-        eventShop,
-        upgradeVault.getBonusForId(33),
-    );
-
-    return storage;
+    interface CapabilityMap {
+        "storage.core": Storage;
+        "storage.greenstacks": Storage;
+    }
 }
 
-export const updateStorageGreenstacks = (data: Map<string, any>) => {
-    const storage = data.get('storage') as Storage;
-    storage.updateGreenstacks();
-    return storage;
-}
+export const storageCoreStep = defineStep({
+    id: "storage.core",
+    owner: "storage",
+    requires: [
+        "refinery.parsed",
+        "construction.parsed",
+        "account.parsed",
+        "gems.parsed",
+        "eventShop.parsed",
+        "upgradeVault.parsed",
+    ],
+    run: (storage, deps) => {
+        const refinery = deps.get("refinery.parsed");
+        const construction = deps.get("construction.parsed");
+        const account = deps.get("account.parsed");
+        const gemStore = deps.get("gems.parsed");
+        const eventShop = deps.get("eventShop.parsed");
+        const upgradeVault = deps.get("upgradeVault.parsed");
+        const moreStorage = gemStore.purchases.find(purchase => purchase.no === 109)!;
+
+        storage.refinery = refinery.storage;
+        storage.prepareSlotCount(
+            construction.buildings[4].level,
+            account.bundles,
+            moreStorage.pucrhased,
+            eventShop as EventShop,
+            upgradeVault.getBonusForId(33),
+        );
+
+        return storage;
+    },
+});
+
+export const storageGreenstacksStep = defineStep({
+    id: "storage.greenstacks",
+    owner: "storage",
+    requires: ["storage.core"],
+    run: storage => {
+        storage.updateGreenstacks();
+        return storage;
+    },
+});

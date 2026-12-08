@@ -1,5 +1,6 @@
 import { getCompanionActiveBonus } from "../companions";
 import { Domain, RawData } from "../base/domain";
+import { defineStep } from "../base/pipeline";
 import type { EventShop } from "../eventShop";
 import type { Item } from "../items";
 import type { Player } from "../player";
@@ -162,7 +163,27 @@ export class HatRack extends Domain {
     }
 }
 
-export const updateHatRack = (data: Map<string, any>): void => {
-    const hatRack = data.get("hatRack") as HatRack;
-    hatRack.updateContributions(data);
-};
+declare module "../pipeline/capabilities" {
+    interface DomainRegistry {
+        hatRack: HatRack;
+    }
+
+    interface CapabilityMap {
+        "hatRack.core": HatRack;
+    }
+}
+
+export const hatRackCoreStep = defineStep({
+    id: "hatRack.core",
+    owner: "hatRack",
+    requires: ["companions.parsed", "eventShop.parsed", "minehead.core", "sushi.core"],
+    run: (hatRack, deps) => {
+        hatRack.updateContributions(new Map<string, any>([
+            ["companions", deps.get("companions.parsed")],
+            ["eventShop", deps.get("eventShop.parsed")],
+            ["minehead", deps.get("minehead.core")],
+            ["sushi", deps.get("sushi.core")],
+        ]));
+        return hatRack;
+    },
+});

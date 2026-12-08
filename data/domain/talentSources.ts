@@ -1,3 +1,4 @@
+import { defineStep } from "./base/pipeline";
 import type { Companion } from "./companions";
 import type { Grimoire } from "./grimoire";
 import type { EquipmentSets } from "./misc/equipmentSets";
@@ -181,3 +182,45 @@ export const updatePlayerTalentPresentation = (accountData: Map<string, any>): P
     }
     return players;
 };
+
+export const playersTalentPresentationStep = defineStep({
+    id: "players.talentPresentation",
+    owner: "players",
+    requires: [
+        "players.libraryBookLevels",
+        "construction.libraryBookLevels",
+        "companions.parsed",
+        "divinity.blessings",
+        "equinox.core",
+        "sneaking.core",
+        "grimoire.core",
+        "equipmentSets.core",
+        "tesseract.core",
+        "gaming.core",
+        "legendTalents.core",
+        "zenithMarket.parsed",
+        "spelunking.parsed",
+    ],
+    run: (players, deps) => {
+        const construction = deps.get("construction.libraryBookLevels");
+        const data = new Map<string, any>([
+            ["players", players],
+            ["construction", construction],
+            ["companions", deps.get("companions.parsed")],
+            ["divinity", deps.get("divinity.blessings")],
+            ["equinox", deps.get("equinox.core")],
+            ["sneaking", deps.get("sneaking.core")],
+            ["grimoire", deps.get("grimoire.core")],
+            ["equipmentSets", deps.get("equipmentSets.core")],
+            ["tesseract", deps.get("tesseract.core")],
+            ["gaming", deps.get("gaming.core")],
+            ["legendTalents", deps.get("legendTalents.core")],
+            ["zenithMarket", deps.get("zenithMarket.parsed")],
+            ["spelunking", deps.get("spelunking.parsed")],
+        ]);
+        for (const player of players) {
+            player.prepareTalentPresentation(getTalentSourceGroups(data, player), construction.library);
+        }
+        return players;
+    },
+});

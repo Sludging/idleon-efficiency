@@ -1,6 +1,7 @@
 import { lavaLog, lavaLog2, range } from "../../utility";
 import { ImageData } from "../imageData";
 import { Domain, RawData } from "../base/domain";
+import { defineStep } from "../base/pipeline";
 import {
     createStatBreakdown,
     flatContributor,
@@ -16,16 +17,7 @@ import { BubbaCharismaBonusModel } from "../model/bubbaCharismaBonusModel";
 import { BubbaGiftModel } from "../model/bubbaGiftModel";
 import { BubbaGiftBase, initBubbaGiftRepo } from "../data/BubbaGiftRepo";
 import { BubbaMegafleshBase, initBubbaMegafleshRepo } from "../data/BubbaMegafleshRepo";
-import { Companion, getCompanionActiveBonus } from "../companions";
-import { Minehead } from "../world-7/minehead";
-import { Menagerie } from "../menagerie";
-import type { Breeding } from "../world-4/breeding";
-
-import { UpgradeVault } from "../upgradeVault";
-import { Hole } from "../world-5/hole/hole";
-import { SushiStation } from "../world-7/sushi";
-import { JellyOperator } from "../world-7/jellyOperator";
-import { EventShop } from "../eventShop";
+import { getCompanionActiveBonus } from "../companions";
 
 const SmokedMeatValues = [ 2, 3, 4, 6, 10 ];
 
@@ -385,34 +377,41 @@ export class Bubba extends Domain {
         return megafleshUpgrade > index ? 11 == index ? megafleshUpgrade - 11 : 1 : 0
     }
 }
-export const updateBubbaMeatRate = (data: Map<string, any>) => {
-    const bubba = data.get("bubba") as Bubba;
-    const breeding = data.get("breeding") as Breeding;
-    const sushi = data.get("sushi") as SushiStation;
-    const jellyOperator = data.get("jellyOperator") as JellyOperator;
-    const upgradeVault = data.get("upgradeVault") as UpgradeVault;
-    const hole = data.get("hole") as Hole;
+declare module "../pipeline/capabilities" {
+    interface DomainRegistry {
+        bubba: Bubba;
+    }
 
-    bubba.petArenaCrucBonus10 = breeding.getCrucibleBonus(10);
-    bubba.sushiBonus39 = sushi.getBonusFromIndex(39);
-    bubba.jellyBonus58 = jellyOperator.getObstructionBonus(58);
-    bubba.vaultUpgrade65 = upgradeVault.getBonusForId(65);
-    bubba.fountainWater2Upgrade18 = hole.getFountainBonus(2, 18);
-
-    return bubba;
+    interface CapabilityMap {
+        "bubba.core": Bubba;
+        "bubba.meatRate": Bubba;
+    }
 }
 
-export const updateBubba = (data: Map<string, any>) => {
-    const bubba = data.get("bubba") as Bubba;
-    const companions = data.get("companions") as Companion[];
-    const menagerie = data.get("menagerie") as Menagerie;
-    const eventShop = data.get("eventShop") as EventShop;
+export const bubbaCoreStep = defineStep({
+    id: "bubba.core",
+    owner: "bubba",
+    requires: ["companions.parsed", "menagerie.prepared", "eventShop.parsed", "minehead.core"],
+    run: (bubba, deps) => {
+        // The clicker multiplier uses companion 51's evolved bonus while that level is active.
+        bubba.companionBonus51 = getCompanionActiveBonus(deps.get("companions.parsed"), 51);
+        bubba.mineheadBonus5 = deps.get("minehead.core").getBonusFromIndex(5);
+        bubba.menagerieCostReduction = 1 / (1 + deps.get("menagerie.prepared").getBonusValue(20) / 100);
+        bubba.meatmaxxingOwned = Number(deps.get("eventShop.parsed").isBonusOwned(58));
+        return bubba;
+    },
+});
 
-    // The clicker multiplier uses companion 51's evolved bonus while that level is active.
-    bubba.companionBonus51 = getCompanionActiveBonus(companions, 51);
-    bubba.mineheadBonus5 = (data.get("minehead") as Minehead).getBonusFromIndex(5);
-    bubba.menagerieCostReduction = 1 / (1 + menagerie.getBonusValue(20) / 100);
-    bubba.meatmaxxingOwned = Number(eventShop.isBonusOwned(58));
-
-    return bubba;
-}
+export const bubbaMeatRateStep = defineStep({
+    id: "bubba.meatRate",
+    owner: "bubba",
+    requires: ["bubba.core", "breeding.parsed", "sushi.core", "jellyOperator.core", "upgradeVault.core", "hole.core"],
+    run: (bubba, deps) => {
+        bubba.petArenaCrucBonus10 = deps.get("breeding.parsed").getCrucibleBonus(10);
+        bubba.sushiBonus39 = deps.get("sushi.core").getBonusFromIndex(39);
+        bubba.jellyBonus58 = deps.get("jellyOperator.core").getObstructionBonus(58);
+        bubba.vaultUpgrade65 = deps.get("upgradeVault.core").getBonusForId(65);
+        bubba.fountainWater2Upgrade18 = deps.get("hole.core").getFountainBonus(2, 18);
+        return bubba;
+    },
+});

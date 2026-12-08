@@ -1,4 +1,5 @@
 import { Domain, type RawData } from './base/domain';
+import { defineStep } from './base/pipeline';
 import {
     baseContributor,
     compositeContributor,
@@ -11,21 +12,9 @@ import type { Item } from './items';
 import type { Player } from './player';
 import type { Sneaking } from './world-6/sneaking';
 import { ClassIndex, Talent } from './talents';
-import { getCompanionActiveBonus, type Companion } from './companions';
-import type { Achievement } from './achievements';
-import type { Card } from './cards';
-import type { Family } from './family';
-import type { EquipmentSets } from './misc/equipmentSets';
+import { getCompanionActiveBonus } from './companions';
 import { EquipmentBonus } from './equipment-effects';
-import { getStampBonusForKey, type Stamp } from './world-1/stamps';
-import type { Bribe } from './world-1/bribes';
-import type { Alchemy } from './world-2/alchemy/alchemy';
-import type { Sigils } from './world-2/alchemy/sigils';
-import type { Votes } from './world-2/votes';
-import type { Cooking } from './world-4/cooking';
-import type { LegendTalents } from './world-7/legendTalents';
-import type { JellyOperator } from './world-7/jellyOperator';
-import type { UpgradeVault } from './upgradeVault';
+import { getStampBonusForKey } from './world-1/stamps';
 
 interface GoldenFoodAccountInputs {
     companion174: number;
@@ -356,92 +345,124 @@ export class GoldenFood extends Domain {
     }
 }
 
-export const updateGoldenFood = (accountData: Map<string, any>): void => {
-    const goldenFood = accountData.get('goldenFood') as GoldenFood;
-    const players = accountData.get('players') as Player[];
-    const companions = accountData.get('companions') as Companion[];
-    const achievements = accountData.get('achievements') as Achievement[];
-    const cards = accountData.get('cards') as Card[];
-    const family = accountData.get('family') as Family;
-    const equipmentSets = accountData.get('equipmentSets') as EquipmentSets;
-    const stamps = accountData.get('stamps') as Stamp[][];
-    const bribes = accountData.get('bribes') as Bribe[];
-    const alchemy = accountData.get('alchemy') as Alchemy;
-    const sigils = accountData.get('sigils') as Sigils;
-    const votes = accountData.get('votes') as Votes;
-    const cooking = accountData.get('cooking') as Cooking;
-    const sneaking = accountData.get('sneaking') as Sneaking;
-    const legendTalents = accountData.get('legendTalents') as LegendTalents;
-    const upgradeVault = accountData.get('upgradeVault') as UpgradeVault;
-    const jelly = accountData.get('jellyOperator') as JellyOperator;
-    const pristineCharm = sneaking.pristineCharms.find(charm => charm.data.itemId === 14)!;
-    const accountInputs: GoldenFoodAccountInputs = {
-        companion174: getCompanionActiveBonus(companions, 174),
-        companion48: getCompanionActiveBonus(companions, 48),
-        companion155: getCompanionActiveBonus(companions, 155),
-        stamp: getStampBonusForKey(stamps, 'GFood'),
-        // Nutty Crafter gives five effectiveness points. The later achievements provide completion flags.
-        achievement37: achievements[37].completed ? 5 : 0,
-        achievement380: achievements[380].completed ? 1 : 0,
-        achievement383: achievements[383].completed ? 1 : 0,
-        sigil: sigils.sigils[14].getBonus(),
-        meal: cooking.getMealBonusForKey('zGoldFood'),
-        bribe: bribes.find(bribe => bribe.bribeIndex === 36)!.getBonus(),
-        pristineCharm: pristineCharm.unlocked ? pristineCharm.data.x1 : 0,
-        vote: votes.getCurrentBonus(26),
-        legend: legendTalents.getBonusFromIndex(25),
-        cropFallCardLevel: cards.find(card => card.id === 'cropfallEvent1')!.getLevels(),
-        anniversaryCardLevel: cards.find(card => card.id === 'anni5Event1')!.getLevels(),
-        vault: upgradeVault.getBonusForId(86),
-        // Jelly obstruction rewards use the successful-operation unlock gate.
-        jelly10: jelly.getObstructionBonus(10),
-        jelly51: jelly.getObstructionBonus(51),
-    };
-    // The greatest-index Death Bringer supplies maps, independently of the best account talent candidate.
-    let mapOwner: Player | undefined;
-    for (const player of players) {
-        if (player.classId === ClassIndex.Death_Bringer
-            && (!mapOwner || player.playerID > mapOwner.playerID)) {
-            mapOwner = player;
-        }
+declare module './pipeline/capabilities' {
+    interface DomainRegistry {
+        goldenFood: GoldenFood;
     }
-    let billionKillMaps = 0;
-    if (mapOwner) {
-        // Deathnote records fighting maps only, matching this talent's eligible maps.
-        for (const kills of mapOwner.killInfo.values()) {
-            if (kills >= 1e9) {
-                billionKillMaps++;
+
+    interface CapabilityMap {
+        "goldenFood.core": GoldenFood;
+    }
+}
+
+export const goldenFoodCoreStep = defineStep({
+    id: "goldenFood.core",
+    owner: "goldenFood",
+    requires: [
+        "players.talentContexts",
+        "companions.parsed",
+        "achievements.parsed",
+        "cards.core",
+        "family.core",
+        "equipmentSets.core",
+        "stamps.settled",
+        "bribes.parsed",
+        "alchemy.tomeBubbles",
+        "sigils.core",
+        "votes.core",
+        "cooking.core",
+        "sneaking.parsed",
+        "legendTalents.core",
+        "upgradeVault.core",
+        "jellyOperator.core",
+    ],
+    run: (goldenFood, deps) => {
+        const players = deps.get("players.talentContexts");
+        const companions = deps.get("companions.parsed");
+        const achievements = deps.get("achievements.parsed");
+        const cards = deps.get("cards.core");
+        const family = deps.get("family.core");
+        const equipmentSets = deps.get("equipmentSets.core");
+        const stamps = deps.get("stamps.settled");
+        const bribes = deps.get("bribes.parsed");
+        const alchemy = deps.get("alchemy.tomeBubbles");
+        const sigils = deps.get("sigils.core");
+        const votes = deps.get("votes.core");
+        const cooking = deps.get("cooking.core");
+        const sneaking = deps.get("sneaking.parsed");
+        const legendTalents = deps.get("legendTalents.core");
+        const upgradeVault = deps.get("upgradeVault.core");
+        const jelly = deps.get("jellyOperator.core");
+        const pristineCharm = sneaking.pristineCharms.find(charm => charm.data.itemId === 14)!;
+        const accountInputs: GoldenFoodAccountInputs = {
+            companion174: getCompanionActiveBonus(companions, 174),
+            companion48: getCompanionActiveBonus(companions, 48),
+            companion155: getCompanionActiveBonus(companions, 155),
+            stamp: getStampBonusForKey(stamps, 'GFood'),
+            // Nutty Crafter gives five effectiveness points. The later achievements provide completion flags.
+            achievement37: achievements[37].completed ? 5 : 0,
+            achievement380: achievements[380].completed ? 1 : 0,
+            achievement383: achievements[383].completed ? 1 : 0,
+            sigil: sigils.sigils[14].getBonus(),
+            meal: cooking.getMealBonusForKey('zGoldFood'),
+            bribe: bribes.find(bribe => bribe.bribeIndex === 36)!.getBonus(),
+            pristineCharm: pristineCharm.unlocked ? pristineCharm.data.x1 : 0,
+            vote: votes.getCurrentBonus(26),
+            legend: legendTalents.getBonusFromIndex(25),
+            cropFallCardLevel: cards.find(card => card.id === 'cropfallEvent1')!.getLevels(),
+            anniversaryCardLevel: cards.find(card => card.id === 'anni5Event1')!.getLevels(),
+            vault: upgradeVault.getBonusForId(86),
+            // Jelly obstruction rewards use the successful-operation unlock gate.
+            jelly10: jelly.getObstructionBonus(10),
+            jelly51: jelly.getObstructionBonus(51),
+        };
+        // The greatest-index Death Bringer supplies maps, independently of the best account talent candidate.
+        let mapOwner: Player | undefined;
+        for (const player of players) {
+            if (player.classId === ClassIndex.Death_Bringer
+                && (!mapOwner || player.playerID > mapOwner.playerID)) {
+                mapOwner = player;
             }
         }
-    }
-    goldenFood.reset();
-    for (const player of players) {
-        let alchemyBeforeHealth = 0;
-        // MinEff reads only the bubble prefix already built when Alchemy samples health.
-        healthPrefix: for (const cauldron of alchemy.cauldrons) {
-            for (const bubble of cauldron.bubbles) {
-                if (bubble.data.bonusKey === 'MinEff') {
-                    break healthPrefix;
-                }
-                if (bubble.data.bonusKey === 'GFoodz') {
-                    alchemyBeforeHealth += alchemy.getBonusForPlayer(player, bubble.cauldronIndex, bubble.bubbleIndex);
+        let billionKillMaps = 0;
+        if (mapOwner) {
+            // Deathnote records fighting maps only, matching this talent's eligible maps.
+            for (const kills of mapOwner.killInfo.values()) {
+                if (kills >= 1e9) {
+                    billionKillMaps++;
                 }
             }
         }
-        const finalInputs = player.finalTalentInputs;
-        const beforeActiveBubbleMultiplierInputs = player.beforeActiveBubbleMultiplierTalentInputs;
-        // Account candidates retain owner allocation and preset membership, but use the recipient's modifiers.
-        const deathBringer = Talent.getAccountTalentBonus(players, 209, finalInputs) * billionKillMaps;
-        const alchemyDeathBringer = Talent.getAccountTalentBonus(players, 209, beforeActiveBubbleMultiplierInputs)
-            * billionKillMaps;
-        goldenFood.updatePlayer(player, sneaking, accountInputs, {
-            secretSetPercent: equipmentSets.getSetBonus('SECRET_SET', true),
-            family: family.getClassBonus(ClassIndex.Shaman)!.getBonus(player),
-            equipment: player.gear.getBonus(EquipmentBonus.GoldFoodEffect),
-            starSign: player.starSigns.find(sign => sign.name === 'Beanbie Major')?.getBonus('Golden Food') ?? 0,
-            alchemy: alchemy.getBubbleBonusForKey('GFoodz', player),
-            alchemyBeforeHealth,
-        }, player.getTalentBonusAtInputs(99, finalInputs),
-            player.getTalentBonusAtInputs(99, beforeActiveBubbleMultiplierInputs), deathBringer, alchemyDeathBringer);
-    }
-};
+        goldenFood.reset();
+        for (const player of players) {
+            let alchemyBeforeHealth = 0;
+            // MinEff reads only the bubble prefix already built when Alchemy samples health.
+            healthPrefix: for (const cauldron of alchemy.cauldrons) {
+                for (const bubble of cauldron.bubbles) {
+                    if (bubble.data.bonusKey === 'MinEff') {
+                        break healthPrefix;
+                    }
+                    if (bubble.data.bonusKey === 'GFoodz') {
+                        alchemyBeforeHealth += alchemy.getBonusForPlayer(player, bubble.cauldronIndex, bubble.bubbleIndex);
+                    }
+                }
+            }
+            const finalInputs = player.finalTalentInputs;
+            const beforeActiveBubbleMultiplierInputs = player.beforeActiveBubbleMultiplierTalentInputs;
+            // Account candidates retain owner allocation and preset membership, but use the recipient's modifiers.
+            const deathBringer = Talent.getAccountTalentBonus(players, 209, finalInputs) * billionKillMaps;
+            const alchemyDeathBringer = Talent.getAccountTalentBonus(players, 209, beforeActiveBubbleMultiplierInputs)
+                * billionKillMaps;
+            goldenFood.updatePlayer(player, sneaking as Sneaking, accountInputs, {
+                secretSetPercent: equipmentSets.getSetBonus('SECRET_SET', true),
+                family: family.getClassBonus(ClassIndex.Shaman)!.getBonus(player),
+                equipment: player.gear.getBonus(EquipmentBonus.GoldFoodEffect),
+                starSign: player.starSigns.find(sign => sign.name === 'Beanbie Major')?.getBonus('Golden Food') ?? 0,
+                alchemy: alchemy.getBubbleBonusForKey('GFoodz', player),
+                alchemyBeforeHealth,
+            }, player.getTalentBonusAtInputs(99, finalInputs),
+                player.getTalentBonusAtInputs(99, beforeActiveBubbleMultiplierInputs), deathBringer, alchemyDeathBringer);
+        }
+        return goldenFood;
+    },
+});

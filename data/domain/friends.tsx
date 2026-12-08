@@ -1,6 +1,6 @@
-import { Companion, getCompanionActiveBonus, isCompanionLevelTwo } from "./companions";
+import { getCompanionActiveBonus, isCompanionLevelTwo } from "./companions";
 import { Domain, RawData } from "./base/domain";
-import { EventShop } from "./eventShop";
+import { defineStep } from "./base/pipeline";
 import { FriendBonusBase, initFriendBonusRepo } from "./data/FriendBonusRepo";
 import { Item } from "./items";
 
@@ -97,33 +97,48 @@ export class Friends extends Domain {
   }
 }
 
-export const updateFriends = (data: Map<string, unknown>) => {
-  const friends = data.get("friends") as Friends;
-  const companions = data.get("companions") as Companion[];
-  const eventShop = data.get("eventShop") as EventShop;
+declare module "./pipeline/capabilities" {
+  interface DomainRegistry {
+    friends: Friends;
+  }
 
-  const spearfishBonus = getCompanionActiveBonus(companions, 44);
-  const mrPigBonus = getCompanionActiveBonus(companions, 30);
-  const spearfishLevelTwo = isCompanionLevelTwo(companions, 44);
-  const friendlySlotBonus = eventShop.isBonusOwned(22) ? 1 : 0;
-  friends.friendshipSlotBonus = Number(eventShop.isBonusOwned(67));
+  interface CapabilityMap {
+    "friends.core": Friends;
+  }
+}
 
-  friends.slotSources.spearfish = spearfishBonus;
-  friends.slotSources.mrPig = 2 * mrPigBonus;
-  friends.slotSources.friendlySlot = friendlySlotBonus;
-  friends.slotSources.slotOfFriendship = friends.friendshipSlotBonus;
-  friends.multiplierSources.mrPig = 100 * mrPigBonus / 100;
-  friends.multiplierSources.spearfish = 25 * spearfishLevelTwo / 100;
+export const friendsCoreStep = defineStep({
+  id: "friends.core",
+  owner: "friends",
+  requires: ["companions.parsed", "eventShop.parsed"],
+  run: (friends, deps) => {
+    const companions = deps.get("companions.parsed");
+    const eventShop = deps.get("eventShop.parsed");
 
-  friends.friendBonusSlots = Math.round(
-    Math.min(
-      FRIEND_BONUS_SLOT_LIMIT,
-      friends.slotSources.base + friends.slotSources.spearfish
-      + (friends.slotSources.mrPig + friends.slotSources.friendlySlot + friends.slotSources.slotOfFriendship),
-    ),
-  );
+    const spearfishBonus = getCompanionActiveBonus(companions, 44);
+    const mrPigBonus = getCompanionActiveBonus(companions, 30);
+    const spearfishLevelTwo = isCompanionLevelTwo(companions, 44);
+    const friendlySlotBonus = eventShop.isBonusOwned(22) ? 1 : 0;
+    friends.friendshipSlotBonus = Number(eventShop.isBonusOwned(67));
 
-  // Keep the combined percentage calculation to preserve arithmetic order.
-  friends.bonusMultiplier = friends.multiplierSources.base + (100 * mrPigBonus + 25 * spearfishLevelTwo) / 100;
-  friends.bonuses.forEach(bonus => bonus.bonusMultiplier = friends.bonusMultiplier);
-};
+    friends.slotSources.spearfish = spearfishBonus;
+    friends.slotSources.mrPig = 2 * mrPigBonus;
+    friends.slotSources.friendlySlot = friendlySlotBonus;
+    friends.slotSources.slotOfFriendship = friends.friendshipSlotBonus;
+    friends.multiplierSources.mrPig = 100 * mrPigBonus / 100;
+    friends.multiplierSources.spearfish = 25 * spearfishLevelTwo / 100;
+
+    friends.friendBonusSlots = Math.round(
+      Math.min(
+        FRIEND_BONUS_SLOT_LIMIT,
+        friends.slotSources.base + friends.slotSources.spearfish
+        + (friends.slotSources.mrPig + friends.slotSources.friendlySlot + friends.slotSources.slotOfFriendship),
+      ),
+    );
+
+    // Keep the combined percentage calculation to preserve arithmetic order.
+    friends.bonusMultiplier = friends.multiplierSources.base + (100 * mrPigBonus + 25 * spearfishLevelTwo) / 100;
+    friends.bonuses.forEach(bonus => bonus.bonusMultiplier = friends.bonusMultiplier);
+    return friends;
+  },
+});

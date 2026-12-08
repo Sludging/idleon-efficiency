@@ -455,7 +455,7 @@ export const worshipCoreStep = defineStep({
     requires: [
         "worship.totalizer",
         "players.final",
-        "alchemy.settled",
+        "alchemy.tomeBubbles",
         "stamps.settled",
         "upgradeVault.core",
         "arcade.bonuses",
@@ -464,7 +464,7 @@ export const worshipCoreStep = defineStep({
     ],
     run: (worship, deps) => {
         const players = deps.get("players.final");
-        const alchemy = deps.get("alchemy.settled");
+        const alchemy = deps.get("alchemy.tomeBubbles");
         const stamps = deps.get("stamps.settled") as Stamp[][];
         const upgradeVault = deps.get("upgradeVault.core");
         const arcade = deps.get("arcade.bonuses");

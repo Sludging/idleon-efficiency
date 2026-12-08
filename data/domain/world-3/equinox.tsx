@@ -388,7 +388,7 @@ export const equinoxCoreStep = defineStep({
     "gaming.core",
     "summoning.core",
     "account.parsed",
-    "alchemy.settled",
+    "alchemy.tomeBubbles",
     "votes.core",
     "companions.parsed",
     "hole.core",
@@ -402,7 +402,7 @@ export const equinoxCoreStep = defineStep({
     "royalArmory.parsed",
   ],
   run: (equinox, deps, context) => {
-    const alchemy = deps.get("alchemy.settled");
+    const alchemy = deps.get("alchemy.tomeBubbles");
     const votes = deps.get("votes.core");
     const companions = deps.get("companions.parsed");
     const hole = deps.get("hole.core");

@@ -1,14 +1,12 @@
 import { Domain, RawData } from "../base/domain";
+import { defineStep } from "../base/pipeline";
 import { Item } from "../items";
 import { initShimmerBonusRepo, ShimmerBonusBase } from "../data/ShimmerBonusRepo";
 import { ShimmerBonusModel } from "../model/shimmerBonusModel";
-import { Sailing } from "../world-5/sailing/sailing";
 import { initShimmerChallengeRepo, ShimmerChallengeBase } from "../data/ShimmerChallengeRepo";
 import { initFishPoolRepo, FishPoolBase } from "../data/FishPoolRepo";
 import { PoolTypeEnum } from "../enum/poolTypeEnum";
 import { BottleCollection, CrystalIsland, TrashIsland } from "./island-expeditions/collections";
-import type { Account } from "../account";
-import type { Bribe } from "../world-1/bribes";
 import { ExpeditionIslandBase, initExpeditionIslandRepo } from "../data/ExpeditionIslandRepo";
 import { ExpeditionUnlockCostBase, initExpeditionUnlockCostRepo } from "../data/ExpeditionUnlockCostRepo";
 import { ExpeditionIslandModel } from "../model/expeditionIslandModel";
@@ -329,37 +327,53 @@ export class IslandExpeditions extends Domain {
     }
 }
 
-export const updateIslandExpeditions = (data: Map<string, any>) => {
-    const expeditions = data.get("islandExpeditions") as IslandExpeditions;
-    const sailing = data.get("sailing") as Sailing;
-    const shimLanternBonus = sailing.artifacts[31].getBonus();
+declare module "../pipeline/capabilities" {
+    interface DomainRegistry {
+        islandExpeditions: IslandExpeditions;
+    }
 
-    // The Shim Lantern boosts every Shimmer bonus, 
-    // but even higher artifact rarities are capped at Sovereign.
-    const multiplier = Math.max(1, Math.min(4, 1 + (100 * shimLanternBonus) / 100));
-    expeditions.shimmer.prepareBonusMultiplier(multiplier);
+    interface CapabilityMap {
+        "islandExpeditions.core": IslandExpeditions;
+        "islandExpeditions.rewardPossession": IslandExpeditions;
+    }
+}
 
-    const account = data.get("account") as Account;
-    const bribes = data.get("bribes") as Bribe[];
-    expeditions.collection.prepare({
-        players: data.get("players") as Player[],
-        bottleServiceBonus: bribes[31].getBonus(),
-        bottleUpgradeLevel: expeditions.trash.bottleGainLevel,
-        explorerBundleOwned: account.hasExplorerBundle,
-    });
+export const islandExpeditionsCoreStep = defineStep({
+    id: "islandExpeditions.core",
+    owner: "islandExpeditions",
+    requires: ["sailing.artifacts", "account.parsed", "bribes.parsed", "players.parsed"],
+    run: (expeditions, deps) => {
+        const shimLanternBonus = deps.get("sailing.artifacts").artifacts[31].getBonus();
 
-    return expeditions;
-};
+        // The Shim Lantern boosts every Shimmer bonus,
+        // but even higher artifact rarities are capped at Sovereign.
+        const multiplier = Math.max(1, Math.min(4, 1 + (100 * shimLanternBonus) / 100));
+        expeditions.shimmer.prepareBonusMultiplier(multiplier);
 
-export const updateIslandRewardPossession = (data: Map<string, any>) => {
-    const expeditions = data.get("islandExpeditions") as IslandExpeditions;
-    const inputs: IslandPossessionInputs = {
-        storage: data.get("storage") as Storage,
-        players: data.get("players") as Player[],
-        stamps: data.get("stamps") as Stamp[][],
-        slab: data.get("slab") as Slab,
-    };
-    expeditions.trash.prepareRewardPossession(inputs);
-    expeditions.rando.prepareRewardPossession(inputs);
-    return expeditions;
-};
+        expeditions.collection.prepare({
+            players: deps.get("players.parsed") as Player[],
+            bottleServiceBonus: deps.get("bribes.parsed")[31].getBonus(),
+            bottleUpgradeLevel: expeditions.trash.bottleGainLevel,
+            explorerBundleOwned: deps.get("account.parsed").hasExplorerBundle,
+        });
+
+        return expeditions;
+    },
+});
+
+export const islandExpeditionsRewardPossessionStep = defineStep({
+    id: "islandExpeditions.rewardPossession",
+    owner: "islandExpeditions",
+    requires: ["islandExpeditions.core", "storage.core", "players.parsed", "stamps.settled", "slab.core"],
+    run: (expeditions, deps) => {
+        const inputs: IslandPossessionInputs = {
+            storage: deps.get("storage.core") as Storage,
+            players: deps.get("players.parsed") as Player[],
+            stamps: deps.get("stamps.settled") as Stamp[][],
+            slab: deps.get("slab.core") as Slab,
+        };
+        expeditions.trash.prepareRewardPossession(inputs);
+        expeditions.rando.prepareRewardPossession(inputs);
+        return expeditions;
+    },
+});

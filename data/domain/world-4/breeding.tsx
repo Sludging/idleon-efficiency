@@ -913,7 +913,7 @@ export const breedingCoreStep = defineStep({
     owner: "breeding",
     requires: [
         "breeding.shinies",
-        "alchemy.settled",
+        "alchemy.tomeBubbles",
         "lab.network",
         "cooking.core",
         "players.final",
@@ -921,7 +921,7 @@ export const breedingCoreStep = defineStep({
         "rift.parsed",
         "gems.parsed",
         "taskboard.parsed",
-        "starsigns.settled",
+        "starsigns.labChip",
         "farming.core",
         "summoning.core",
         "hole.core",
@@ -932,7 +932,7 @@ export const breedingCoreStep = defineStep({
         "votes.core",
     ],
     run: (breeding, deps) => {
-        const alchemy = deps.get("alchemy.settled");
+        const alchemy = deps.get("alchemy.tomeBubbles");
         const mainframe = deps.get("lab.network");
         const cooking = deps.get("cooking.core");
         const players = deps.get("players.final");
@@ -940,7 +940,7 @@ export const breedingCoreStep = defineStep({
         const rift = deps.get("rift.parsed");
         const gemStore = deps.get("gems.parsed");
         const taskBoard = deps.get("taskboard.parsed");
-        const starSigns = deps.get("starsigns.settled");
+        const starSigns = deps.get("starsigns.labChip");
         const farming = deps.get("farming.core");
         const summoning = deps.get("summoning.core");
         const hole = deps.get("hole.core");

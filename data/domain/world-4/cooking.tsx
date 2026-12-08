@@ -1818,7 +1818,7 @@ export const cookingCoreStep = defineStep({
         "cooking.mealBonuses",
         "account.parsed",
         "gems.parsed",
-        "alchemy.settled",
+        "alchemy.tomeBubbles",
         "stamps.settled",
         "lab.network",
         "cards.core",
@@ -1857,7 +1857,7 @@ export const cookingCoreStep = defineStep({
     run: (cooking, deps) => applyCookingCore(cooking, {
         account: deps.get("account.parsed"),
         gemStore: deps.get("gems.parsed"),
-        alchemy: deps.get("alchemy.settled"),
+        alchemy: deps.get("alchemy.tomeBubbles"),
         stamps: deps.get("stamps.settled"),
         mainframe: deps.get("lab.network"),
         cards: deps.get("cards.core"),

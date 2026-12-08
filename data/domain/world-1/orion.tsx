@@ -1,4 +1,5 @@
 import { Domain, RawData } from "../base/domain";
+import { defineStep } from "../base/pipeline";
 import {
     baseContributor,
     createStatBreakdown,
@@ -8,16 +9,10 @@ import {
     type StatBreakdown,
 } from "../base/statBreakdown";
 import { ImageData } from "../imageData";
-import { Companion, getCompanionActiveBonus } from "../companions";
+import { getCompanionActiveBonus } from "../companions";
 import { initOrionUpgradeRepo, OrionUpgradeBase } from "../data/OrionUpgradeRepo";
 import { Item } from "../items";
 import { ClickerUpgradeModel } from "../model/clickerUpgradeModel";
-import { UpgradeVault } from "../upgradeVault";
-import { Hole } from "../world-5/hole/hole";
-import { LegendTalents } from "../world-7/legendTalents";
-import { Meritocraty } from "../world-7/meritocraty";
-import { Menagerie } from "../menagerie";
-import type { Breeding } from "../world-4/breeding";
 
 export class OrionGlobalBonus {
     constructor(public index: number, public desc: string, public value: number) { }
@@ -245,31 +240,40 @@ export class Orion extends Domain {
     }
 }
 
-export const updateOrionGlobalBonus = (data: Map<string, any>) => {
-    const orion = data.get("orion") as Orion;
-    const companions = data.get("companions") as Companion[];
-    const legendTalents = data.get("legendTalents") as LegendTalents;
-    const menagerie = data.get("menagerie") as Menagerie;
+declare module "../pipeline/capabilities" {
+    interface DomainRegistry {
+        orion: Orion;
+    }
 
-    orion.companionBonus51 = getCompanionActiveBonus(companions, 51);
-    orion.legendTalent26 = legendTalents.getBonusFromIndex(26);
-    orion.menagerieCostReduction = 1 / (1 + menagerie.getBonusValue(16) / 100);
-
-    return orion;
+    interface CapabilityMap {
+        "orion.core": Orion;
+        "orion.featherRate": Orion;
+    }
 }
 
-export const updateOrionFeatherRate = (data: Map<string, any>) => {
-    const orion = data.get("orion") as Orion;
-    const upgradeVault = data.get("upgradeVault") as UpgradeVault;
-    const meritocraty = data.get("meritocraty") as Meritocraty;
-    const hole = data.get("hole") as Hole;
-    const breeding = data.get("breeding") as Breeding;
+export const orionCoreStep = defineStep({
+    id: "orion.core",
+    owner: "orion",
+    requires: ["companions.parsed", "legendTalents.core", "menagerie.prepared"],
+    run: (orion, deps) => {
+        orion.companionBonus51 = getCompanionActiveBonus(deps.get("companions.parsed"), 51);
+        orion.legendTalent26 = deps.get("legendTalents.core").getBonusFromIndex(26);
+        orion.menagerieCostReduction = 1 / (1 + deps.get("menagerie.prepared").getBonusValue(16) / 100);
+        return orion;
+    },
+});
 
-    orion.vaultUpgrade21 = upgradeVault.getBonusForId(21);
-    orion.meritoBonus12 = meritocraty.getCurrentBonus(12);
-    orion.gambitBonus8 = hole.gambit.getBonus(8);
-    orion.fountainWater0Upgrade18 = hole.getFountainBonus(0, 18);
-    orion.petArenaCrucBonus1 = breeding.getCrucibleBonus(1);
-
-    return orion;
-}
+export const orionFeatherRateStep = defineStep({
+    id: "orion.featherRate",
+    owner: "orion",
+    requires: ["orion.core", "upgradeVault.core", "meritocraty.core", "hole.core", "breeding.core"],
+    run: (orion, deps) => {
+        const hole = deps.get("hole.core");
+        orion.vaultUpgrade21 = deps.get("upgradeVault.core").getBonusForId(21);
+        orion.meritoBonus12 = deps.get("meritocraty.core").getCurrentBonus(12);
+        orion.gambitBonus8 = hole.gambit.getBonus(8);
+        orion.fountainWater0Upgrade18 = hole.getFountainBonus(0, 18);
+        orion.petArenaCrucBonus1 = deps.get("breeding.core").getCrucibleBonus(1);
+        return orion;
+    },
+});

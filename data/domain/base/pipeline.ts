@@ -19,6 +19,7 @@ export interface StepContext {
     readonly optionListAccount: readonly (string | number)[];
     readonly serverVars: Readonly<Record<string, unknown>>;
     readonly timeAway: Readonly<Record<string, number>>;
+    readonly rawData: Readonly<Record<string, unknown>>;
     readonly nowMs: number;
     readonly lastUpdatedMs: number;
     readonly charCount: number;
@@ -129,25 +130,67 @@ export const defineLegacyBlock = <
 const isObject = (value: unknown): value is object =>
     value !== null && typeof value === "object";
 
-const unwrapProxy = <T>(value: T): T => {
+const unwrapDirectProxy = (value: object): object => {
+    const raw = (value as Record<PropertyKey, unknown>)[RAW_TARGET]
+        ?? (value as Record<PropertyKey, unknown>)[OWNER_TARGET];
+    return (raw !== undefined ? raw : value) as object;
+};
+
+const unwrapProxy = <T>(value: T, cache?: WeakMap<object, unknown>): T => {
     if (!isObject(value)) {
         return value;
     }
-    const raw = (value as Record<PropertyKey, unknown>)[RAW_TARGET]
-        ?? (value as Record<PropertyKey, unknown>)[OWNER_TARGET];
-    if (raw !== undefined) {
+    const raw = unwrapDirectProxy(value);
+    if (raw !== value) {
         return raw as T;
     }
+    if (cache?.has(value)) {
+        return cache.get(value) as T;
+    }
     if (Array.isArray(value)) {
+        const seen = cache ?? new WeakMap<object, unknown>();
         let changed = false;
         const next = value.map(item => {
-            const unwrapped = unwrapProxy(item);
+            const unwrapped = unwrapProxy(item, seen);
             if (unwrapped !== item) {
                 changed = true;
             }
             return unwrapped;
         });
-        return (changed ? next : value) as T;
+        const result = (changed ? next : value) as T;
+        seen.set(value, result);
+        return result;
+    }
+    if (value instanceof Map) {
+        const seen = cache ?? new WeakMap<object, unknown>();
+        let changed = false;
+        const entries: [unknown, unknown][] = [];
+        for (const [k, v] of value.entries()) {
+            const uk = unwrapProxy(k, seen);
+            const uv = unwrapProxy(v, seen);
+            if (uk !== k || uv !== v) {
+                changed = true;
+            }
+            entries.push([uk, uv]);
+        }
+        const result = (changed ? new Map(entries) : value) as T;
+        seen.set(value, result);
+        return result;
+    }
+    if (Object.getPrototypeOf(value) === Object.prototype) {
+        const seen = cache ?? new WeakMap<object, unknown>();
+        let changed = false;
+        const next: Record<string, unknown> = {};
+        for (const [key, entry] of Object.entries(value)) {
+            const unwrapped = unwrapProxy(entry, seen);
+            if (unwrapped !== entry) {
+                changed = true;
+            }
+            next[key] = unwrapped;
+        }
+        const result = (changed ? next : value) as T;
+        seen.set(value, result);
+        return result;
     }
     return value;
 };
@@ -163,7 +206,7 @@ const createReadOnlyProxy = <T>(rootValue: T, stepId: string, depId: string): T 
         if (!isObject(value)) {
             return value;
         }
-        const raw = unwrapProxy(value) as object;
+        const raw = unwrapDirectProxy(value);
         const cached = cache.get(raw);
         if (cached) {
             return cached;
@@ -249,9 +292,27 @@ const createOwnerUnwrapProxy = <T extends object>(rootOwner: T): T => {
                 if (prop === OWNER_TARGET) {
                     return target;
                 }
-                if (target instanceof Map || target instanceof Set || target instanceof Date) {
+                if (target instanceof Map) {
+                    if (prop === "set") {
+                        return (key: unknown, val: unknown) => target.set(unwrapProxy(key), unwrapProxy(val));
+                    }
                     const member = Reflect.get(target, prop, target);
                     return typeof member === "function" ? member.bind(target) : member;
+                }
+                if (target instanceof Set) {
+                    if (prop === "add") {
+                        return (val: unknown) => target.add(unwrapProxy(val));
+                    }
+                    const member = Reflect.get(target, prop, target);
+                    return typeof member === "function" ? member.bind(target) : member;
+                }
+                if (target instanceof Date) {
+                    const member = Reflect.get(target, prop, target);
+                    return typeof member === "function" ? member.bind(target) : member;
+                }
+                if (Array.isArray(target) && (prop === "push" || prop === "unshift")) {
+                    const method = Reflect.get(target, prop, target) as (...items: unknown[]) => number;
+                    return (...items: unknown[]) => method.apply(target, items.map(item => unwrapProxy(item)));
                 }
                 const descriptor = Reflect.getOwnPropertyDescriptor(target, prop);
                 const result = Reflect.get(target, prop, receiver);

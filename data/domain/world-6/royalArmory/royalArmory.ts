@@ -11,6 +11,7 @@ export interface RoyalArmoryEarlyOutput {
     readonly totalResourceGrade: number;
     readonly allTalentCapBonus: number;
     readonly mineheadCurrencyOutpostMultiplier: number;
+    readonly statues: readonly RoyalStatue[];
 }
 
 declare module "../../pipeline/capabilities" {
@@ -525,6 +526,7 @@ export class RoyalArmory extends Domain {
             totalResourceGrade: this.totalResourceGrade,
             allTalentCapBonus: this.getUpgradeBonus(55),
             mineheadCurrencyOutpostMultiplier: this.getMineheadCurrencyOutpostMultiplier(),
+            statues: this.statues,
         };
     }
 
@@ -618,8 +620,7 @@ export const royalArmoryFinalStep = defineStep({
         "royalArmory.early",
         "masterClasses.core",
         "players.final",
-        "alchemy.core",
-        "alchemy.settled",
+        "alchemy.tomeBubbles",
         "arcade.bonuses",
         "storage.core",
         "bigFish.core",
@@ -629,7 +630,7 @@ export const royalArmoryFinalStep = defineStep({
     run: (armory, deps) => {
         armory.updateFinalState(
             deps.get("players.final"),
-            deps.get("alchemy.settled"),
+            deps.get("alchemy.tomeBubbles"),
             deps.get("arcade.bonuses").getBonus(70),
             deps.get("storage.core"),
             deps.get("bigFish.core"),

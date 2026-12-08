@@ -65,6 +65,7 @@ export interface ResearchCoreOutput {
  readonly bonuses: readonly ResearchGridBonus[];
  readonly allBonusMultiplier: number;
  getBonusForId(index: number, mode?: number): number;
+ getAccumulatedFirstThreeUpgradeCostReduction(): number;
 }
 
 declare module "../pipeline/capabilities" {
@@ -1181,6 +1182,7 @@ export class ResearchGrid extends Domain {
    bonuses: this.bonuses,
    allBonusMultiplier: this.allBonusMultiplier,
    getBonusForId: (index, mode) => this.getBonusForId(index, mode),
+   getAccumulatedFirstThreeUpgradeCostReduction: () => this.getAccumulatedFirstThreeUpgradeCostReduction(),
   };
  }
 

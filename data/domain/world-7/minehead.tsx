@@ -46,13 +46,17 @@ export interface MineheadCoreOutput {
     getBonusFromIndex(index: number): number;
 }
 
+export interface MineheadCombatOutput extends MineheadCoreOutput {
+    getTradeDropRateMultiplier(): number;
+}
+
 declare module "../pipeline/capabilities" {
     interface DomainRegistry {
         minehead: Minehead;
     }
     interface CapabilityMap {
         "minehead.core": MineheadCoreOutput;
-        "minehead.combat": void;
+        "minehead.combat": MineheadCombatOutput;
         "minehead.currencyGain": Minehead;
     }
 }
@@ -581,6 +585,13 @@ export class Minehead extends Domain {
         return this.getCoreOutput();
     }
 
+    getCombatOutput(): MineheadCombatOutput {
+        return {
+            ...this.getCoreOutput(),
+            getTradeDropRateMultiplier: () => this.getTradeDropRateMultiplier(),
+        };
+    }
+
     updateCombat(inputs: {
         research: Readonly<ResearchCoreOutput>;
         sailing: Readonly<Sailing>;
@@ -660,7 +671,9 @@ export const mineheadCombatStep = defineStep({
             sneaking: deps.get("sneaking.parsed"),
             spelunking: deps.get("spelunking.parsed"),
         });
+        return minehead.getCombatOutput();
     },
+    fallback: minehead => minehead.getCombatOutput(),
 });
 
 export const mineheadCurrencyGainStep = defineStep({

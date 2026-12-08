@@ -5,27 +5,24 @@ import { range } from '../../utility';
 import { AnvilProduceBase, initAnvilRepo } from '../data/AnvilRepo';
 import { AnvilProduceModel } from '../model/anvilProduceModel';
 import { Item } from '../items';
-import { Alchemy, AlchemyConst, CauldronIndex } from '../world-2/alchemy/alchemy';
+import { AlchemyConst, CauldronIndex } from '../world-2/alchemy/alchemy';
 import { getStampBonusForKey, Stamp } from './stamps';
 import { SkillsIndex } from '../SkillsIndex';
 import { PlayerStatues, StatueConst } from './statues';
 import { Shrine } from '../world-3/construction/shrines';
 import { Prayer } from '../world-3/prayers';
-import { SaltLick } from '../world-3/construction/saltLick';
 import { Achievement } from '../achievements';
-import { Dungeons, PassiveType } from '../dungeons';
-import { Skilling } from '../skilling';
+import { PassiveType } from '../dungeons';
 import { ClassIndex } from '../talents';
-import { Capacity } from '../capacity';
 import { Divinity } from '../world-5/divinity';
-import { Rift, SkillMastery } from '../world-4/rift';
+import { SkillMastery } from '../world-4/rift';
 import { Breeding } from '../world-4/breeding';
 import { Domain, RawData } from '../base/domain';
+import { defineStep } from '../base/pipeline';
 import { Worship } from '../world-3/worship';
 import { Summoning } from '../world-6/summoning';
 import { Guild } from '../guild';
 import type { GoldenFood } from '../golden-food';
-import { UpgradeVault } from '../upgradeVault';
 import {
     baseContributor,
     createStatBreakdown,
@@ -447,100 +444,132 @@ export class AnvilWrapper extends Domain {
 
 }
 
-export const updateAnvil = (data: Map<string, any>) => {
-    const anvilWrapper = data.get("anvil") as AnvilWrapper;
-    const alchemy = data.get("alchemy") as Alchemy;
-    const stampData = data.get("stamps") as Stamp[][];
-    const players = data.get("players") as Player[];
-    const statues = data.get("statues") as PlayerStatues[];
-
-    // Xp stuff, should we do some of this in player?
-    const shrines = data.get("shrines") as Shrine[];
-    const prayers = data.get("prayers") as Prayer[];
-    const saltLick = data.get("saltLick") as SaltLick;
-    const achievementsInfo = data.get("achievements") as Achievement[];
-    const dungeonsData = data.get("dungeons") as Dungeons;
-    const divinity = data.get("divinity") as Divinity;
-    const cards = data.get("cards") as Card[];
-    const rift = data.get("rift") as Rift;
-    const breeding = data.get("breeding") as Breeding;
-    const worship = data.get("worship") as Worship;
-    const summoning = data.get("summoning") as Summoning;
-    const guild = data.get("guild") as Guild;
-    const goldenFood = data.get("goldenFood") as GoldenFood;
-    const upgradeVault = data.get("upgradeVault") as UpgradeVault;
-    const skilling = data.get("skilling") as Skilling;
-
-    const skillMastery = rift.bonuses.find(bonus => bonus.name == "Skill Mastery") as SkillMastery;
-    // Cap stuff
-    const capacity = data.get("capacity") as Capacity;
-    let maestro: Player | undefined;
-    // The last Maestro or its advanced class in character order supplies the Left Hand bonus.
-    for (const player of players) {
-        if (player.classId >= ClassIndex.Maestro && player.classId <= ClassIndex.Infinilyte) {
-            maestro = player;
-        }
+declare module '../pipeline/capabilities' {
+    interface DomainRegistry {
+        anvil: AnvilWrapper;
     }
-    const leftHand = maestro?.getTalent(42);
-    const leftHandBonus = leftHand ? leftHand.getBonusAtLevel(leftHand.pointsSpent) : 0;
-    const enhancedLeftHand = players.some(player => player.getTalentBonus(49) >= 25);
 
-    players.forEach(player => {
-        const playerAnvil = anvilWrapper.playerAnvils[player.playerID];
-        playerAnvil.pointsFromSmithing = player.skills.get(SkillsIndex.Smithing)!.level;
-        const acme = player.getTalent(281);
-        playerAnvil.pointsFromAcme = (acme?.pointsSpent ?? 0)
-            + player.getTalentBonusAtInputs(281, player.finalTalentInputs) * Math.floor(playerAnvil.pointsFromSmithing / 10);
+    interface CapabilityMap {
+        "anvil.core": AnvilWrapper;
+    }
+}
 
-        // Get anvilnomics discount.
-        playerAnvil.costDiscount = alchemy.getBonusForPlayer(player, CauldronIndex.Quicc, AlchemyConst.Anvilnomics);
+export const anvilCoreStep = defineStep({
+    id: "anvil.core",
+    owner: "anvil",
+    requires: [
+        "alchemy.tomeBubbles",
+        "stamps.settled",
+        "players.starSignMeritocracy",
+        "statues.core",
+        "shrines.core",
+        "prayers.core",
+        "saltLick.parsed",
+        "achievements.parsed",
+        "dungeons.parsed",
+        "divinity.blessings",
+        "cards.core",
+        "rift.infiniteStars",
+        "breeding.shinies",
+        "worship.core",
+        "summoning.core",
+        "guild.parsed",
+        "goldenFood.core",
+        "upgradeVault.core",
+        "skilling.allSkillExperienceBonuses",
+        "capacity.core",
+    ],
+    run: (anvilWrapper, deps) => {
+        const alchemy = deps.get("alchemy.tomeBubbles");
+        const stampData = deps.get("stamps.settled") as Stamp[][];
+        const players = deps.get("players.starSignMeritocracy") as Player[];
+        const statues = deps.get("statues.core") as PlayerStatues[];
+        const shrines = deps.get("shrines.core") as Shrine[];
+        const prayers = deps.get("prayers.core") as Prayer[];
+        const saltLick = deps.get("saltLick.parsed");
+        const achievementsInfo = deps.get("achievements.parsed") as Achievement[];
+        const dungeonsData = deps.get("dungeons.parsed");
+        const divinity = deps.get("divinity.blessings") as Divinity;
+        const cards = deps.get("cards.core") as Card[];
+        const rift = deps.get("rift.infiniteStars");
+        const breeding = deps.get("breeding.shinies") as Breeding;
+        const worship = deps.get("worship.core") as Worship;
+        const summoning = deps.get("summoning.core") as Summoning;
+        const guild = deps.get("guild.parsed") as Guild;
+        const goldenFood = deps.get("goldenFood.core") as GoldenFood;
+        const upgradeVault = deps.get("upgradeVault.core");
+        const skilling = deps.get("skilling.allSkillExperienceBonuses");
+        const capacity = deps.get("capacity.core");
 
-        // Speed math
-        const anvilZoomerBonus = stampData ? stampData[1][2].getBonusForPlayer(player) : 0;
-        const blackSmithBox = player.postOffice[PostOfficeConst.BlacksmithBoxIndex];
-        const postOfficeBonus = blackSmithBox.level > 0 ? blackSmithBox.bonuses[1].getBonus(blackSmithBox.level, 1) : 0;
-        const activeHammer = player.activeBubbles.find(bubble => bubble.name == "Hammer Hammer");
-        const hammerHammerBonus = activeHammer ? alchemy.getBonusForPlayer(player, CauldronIndex.Quicc, activeHammer.bubbleIndex) : 0;
-        const anvilStatueBonus = statues[player.playerID].statues[StatueConst.AnvilIndex].getBonus(player);
-        const starSignBonus = player.starSigns.reduce((sum, sign) => sum += sign.getBonus("Speed in Town"), 0);
-        const talentTownSpeedBonus = player.talents.find(x => x.skillIndex == 269)?.getBonus() ?? 0;
-        playerAnvil.setSpeed(player.stats.agility, anvilZoomerBonus, postOfficeBonus, hammerHammerBonus, anvilStatueBonus, starSignBonus, talentTownSpeedBonus, upgradeVault.getBonusForId(24));
-
-        // XP Math
-        const saltLickBonus = saltLick.getBonus(3);
-        const dungeonBonus = (dungeonsData.passives.get(PassiveType.Flurbo) ?? [])[2]?.getBonus() ?? 0; // Lava is looking at the wrong bonus.
-        const allSkillXP = skilling.getAllSkillXP(player, players, shrines, statues[player.playerID], prayers, saltLickBonus, dungeonBonus, divinity, cards, achievementsInfo, skillMastery, breeding, worship, guild, summoning, goldenFood);
-        let mmanBonus = 0;
-        if (maestro) {
-            if (maestro.playerID === player.playerID) {
-                mmanBonus = enhancedLeftHand ? 2 * leftHandBonus : 0;
-            }
-            else if (playerAnvil.pointsFromSmithing < maestro.skills.get(SkillsIndex.Smithing)!.level) {
-                // Left Hand compares skill levels and uses only the source's allocated talent points.
-                mmanBonus = leftHandBonus;
+        const skillMastery = rift.bonuses.find(bonus => bonus.name == "Skill Mastery") as SkillMastery;
+        let maestro: Player | undefined;
+        // The last Maestro or its advanced class in character order supplies the Left Hand bonus.
+        for (const player of players) {
+            if (player.classId >= ClassIndex.Maestro && player.classId <= ClassIndex.Infinilyte) {
+                maestro = player;
             }
         }
-        const riftBonus = skillMastery.getSkillBonus(SkillsIndex.Smithing, 0);
-        const xpMulti = playerAnvil.getXPMulti(player, allSkillXP, mmanBonus, riftBonus, getStampBonusForKey(stampData, "SmithExp", player), cards);
-        playerAnvil.setXP(xpMulti);
+        const leftHand = maestro?.getTalent(42);
+        const leftHandBonus = leftHand ? leftHand.getBonusAtLevel(leftHand.pointsSpent) : 0;
+        const enhancedLeftHand = players.some(player => player.getTalentBonus(49) >= 25);
 
-        // Capacity
-        const playerCapacity = capacity.players[player.playerID];
-        playerAnvil.setCapacity(playerCapacity?.bags.find(x => x.name == "bCraft")?.maxCarry ?? 0);
+        players.forEach(player => {
+            const playerAnvil = anvilWrapper.playerAnvils[player.playerID];
+            playerAnvil.pointsFromSmithing = player.skills.get(SkillsIndex.Smithing)!.level;
+            const acme = player.getTalent(281);
+            playerAnvil.pointsFromAcme = (acme?.pointsSpent ?? 0)
+                + player.getTalentBonusAtInputs(281, player.finalTalentInputs) * Math.floor(playerAnvil.pointsFromSmithing / 10);
 
-        playerAnvil.production.forEach(anvilProduct => {
-            anvilProduct.futureProduction = Math.min(Math.round(anvilProduct.currentAmount + ((anvilProduct.currentProgress + (player.afkFor * playerAnvil.anvilSpeed / 3600)) / anvilProduct.data.time) * (anvilProduct.hammers ?? 0)), playerAnvil.productCapacity);
-            anvilProduct.percentOfCap = Math.round(anvilProduct.futureProduction / playerAnvil.productCapacity * 100);
-            anvilProduct.timeTillCap = ((playerAnvil.productCapacity - anvilProduct.futureProduction) / (playerAnvil.anvilSpeed / 3600 / anvilProduct.data.time * (anvilProduct.hammers ?? 0)));
-        })
-    })
+            // Get anvilnomics discount.
+            playerAnvil.costDiscount = alchemy.getBonusForPlayer(player, CauldronIndex.Quicc, AlchemyConst.Anvilnomics);
 
-    anvilWrapper.production.forEach((anvilProduct, index) => {
-        anvilProduct.totalProduced = Object.entries(anvilWrapper.playerAnvils).reduce((sum, [_, anvil]) => sum += anvil.production[index].totalProduced, 0);
-        anvilProduct.totalSpeed = Object.entries(anvilWrapper.playerAnvils).reduce((sum, [_, anvil]) =>
-            sum += anvil.production[index].hammers > 0 ? anvil.anvilSpeed * anvil.production[index].hammers : 0
-            , 0);
-    })
+            // Speed math
+            const anvilZoomerBonus = stampData[1][2].getBonusForPlayer(player);
+            const blackSmithBox = player.postOffice[PostOfficeConst.BlacksmithBoxIndex];
+            const postOfficeBonus = blackSmithBox.level > 0 ? blackSmithBox.bonuses[1].getBonus(blackSmithBox.level, 1) : 0;
+            const activeHammer = player.activeBubbles.find(bubble => bubble.name == "Hammer Hammer");
+            const hammerHammerBonus = activeHammer ? alchemy.getBonusForPlayer(player, CauldronIndex.Quicc, activeHammer.bubbleIndex) : 0;
+            const anvilStatueBonus = statues[player.playerID].statues[StatueConst.AnvilIndex].getBonus(player);
+            const starSignBonus = player.starSigns.reduce((sum, sign) => sum += sign.getBonus("Speed in Town"), 0);
+            const talentTownSpeedBonus = player.talents.find(x => x.skillIndex == 269)?.getBonus() ?? 0;
+            playerAnvil.setSpeed(player.stats.agility, anvilZoomerBonus, postOfficeBonus, hammerHammerBonus, anvilStatueBonus, starSignBonus, talentTownSpeedBonus, upgradeVault.getBonusForId(24));
 
-    return anvilWrapper;
-}
+            // XP Math
+            const saltLickBonus = saltLick.getBonus(3);
+            const dungeonBonus = (dungeonsData.passives.get(PassiveType.Flurbo) ?? [])[2]?.getBonus() ?? 0; // Lava is looking at the wrong bonus.
+            const allSkillXP = skilling.getAllSkillXP(player, players, shrines, statues[player.playerID], prayers, saltLickBonus, dungeonBonus, divinity, cards, achievementsInfo, skillMastery, breeding, worship, guild, summoning, goldenFood);
+            let mmanBonus = 0;
+            if (maestro) {
+                if (maestro.playerID === player.playerID) {
+                    mmanBonus = enhancedLeftHand ? 2 * leftHandBonus : 0;
+                }
+                else if (playerAnvil.pointsFromSmithing < maestro.skills.get(SkillsIndex.Smithing)!.level) {
+                    // Left Hand compares skill levels and uses only the source's allocated talent points.
+                    mmanBonus = leftHandBonus;
+                }
+            }
+            const riftBonus = skillMastery.getSkillBonus(SkillsIndex.Smithing, 0);
+            const xpMulti = playerAnvil.getXPMulti(player, allSkillXP, mmanBonus, riftBonus, getStampBonusForKey(stampData, "SmithExp", player), cards);
+            playerAnvil.setXP(xpMulti);
+
+            // Capacity
+            const playerCapacity = capacity.players[player.playerID];
+            playerAnvil.setCapacity(playerCapacity?.bags.find(x => x.name == "bCraft")?.maxCarry ?? 0);
+
+            playerAnvil.production.forEach(anvilProduct => {
+                anvilProduct.futureProduction = Math.min(Math.round(anvilProduct.currentAmount + ((anvilProduct.currentProgress + (player.afkFor * playerAnvil.anvilSpeed / 3600)) / anvilProduct.data.time) * (anvilProduct.hammers ?? 0)), playerAnvil.productCapacity);
+                anvilProduct.percentOfCap = Math.round(anvilProduct.futureProduction / playerAnvil.productCapacity * 100);
+                anvilProduct.timeTillCap = ((playerAnvil.productCapacity - anvilProduct.futureProduction) / (playerAnvil.anvilSpeed / 3600 / anvilProduct.data.time * (anvilProduct.hammers ?? 0)));
+            });
+        });
+
+        anvilWrapper.production.forEach((anvilProduct, index) => {
+            anvilProduct.totalProduced = Object.entries(anvilWrapper.playerAnvils).reduce((sum, [_, anvil]) => sum += anvil.production[index].totalProduced, 0);
+            anvilProduct.totalSpeed = Object.entries(anvilWrapper.playerAnvils).reduce((sum, [_, anvil]) =>
+                sum += anvil.production[index].hammers > 0 ? anvil.anvilSpeed * anvil.production[index].hammers : 0
+                , 0);
+        });
+
+        return anvilWrapper;
+    },
+});

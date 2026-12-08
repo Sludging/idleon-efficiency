@@ -41,6 +41,7 @@ import type { ZenithMarket } from "./world-7/zenithShop";
 export interface MenageriePreparedOutput {
     readonly unlocks: readonly MenagerieUnlock[];
     readonly resourceBalances: Readonly<MenagerieResourceBalances>;
+    readonly silverJellyfishMiscMultiplier: number;
     getBonusValue(index: number): number;
     getBonusMultiplier(index: number): number;
     isMineheadUpgradeDoubled(index: number): boolean;
@@ -553,6 +554,7 @@ export class Menagerie extends Domain {
         return {
             unlocks: this.unlocks,
             resourceBalances: this.resourceBalances,
+            silverJellyfishMiscMultiplier: this.silverJellyfish.miscMultiplier,
             getBonusValue: index => this.getBonusValue(index),
             getBonusMultiplier: index => this.getBonusMultiplier(index),
             isMineheadUpgradeDoubled: index => this.isMineheadUpgradeDoubled(index),
@@ -868,7 +870,7 @@ export const menagerieMissionsStep = defineStep({
         "collider.core",
         "zenithMarket.parsed",
         "dancingCoral.parsed",
-        "alchemy.settled",
+        "alchemy.tomeBubbles",
         "cards.core",
         "breeding.shinies",
         "eventShop.parsed",
@@ -899,7 +901,7 @@ export const menagerieMissionsStep = defineStep({
             collider: deps.get("collider.core"),
             zenithMarket: deps.get("zenithMarket.parsed"),
             dancingCoral: deps.get("dancingCoral.parsed"),
-            alchemy: deps.get("alchemy.settled"),
+            alchemy: deps.get("alchemy.tomeBubbles"),
             cards: deps.get("cards.core"),
             breeding: deps.get("breeding.shinies"),
             eventShop: deps.get("eventShop.parsed"),

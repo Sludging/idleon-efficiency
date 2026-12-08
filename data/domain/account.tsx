@@ -1,14 +1,12 @@
 import { GroupByFunction, range } from "../utility";
-import { Arcade } from "./world-2/arcade";
 import { Domain, RawData } from "./base/domain";
+import { defineStep } from "./base/pipeline";
 import { BundleOwnership } from "./bundleOwnership";
-import { Construction, Library } from "./world-3/construction/construction";
+import { Library } from "./world-3/construction/construction";
 import { initTalentNameRepo } from "./data/TalentNameRepo";
 import { AFKTypeEnum } from "./enum/aFKTypeEnum";
 import { Item } from "./items";
 import { Player } from "./player";
-import { Quests } from "./quests";
-import { Storage } from "./storage";
 import { WeeklyBoss } from "./weekly-boss";
 import type { StaticRepositories } from "./repositories";
 import { FractIslandBonusesThresholds } from "./world-2/islandExpedition";
@@ -330,50 +328,62 @@ export class Account extends Domain {
 
 const isBossKeyRegex = () => { return /Key(\d+)/g; };
 
-export const updateAccount = (data: Map<string, any>) => {
-    const account = data.get("account") as Account;
-    const quests = data.get("quests") as Quests;
-    const players = data.get("players") as Player[];
-    const storage = data.get("storage") as Storage;
-    const accountOptions = (data.get("rawData") as { [k: string]: any })["OptLacc"] as string | number[];
-    const construction = data.get("construction") as Construction;
-    const arcade = data.get("arcade") as Arcade;
-
-    account.keys.forEach(key => {
-        key.daysSincePickup = accountOptions[daysSincePickupBossIndexMap[key.item.internalName]] as number ?? 0;
-
-        const npcName = bossKeyNPCName[key.item.internalName];
-        const dialogReq = dialogReqForKey[key.item.internalName];
-        key.amountPerDay = Object.entries(quests.dialogData).reduce((sum, [_, playerDialogs]) => sum += playerDialogs[npcName] > dialogReq ? 1 : 0, 0)
-    });
-
-    const enumKeys = Object.keys(AFKTypeEnum).filter((v) => isNaN(Number(v)))
-    // Reset previous info.
-    for (const key of enumKeys) {
-        account.activity[key as keyof typeof AFKTypeEnum] = 0;
+declare module "./pipeline/capabilities" {
+    interface DomainRegistry {
+        account: Account;
     }
 
-    // Check how many players are in each activity type.
-    GroupByFunction(players, function(player: Player) { return player.currentMonster && player.currentMonster.details ? player.currentMonster.details.AFKtype : undefined })
-        .forEach(players => {
-            const firstPlayer = players[0] ?? undefined;
-            if (firstPlayer && firstPlayer.currentMonster && firstPlayer.currentMonster.details) {
-                account.activity[firstPlayer.currentMonster.details.AFKtype] = players.length;
-            }
-            else {
-                account.activity[AFKTypeEnum.Error] += players.length;
-            }
+    interface CapabilityMap {
+        "account.core": Account;
+    }
+}
+
+export const accountCoreStep = defineStep({
+    id: "account.core",
+    owner: "account",
+    requires: ["quests.parsed", "players.parsed", "storage.core", "construction.core", "arcade.rates"],
+    run: (account, deps, context) => {
+        const quests = deps.get("quests.parsed");
+        const players = deps.get("players.parsed") as Player[];
+        const storage = deps.get("storage.core");
+        const accountOptions = context.optionListAccount;
+        const construction = deps.get("construction.core");
+        const arcade = deps.get("arcade.rates");
+
+        account.keys.forEach(key => {
+            key.daysSincePickup = accountOptions[daysSincePickupBossIndexMap[key.item.internalName]] as number ?? 0;
+
+            const npcName = bossKeyNPCName[key.item.internalName];
+            const dialogReq = dialogReqForKey[key.item.internalName];
+            key.amountPerDay = Object.entries(quests.dialogData).reduce((sum, [_, playerDialogs]) => sum += playerDialogs[npcName] > dialogReq ? 1 : 0, 0);
         });
 
-    // Copy library (or well, reference)
-    account.library = construction.library;
+        const enumKeys = Object.keys(AFKTypeEnum).filter((v) => isNaN(Number(v)));
+        for (const key of enumKeys) {
+            account.activity[key as keyof typeof AFKTypeEnum] = 0;
+        }
 
-    // Sum up your money
-    account.totalMoney = storage.money + players.reduce((sum, player) => sum += player.money, 0);
+        GroupByFunction(players, function(player: Player) { return player.currentMonster && player.currentMonster.details ? player.currentMonster.details.AFKtype : undefined; })
+            .forEach(group => {
+                const firstPlayer = group[0] ?? undefined;
+                if (firstPlayer && firstPlayer.currentMonster && firstPlayer.currentMonster.details) {
+                    account.activity[firstPlayer.currentMonster.details.AFKtype] = group.length;
+                }
+                else {
+                    account.activity[AFKTypeEnum.Error] += group.length;
+                }
+            });
 
-    // Arcade
-    account.arcadeMaxBalls = arcade.maxBalls;
-    account.arcadeBallsToClaim = arcade.ballsToClaim;
+        // Copy library reference
+        account.library = construction.library;
 
-    return account;
-}
+        // Sum up your money
+        account.totalMoney = storage.money + players.reduce((sum, player) => sum += player.money, 0);
+
+        // Arcade
+        account.arcadeMaxBalls = arcade.maxBalls;
+        account.arcadeBallsToClaim = arcade.ballsToClaim;
+
+        return account;
+    },
+});

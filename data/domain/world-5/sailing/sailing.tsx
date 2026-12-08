@@ -582,7 +582,7 @@ export const sailingCoreStep = defineStep({
         "gems.parsed",
         "taskboard.parsed",
         "achievements.parsed",
-        "starsigns.settled",
+        "starsigns.labChip",
         "sneaking.parsed",
         "arcade.bonuses",
         "hole.core",
@@ -601,7 +601,7 @@ export const sailingCoreStep = defineStep({
         const gemStore = deps.get("gems.parsed");
         const taskboard = deps.get("taskboard.parsed");
         const achievements = deps.get("achievements.parsed");
-        const starSigns = deps.get("starsigns.settled");
+        const starSigns = deps.get("starsigns.labChip");
         const sneaking = deps.get("sneaking.parsed");
         const arcade = deps.get("arcade.bonuses");
         const hole = deps.get("hole.core");
@@ -726,11 +726,11 @@ export const sailingSpeedStep = defineStep({
         "cards.core",
         "stamps.settled",
         "statues.core",
-        "alchemy.settled",
+        "alchemy.tomeBubbles",
         "rift.parsed",
         "worship.totalizer",
         "votes.core",
-        "starsigns.settled",
+        "starsigns.labChip",
         "upgradeVault.parsed",
     ],
     run: (sailing, deps) => {
@@ -743,11 +743,11 @@ export const sailingSpeedStep = defineStep({
         const cards = deps.get("cards.core");
         const stamps = deps.get("stamps.settled");
         const statues = deps.get("statues.core");
-        const alchemy = deps.get("alchemy.settled");
+        const alchemy = deps.get("alchemy.tomeBubbles");
         const rift = deps.get("rift.parsed");
         const worship = deps.get("worship.totalizer");
         const votes = deps.get("votes.core");
-        const starSigns = deps.get("starsigns.settled");
+        const starSigns = deps.get("starsigns.labChip");
         const upgradeVault = deps.get("upgradeVault.parsed");
 
         const skillMastery = rift.bonuses.find(bonus => bonus.name == "Skill Mastery") as SkillMastery;

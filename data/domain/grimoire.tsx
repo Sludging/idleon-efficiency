@@ -2,18 +2,14 @@ import { CheapestPathCalculator } from "../../lib/efficiencyEngine/calculators";
 import { EfficiencyDomain, EfficiencyEngine, EfficiencyPathInfo, EfficiencyUpgrade, EfficiencyCalculator } from "../../lib/efficiencyEngine/efficiencyEngine";
 import { nFormatter, lavaLog } from "../utility";
 import { Domain, RawData } from "./base/domain";
+import { defineStep } from "./base/pipeline";
 import { GrimoireUpgradeBase, initGrimoireUpgradeRepo } from "./data/GrimoireUpgradeRepo";
 import { ImageData } from "./imageData";
 import { Item } from "./items";
 import { GrimoireUpgradeModel } from "./model/grimoireUpgradeModel";
 import { Player } from "./player";
 import { EquipmentBonus } from "./equipment-effects";
-import { Sneaking } from "./world-6/sneaking";
-import { Arcade } from "./world-2/arcade";
-import { Lab } from "./world-4/lab";
-import { Emperor } from "./world-6/emperor";
 import { ClassIndex } from "./talents";
-import { MasterClasses } from "./masterClasses";
 
 // Damage efficiency calculator implementation
 class DamageEfficiencyCalculator implements EfficiencyCalculator<Grimoire> {
@@ -859,67 +855,73 @@ export class Grimoire extends Domain implements EfficiencyDomain {
     }
 } 
 
-export const updateGrimoireUpgradeCosts = (accountData: Map<string, unknown>): void => {
-    const grimoire = accountData.get("grimoire") as Grimoire;
-    const masterClasses = accountData.get("masterClasses") as MasterClasses;
-
-    grimoire.updateUpgradeCosts(
-        masterClasses.getFirstThreeUpgradeCostMultiplier(),
-        masterClasses.getUpgradeCostMultiplier(),
-    );
-};
-
-/**
- * Update function for grimoire efficiency calculations
- * This should be called in post-processing after players data is available
- */
-export const updateGrimoireEfficiency = (accountData: Map<string, any>) => {
-    const grimoire = accountData.get("grimoire") as Grimoire;
-    const players = accountData.get("players") as Player[];
-    const sneaking = accountData.get("sneaking") as Sneaking;
-    const arcade = accountData.get("arcade") as Arcade;
-    const lab = accountData.get("lab") as Lab;
-    const emperor = accountData.get("emperor") as Emperor;
-
-    try {
-        // Find Death Bringer player (classId 11)
-        const deathBringer = players.slice().sort((player1, player2) => player1.level > player2.level ? -1 : 1).find((player: any) => player.classId === ClassIndex.Death_Bringer);
-        if (deathBringer) {
-            grimoire.bestDeathBringer = deathBringer;
-
-            // Set ETC bonus 76 from Death Bringer equipment (EXTRA_BONES)
-            grimoire.etcBonus76 = deathBringer.gear.getBonus(EquipmentBonus.ExtraBones);
-        }
-
-        // Set pristine bonus 18 from sneaking
-        grimoire.pristineBonus18 = 0;
-        const charm18 = sneaking.pristineCharms.find((charm: any) => charm.index === 18);
-        if (charm18?.unlocked) {
-            grimoire.pristineBonus18 = charm18.getBonus();
-        }
-
-        // Set arcade bonus 40
-        grimoire.arcadeBonus40 = 0;
-        if (arcade.bonuses.length > 40) {
-            grimoire.arcadeBonus40 = arcade.bonuses[40]?.getBonus() || 0;
-        }
-
-        // Set mainframe bonus 121 from lab domain (Jewel 21 - Deadly Wrath Jewel)
-        grimoire.mainframeBonus121 = 0;
-        if (lab.jewels[21]) {
-            grimoire.mainframeBonus121 = lab.jewels[21].getBonus();
-        }
-
-        // Set emperor bonus 1 from emperor domain (Death Bringer Extra Bones)
-        grimoire.emperorBonus1 = emperor.getEffectiveBonus(1);
-
-        // PLACEHOLDER - need to implement later
-        grimoire.gambitBonus12 = 0; // From holes system
-
-        grimoire.prepareCurrentStats();
-    } catch (error) {
-        console.error("Failed to calculate grimoire efficiency:", error);
+declare module "./pipeline/capabilities" {
+    interface DomainRegistry {
+        grimoire: Grimoire;
     }
 
-    return grimoire;
-} 
+    interface CapabilityMap {
+        "grimoire.core": Grimoire;
+        "grimoire.efficiency": Grimoire;
+    }
+}
+
+export const grimoireCoreStep = defineStep({
+    id: "grimoire.core",
+    owner: "grimoire",
+    requires: ["masterClasses.core"],
+    run: (grimoire, deps) => {
+        const masterClasses = deps.get("masterClasses.core");
+        grimoire.updateUpgradeCosts(
+            masterClasses.getFirstThreeUpgradeCostMultiplier(),
+            masterClasses.getUpgradeCostMultiplier(),
+        );
+        return grimoire;
+    },
+});
+
+export const grimoireEfficiencyStep = defineStep({
+    id: "grimoire.efficiency",
+    owner: "grimoire",
+    requires: ["grimoire.core", "players.final", "sneaking.core", "arcade.rates", "lab.network", "emperor.core"],
+    run: (grimoire, deps) => {
+        const players = deps.get("players.final");
+        const sneaking = deps.get("sneaking.core");
+        const arcade = deps.get("arcade.rates");
+        const lab = deps.get("lab.network");
+        const emperor = deps.get("emperor.core");
+
+        try {
+            const deathBringer = players.slice().sort((player1, player2) => player1.level > player2.level ? -1 : 1).find(player => player.classId === ClassIndex.Death_Bringer);
+            if (deathBringer) {
+                grimoire.bestDeathBringer = deathBringer;
+                grimoire.etcBonus76 = deathBringer.gear.getBonus(EquipmentBonus.ExtraBones);
+            }
+
+            grimoire.pristineBonus18 = 0;
+            const charm18 = sneaking.pristineCharms.find(charm => charm.index === 18);
+            if (charm18?.unlocked) {
+                grimoire.pristineBonus18 = charm18.getBonus();
+            }
+
+            grimoire.arcadeBonus40 = 0;
+            if (arcade.bonuses.length > 40) {
+                grimoire.arcadeBonus40 = arcade.bonuses[40]?.getBonus() || 0;
+            }
+
+            grimoire.mainframeBonus121 = 0;
+            if (lab.jewels[21]) {
+                grimoire.mainframeBonus121 = lab.jewels[21].getBonus();
+            }
+
+            grimoire.emperorBonus1 = emperor.getEffectiveBonus(1);
+            grimoire.gambitBonus12 = 0; // From holes system
+
+            grimoire.prepareCurrentStats();
+        } catch (error) {
+            console.error("Failed to calculate grimoire efficiency:", error);
+        }
+
+        return grimoire;
+    },
+});

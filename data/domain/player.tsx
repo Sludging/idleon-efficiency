@@ -1,4 +1,4 @@
-import { StarSignMap, StarSign, StarSigns } from './starsigns';
+import { StarSignMap, StarSign } from './starsigns';
 import { Box, initPostOffice, PostOfficeConst } from './world-2/postoffice';
 import { ClassIndex, Talent, ClassTalentMap, GetTalentArray, TalentConst, ApocalypseChowTalent, EnhancedTalent, BloodMarrowTalent } from './talents';
 import type { BeginnerBestClassTalent, TalentLevelInputs, WillOfTheEldestTalent } from './talents';
@@ -11,10 +11,8 @@ import { lavaLog, notUndefined } from '../utility';
 import { Cloudsave, safeJsonParse } from "./cloudsave";
 import { EnemyData, EnemyInfo } from "./enemies";
 import { MapInfo } from "./maps";
-import { Chip, chipSlotReq, Lab } from "./world-4/lab";
-import { Alchemy, Bubble, CauldronIndex } from "./world-2/alchemy/alchemy";
-import { Guild } from "./guild";
-import { Bribe } from "./world-1/bribes";
+import { Chip, chipSlotReq } from "./world-4/lab";
+import { Bubble, CauldronIndex } from "./world-2/alchemy/alchemy";
 import {
     baseContributor,
     createStatBreakdown,
@@ -22,22 +20,14 @@ import {
     percentContributor,
     type StatBreakdown,
 } from "./base/statBreakdown";
-import { Family } from "./family";
 import { Prayer } from "./world-3/prayers";
-import { Cooking } from "./world-4/cooking";
-import { Breeding } from "./world-4/breeding";
-import { Dungeons, PassiveType } from "./dungeons";
-import { Stamp, StampConsts, StampTab } from "./world-1/stamps";
+import { PassiveType } from "./dungeons";
+import { StampConsts, StampTab } from "./world-1/stamps";
 import { Achievement } from "./achievements";
-import { Arcade } from "./world-2/arcade";
-import { ObolsData } from "./world-2/obols";
 import { ImageData } from "./imageData";
-import { Sigils } from "./world-2/alchemy/sigils";
 import { SkillsIndex } from './SkillsIndex';
 import { AFKTypeEnum } from './enum/aFKTypeEnum';
 import { Shrine, ShrineConstants } from './world-3/construction/shrines';
-import { Divinity } from './world-5/divinity';
-import { Deathnote } from './world-3/construction/deathnote';
 import { Domain, RawData } from './base/domain';
 import { defineStep } from './base/pipeline';
 
@@ -52,40 +42,43 @@ declare module './pipeline/capabilities' {
     }
     interface CapabilityMap {
         "players.activeBubbles": PlayerActiveBubblesOutput;
+        "players.deathnote": Player[];
+        "players.specialTalents": Player[];
+        "players.talentLevelPreES": Player[];
+        "players.talentLevelES": Player[];
+        "players.starSigns": Player[];
+        "players.cards": Player[];
         "players.labChips": Player[];
         "players.labNetwork": Player[];
+        "players.talentPoints": Player[];
+        "players.equipmentUniqueEffects": Player[];
+        "players.talentContexts": Player[];
+        "players.speedrunTalentPoints": Player[];
+        "players.equipmentProperties": Player[];
+        "players.final": Player[];
+        "players.skillStatsDN": Player[];
+        "players.starSignMeritocracy": Player[];
+        "players.extraMaths": Player[];
         "players.libraryBookLevels": Player[];
+        "players.talentPresentation": Player[];
+        "players.combatBreakdowns": Player[];
     }
 }
 import { Equinox } from './world-3/equinox';
 import { Sneaking } from './world-6/sneaking';
-import { Account } from './account';
-import { IslandExpeditions } from './world-2/islandExpedition';
-import { TaskBoard } from './tasks';
 import { Grimoire } from './grimoire';
 import { Tesseract } from './tesseract';
 import { EquipmentSets } from './misc/equipmentSets';
-import { LegendTalents } from './world-7/legendTalents';
 import { Companion, getCompanionBonus, getCompanionActiveBonus } from './companions';
-import { Votes } from './world-2/votes';
-import { Storage } from './storage';
-import { ConstructionMastery, Rift, SkillMastery } from './world-4/rift';
-import { UpgradeVault } from './upgradeVault';
-import { Bubba } from './world-3/bubba';
-import { AtomCollider } from './world-3/construction/atomCollider';
-import { Summoning } from './world-6/summoning';
+import { ConstructionMastery } from './world-4/rift';
 import { Gaming } from './world-5/gaming';
 import type { Gallery } from './world-7/gallery';
 import type { HatRack } from './world-7/hatRack';
 import type { CapeVine } from './world-4/capeVine';
-import type { ResearchGrid } from './world-7/research';
-import { RoyalArmory } from './world-6/royalArmory/royalArmory';
 import { PlayerHealth } from './player-health';
 import { PlayerStats } from './player-stats';
 import { initFishingToolkitRepo } from './data/FishingToolkitRepo';
-import type { CoralKid } from './world-7/coralKid';
 import type { Speedrun } from './speedrun';
-import type { Spelunking } from './world-7/spelunking';
 import type { TalentSourceGroups } from './talentSources';
 import type { Library } from './world-3/construction/construction';
 export type { TalentLevelInputs } from './talents';
@@ -1179,45 +1172,77 @@ export class Players extends Domain {
     }
 }
 
-const getVoidwalkerFourthTabPointsOwned = (player: Player, speedrun: Speedrun, companions: Companion[]): number => {
+const getVoidwalkerFourthTabPointsOwned = (
+    player: Player,
+    speedrun: Readonly<Speedrun>,
+    companions: readonly Companion[],
+): number => {
     return Math.floor(Math.max(0, 1 + getCompanionActiveBonus(companions, 20)
         + player.getTalentBonusAtInputs(34, player.currentTalentInputs)
         + speedrun.getTalentPointEntitlement(player, player.currentTalentInputs)));
 };
 
-export const updateSpeedrunTalentPoints = (data: Map<string, any>): void => {
-    const players = data.get("players") as Player[];
-    const speedrun = data.get("speedrun") as Speedrun;
-    const companions = data.get("companions") as Companion[];
-    // Final talent inputs can change One Step Ahead after the general point update.
-    for (const player of players) {
-        if (player.classId === ClassIndex.Voidwalker) {
-            player.talentPoints.find(points => points.tab === TalentTab.FourthTab)!.totalOwned =
-                getVoidwalkerFourthTabPointsOwned(player, speedrun, companions);
+export const playersSpeedrunTalentPointsStep = defineStep({
+    id: "players.speedrunTalentPoints",
+    owner: "players",
+    requires: ["players.talentContexts", "speedrun.core", "companions.parsed"],
+    run: (players, deps) => {
+        const speedrun = deps.get("speedrun.core");
+        const companions = deps.get("companions.parsed");
+        // Final talent inputs can change One Step Ahead after the general point update.
+        for (const player of players) {
+            if (player.classId === ClassIndex.Voidwalker) {
+                player.talentPoints.find(points => points.tab === TalentTab.FourthTab)!.totalOwned =
+                    getVoidwalkerFourthTabPointsOwned(player, speedrun, companions);
+            }
         }
-    }
-};
+        return players;
+    },
+});
 
-export const updatePlayerTalentPoints = (data: Map<string, any>) => {
-    const players = data.get("players") as Player[];
-    const account = data.get("account") as Account;
-    const alchemy = data.get("alchemy") as Alchemy;
-    const guild = data.get("guild") as Guild;
-    const bribes = data.get("bribes") as Bribe[];
-    const islandExpeditions = data.get("islandExpeditions") as IslandExpeditions;
-    const family = data.get("family") as Family;
-    const stamps = data.get("stamps") as Stamp[][];
-    const cards = data.get("cards") as Card[];
-    const taskBoard = data.get("taskboard") as TaskBoard;
-    const achievements = data.get("achievements") as Achievement[];
-    const speedrun = data.get("speedrun") as Speedrun;
-    const sigils = data.get("sigils") as Sigils;
-    const dungeonsData = data.get("dungeons") as Dungeons;
-    const breeding = data.get("breeding") as Breeding;
-    const arcade = data.get("arcade") as Arcade;
-    const companions = data.get("companions") as Companion[];
-    const upgradeVault = data.get("upgradeVault") as UpgradeVault;
-    const spelunking = data.get("spelunking") as Spelunking;
+export const playersTalentPointsStep = defineStep({
+    id: "players.talentPoints",
+    owner: "players",
+    requires: [
+        "players.labNetwork",
+        "account.parsed",
+        "alchemy.core",
+        "guild.parsed",
+        "bribes.parsed",
+        "islandExpeditions.core",
+        "family.core",
+        "stamps.parsed",
+        "cards.core",
+        "taskboard.parsed",
+        "achievements.parsed",
+        "speedrun.parsed",
+        "sigils.core",
+        "dungeons.parsed",
+        "breeding.shinies",
+        "arcade.bonuses",
+        "companions.parsed",
+        "upgradeVault.parsed",
+        "spelunking.parsed",
+    ],
+    run: (players, deps) => {
+        const account = deps.get("account.parsed");
+        const alchemy = deps.get("alchemy.core");
+        const guild = deps.get("guild.parsed");
+        const bribes = deps.get("bribes.parsed");
+        const islandExpeditions = deps.get("islandExpeditions.core");
+        const family = deps.get("family.core");
+        const stamps = deps.get("stamps.parsed");
+        const cards = deps.get("cards.core");
+        const taskBoard = deps.get("taskboard.parsed");
+        const achievements = deps.get("achievements.parsed");
+        const speedrun = deps.get("speedrun.parsed");
+        const sigils = deps.get("sigils.core");
+        const dungeonsData = deps.get("dungeons.parsed");
+        const breeding = deps.get("breeding.shinies");
+        const arcade = deps.get("arcade.bonuses");
+        const companions = deps.get("companions.parsed");
+        const upgradeVault = deps.get("upgradeVault.parsed");
+        const spelunking = deps.get("spelunking.parsed");
 
     players.forEach(player => {
         player.updateSuperTalentPoints(spelunking.tunnels[LUNARHEIM_TUNNEL_INDEX].loreCompleted);
@@ -1392,144 +1417,265 @@ export const updatePlayerTalentPoints = (data: Map<string, any>) => {
                 }
             });
         });
-    });
-}
+        });
+        return players;
+    },
+});
 
-export const updatePlayerStarSigns = (data: Map<string, any>) => {
-    const players = data.get("players") as Player[];
-    const starSigns = data.get("starsigns") as StarSigns;
+export const playersStarSignsStep = defineStep({
+    id: "players.starSigns",
+    owner: "players",
+    requires: ["players.talentLevelES", "starsigns.infinity"],
+    run: (players, deps) => {
+        const starSigns = deps.get("starsigns.infinity");
 
-    // Apply Seraph Bonus to manually equipped star signs as the ones in InfinityStarSigns already have it
-    const seraphCosmosBonus = starSigns.getSeraphCosmosBonus();
-    players.forEach(player => {
-        player.starSigns.filter(sign => !["Chronus Cosmos", "Hydron Cosmos", "Seraph Cosmos"].includes(sign.name)).forEach(sign => {
-            if (sign.seraphCosmosBonus != seraphCosmosBonus) {
-                sign.seraphCosmosBonus = seraphCosmosBonus
-            }
-        })
-    })
-
-    // Add Star signs impacted by infinity shiny pet bonus to star signs of the player
-    starSigns.infinityStarSigns.forEach(starSign => {
+        // Apply Seraph Bonus to manually equipped star signs as the ones in InfinityStarSigns already have it
+        const seraphCosmosBonus = starSigns.getSeraphCosmosBonus();
         players.forEach(player => {
-            // If player isn't manually aligned to this sign, add it
-            if (!player.starSigns.find(sign => sign.name == starSign.name)) {
-                player.starSigns.push(starSign.duplicate(true));
-            }
-        })
-    })
-}
+            player.starSigns.filter(sign => !["Chronus Cosmos", "Hydron Cosmos", "Seraph Cosmos"].includes(sign.name)).forEach(sign => {
+                if (sign.seraphCosmosBonus != seraphCosmosBonus) {
+                    sign.seraphCosmosBonus = seraphCosmosBonus;
+                }
+            });
+        });
 
-export const updatePlayerDeathnote = (data: Map<string, any>) => {
-    const players = data.get("players") as Player[];
-    const deathnote = data.get("deathnote") as Deathnote;
+        // Add Star signs impacted by infinity shiny pet bonus to star signs of the player
+        starSigns.infinityStarSigns.forEach(starSign => {
+            players.forEach(player => {
+                // If player isn't manually aligned to this sign, add it
+                if (!player.starSigns.find(sign => sign.name == starSign.name)) {
+                    player.starSigns.push(starSign.duplicate(true));
+                }
+            });
+        });
+        return players;
+    },
+});
 
-    // Track player deathnote data on the player object as well.
-    players.forEach(player => {
-        player.killInfo = deathnote.playerKillsByMap.get(player.playerID)!;
-    });
+export const playersCardsStep = defineStep({
+    id: "players.cards",
+    owner: "players",
+    requires: ["players.starSigns", "cards.core", "legendTalents.core"],
+    run: (players, deps) => {
+        const cards = deps.get("cards.core");
+        const bonusEffectFromLegendTalents = deps.get("legendTalents.core").getBonusFromIndex(21);
+        const cardsById = new Map(cards.map(card => [card.id, card]));
+        // Update existing player objects so equipped references and slot-chip boosts remain intact.
+        players.forEach(player => player.cardInfo?.cards.forEach(card => {
+            const accountCard = cardsById.get(card.id)!;
+            card.count = accountCard.count;
+            card.gameThresholdCount = accountCard.gameThresholdCount;
+            card.cardifiedLevel = accountCard.cardifiedLevel;
+            card.passive = accountCard.passive;
+            card.legendTalentBoost = bonusEffectFromLegendTalents;
+        }));
+        return players;
+    },
+});
+
+export const playersDeathnoteStep = defineStep({
+    id: "players.deathnote",
+    owner: "players",
+    requires: ["players.activeBubbles", "deathnote.core"],
+    run: (players, deps) => {
+        const deathnote = deps.get("deathnote.core");
+        // Track player deathnote data on the player object as well.
+        players.forEach(player => {
+            player.killInfo = deathnote.playerKillsByMap.get(player.playerID)!;
+        });
+        return players;
+    },
+});
+
+interface TalentLevelInputSources {
+    readonly achievements: readonly Achievement[];
+    readonly companions: readonly Companion[];
+    readonly equinox: Readonly<Equinox>;
+    readonly grimoire: Readonly<Grimoire>;
+    readonly equipmentSets: Readonly<EquipmentSets>;
+    readonly tesseract: Readonly<Tesseract>;
+    readonly gaming: Readonly<Gaming>;
+    readonly sneaking: Readonly<Sneaking>;
 }
 
 const getPlayerTalentLevelInputs = (
-    data: Map<string, any>, player: Player, familyTalentLevels: number,
+    sources: TalentLevelInputSources, player: Player, familyTalentLevels: number,
     minorLinkTalentLevels: number, superTalentLevels: number, allTalentCap: number,
-): TalentLevelInputs => {
-    const achievements = data.get("achievements") as Achievement[];
-    const companions = data.get("companions") as Companion[];
-    const equinox = data.get("equinox") as Equinox;
-    const grimoire = data.get("grimoire") as Grimoire;
-    const equipmentSets = data.get("equipmentSets") as EquipmentSets;
-    const tesseract = data.get("tesseract") as Tesseract;
-    const gaming = data.get("gaming") as Gaming;
-    const sneaking = data.get("sneaking") as Sneaking;
-    return {
-        eliteTalentLevels: player.talents
-            .filter(talent => [149, 374, 539].includes(talent.skillIndex) && talent.pointsSpent > 0)
-            .reduce((sum, talent) => sum + talent.getBonus(), 0),
-        achievementTalentLevels: achievements[291].completed ? MAROON_WARSHIP_TALENT_LEVELS : 0,
-        familyTalentLevels,
-        companionTalentLevels: getCompanionActiveBonus(companions, 1),
-        minorLinkTalentLevels,
-        equinoxTalentLevels: equinox.upgrades[10].getBonus(),
-        ninjaMasteryTalentLevels: sneaking.getMasteryTalentLevels(),
-        grimoireTalentLevels: grimoire.getUpgradeBonus(39),
-        equipmentTalentLevels: equipmentSets.getSetBonus("KATTLEKRUK_SET"),
-        tesseractTalentLevels: tesseract.getUpgradeBonus(57),
-        gamingTalentLevels: gaming.isSuperbitPurchased(47) ? gaming.getSuperbitTalentLevelsAtClassLevel(player.level) : 0,
-        superTalentLevels,
-        allTalentCap,
-    };
-};
+): TalentLevelInputs => ({
+    eliteTalentLevels: player.talents
+        .filter(talent => [149, 374, 539].includes(talent.skillIndex) && talent.pointsSpent > 0)
+        .reduce((sum, talent) => sum + talent.getBonus(), 0),
+    achievementTalentLevels: sources.achievements[291].completed ? MAROON_WARSHIP_TALENT_LEVELS : 0,
+    familyTalentLevels,
+    companionTalentLevels: getCompanionActiveBonus(sources.companions, 1),
+    minorLinkTalentLevels,
+    equinoxTalentLevels: sources.equinox.upgrades[10].getBonus(),
+    ninjaMasteryTalentLevels: sources.sneaking.getMasteryTalentLevels(),
+    grimoireTalentLevels: sources.grimoire.getUpgradeBonus(39),
+    equipmentTalentLevels: sources.equipmentSets.getSetBonus("KATTLEKRUK_SET"),
+    tesseractTalentLevels: sources.tesseract.getUpgradeBonus(57),
+    gamingTalentLevels: sources.gaming.isSuperbitPurchased(47) ? sources.gaming.getSuperbitTalentLevelsAtClassLevel(player.level) : 0,
+    superTalentLevels,
+    allTalentCap,
+});
 
 // Prepare inputs without Elemental Sorcerer levels. Family calculates its bonuses in game order.
-export const updatePlayerTalentLevelExceptESBonus = (data: Map<string, any>) => {
-    const players = data.get("players") as Player[];
-    const divinity = data.get("divinity") as Divinity;
-    const legendTalents = data.get("legendTalents") as LegendTalents;
-    for (const player of players) {
-        const inputs = getPlayerTalentLevelInputs(data, player, 0, divinity.gods[1].getMinorLinkBonus(player), legendTalents.superTalentBonusLevels, 9999);
-        player.extraLevelsFromTalent = Math.floor(inputs.eliteTalentLevels);
-        player.extraLevelsFromAchievements = inputs.achievementTalentLevels;
-        player.extraLevelsFromBear = Math.ceil(inputs.minorLinkTalentLevels);
-        player.extraLevelsFromEquinox = inputs.equinoxTalentLevels;
-        player.extraLevelsFromNinjaMastery = inputs.ninjaMasteryTalentLevels;
-        player.extraLevelsFromGrimoire = inputs.grimoireTalentLevels;
-        player.extraLevelsFromKattlekrukSet = inputs.equipmentTalentLevels;
-        player.extraLevelsFromTesseract = inputs.tesseractTalentLevels;
-        player.extraLevelsFromSuperBit = inputs.gamingTalentLevels;
-        player.applyTalentLevelInputs(inputs);
-    }
-    return players;
-};
+export const playersTalentLevelPreESStep = defineStep({
+    id: "players.talentLevelPreES",
+    owner: "players",
+    requires: [
+        "players.specialTalents",
+        "divinity.links",
+        "legendTalents.core",
+        "achievements.parsed",
+        "companions.parsed",
+        "equinox.parsed",
+        "grimoire.core",
+        "equipmentSets.parsed",
+        "tesseract.core",
+        "gaming.core",
+        "sneaking.progression",
+    ],
+    run: (players, deps) => {
+        const divinity = deps.get("divinity.links");
+        const legendTalents = deps.get("legendTalents.core");
+        const sources: TalentLevelInputSources = {
+            achievements: deps.get("achievements.parsed"),
+            companions: deps.get("companions.parsed"),
+            equinox: deps.get("equinox.parsed"),
+            grimoire: deps.get("grimoire.core"),
+            equipmentSets: deps.get("equipmentSets.parsed"),
+            tesseract: deps.get("tesseract.core"),
+            gaming: deps.get("gaming.core"),
+            sneaking: deps.get("sneaking.progression"),
+        };
+        for (const player of players) {
+            const inputs = getPlayerTalentLevelInputs(sources, player, 0, divinity.getGodMinorLinkBonus(1, player), legendTalents.superTalentBonusLevels, 9999);
+            player.extraLevelsFromTalent = Math.floor(inputs.eliteTalentLevels);
+            player.extraLevelsFromAchievements = inputs.achievementTalentLevels;
+            player.extraLevelsFromBear = Math.ceil(inputs.minorLinkTalentLevels);
+            player.extraLevelsFromEquinox = inputs.equinoxTalentLevels;
+            player.extraLevelsFromNinjaMastery = inputs.ninjaMasteryTalentLevels;
+            player.extraLevelsFromGrimoire = inputs.grimoireTalentLevels;
+            player.extraLevelsFromKattlekrukSet = inputs.equipmentTalentLevels;
+            player.extraLevelsFromTesseract = inputs.tesseractTalentLevels;
+            player.extraLevelsFromSuperBit = inputs.gamingTalentLevels;
+            player.applyTalentLevelInputs(inputs);
+        }
+        return players;
+    },
+});
 
 // Use the recipient's Family result without changing the inputs used to calculate it.
-export const updatePlayerTalentLevelESBonus = (data: Map<string, any>) => {
-    const players = data.get("players") as Player[];
-    const family = data.get("family") as Family;
-    const divinity = data.get("divinity") as Divinity;
-    const legendTalents = data.get("legendTalents") as LegendTalents;
-    const royalArmory = data.get("royalArmory") as RoyalArmory;
-    for (const player of players) {
-        const familyLevels = family.getClassBonus(ClassIndex.Elemental_Sorcerer)?.getBonus(player) ?? 0;
-        const inputs = getPlayerTalentLevelInputs(data, player, familyLevels, divinity.gods[1].getMinorLinkBonus(player),
-            legendTalents.superTalentBonusLevels, royalArmory.getUpgradeBonus(55));
-        player.extraLevelsFromES = Math.floor(familyLevels);
-        player.royalGuardianAllTalentCap = inputs.allTalentCap;
-        player.finalTalentInputs = inputs;
-        player.applyTalentLevelInputs(inputs);
-    }
-    return players;
-};
+export const playersTalentLevelESStep = defineStep({
+    id: "players.talentLevelES",
+    owner: "players",
+    requires: [
+        "players.talentLevelPreES",
+        "family.core",
+        "divinity.links",
+        "legendTalents.core",
+        "royalArmory.early",
+        "achievements.parsed",
+        "companions.parsed",
+        "equinox.parsed",
+        "grimoire.core",
+        "equipmentSets.parsed",
+        "tesseract.core",
+        "gaming.core",
+        "sneaking.progression",
+    ],
+    run: (players, deps) => {
+        const family = deps.get("family.core");
+        const divinity = deps.get("divinity.links");
+        const legendTalents = deps.get("legendTalents.core");
+        const royalArmory = deps.get("royalArmory.early");
+        const sources: TalentLevelInputSources = {
+            achievements: deps.get("achievements.parsed"),
+            companions: deps.get("companions.parsed"),
+            equinox: deps.get("equinox.parsed"),
+            grimoire: deps.get("grimoire.core"),
+            equipmentSets: deps.get("equipmentSets.parsed"),
+            tesseract: deps.get("tesseract.core"),
+            gaming: deps.get("gaming.core"),
+            sneaking: deps.get("sneaking.progression"),
+        };
+        for (const player of players) {
+            const familyLevels = family.getClassBonus(ClassIndex.Elemental_Sorcerer)?.getBonus(player) ?? 0;
+            const inputs = getPlayerTalentLevelInputs(sources, player, familyLevels, divinity.getGodMinorLinkBonus(1, player),
+                legendTalents.superTalentBonusLevels, royalArmory.allTalentCapBonus);
+            player.extraLevelsFromES = Math.floor(familyLevels);
+            player.royalGuardianAllTalentCap = inputs.allTalentCap;
+            player.finalTalentInputs = inputs;
+            player.applyTalentLevelInputs(inputs);
+        }
+        return players;
+    },
+});
 
 // Run after the shared producers and equipment bindings, before health and golden-food consumers.
-export const updatePlayerTalentContexts = (data: Map<string, any>): void => {
-    const players = data.get("players") as Player[];
-    const family = data.get("family") as Family;
-    const divinity = data.get("divinity") as Divinity;
-    const coralKid = data.get("coralKid") as CoralKid;
-    const legendTalents = data.get("legendTalents") as LegendTalents;
-    const royalArmory = data.get("royalArmory") as RoyalArmory;
-    const bearGod = divinity.gods[1];
-    for (const player of players) {
-        const finalInputs = getPlayerTalentLevelInputs(data, player,
-            family.getClassBonus(ClassIndex.Elemental_Sorcerer)?.getBonus(player) ?? 0,
-            bearGod.getMinorLinkBonus(player), legendTalents.superTalentBonusLevels, royalArmory.getUpgradeBonus(55));
-        const divinityLevel = player.skills.get(SkillsIndex.Divinity)!.level;
-        // Both health and mana sample the same talent state before the active Divinity bubble exists.
-        const earlyMinorLink = bearGod.linkedPlayers.some(linked => linked.playerID === player.playerID)
-            ? ((1 + coralKid.getBonusFromIndex(3) / 100) * divinityLevel / (60 + divinityLevel)) * bearGod.data.passiveMax
-            : 0;
-        player.finalTalentInputs = finalInputs;
-        player.beforeActiveBubbleMultiplierTalentInputs = { ...finalInputs, minorLinkTalentLevels: earlyMinorLink };
-        player.applyTalentLevelInputs(finalInputs);
-    }
-};
+export const playersTalentContextsStep = defineStep({
+    id: "players.talentContexts",
+    owner: "players",
+    requires: [
+        "players.equipmentUniqueEffects",
+        "family.core",
+        "divinity.links",
+        "coralKid.core",
+        "legendTalents.core",
+        "royalArmory.early",
+        "achievements.parsed",
+        "companions.parsed",
+        "equinox.parsed",
+        "grimoire.core",
+        "equipmentSets.parsed",
+        "tesseract.core",
+        "gaming.core",
+        "sneaking.progression",
+    ],
+    run: (players, deps) => {
+        const family = deps.get("family.core");
+        const divinity = deps.get("divinity.links");
+        const coralKid = deps.get("coralKid.core");
+        const legendTalents = deps.get("legendTalents.core");
+        const royalArmory = deps.get("royalArmory.early");
+        const sources: TalentLevelInputSources = {
+            achievements: deps.get("achievements.parsed"),
+            companions: deps.get("companions.parsed"),
+            equinox: deps.get("equinox.parsed"),
+            grimoire: deps.get("grimoire.core"),
+            equipmentSets: deps.get("equipmentSets.parsed"),
+            tesseract: deps.get("tesseract.core"),
+            gaming: deps.get("gaming.core"),
+            sneaking: deps.get("sneaking.progression"),
+        };
+        const bearLinkedIds = new Set(divinity.getGodLinkedPlayerIds(1));
+        const bearPassiveMax = divinity.getGodPassiveMax(1);
+        for (const player of players) {
+            const finalInputs = getPlayerTalentLevelInputs(sources, player,
+                family.getClassBonus(ClassIndex.Elemental_Sorcerer)?.getBonus(player) ?? 0,
+                divinity.getGodMinorLinkBonus(1, player), legendTalents.superTalentBonusLevels, royalArmory.allTalentCapBonus);
+            const divinityLevel = player.skills.get(SkillsIndex.Divinity)!.level;
+            // Both health and mana sample the same talent state before the active Divinity bubble exists.
+            const earlyMinorLink = bearLinkedIds.has(player.playerID)
+                ? ((1 + coralKid.getBonusFromIndex(3) / 100) * divinityLevel / (60 + divinityLevel)) * bearPassiveMax
+                : 0;
+            player.finalTalentInputs = finalInputs;
+            player.beforeActiveBubbleMultiplierTalentInputs = { ...finalInputs, minorLinkTalentLevels: earlyMinorLink };
+            player.applyTalentLevelInputs(finalInputs);
+        }
+        return players;
+    },
+});
 
 // Handles enhanced talents and talents such as blood marrow.
 // This is not the same as "Special Talents" page.
-export const updatePlayerSpecialTalents = (data: Map<string, any>) => {
-    const players = data.get("players") as Player[];
-    const cooking = data.get("cooking") as Cooking;
+export const playersSpecialTalentsStep = defineStep({
+    id: "players.specialTalents",
+    owner: "players",
+    requires: ["players.deathnote", "cooking.parsed"],
+    run: (players, deps) => {
+        const cooking = deps.get("cooking.parsed");
 
     // Find the highest level of the voidwalker "Enhancement Eclipse" talent.
     const enhancementLevel = Math.max(...players.flatMap(player => (player.talents.find(talent => talent.skillIndex == 49)?.level ?? 0)));
@@ -1581,7 +1727,9 @@ export const updatePlayerSpecialTalents = (data: Map<string, any>) => {
         const bloodMarrow = talent as BloodMarrowTalent;
         bloodMarrow.totalMeals = totalMeals;
     });
-}
+    return players;
+    },
+});
 
 
 export const playersActiveBubblesStep = defineStep({
@@ -1618,7 +1766,7 @@ export const playersActiveBubblesStep = defineStep({
 export const playersLabChipsStep = defineStep({
     id: "players.labChips",
     owner: "players",
-    requires: ["lab.loadouts", "legacy.postDivinityPreLab"],
+    requires: ["lab.loadouts", "players.cards"],
     run: (players, deps) => {
         const lab = deps.get("lab.loadouts");
 
@@ -1661,7 +1809,7 @@ export const playersLabNetworkStep = defineStep({
 export const playersLibraryBookLevelsStep = defineStep({
     id: "players.libraryBookLevels",
     owner: "players",
-    requires: ["players.final", "construction.libraryBookLevels"],
+    requires: ["players.extraMaths", "construction.libraryBookLevels"],
     run: (players, deps) => {
         const library = deps.get("construction.libraryBookLevels").library;
         for (const player of players) {
@@ -1674,54 +1822,106 @@ export const playersLibraryBookLevelsStep = defineStep({
     },
 });
 
-export const updatePlayers = (data: Map<string, any>) => {
-    const players = data.get("players") as Player[];
-    const obols = data.get("obols") as ObolsData;
+export const playersEquipmentUniqueEffectsStep = defineStep({
+    id: "players.equipmentUniqueEffects",
+    owner: "players",
+    requires: [
+        "players.talentPoints",
+        "obols.combinedStats",
+        "gallery.core",
+        "hatRack.core",
+        "capeVine.core",
+        "research.core",
+    ],
+    run: (players, deps) => {
+        const obols = deps.get("obols.combinedStats");
+        const gallery = deps.get("gallery.core") as Gallery;
+        const hatRack = deps.get("hatRack.core") as HatRack;
+        const capeVine = deps.get("capeVine.core") as CapeVine;
+        const finalSlotResearchPercent = deps.get("research.core").getBonusForId(172);
+        for (const player of players) {
+            player.gear.updateUniqueEffects(player, { gallery, hatRack, capeVine, obols: obols.getStats(player.playerID) }, {
+                pendantChip: player.getChipBonus("pend"),
+                upperKeychainChip: player.getChipBonus("key1"),
+                trophyChip: player.getChipBonus("troph"),
+                finalSlotResearchPercent,
+            });
+        }
+        return players;
+    },
+});
 
-    obols.updateCombinedStats(players);
-    const gallery = data.get("gallery") as Gallery;
-    const hatRack = data.get("hatRack") as HatRack;
-    const capeVine = data.get("capeVine") as CapeVine;
-    const research = data.get("research") as ResearchGrid;
-    const finalSlotResearchPercent = research.getBonusForId(172);
-    for (const player of players) {
-        player.gear.updateUniqueEffects(player, { gallery, hatRack, capeVine, obols: obols.getStats(player.playerID) }, {
-            pendantChip: player.getChipBonus("pend"),
-            upperKeychainChip: player.getChipBonus("key1"),
-            trophyChip: player.getChipBonus("troph"),
-            finalSlotResearchPercent,
-        });
-    }
+export const playersStarSignMeritocracyStep = defineStep({
+    id: "players.starSignMeritocracy",
+    owner: "players",
+    requires: ["players.skillStatsDN", "skilling.skillEfficiencies", "starsigns.labChip", "meritocraty.core"],
+    run: (players, deps) => {
+        const starSigns = deps.get("starsigns.labChip");
+        const currentBonus = deps.get("meritocraty.core").getCurrentBonus(22);
+        const meritocratyBonus = starSigns.isStarSignUnlocked("Seraph Cosmos") ? currentBonus : 0;
 
-    // I dunno why I have to sort it now, I never had to before. Need to think about it further.
-    return players;
-}
+        for (const player of players) {
+            for (const sign of player.starSigns) {
+                sign.meritocratyBonus = meritocratyBonus;
+            }
+        }
+        return players;
+    },
+});
 
-export const playerExtraCalculations = (data: Map<string, any>) => {
-    const players = data.get("players") as Player[];
-    const alchemy = data.get("alchemy") as Alchemy;
-    const guild = data.get("guild") as Guild;
-    const bribes = data.get("bribes") as Bribe[];
-    const cooking = data.get("cooking") as Cooking;
-    const breeding = data.get("breeding") as Breeding;
-    const lab = data.get("lab") as Lab;
-    const dungeons = data.get("dungeons") as Dungeons;
-    const stamps = data.get("stamps") as Stamp[][];
-    const achievementsInfo = data.get("achievements") as Achievement[];
-    const arcade = data.get("arcade") as Arcade;
-    const shrines = data.get("shrines") as Shrine[];
-    const sneaking = data.get("sneaking") as Sneaking;
-    const prayers = data.get("prayers") as Prayer[];
-    const goldenFood = data.get("goldenFood") as GoldenFood;
-    const votes = data.get("votes") as Votes;
-    const deathnote = data.get("deathnote") as Deathnote;
-    const storage = data.get("storage") as Storage;
-    const rift = data.get("rift") as Rift;
-    const upgradeVault = data.get("upgradeVault") as UpgradeVault;
-    const bubba = data.get("bubba") as Bubba;
-    const atomCollider = data.get("collider") as AtomCollider;
-    const summoning = data.get("summoning") as Summoning;
-    const gaming = data.get("gaming") as Gaming;
+export const playersExtraMathsStep = defineStep({
+    id: "players.extraMaths",
+    owner: "players",
+    requires: [
+        "players.starSignMeritocracy",
+        "alchemy.tomeBubbles",
+        "guild.parsed",
+        "bribes.parsed",
+        "cooking.core",
+        "breeding.core",
+        "lab.network",
+        "dungeons.parsed",
+        "stamps.settled",
+        "achievements.parsed",
+        "arcade.rates",
+        "shrines.core",
+        "sneaking.core",
+        "prayers.core",
+        "goldenFood.core",
+        "votes.core",
+        "deathnote.core",
+        "storage.core",
+        "rift.infiniteStars",
+        "upgradeVault.core",
+        "bubba.core",
+        "collider.core",
+        "summoning.core",
+        "gaming.core",
+    ],
+    run: (players, deps) => {
+        const alchemy = deps.get("alchemy.tomeBubbles");
+        const guild = deps.get("guild.parsed");
+        const bribes = deps.get("bribes.parsed");
+        const cooking = deps.get("cooking.core");
+        const breeding = deps.get("breeding.core");
+        const lab = deps.get("lab.network");
+        const dungeons = deps.get("dungeons.parsed");
+        const stamps = deps.get("stamps.settled");
+        const achievementsInfo = deps.get("achievements.parsed");
+        const arcade = deps.get("arcade.rates");
+        const shrines = deps.get("shrines.core");
+        const sneaking = deps.get("sneaking.core");
+        const prayers = deps.get("prayers.core") as Prayer[];
+        const goldenFood = deps.get("goldenFood.core") as GoldenFood;
+        const votes = deps.get("votes.core");
+        const deathnote = deps.get("deathnote.core");
+        const storage = deps.get("storage.core");
+        const rift = deps.get("rift.infiniteStars");
+        const upgradeVault = deps.get("upgradeVault.core");
+        const bubba = deps.get("bubba.core");
+        const atomCollider = deps.get("collider.core");
+        const summoning = deps.get("summoning.core");
+        const gaming = deps.get("gaming.core");
 
     const skillMastery = rift.bonuses.find(bonus => bonus.name == "Construct Mastery") as ConstructionMastery;
 
@@ -1810,7 +2010,9 @@ export const playerExtraCalculations = (data: Map<string, any>) => {
                 palette25Name: palette25?.name,
             });
     });
-}
+    return players;
+    },
+});
 
 
 // if ("FoodNOTconsume" == n) {

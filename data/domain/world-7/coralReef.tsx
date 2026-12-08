@@ -27,12 +27,16 @@ import {
     type StatBreakdown,
 } from "../base/statBreakdown";
 
+export interface CoralReefMaximumLevelsOutput {
+    readonly upgrades: readonly CoralReefUpgrade[];
+}
+
 declare module "../pipeline/capabilities" {
     interface DomainRegistry {
         coralReef: CoralReef;
     }
     interface CapabilityMap {
-        "coralReef.maximumLevels": void;
+        "coralReef.maximumLevels": CoralReefMaximumLevelsOutput;
         "coralReef.dailyGain": CoralReef;
     }
 }
@@ -275,7 +279,9 @@ export const coralReefMaximumLevelsStep = defineStep({
     requires: ["menagerie.parsed"],
     run: (coralReef, deps) => {
         coralReef.updateMaximumLevels(deps.get("menagerie.parsed").getUnlocks()[9].owned);
+        return { upgrades: coralReef.upgrades };
     },
+    fallback: coralReef => ({ upgrades: coralReef.upgrades }),
 });
 
 export const coralReefDailyGainStep = defineStep({
@@ -291,7 +297,7 @@ export const coralReefDailyGainStep = defineStep({
         "clamworks.core",
         "killroy.core",
         "stamps.settled",
-        "alchemy.settled",
+        "alchemy.tomeBubbles",
         "legendTalents.core",
         "arcade.bonuses",
         "sneaking.parsed",
@@ -308,7 +314,7 @@ export const coralReefDailyGainStep = defineStep({
             clamworks: deps.get("clamworks.core"),
             killRoy: deps.get("killroy.core"),
             stamps: deps.get("stamps.settled"),
-            alchemy: deps.get("alchemy.settled"),
+            alchemy: deps.get("alchemy.tomeBubbles"),
             legendTalents: deps.get("legendTalents.core"),
             arcade: deps.get("arcade.bonuses"),
             sneaking: deps.get("sneaking.parsed"),

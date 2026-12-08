@@ -2409,13 +2409,13 @@ export const farmingDisplayStep = defineStep({
     requires: [
         "farming.landRanks",
         "gems.parsed",
-        "alchemy.settled",
+        "alchemy.tomeBubbles",
         "stamps.settled",
         "cooking.core",
         "summoning.upgrades",
         "sneaking.parsed",
         "rift.parsed",
-        "starsigns.settled",
+        "starsigns.labChip",
         "achievements.parsed",
         "killroy.core",
         "votes.core",
@@ -2433,13 +2433,13 @@ export const farmingDisplayStep = defineStep({
     ],
     run: (farming, deps, context) => {
         const gemStore = deps.get("gems.parsed");
-        const alchemy = deps.get("alchemy.settled");
+        const alchemy = deps.get("alchemy.tomeBubbles");
         const stamps = deps.get("stamps.settled");
         const cooking = deps.get("cooking.core");
         const summoning = deps.get("summoning.upgrades");
         const sneaking = deps.get("sneaking.parsed");
         const rift = deps.get("rift.parsed");
-        const starSigns = deps.get("starsigns.settled");
+        const starSigns = deps.get("starsigns.labChip");
         const achievements = deps.get("achievements.parsed");
         const killroy = deps.get("killroy.core");
         const votes = deps.get("votes.core");

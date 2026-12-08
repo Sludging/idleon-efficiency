@@ -1,11 +1,11 @@
 import { range } from "../../utility";
 import { Domain, RawData } from "../base/domain";
+import { defineStep } from "../base/pipeline";
 import { initPrayerRepo, PrayerBase } from "../data/PrayerRepo";
 import { ImageData } from "../imageData";
 import { Item } from "../items";
 import { PrayerModel } from "../model/prayerModel";
 import type { Player } from "../player";
-import type { Gaming } from "../world-5/gaming";
 
 export class Prayer {
     level: number = 0;
@@ -114,14 +114,29 @@ export class Prayers extends Domain {
 
 }
 
-export const updatePrayerPlayerBonuses = (data: Map<string, any>): void => {
-    const prayers = data.get("prayers") as Prayer[];
-    const gaming = data.get("gaming") as Gaming;
-    const noMorePraying = Number(gaming.isSuperbitPurchased(9));
-    const prayersBegone = Number(gaming.isSuperbitPurchased(39));
-    const prayersAintMeta = Number(gaming.isSuperbitPurchased(53));
-    // The last Superbit adds scale but cannot activate passive prayers on its own.
-    const passiveFraction = noMorePraying === 1 || prayersBegone === 1
-        ? 0.2 * noMorePraying + (0.2 * prayersBegone + 0.2 * prayersAintMeta) : 0;
-    prayers.forEach(prayer => prayer.preparePassiveBonusFraction(passiveFraction));
-};
+declare module "../pipeline/capabilities" {
+    interface DomainRegistry {
+        prayers: Prayer[];
+    }
+
+    interface CapabilityMap {
+        "prayers.core": Prayer[];
+    }
+}
+
+export const prayersCoreStep = defineStep({
+    id: "prayers.core",
+    owner: "prayers",
+    requires: ["gaming.core"],
+    run: (prayers, deps) => {
+        const gaming = deps.get("gaming.core");
+        const noMorePraying = Number(gaming.isSuperbitPurchased(9));
+        const prayersBegone = Number(gaming.isSuperbitPurchased(39));
+        const prayersAintMeta = Number(gaming.isSuperbitPurchased(53));
+        // The last Superbit adds scale but cannot activate passive prayers on its own.
+        const passiveFraction = noMorePraying === 1 || prayersBegone === 1
+            ? 0.2 * noMorePraying + (0.2 * prayersBegone + 0.2 * prayersAintMeta) : 0;
+        prayers.forEach(prayer => prayer.preparePassiveBonusFraction(passiveFraction));
+        return prayers;
+    },
+});

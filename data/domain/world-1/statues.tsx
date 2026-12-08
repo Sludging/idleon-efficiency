@@ -1,5 +1,6 @@
 import { range, round } from '../../utility';
 import { Domain, RawData } from '../base/domain';
+import { defineStep } from '../base/pipeline';
 import {
     baseContributor,
     createStatBreakdown,
@@ -8,15 +9,10 @@ import {
     type StatBreakdown,
 } from '../base/statBreakdown';
 import { initStatueRepo, StatueDataBase } from '../data/StatueRepo';
-import { EventShop } from '../eventShop';
 import { ImageData } from '../imageData';
 import { Item } from '../items';
 import { StatueDataModel } from '../model/statueDataModel';
 import { Player } from '../player';
-import { UpgradeVault } from '../upgradeVault';
-import { Sailing } from '../world-5/sailing/sailing';
-import { Meritocraty } from '../world-7/meritocraty';
-import { ZenithMarket } from '../world-7/zenithShop';
 
 export const StatueConst = {
     LevelIndex: 0,
@@ -254,57 +250,80 @@ export class Statues extends Domain {
     }
 }
 
-export const updateStatueBonuses = (data: Map<string, any>) => {
-    const statues = data.get("statues") as PlayerStatues[];
-    const playerData = data.get("players") as Player[];
-    const sailing = data.get("sailing") as Sailing;
-    const eventShop = data.get("eventShop") as EventShop;
-    const meritocraty = data.get("meritocraty") as Meritocraty;
-    const upgradeVault = data.get("upgradeVault") as UpgradeVault;
-    const zenithMarket = data.get("zenithMarket") as ZenithMarket;
-
-    let voodooStatuficationTalentBonus = 0;
-    const bestVoidMan = playerData.reduce((final, player) => final = (player.talents.find(talent => talent.skillIndex == 56)?.level ?? 0) > 0 && player.playerID > final.playerID ? player : final, playerData[0]);
-    if (bestVoidMan) {
-        voodooStatuficationTalentBonus = bestVoidMan.talents.find(talent => talent.skillIndex == 56)?.getBonus() ?? 0;
+declare module '../pipeline/capabilities' {
+    interface DomainRegistry {
+        statues: PlayerStatues[];
     }
-    const eventShopStatueBonus = 1 + 0.3 * (eventShop.isBonusOwned(19) ? 1 : 0);
-    const voodooStatueBonus = Math.max(1, 1 + voodooStatuficationTalentBonus / 100);
-    const meritocratyStatueBonus = 1 + meritocraty.getCurrentBonus(26) / 100;
 
-    // Bonus for a few statues only
-    const upgradeVaultBonus = Math.max(1, 1 + upgradeVault.getBonusForId(25) / 100);
-
-    const onyxStatueBonus = Math.max(1, 1 + (100 + sailing.artifacts[30].getBonus()) / 100);
-    const zenithStatueBonus = Math.max(1, 1 + (50 + zenithMarket.getBonusForId(0)) / 100);
-
-    statues.forEach(playerStatues => {
-        // First calculate the bonus for the dragon statue of the player
-        const dragonStatue = playerStatues.statues.find(statue => statue.index == 29);
-        let dragonStatueBonus = 1;
-        if (dragonStatue) {
-            dragonStatue.onyxStatueBonus = onyxStatueBonus;
-            dragonStatue.zenithStatueBonus = zenithStatueBonus;
-            dragonStatue.upgradeVaultStatueBonus = 1;
-            dragonStatue.dragonStatueBonus = 1;
-            dragonStatue.eventShopStatueBonus = eventShopStatueBonus;
-            dragonStatue.voodooStatueBonus = voodooStatueBonus;
-            dragonStatue.meritocratyStatueBonus = meritocratyStatueBonus;
-            dragonStatueBonus = Math.max(1, 1 + dragonStatue.getBonus() / 100);
-        }
-
-        // Then calculate the bonus for all other statues
-        playerStatues.statues.forEach(statue => {
-            if (statue.index != 29) {
-                statue.onyxStatueBonus = onyxStatueBonus;
-                statue.zenithStatueBonus = zenithStatueBonus;
-                // Add the upgrade vault bonus for those ones only
-                statue.upgradeVaultStatueBonus = [0, 1, 2, 6].includes(statue.index) ? upgradeVaultBonus : 1;
-                statue.dragonStatueBonus = dragonStatueBonus;
-                statue.eventShopStatueBonus = eventShopStatueBonus;
-                statue.voodooStatueBonus = voodooStatueBonus;
-                statue.meritocratyStatueBonus = meritocratyStatueBonus;
-            }
-        });
-    });
+    interface CapabilityMap {
+        "statues.core": PlayerStatues[];
+    }
 }
+
+export const statuesCoreStep = defineStep({
+    id: "statues.core",
+    owner: "statues",
+    requires: [
+        "players.talentLevelES",
+        "sailing.artifacts",
+        "eventShop.parsed",
+        "meritocraty.core",
+        "upgradeVault.core",
+        "zenithMarket.parsed",
+    ],
+    run: (statues, deps) => {
+        const playerData = deps.get("players.talentLevelES");
+        const sailing = deps.get("sailing.artifacts");
+        const eventShop = deps.get("eventShop.parsed");
+        const meritocraty = deps.get("meritocraty.core");
+        const upgradeVault = deps.get("upgradeVault.core");
+        const zenithMarket = deps.get("zenithMarket.parsed");
+
+        let voodooStatuficationTalentBonus = 0;
+        const bestVoidMan = playerData.reduce((final, player) => final = (player.talents.find(talent => talent.skillIndex == 56)?.level ?? 0) > 0 && player.playerID > final.playerID ? player : final, playerData[0]);
+        if (bestVoidMan) {
+            voodooStatuficationTalentBonus = bestVoidMan.talents.find(talent => talent.skillIndex == 56)?.getBonus() ?? 0;
+        }
+        const eventShopStatueBonus = 1 + 0.3 * (eventShop.isBonusOwned(19) ? 1 : 0);
+        const voodooStatueBonus = Math.max(1, 1 + voodooStatuficationTalentBonus / 100);
+        const meritocratyStatueBonus = 1 + meritocraty.getCurrentBonus(26) / 100;
+
+        // Bonus for a few statues only
+        const upgradeVaultBonus = Math.max(1, 1 + upgradeVault.getBonusForId(25) / 100);
+
+        const onyxStatueBonus = Math.max(1, 1 + (100 + sailing.artifacts[30].getBonus()) / 100);
+        const zenithStatueBonus = Math.max(1, 1 + (50 + zenithMarket.getBonusForId(0)) / 100);
+
+        statues.forEach(playerStatues => {
+            // First calculate the bonus for the dragon statue of the player
+            const dragonStatue = playerStatues.statues.find(statue => statue.index == 29);
+            let dragonStatueBonus = 1;
+            if (dragonStatue) {
+                dragonStatue.onyxStatueBonus = onyxStatueBonus;
+                dragonStatue.zenithStatueBonus = zenithStatueBonus;
+                dragonStatue.upgradeVaultStatueBonus = 1;
+                dragonStatue.dragonStatueBonus = 1;
+                dragonStatue.eventShopStatueBonus = eventShopStatueBonus;
+                dragonStatue.voodooStatueBonus = voodooStatueBonus;
+                dragonStatue.meritocratyStatueBonus = meritocratyStatueBonus;
+                dragonStatueBonus = Math.max(1, 1 + dragonStatue.getBonus() / 100);
+            }
+
+            // Then calculate the bonus for all other statues
+            playerStatues.statues.forEach(statue => {
+                if (statue.index != 29) {
+                    statue.onyxStatueBonus = onyxStatueBonus;
+                    statue.zenithStatueBonus = zenithStatueBonus;
+                    // Add the upgrade vault bonus for those ones only
+                    statue.upgradeVaultStatueBonus = [0, 1, 2, 6].includes(statue.index) ? upgradeVaultBonus : 1;
+                    statue.dragonStatueBonus = dragonStatueBonus;
+                    statue.eventShopStatueBonus = eventShopStatueBonus;
+                    statue.voodooStatueBonus = voodooStatueBonus;
+                    statue.meritocratyStatueBonus = meritocratyStatueBonus;
+                }
+            });
+        });
+
+        return statues;
+    },
+});

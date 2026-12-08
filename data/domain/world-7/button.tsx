@@ -29,6 +29,7 @@ declare module "../pipeline/capabilities" {
  }
  interface CapabilityMap {
   "button.core": ButtonCoreOutput;
+  "button.taskProgress": Button;
  }
 }
 

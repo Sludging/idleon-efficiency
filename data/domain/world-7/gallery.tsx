@@ -1,5 +1,6 @@
 import { Domain } from '../base/domain';
 import type { RawData } from '../base/domain';
+import { defineStep } from '../base/pipeline';
 import type { Card } from '../cards';
 import { getCompanionActiveBonus, isCompanionLevelTwo } from '../companions';
 import type { Companion } from '../companions';
@@ -549,6 +550,54 @@ export class Gallery extends Domain {
 const nametagStackFactors = [1, 1.6, 2, 2.3, 2.5];
 const podiumTierMultipliers = [1, 1.5, 2, 2.5];
 
-export const updateGallery = (data: Map<string, any>): void => {
-    (data.get('gallery') as Gallery).updateContributions(data);
-};
+declare module '../pipeline/capabilities' {
+    interface DomainRegistry {
+        gallery: Gallery;
+    }
+
+    interface CapabilityMap {
+        "gallery.core": Gallery;
+    }
+}
+
+export const galleryCoreStep = defineStep({
+    id: "gallery.core",
+    owner: "gallery",
+    requires: [
+        "companions.parsed",
+        "clamworks.core",
+        "killroy.core",
+        "gems.parsed",
+        "sailing.artifacts",
+        "legendTalents.core",
+        "eventShop.parsed",
+        "coralReef.maximumLevels",
+        "alchemy.tomeBubbles",
+        "cards.core",
+        "sushi.core",
+        "account.parsed",
+        "sneaking.parsed",
+        "spelunking.parsed",
+        "storage.core",
+    ],
+    run: (gallery, deps) => {
+        gallery.updateContributions(new Map<string, any>([
+            ["companions", deps.get("companions.parsed")],
+            ["clamworks", deps.get("clamworks.core")],
+            ["killroy", deps.get("killroy.core")],
+            ["gems", deps.get("gems.parsed")],
+            ["sailing", deps.get("sailing.artifacts")],
+            ["legendTalents", deps.get("legendTalents.core")],
+            ["eventShop", deps.get("eventShop.parsed")],
+            ["coralReef", deps.get("coralReef.maximumLevels")],
+            ["alchemy", deps.get("alchemy.tomeBubbles")],
+            ["cards", deps.get("cards.core")],
+            ["sushi", deps.get("sushi.core")],
+            ["account", deps.get("account.parsed")],
+            ["sneaking", deps.get("sneaking.parsed")],
+            ["spelunking", deps.get("spelunking.parsed")],
+            ["storage", deps.get("storage.core")],
+        ]));
+        return gallery;
+    },
+});

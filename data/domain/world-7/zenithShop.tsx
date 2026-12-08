@@ -1,9 +1,8 @@
 import { Domain, RawData } from "../base/domain";
+import { defineStep } from "../base/pipeline";
 import { initZenithMarketRepo, ZenithMarketBase } from "../data/ZenithMarketRepo";
 import { Item } from "../items";
 import { ZenithMarketModel } from "../model/zenithMarketModel";
-import { Player } from "../player";
-import { Storage } from "../storage";
 import { commaNotation, notateNumber } from "../../utility";
 
 export interface NonDepositedCluster {
@@ -96,32 +95,46 @@ export class ZenithMarket extends Domain {
     }
 }
 
-export const updateNonDepositedZenithClusters = (data: Map<string, any>) => {
-    const zenithMarket = data.get("zenithMarket") as ZenithMarket;
-    const players = data.get("players") as Player[];
-    const storage = data.get("storage") as Storage;
-
-    zenithMarket.nonDepositedClusters = [];
-
-    const clusterItemInternalName = "Quest110";
-
-    const quantityInChest = storage.chest.reduce((sum, item) => sum += item.internalName == clusterItemInternalName ? item.count : 0, 0);
-    if (quantityInChest > 0) {
-        zenithMarket.nonDepositedClusters.push({
-            source: "Chest",
-            quantity: quantityInChest
-        });
+declare module "../pipeline/capabilities" {
+    interface DomainRegistry {
+        zenithMarket: ZenithMarket;
     }
 
-    storage.playerStorage.forEach((inventory, playerIndex) => {
-        const quantityInPlayerInventory = inventory.reduce((sum, item) => sum += item.internalName == clusterItemInternalName ? item.count : 0, 0);
-        if (quantityInPlayerInventory > 0) {
+    interface CapabilityMap {
+        "zenithMarket.core": ZenithMarket;
+    }
+}
+
+export const zenithMarketCoreStep = defineStep({
+    id: "zenithMarket.core",
+    owner: "zenithMarket",
+    requires: ["players.parsed", "storage.core"],
+    run: (zenithMarket, deps) => {
+        const players = deps.get("players.parsed");
+        const storage = deps.get("storage.core");
+
+        zenithMarket.nonDepositedClusters = [];
+
+        const clusterItemInternalName = "Quest110";
+
+        const quantityInChest = storage.chest.reduce((sum, item) => sum += item.internalName == clusterItemInternalName ? item.count : 0, 0);
+        if (quantityInChest > 0) {
             zenithMarket.nonDepositedClusters.push({
-                source: `${players[playerIndex].playerName ?? ""}`,
-                quantity: quantityInPlayerInventory
+                source: "Chest",
+                quantity: quantityInChest
             });
         }
-    });
 
-    return zenithMarket;
-}
+        storage.playerStorage.forEach((inventory, playerIndex) => {
+            const quantityInPlayerInventory = inventory.reduce((sum, item) => sum += item.internalName == clusterItemInternalName ? item.count : 0, 0);
+            if (quantityInPlayerInventory > 0) {
+                zenithMarket.nonDepositedClusters.push({
+                    source: `${players[playerIndex].playerName ?? ""}`,
+                    quantity: quantityInPlayerInventory
+                });
+            }
+        });
+
+        return zenithMarket;
+    },
+});

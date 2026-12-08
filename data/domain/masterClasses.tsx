@@ -1,9 +1,7 @@
 import { Domain } from "./base/domain";
 import type { RawData } from "./base/domain";
+import { defineStep } from "./base/pipeline";
 import type { Item } from "./items";
-import type { RoyalArmory } from "./world-6/royalArmory/royalArmory";
-import type { LegendTalents } from "./world-7/legendTalents";
-import type { ResearchGrid } from "./world-7/research";
 
 export class MasterClasses extends Domain {
     private dailyUpgradesUsed: number = 0;
@@ -68,19 +66,34 @@ export class MasterClasses extends Domain {
     }
 }
 
-export const updateMasterClasses = (accountData: Map<string, unknown>): void => {
-    const masterClasses = accountData.get("masterClasses") as MasterClasses;
-    const legendTalents = accountData.get("legendTalents") as LegendTalents;
-    const royalArmory = accountData.get("royalArmory") as RoyalArmory;
-    const researchGrid = accountData.get("research") as ResearchGrid;
+declare module "./pipeline/capabilities" {
+    interface DomainRegistry {
+        masterClasses: MasterClasses;
+    }
 
-    masterClasses.updateUpgradeCostMultiplier(
-        legendTalents.getBonusFromIndex(23),
-        royalArmory.getOrbletMarketBonus(7),
-    );
-    masterClasses.updateFirstThreeUpgradeCostMultiplier(
-        researchGrid.getAccumulatedFirstThreeUpgradeCostReduction(),
-        royalArmory.getSelectedOutpostBonusIndex(),
-        royalArmory.getUpgradeBonus(79),
-    );
-};
+    interface CapabilityMap {
+        "masterClasses.core": MasterClasses;
+    }
+}
+
+export const masterClassesCoreStep = defineStep({
+    id: "masterClasses.core",
+    owner: "masterClasses",
+    requires: ["legendTalents.core", "royalArmory.early", "research.core"],
+    run: (masterClasses, deps) => {
+        const legendTalents = deps.get("legendTalents.core");
+        const royalArmory = deps.get("royalArmory.early");
+        const researchGrid = deps.get("research.core");
+
+        masterClasses.updateUpgradeCostMultiplier(
+            legendTalents.getBonusFromIndex(23),
+            royalArmory.bargainBonus,
+        );
+        masterClasses.updateFirstThreeUpgradeCostMultiplier(
+            researchGrid.getAccumulatedFirstThreeUpgradeCostReduction(),
+            royalArmory.selectedOutpostBonusIndex,
+            royalArmory.compoundingOutpostingBonus,
+        );
+        return masterClasses;
+    },
+});

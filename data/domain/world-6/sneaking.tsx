@@ -1452,9 +1452,9 @@ export const sneakingProgressionStep = defineStep({
 export const sneakingCoreStep = defineStep({
     id: "sneaking.core",
     owner: "sneaking",
-    requires: ["sneaking.progression", "alchemy.settled"],
+    requires: ["sneaking.progression", "alchemy.tomeBubbles"],
     run: (sneaking, deps) => {
-        const alchemy = deps.get("alchemy.settled");
+        const alchemy = deps.get("alchemy.tomeBubbles");
         const currencyConduitUpgrade = sneaking.sneakingUpgrades.find(upgrade => upgrade.index == 8);
         if (currencyConduitUpgrade) {
             currencyConduitUpgrade.bubbleDiscount = alchemy.getBonusForBubble(CauldronIndex.Kazam, AlchemyConst.LoCostMoJade);
@@ -1484,9 +1484,9 @@ export const sneakingNinjasStep = defineStep({
     requires: [
         "sneaking.progression",
         "sneaking.gemstones",
-        "players.final",
+        "players.starSignMeritocracy",
         "account.core",
-        "alchemy.settled",
+        "alchemy.tomeBubbles",
         "cards.core",
         "achievements.parsed",
         "companions.parsed",
@@ -1496,15 +1496,15 @@ export const sneakingNinjasStep = defineStep({
         "hole.core",
         "jellyOperator.core",
         "legendTalents.core",
-        "starsigns.settled",
+        "starsigns.labChip",
         "statues.core",
         "sushi.core",
         "votes.core",
     ],
     run: (sneaking, deps) => {
-        const players = deps.get("players.final");
+        const players = deps.get("players.starSignMeritocracy");
         const account = deps.get("account.core");
-        const alchemy = deps.get("alchemy.settled");
+        const alchemy = deps.get("alchemy.tomeBubbles");
         const cards = deps.get("cards.core");
         const achievements = deps.get("achievements.parsed");
         const companions = deps.get("companions.parsed");
@@ -1514,7 +1514,7 @@ export const sneakingNinjasStep = defineStep({
         const hole = deps.get("hole.core");
         const jellyOperator = deps.get("jellyOperator.core");
         const legendTalents = deps.get("legendTalents.core");
-        const starSigns = deps.get("starsigns.settled");
+        const starSigns = deps.get("starsigns.labChip");
         const statues = deps.get("statues.core");
         const sushi = deps.get("sushi.core");
         const votes = deps.get("votes.core");
@@ -1603,9 +1603,9 @@ export const sneakingRatesStep = defineStep({
     requires: [
         "sneaking.core",
         "sneaking.ninjas",
-        "players.final",
+        "players.starSignMeritocracy",
         "achievements.parsed",
-        "alchemy.settled",
+        "alchemy.tomeBubbles",
         "arcade.bonuses",
         "cards.core",
         "companions.parsed",
@@ -1624,7 +1624,7 @@ export const sneakingRatesStep = defineStep({
         "skilling.allSkillExperienceMultiplier",
         "slab.core",
         "stamps.settled",
-        "starsigns.settled",
+        "starsigns.labChip",
         "summoning.core",
         "taskboard.parsed",
         "upgradeVault.parsed",
@@ -1632,9 +1632,9 @@ export const sneakingRatesStep = defineStep({
         "worship.totalizer",
     ],
     run: (sneaking, deps) => {
-        const players = deps.get("players.final");
+        const players = deps.get("players.starSignMeritocracy");
         const achievements = deps.get("achievements.parsed");
-        const alchemy = deps.get("alchemy.settled");
+        const alchemy = deps.get("alchemy.tomeBubbles");
         const arcade = deps.get("arcade.bonuses");
         const cards = deps.get("cards.core");
         const companions = deps.get("companions.parsed");
@@ -1653,7 +1653,7 @@ export const sneakingRatesStep = defineStep({
         const skilling = deps.get("skilling.allSkillExperienceMultiplier");
         const slab = deps.get("slab.core");
         const stamps = deps.get("stamps.settled");
-        const starSigns = deps.get("starsigns.settled");
+        const starSigns = deps.get("starsigns.labChip");
         const summoning = deps.get("summoning.core");
         const taskBoard = deps.get("taskboard.parsed");
         const upgradeVault = deps.get("upgradeVault.parsed");

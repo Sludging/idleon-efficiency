@@ -319,7 +319,7 @@ export const constructionCoreStep = defineStep({
     id: "construction.core",
     owner: "construction",
     requires: [
-        "alchemy.settled",
+        "alchemy.tomeBubbles",
         "stamps.settled",
         "achievements.parsed",
         "cooking.core",
@@ -333,7 +333,7 @@ export const constructionCoreStep = defineStep({
         "gaming.core",
     ],
     run: (construction, deps, context) => {
-        const alchemy = deps.get("alchemy.settled");
+        const alchemy = deps.get("alchemy.tomeBubbles");
         const stamps = deps.get("stamps.settled");
         const achievements = deps.get("achievements.parsed");
         const cooking = deps.get("cooking.core");
@@ -505,7 +505,7 @@ export const constructionBuildingTimingStep = defineStep({
         "guild.parsed",
         "achievements.parsed",
         "rift.parsed",
-        "alchemy.settled",
+        "alchemy.tomeBubbles",
         "arcade.rates",
         "votes.core",
         "bubba.core",
@@ -557,7 +557,7 @@ export const constructionBuildingTimingStep = defineStep({
             ["guild", deps.get("guild.parsed")],
             ["achievements", deps.get("achievements.parsed")],
             ["rift", deps.get("rift.parsed")],
-            ["alchemy", deps.get("alchemy.settled")],
+            ["alchemy", deps.get("alchemy.tomeBubbles")],
             ["arcade", deps.get("arcade.rates")],
             ["votes", deps.get("votes.core")],
             ["bubba", deps.get("bubba.core")],

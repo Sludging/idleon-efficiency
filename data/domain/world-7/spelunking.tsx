@@ -2255,8 +2255,7 @@ export const spelunkingCoreStep = defineStep({
     owner: "spelunking",
     requires: [
         "sailing.artifacts",
-        "players.final",
-        "starsigns.settled",
+        "players.starSignMeritocracy",
         "summoning.core",
         "sushi.core",
         "clamworks.core",
@@ -2279,7 +2278,7 @@ export const spelunkingCoreStep = defineStep({
         "stamps.settled",
         "arcade.bonuses",
         "hole.core",
-        "alchemy.settled",
+        "alchemy.tomeBubbles",
         "tome.bonuses",
         "rift.parsed",
         "skilling.allEfficiencies",
@@ -2292,7 +2291,7 @@ export const spelunkingCoreStep = defineStep({
         "storage.core",
     ],
     run: (spelunking, deps, context) => {
-        const players = deps.get("players.final");
+        const players = deps.get("players.starSignMeritocracy");
         const sushi = deps.get("sushi.core");
         const jellyOperator = deps.get("jellyOperator.core");
         const taskBoard = deps.get("taskboard.parsed");
@@ -2302,7 +2301,7 @@ export const spelunkingCoreStep = defineStep({
         const cooking = deps.get("cooking.core");
         const cards = deps.get("cards.core");
         const summoning = deps.get("summoning.core");
-        const alchemy = deps.get("alchemy.settled");
+        const alchemy = deps.get("alchemy.tomeBubbles");
         const rift = deps.get("rift.parsed");
 
         spelunking.updateChapterBonuses(deps.get("sailing.artifacts"));
