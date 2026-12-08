@@ -1,14 +1,11 @@
 import { lavaLog, nFormatter } from "../../../utility";
-import { AtomCollider } from "../../world-3/construction/atomCollider";
-import { Cooking } from "../../world-4/cooking";
+import { defineStep } from "../../base/pipeline";
 import { ArtifactBase } from "../../data/ArtifactRepo";
 import { ImageData } from "../../imageData";
-import { Lab, SlabSovereigntyBonus } from "../../world-4/lab";
+import { SlabSovereigntyBonus } from "../../world-4/lab";
 import { ArtifactModel } from "../../model/artifactModel";
 import { Player } from "../../player";
-import { Sailing } from "./sailing";
 import { getCogPlayerBuildSpeed } from "../../world-3/construction/playerBuildSpeed";
-import type { Slab } from "../slab";
 import { ClassIndex } from "../../talents";
 import type { Summoning } from "../../world-6/summoning";
 import { SkillsIndex } from "../../SkillsIndex";
@@ -429,65 +426,81 @@ export class DeathskullArtifact extends Artifact {
     }
 }
 
-// Currently all data only requires parsing, can be very high on post processing list.
-export const updateArtifacts = (data: Map<string, any>) => {
-    const sailing = data.get("sailing") as Sailing;
-    const players = data.get("players") as Player[];
-    const cooking = data.get("cooking") as Cooking;
-    const collider = data.get("collider") as AtomCollider;
-    const slab = data.get("slab") as Slab;
+export const sailingArtifactsStep = defineStep({
+    id: "sailing.artifacts",
+    owner: "sailing",
+    requires: ["players.parsed", "cooking.parsed", "collider.parsed", "slab.parsed"],
+    run: (sailing, deps) => {
+        const players = deps.get("players.parsed");
+        const cooking = deps.get("cooking.parsed");
+        const collider = deps.get("collider.parsed");
+        const slab = deps.get("slab.parsed");
 
-    // Sailing Related (parse data)
-    (sailing.artifacts[27] as OperaMaskArtifact).goldOwned = sailing.loot[0];
+        // Sailing related (parsed data)
+        (sailing.artifacts[27] as OperaMaskArtifact).goldOwned = sailing.loot[0];
 
-    // Skills related (parse data)
-    sailing.updateSailingLevelProjection(players);
-    (sailing.artifacts[5] as GenieLampArtifact).sailingLevel = sailing.highestSailingLevel;
-    (sailing.artifacts[3] as FauxoryTuskArtifact).sailingLevel = sailing.highestSailingLevel;
-    (sailing.artifacts[23] as WeatherbookArtifact).gamingLevel = players.reduce(
-        (highestLevel, player) => Math.max(highestLevel, player.skills.get(SkillsIndex.Gaming)?.level ?? 0), 0);
+        // Skills related (parsed data)
+        sailing.updateSailingLevelProjection(players);
+        (sailing.artifacts[5] as GenieLampArtifact).sailingLevel = sailing.highestSailingLevel;
+        (sailing.artifacts[3] as FauxoryTuskArtifact).sailingLevel = sailing.highestSailingLevel;
+        (sailing.artifacts[23] as WeatherbookArtifact).gamingLevel = players.reduce(
+            (highestLevel, player) => Math.max(highestLevel, player.skills.get(SkillsIndex.Gaming)?.level ?? 0),
+            0,
+        );
 
-    // Slab related (parse data)
-    (sailing.artifacts[2] as SlabInfluencedArtifact).lootyCount = slab.rawObtainedCount;
-    (sailing.artifacts[10] as SlabInfluencedArtifact).lootyCount = slab.rawObtainedCount;
-    (sailing.artifacts[18] as SlabInfluencedArtifact).lootyCount = slab.rawObtainedCount;
-    (sailing.artifacts[20] as SlabInfluencedArtifact).lootyCount = slab.rawObtainedCount;
+        // Slab related (parsed data)
+        (sailing.artifacts[2] as SlabInfluencedArtifact).lootyCount = slab.rawObtainedCount;
+        (sailing.artifacts[10] as SlabInfluencedArtifact).lootyCount = slab.rawObtainedCount;
+        (sailing.artifacts[18] as SlabInfluencedArtifact).lootyCount = slab.rawObtainedCount;
+        (sailing.artifacts[20] as SlabInfluencedArtifact).lootyCount = slab.rawObtainedCount;
 
-    // Highest level (parse data)
-    const highestLevel = players.reduce((maxLevel, player) => maxLevel = player.level > maxLevel ? player.level : maxLevel, 0);
-    (sailing.artifacts[1] as ManekiKatArtifact).highestLevel = highestLevel;
-    (sailing.artifacts[11] as AshenUrnArtifact).highestLevel = highestLevel;
+        // Highest level (parsed data)
+        const highestLevel = players.reduce((maxLevel, player) => (player.level > maxLevel ? player.level : maxLevel), 0);
+        (sailing.artifacts[1] as ManekiKatArtifact).highestLevel = highestLevel;
+        (sailing.artifacts[11] as AshenUrnArtifact).highestLevel = highestLevel;
 
+        // Cooking related (parsed data)
+        (sailing.artifacts[13] as TriagulonArtifact).turkeyOwned = cooking.meals[0].count;
 
-    // Cooking related (parse data)
-    (sailing.artifacts[13] as TriagulonArtifact).turkeyOwned = cooking.meals[0].count;
+        // Collider related (parsed data)
+        (sailing.artifacts[29] as TheTrueLanternArtifact).particlesOwned = collider.particles;
 
-    // Collider related (parse data)
-    (sailing.artifacts[29] as TheTrueLanternArtifact).particlesOwned = collider.particles;
+        return sailing;
+    },
+});
 
-    return sailing.artifacts;
-}
+export const sailingArtifactSlabBoostStep = defineStep({
+    id: "sailing.artifactSlabBoost",
+    owner: "sailing",
+    requires: ["sailing.artifacts", "lab.core", "slab.core"],
+    run: (sailing, deps) => {
+        const lab = deps.get("lab.core");
+        const slab = deps.get("slab.core");
 
-export const updateArtifactBuildSpeed = (data: Map<string, any>) => {
-    const sailing = data.get("sailing") as Sailing;
-    const players = data.get("players") as Player[];
+        const mainframeBonus = lab.bonuses[15].active ? (lab.bonuses[15] as SlabSovereigntyBonus).getBonus() : 0;
+        const slabBonusMultiplier = slab.getSlabBonusMultiplier();
 
-    // The account display uses finalized per-character rates; player-aware bonuses use their native build context instead.
-    (sailing.artifacts[8] as FunHippoeteArtifact).constructionSpeed =
-        players.reduce((total, player) => total + player.buildSpeed.value, 0);
-}
+        [2, 10, 18, 20].forEach(index => {
+            const artifact = sailing.artifacts[index] as SlabInfluencedArtifact;
+            artifact.mainframeBonus = mainframeBonus;
+            artifact.slabBonusMultiplier = slabBonusMultiplier;
+        });
 
-export const updateSailingArtifactSlabBoost = (data: Map<string, any>) => {
-    const sailing = data.get("sailing") as Sailing;
-    const lab = data.get("lab") as Lab;
-    const slab = data.get("slab") as Slab;
+        return sailing;
+    },
+});
 
-    const mainframeBonus = lab.bonuses[15].active ? (lab.bonuses[15] as SlabSovereigntyBonus).getBonus() : 0;
-    const slabBonusMultiplier = slab.getSlabBonusMultiplier();
+export const sailingArtifactBuildSpeedStep = defineStep({
+    id: "sailing.artifactBuildSpeed",
+    owner: "sailing",
+    requires: ["sailing.artifacts", "players.extraMaths"],
+    run: (sailing, deps) => {
+        const players = deps.get("players.extraMaths");
 
-    [2, 10, 18, 20].forEach(index => {
-        const artifact = sailing.artifacts[index] as SlabInfluencedArtifact;
-        artifact.mainframeBonus = mainframeBonus;
-        artifact.slabBonusMultiplier = slabBonusMultiplier;
-    });
-}
+        // The account display uses finalized per-character rates; player-aware bonuses use their native build context instead.
+        (sailing.artifacts[8] as FunHippoeteArtifact).constructionSpeed =
+            players.reduce((total, player) => total + player.buildSpeed.value, 0);
+
+        return sailing;
+    },
+});

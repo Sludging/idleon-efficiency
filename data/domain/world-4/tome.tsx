@@ -6,6 +6,8 @@ export interface TomeScoreOutput {
     readonly highestScore: number;
     readonly highestScoreIndex: number;
     readonly unlocked: boolean;
+    readonly totalAccountLevel: number;
+    readonly totalSkillLevel: number;
 }
 
 declare module '../pipeline/capabilities' {
@@ -599,7 +601,7 @@ const calculateTomeScores = (tome: Tome, inputs: TomeScoreInputs): TomeScoreOutp
     let obolCount: number = 0;
     let nametagCount: number = 0;
     slab.obtainableItems.forEach((item) => {
-        if (item.obtained) {
+        if (slab.isItemObtained(item.internalName)) {
             if (item.internalName.indexOf("Trophy") == 0) {
                 trophyCount++;
             } else if (item.internalName.indexOf("Obol") == 0) {
@@ -1314,6 +1316,8 @@ const calculateTomeScores = (tome: Tome, inputs: TomeScoreInputs): TomeScoreOutp
         highestScore: tome.getHighestScore(),
         highestScoreIndex: tome.highestScoreIndex,
         unlocked: tome.unlocked,
+        totalAccountLevel: tome.totalAccountLevel,
+        totalSkillLevel: tome.totalSkillLevel,
     };
 };
 
@@ -1430,6 +1434,8 @@ export const tomeScoreStep = defineStep({
         highestScore: tome.getHighestScore(),
         highestScoreIndex: tome.highestScoreIndex,
         unlocked: tome.unlocked,
+        totalAccountLevel: tome.totalAccountLevel,
+        totalSkillLevel: tome.totalSkillLevel,
     }),
 });
 

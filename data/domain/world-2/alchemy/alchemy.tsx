@@ -1800,13 +1800,13 @@ export function updateAlchemy(data: Map<string, any>) {
     }
 
     // Update prismatic multiplier
-    const world6Trophy = slab.obtainableItems.find(item => item.internalName == "Trophy23");
+    const world6TrophyObtained = slab.isItemObtained("Trophy23");
     const arcaneBonus45 = tesseract.getUpgradeBonus(45);
     const arcadeBonus54 = arcade.bonuses[54].getBonus();
     const sushiBonus23 = sushi.getBonusFromIndex(23);
     const jellyBonus36 = jellyOperator.getObstructionBonus(36);
     const world6TrophyReward = 10;
-    const world6TrophyBonus = world6Trophy?.obtained ? world6TrophyReward : 0;
+    const world6TrophyBonus = world6TrophyObtained ? world6TrophyReward : 0;
     const paletteBonus28 = gaming.getPaletteBonus(28);
     const legendBonus36 = legendTalents.getBonusFromIndex(36);
     const purpleSigilsBonus = sigils.sigils.reduce((sum, sigil) => sum += (sigil.boostLevel >= 3 ? 1 : 0), 0);
@@ -1839,7 +1839,7 @@ export function updateAlchemy(data: Map<string, any>) {
         arcadePercent: { active: arcade.bonuses[54].level > 0, potentialValue: arcade.bonuses[54].getBonus(false, 1), basis: "levelOne" },
         sushiPercent: { active: sushi23.unlocked, potentialValue: sushi23.getBaseBonus(), basis: "whenUnlocked" },
         jellyOperatorPercent: { active: jellyObstruction36.completed, potentialValue: jellyOperator.getObstructionBonus(36, true), basis: "value" },
-        world6TrophyPercent: { active: world6Trophy?.obtained ?? false, potentialValue: world6TrophyReward, basis: "whenUnlocked" },
+        world6TrophyPercent: { active: world6TrophyObtained, potentialValue: world6TrophyReward, basis: "whenUnlocked" },
         palettePercent: { active: paletteColor28.unlocked, potentialValue: paletteColor28.getBonusAtLevel(1), basis: "whenUnlocked" },
         purpleSigilsPercent: { active: purpleSigilsBonus > 0, potentialValue: purpleSigilReward, basis: "perEtherealSigil" },
         exoticMarketPercent: { active: exoticMarketUpgrade48.level > 0, potentialValue: exoticMarketUpgrade48.getBonus(1), basis: "levelOne" },
@@ -1877,7 +1877,7 @@ export function updateAlchemy(data: Map<string, any>) {
         [
             percentContributor("alchemy.prisma.w6Trophy", "Slab — World 6 Trophy", sources.world6TrophyPercent, {
                 sourceDomain: "slab",
-                potentialValue: !(world6Trophy?.obtained ?? false) ? world6TrophyReward : undefined,
+                potentialValue: !world6TrophyObtained ? world6TrophyReward : undefined,
                 note: "+10% when obtained",
             }),
             percentContributor("alchemy.prisma.palette28", `Gaming Palette — ${paletteColor28.name}`, sources.palettePercent, {

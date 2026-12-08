@@ -34,7 +34,7 @@ import { ObolsData } from './world-2/obols';
 import { Family, calculateFamily } from './family';
 import { Dungeons } from './dungeons';
 import { Forge, updateForge } from './world-1/forge';
-import { Cooking, updateCooking, updateCookingRibbons } from './world-4/cooking';
+import { Cooking, cookingWinnerBonusStep, updateCooking, updateCookingRibbons } from './world-4/cooking';
 import { Lab, updateLab, updateLabLineWidths } from './world-4/lab';
 import { Breeding, updateAllShinyEffects, updateBeastMasterImpact, updateBreeding, updateBreedingDisplayData, prepareBreedingCrucibleLevel, prepareBreedingShinyLevels } from './world-4/breeding';
 import { notUndefined } from '../utility';
@@ -43,12 +43,12 @@ import { AnvilWrapper, updateAnvil } from './world-1/anvil';
 import { Alerts, updateAlerts } from './alerts';
 import { Account, updateAccount } from './account';
 import { Divinity, divinityBlessingsStep, divinityDootStep, divinityLinksStep, updateDivinityRates } from './world-5/divinity';
-import { Sailing, updateSailing, updateMinTravelTimeAndSpeed, updateSailingCaptainExperience } from './world-5/sailing/sailing';
-import { Gaming, updateGaming, updateGamingDisplay, updateSuperbitImpacts } from './world-5/gaming';
+import { Sailing, sailingCaptainExperienceStep, sailingCoreStep, sailingSpeedStep } from './world-5/sailing/sailing';
+import { Gaming, gamingCoreStep, gamingDisplayStep } from './world-5/gaming';
 import { AtomCollider, updateAtomCollider } from './world-3/construction/atomCollider';
-import { updateArtifactBuildSpeed, updateArtifacts, updateSailingArtifactSlabBoost } from './world-5/sailing/artifacts';
+import { sailingArtifactBuildSpeedStep, sailingArtifactSlabBoostStep, sailingArtifactsStep } from './world-5/sailing/artifacts';
 import { Constellations, type Constellation } from './constellations';
-import { Slab, updateSlabBonusDisplay, updateSlabBonusMultiplier } from './world-5/slab';
+import { Slab, slabCoreStep, slabDisplayStep } from './world-5/slab';
 import { Capacity, updateCapacity } from './capacity';
 import { Deathnote, updateDeathnote, updateDeathnoteMiniboss, updateDeathnoteWorldRanks } from './world-3/construction/deathnote';
 import { Companion, Companions } from './companions';
@@ -66,12 +66,26 @@ import {
     type StepContext,
 } from './base/pipeline';
 import { Guild } from './guild';
-import { Rift } from "./world-4/rift";
+import { Rift, riftSneakMasteryStep } from "./world-4/rift";
 import { Equinox, updateEquinoxBar } from './world-3/equinox';
 import { POExtra } from './world-2/postoffice';
-import { Sneaking, updateSneaking, updateSneakingGemstones, updateSneakingNinjas, updateSneakingOmnijade, updateSneakingProgression, updateSneakingRates } from './world-6/sneaking';
-import { Summoning, updateSummoningUpgrades, updateSummoningWinnerBonusBoost, updateSummoningWinnerImpact } from './world-6/summoning';
-import { Farming, updateFarmingCropScientistBonuses, updateFarmingDisplayData, updateFarmingLandRankBonuses, updateFarmingLevel, updateFarmingStickerBonuses } from './world-6/farming';
+import {
+    Sneaking,
+    sneakingCoreStep,
+    sneakingGemstonesStep,
+    sneakingNinjasStep,
+    sneakingOmnijadeStep,
+    sneakingProgressionStep,
+    sneakingRatesStep,
+} from './world-6/sneaking';
+import { Summoning, summoningCoreStep, summoningUpgradesStep } from './world-6/summoning';
+import {
+    Farming,
+    farmingCoreStep,
+    farmingDisplayStep,
+    farmingLandRanksStep,
+    farmingStickersStep,
+} from './world-6/farming';
 import { SushiStation, sushiCoreStep } from './world-7/sushi';
 import { Spelunking, spelunkingCoreStep } from './world-7/spelunking';
 import { ResearchGrid, researchCoreStep, researchDisplayStep } from './world-7/research';
@@ -84,12 +98,19 @@ import { IslandExpeditions, updateIslandExpeditions, updateIslandRewardPossessio
 import { Tome, tomeBonusesStep, tomeScoreStep } from './world-4/tome';
 import { KillRoy, updateKillroy } from './world-2/killroy';
 import { updateVotesBonus, Votes } from './world-2/votes';
-import { Hole, updateHole, updateHoleCharacterCapabilities, updateHolePresentation, updateHoleStudyEffects, updateHoleUpgradeEffects, updateHoleWell } from './world-5/hole/hole';
+import {
+    Hole,
+    holeCharacterCapabilitiesStep,
+    holeCoreStep,
+    holePresentationStep,
+    holeUpgradeEffectsStep,
+    holeWellStep,
+} from './world-5/hole/hole';
 import { UpgradeVault, upgradeVaultCoreStep } from './upgradeVault';
 import { Grimoire, updateGrimoireEfficiency, updateGrimoireUpgradeCosts } from './grimoire';
 import { Tesseract, updateArcaneCultistImpact, updateTesseractEfficiency, updateTesseractUpgradeCosts } from './tesseract';
 import { Compass, updateCompassDamageEfficiency, updateCompassExaltedStampBonus, updateCompassUpgradeCosts } from './compass';
-import { Emperor, updateEmperorMaxAttempts, updateEmperorBonuses } from './world-6/emperor';
+import { Emperor, emperorCoreStep } from './world-6/emperor';
 import { RoyalArmory, royalArmoryEarlyStep, royalArmoryFinalStep } from './world-6/royalArmory/royalArmory';
 import { EquipmentSets, updateEquipmentSetAvailability } from './misc/equipmentSets';
 import { EventShop } from './eventShop';
@@ -333,7 +354,6 @@ declare module './pipeline/capabilities' {
         guild: Guild;
         gems: GemStore;
         achievements: Achievement[];
-        slab: Slab;
         shrines: Shrine[];
         storage: Storage;
         constellations: Constellation[];
@@ -347,35 +367,26 @@ declare module './pipeline/capabilities' {
         obols: ObolsData;
         dungeons: Dungeons;
         forge: Forge;
-        cooking: Cooking;
         lab: Lab;
         breeding: Breeding;
         sigils: Sigils;
         account: Account;
-        sailing: Sailing;
-        gaming: Gaming;
         collider: AtomCollider;
         capacity: Capacity;
         deathnote: Deathnote;
         family: Family;
         alerts: Alerts;
-        rift: Rift;
         POExtra: POExtra;
         equinox: Equinox;
         speedrun: Speedrun;
-        sneaking: Sneaking;
-        summoning: Summoning;
-        farming: Farming;
         starsigns: StarSigns;
         islandExpeditions: IslandExpeditions;
         companions: Companion[];
         killroy: KillRoy;
         votes: Votes;
-        hole: Hole;
         grimoire: Grimoire;
         tesseract: Tesseract;
         compass: Compass;
-        emperor: Emperor;
         equipmentSets: EquipmentSets;
         eventShop: EventShop;
         friends: Friends;
@@ -394,53 +405,51 @@ declare module './pipeline/capabilities' {
     }
 
     interface CapabilityMap {
-        "hole.upgradeEffects": Hole;
-        "sneaking.progression": Sneaking;
         "killroy.core": KillRoy;
         "masterClasses.core": MasterClasses;
-        "gaming.core": Gaming;
         "tesseract.core": Tesseract;
-        "farming.stickers": Farming;
         "bubba.core": Bubba;
-        "slab.core": Slab;
-        "summoning.core": Summoning;
         "deathnote.early": Deathnote;
         "alchemy.core": Alchemy;
         "storage.core": Storage;
         "players.talentPoints": Player[];
         "cards.core": Card[];
         "collider.core": AtomCollider;
-        "sailing.artifacts": Sailing;
+        "family.core": Family;
         "islandExpeditions.core": IslandExpeditions;
         "sigils.core": Sigils;
         "lab.core": Lab;
         "breeding.shinies": Breeding;
         "deathnote.miniboss": Deathnote;
-        "hole.core": Hole;
+        "deathnote.worldRanks": Deathnote;
         "stamps.core": Stamp[][];
-        "farming.core": Farming;
         "worship.totalizer": Worship;
+        "players.talentContexts": Player[];
         "players.final": Player[];
+        "players.extraMaths": Player[];
         "skilling.allEfficiencies": Skilling;
+        "skilling.skillEfficiencies": Skilling;
+        "skilling.allSkillExperienceMultiplier": Skilling;
         "alchemy.settled": Alchemy;
         "cooking.core": Cooking;
         "statues.core": PlayerStatues[];
-        "sailing.core": Sailing;
+        "breeding.core": Breeding;
         "gallery.core": Gallery;
         "equipmentSets.core": EquipmentSets;
         "stamps.settled": Stamp[][];
         "lab.settled": Lab;
+        "votes.core": Votes;
         "printer.core": Printer;
         "account.core": Account;
         "equinox.core": Equinox;
         "starsigns.settled": StarSigns;
-        "hole.presentation": Hole;
         "legacy.earlyPreArmory": void;
         "legacy.postArmoryPreDivinity": void;
         "legacy.postDivinityPreTome": void;
         "legacy.postTomeScorePreBonuses": void;
         "legacy.postTomePreArcadeRates": void;
-        "legacy.postArcadePreDivinityBlessings": void;
+        "legacy.postArcadeToLab": void;
+        "legacy.postLabPreDivinityBlessings": void;
         "legacy.lateCore": void;
         "legacy.postEarly": void;
         "legacy.postLateDisplay": void;
@@ -459,21 +468,11 @@ const legacyEarlyPreArmoryBlock = defineLegacyBlock({
     phaseLabel: "post-processing",
     persistResult: false,
     entries: toLegacyEntries({
-        // Tome reads mastery-scaled open floors before the existing Sneaking update.
-        "sneakingProgression": (_doc, accountData) => updateSneakingProgression(accountData),
-        // Study effects use saved state and must be ready before schematic consumers.
-        "holeStudyEffects": (_doc, accountData) => updateHoleStudyEffects(accountData),
-        // Camp effects use parsed Majik and Harp state before their shared consumers.
-        "holeUpgradeEffects": (_doc, accountData) => updateHoleUpgradeEffects(accountData),
         // Pet Arena Crucible rewards need parsed Menagerie unlocks before Menagerie prepares Lumi inputs.
         "breedingCrucibleLevel": (_doc, accountData) => prepareBreedingCrucibleLevel(accountData),
         // Shiny levels need their Menagerie cap before account-wide shiny effects are distributed.
         "breedingShinyLevels": (_doc, accountData) => prepareBreedingShinyLevels(accountData),
     }),
-    publishes: {
-        "hole.upgradeEffects": accountData => accountData.get("hole"),
-        "sneaking.progression": accountData => accountData.get("sneaking"),
-    },
 });
 
 const legacyPostArmoryPreDivinityBlock = defineLegacyBlock({
@@ -497,19 +496,11 @@ const legacyPostArmoryPreDivinityBlock = defineLegacyBlock({
     entries: toLegacyEntries({
         // Friend Bonuses consumes parsed companion and Event Shop state.
         "friends": (_doc, accountData) => updateFriends(accountData),
-        // Parsed ownership contributes to Equinox before Research and to Collider/Construction before their consumers.
-        "gamingSuperbitImpacts": (_doc, accountData) => updateSuperbitImpacts(accountData),
         // Killroy uses Rift progress and prepares run requirements before shared bonuses.
         "killroy": (_doc, accountData) => updateKillroy(accountData),
-        // Prepare the canonical account Farming level before sticker odds.
-        "farmingLevel": (_doc, accountData) => updateFarmingLevel(accountData),
-        // Stickers need prepared Research and companion effects; Arcade levels, Sushi unlocks and Menagerie ownership are parsed inputs.
-        "farmingStickerBonuses": (_doc, accountData) => updateFarmingStickerBonuses(accountData),
         "updateOrionGlobalBonus": (_doc, accountData) => updateOrionGlobalBonus(accountData),
         "updatePoppyGlobalBonus": (_doc, accountData) => updatePoppyGlobalBonus(accountData),
         "updateBubba": (_doc, accountData) => updateBubba(accountData),
-        // Earned Palette bonuses consume Legend Talents, not the later equipped-color Luck calculation.
-        "gaming": (_doc, accountData) => updateGaming(accountData),
         // Daily Shopping Spree and early Royal Armory Bargain inputs are ready before shared upgrade costs.
         // Parsed Research accumulation and Outpost selection combine with Compounding Outposting bonus before first-three costs.
         "updateMasterClasses": (_doc, accountData) => updateMasterClasses(accountData),
@@ -519,30 +510,30 @@ const legacyPostArmoryPreDivinityBlock = defineLegacyBlock({
         "compassUpgradeCosts": (_doc, accountData) => updateCompassUpgradeCosts(accountData),
         // Grimoire prices use the same prepared account discounts as Tesseract.
         "grimoireUpgradeCosts": (_doc, accountData) => updateGrimoireUpgradeCosts(accountData),
-        "updateSlabBonusMultiplier": (_doc, accountData) => updateSlabBonusMultiplier(accountData),
         "updatePlayerDeathnote": (_doc, accountData) => updatePlayerDeathnote(accountData),
         "updatePlayerSpecialTalents": (_doc, accountData) => updatePlayerSpecialTalents(accountData),
-        "emperorBonuses": (_doc, accountData) => updateEmperorBonuses(accountData),
-        "summoningWinnerBonus": (_doc, accountData) => updateSummoningWinnerBonusBoost(accountData),
-        "summoningWinnerImpact": (_doc, accountData) => updateSummoningWinnerImpact(accountData),
         "starSignsUnlocked": (_doc, accountData) => updateStarSignsUnlocked(accountData),
     }),
     publishes: {
         "killroy.core": accountData => accountData.get("killroy"),
         "masterClasses.core": accountData => accountData.get("masterClasses"),
-        "gaming.core": accountData => accountData.get("gaming"),
         "tesseract.core": accountData => accountData.get("tesseract"),
-        "farming.stickers": accountData => accountData.get("farming"),
         "bubba.core": accountData => accountData.get("bubba"),
-        "slab.core": accountData => accountData.get("slab"),
-        "summoning.core": accountData => accountData.get("summoning"),
         "deathnote.early": accountData => accountData.get("deathnote"),
     },
 });
 
 const legacyPostDivinityPreTomeBlock = defineLegacyBlock({
     id: "legacy.postDivinityPreTome",
-    requires: ["legacy.postArmoryPreDivinity", "divinity.links"],
+    requires: [
+        "legacy.postArmoryPreDivinity",
+        "divinity.links",
+        "gaming.core",
+        "slab.core",
+        "summoning.core",
+        "cooking.winnerBonus",
+        "sailing.artifacts",
+    ],
     phaseLabel: "post-processing",
     persistResult: false,
     entries: toLegacyEntries({
@@ -555,12 +546,10 @@ const legacyPostDivinityPreTomeBlock = defineLegacyBlock({
         "playerStarSigns": (_doc, accountData) => updatePlayerStarSigns(accountData),
         "cards": (_doc, accountData) => updateCards(accountData),
         "collider": (_doc, accountData) => updateAtomCollider(accountData),
-        "artifacts": (_doc, accountData) => updateArtifacts(accountData),
         "islandExpeditions": (_doc, accountData) => updateIslandExpeditions(accountData),
         "sigils": (_doc, accountData) => updateSigils(accountData),
         "storage": (_doc, accountData) => updateStorage(accountData),
         "lab": (_doc, accountData) => updateLab(accountData),
-        "artifactsSlabBonus": (_doc, accountData) => updateSailingArtifactSlabBoost(accountData),
         "alchemySlabBubbles": (_doc, accountData) => updateAlchemySlabBubbles(accountData),
         "deathnoteMiniboss": (_doc, accountData) => updateDeathnoteMiniboss(accountData),
         "alchemy": (_doc, accountData) => updateAlchemy(accountData),
@@ -572,7 +561,7 @@ const legacyPostDivinityPreTomeBlock = defineLegacyBlock({
         "players.talentPoints": accountData => accountData.get("players"),
         "cards.core": accountData => accountData.get("cards"),
         "collider.core": accountData => accountData.get("collider"),
-        "sailing.artifacts": accountData => accountData.get("sailing"),
+        "family.core": accountData => accountData.get("family"),
         "islandExpeditions.core": accountData => accountData.get("islandExpeditions"),
         "sigils.core": accountData => accountData.get("sigils"),
         "lab.core": accountData => accountData.get("lab"),
@@ -588,38 +577,37 @@ const legacyPostTomeScorePreBonusesBlock = defineLegacyBlock({
     persistResult: false,
     entries: toLegacyEntries({
         "deathnoteWorldRanks": (_doc, accountData) => updateDeathnoteWorldRanks(accountData),
-        "hole": (_doc, accountData) => updateHole(accountData),
     }),
     publishes: {
-        "hole.core": accountData => accountData.get("hole"),
+        "deathnote.worldRanks": accountData => accountData.get("deathnote"),
     },
 });
 
 const legacyPostTomePreArcadeRatesBlock = defineLegacyBlock({
     id: "legacy.postTomePreArcadeRates",
-    requires: ["legacy.postTomeScorePreBonuses", "tome.bonuses"],
+    requires: [
+        "legacy.postTomeScorePreBonuses",
+        "tome.bonuses",
+        "hole.core",
+        "farming.core",
+    ],
     phaseLabel: "post-processing",
     persistResult: false,
     entries: toLegacyEntries({
-        "sneaking": (_doc, accountData) => updateSneaking(accountData),
-        "farmingCropScientist": (_doc, accountData) => updateFarmingCropScientistBonuses(accountData),
         // Prepare exalted stamp scaling after its account inputs and before stamp bonuses.
         "compassExaltedStampBonus": (_doc, accountData) => updateCompassExaltedStampBonus(accountData),
         "stamps": (_doc, accountData) => updateStamps(accountData),
-        // Well rates use calculated Cavern Resource Stamp bonuses.
-        "holeWell": (_doc, accountData) => updateHoleWell(accountData),
         "forge": (_doc, accountData) => updateForge(accountData.get("forge"), accountData.get("gems"), accountData.get("menagerie"), accountData.get("cards")),
         "worshipTotalizer": (_doc, accountData) => updateWorshipTotalizer(accountData),
     }),
     publishes: {
         "stamps.core": accountData => accountData.get("stamps"),
-        "farming.core": accountData => accountData.get("farming"),
         "worship.totalizer": accountData => accountData.get("worship"),
     },
 });
 
-const legacyPostArcadePreDivinityBlessingsBlock = defineLegacyBlock({
-    id: "legacy.postArcadePreDivinityBlessings",
+const legacyPostArcadeToLabBlock = defineLegacyBlock({
+    id: "legacy.postArcadeToLab",
     requires: [
         "legacy.postTomePreArcadeRates",
         "arcade.rates",
@@ -627,13 +615,14 @@ const legacyPostArcadePreDivinityBlessingsBlock = defineLegacyBlock({
         "coralKid.core",
         "glimbo.core",
         "upgradeVault.core",
+        "farming.core",
+        "sailing.artifactSlabBoost",
     ],
     phaseLabel: "post-processing",
     persistResult: false,
     entries: toLegacyEntries({
         "cooking": (_doc, accountData) => updateCooking(accountData),
         "statueBuffs": (_doc, accountData) => updateStatueBonuses(accountData),
-        "sailing": (_doc, accountData) => updateSailing(accountData),
         "breeding": (_doc, accountData) => updateBreeding(accountData),
         "shrines": (_doc, accountData) => updateShrines(accountData),
         // Gallery consumes settled Alchemy, Cards and character-specific Lab chips.
@@ -655,15 +644,14 @@ const legacyPostArcadePreDivinityBlessingsBlock = defineLegacyBlock({
         // Settle Lab line widths and connections after Cooking meals and final talent contexts are ready.
         "labLineWidths": (_doc, accountData, helpers) => {
             if (updateLabLineWidths(accountData)) {
-                // Recompute early Lab consumers (including Stamp-dependent Well and Capacity) when active connections change.
-                updateSailingArtifactSlabBoost(accountData);
+                // Recompute early Lab consumers when active connections change.
+                helpers.refreshCapability("lab.core", accountData.get("lab"));
+                helpers.runSteps([sailingArtifactSlabBoostStep]);
                 updateAlchemy(accountData);
                 helpers.refreshCapability("alchemy.core", accountData.get("alchemy"));
                 helpers.runSteps([tomeScoreStep, alchemyTomeBubblesStep, tomeBonusesStep]);
                 updateStamps(accountData);
-                updateHoleWell(accountData);
                 updateCooking(accountData);
-                updateSailing(accountData);
                 updateBreeding(accountData);
                 updateShrines(accountData);
                 updateCapacity(accountData);
@@ -673,14 +661,35 @@ const legacyPostArcadePreDivinityBlessingsBlock = defineLegacyBlock({
         "speedrunBonuses": (_doc, accountData) => updateSpeedrunBonuses(accountData),
         // Refresh only Voidwalker's fourth-tab total after One Step Ahead receives its final talent inputs.
         "speedrunTalentPoints": (_doc, accountData) => updateSpeedrunTalentPoints(accountData),
-        // Gemstone effects use each character's final actual talent level.
-        "sneakingGemstones": (_doc, accountData) => updateSneakingGemstones(accountData),
+    }),
+    publishes: {
+        "players.talentContexts": accountData => accountData.get("players"),
+        "alchemy.settled": accountData => accountData.get("alchemy"),
+        "cooking.core": accountData => accountData.get("cooking"),
+        "statues.core": accountData => accountData.get("statues"),
+        "breeding.core": accountData => accountData.get("breeding"),
+        "gallery.core": accountData => accountData.get("gallery"),
+        "equipmentSets.core": accountData => accountData.get("equipmentSets"),
+        "stamps.settled": accountData => accountData.get("stamps"),
+        "lab.settled": accountData => accountData.get("lab"),
+        "votes.core": accountData => accountData.get("votes"),
+    },
+});
+
+const legacyPostLabPreDivinityBlessingsBlock = defineLegacyBlock({
+    id: "legacy.postLabPreDivinityBlessings",
+    requires: [
+        "legacy.postArcadeToLab",
+        "sneaking.gemstones",
+        "farming.landRanks",
+    ],
+    phaseLabel: "post-processing",
+    persistResult: false,
+    entries: toLegacyEntries({
         // Prepare Will Of The Eldest's account-wide level cap before attribute source consumers.
         "attributeTalents": (_doc, accountData) => updateAttributeTalents(accountData),
         // Beginner Best Class uses its own beginner-line level cap before weapon-power consumers.
         "powerTalents": (_doc, accountData) => updatePowerTalents(accountData),
-        // Land Rank bonuses use final recipient contexts before stat consumers and Farming display snapshots.
-        "farmingLandRankBonuses": (_doc, accountData) => updateFarmingLandRankBonuses(accountData),
         // Equipment and Obol attribute modifiers consume each character's final talent context.
         "equipmentProperties": (_doc, accountData) => updateEquipmentProperties(accountData),
         "goldenFood": (_doc, accountData) => updateGoldenFood(accountData),
@@ -704,14 +713,6 @@ const legacyPostArcadePreDivinityBlessingsBlock = defineLegacyBlock({
     publishes: {
         "players.final": accountData => accountData.get("players"),
         "skilling.allEfficiencies": accountData => accountData.get("skilling"),
-        "alchemy.settled": accountData => accountData.get("alchemy"),
-        "cooking.core": accountData => accountData.get("cooking"),
-        "statues.core": accountData => accountData.get("statues"),
-        "sailing.core": accountData => accountData.get("sailing"),
-        "gallery.core": accountData => accountData.get("gallery"),
-        "equipmentSets.core": accountData => accountData.get("equipmentSets"),
-        "stamps.settled": accountData => accountData.get("stamps"),
-        "lab.settled": accountData => accountData.get("lab"),
         "printer.core": accountData => accountData.get("printer"),
         "account.core": accountData => accountData.get("account"),
         "equinox.core": accountData => accountData.get("equinox"),
@@ -720,7 +721,7 @@ const legacyPostArcadePreDivinityBlessingsBlock = defineLegacyBlock({
 
 const legacyLateCoreBlock = defineLegacyBlock({
     id: "legacy.lateCore",
-    requires: ["legacy.postArcadePreDivinityBlessings", "divinity.blessings"],
+    requires: ["legacy.postLabPreDivinityBlessings", "divinity.blessings"],
     phaseLabel: "post-processing",
     persistResult: false,
     entries: toLegacyEntries({
@@ -728,7 +729,6 @@ const legacyLateCoreBlock = defineLegacyBlock({
         // Talent contexts and caps are settled above; prepare Right Hand before shared skill efficiency reads it.
         "rightHandOfActionBonuses": (_doc, accountData) => updateRightHandOfActionBonuses(accountData),
         "updateSkillEfficiencies": (_doc, accountData) => updateSkillEfficiencies(accountData),
-        "updateHoleCharacterCapabilities": (_doc, accountData) => updateHoleCharacterCapabilities(accountData),
         "allSkillExperienceMultiplier": (_doc, accountData) => updateAllSkillExperienceMultiplier(accountData),
         // Daily ribbons use the highest Ribbon Winning bonus across characters and the final Meritocracy bonus.
         "cookingRibbons": (_doc, accountData) => updateCookingRibbons(accountData),
@@ -744,6 +744,8 @@ const legacyLateCoreBlock = defineLegacyBlock({
     }),
     publishes: {
         "starsigns.settled": accountData => accountData.get("starsigns"),
+        "skilling.skillEfficiencies": accountData => accountData.get("skilling"),
+        "skilling.allSkillExperienceMultiplier": accountData => accountData.get("skilling"),
     },
 });
 
@@ -753,29 +755,25 @@ const legacyPostEarlyBlock = defineLegacyBlock({
     phaseLabel: "post-post-processing",
     persistResult: true,
     entries: toLegacyEntries({
-        "updateSummoningUpgrades": (_doc, accountData) => updateSummoningUpgrades(accountData),
         "updateWorshipTotemsSoulGainBonuses": (_doc, accountData) => updateTotemsBonuses(accountData),
         "updateOrionFeatherRate": (_doc, accountData) => updateOrionFeatherRate(accountData),
         "updatePoppyFishRate": (_doc, accountData) => updatePoppyFishRate(accountData),
         "stamps": (_doc, accountData) => updateStampMaxCarry(accountData),
         "traps": (_doc, accountData) => updateTrapDisplayData(accountData),
-        "slab": (_doc, accountData) => updateSlabBonusDisplay(accountData),
         "islandRewardPossession": (_doc, accountData) => updateIslandRewardPossession(accountData),
         "playersExtraMaths": (_doc, accountData) => playerExtraCalculations(accountData),
-        "artifactBuildSpeed": (_doc, accountData) => updateArtifactBuildSpeed(accountData),
         "anvil": (_doc, accountData) => updateAnvil(accountData),
-        "sailing": (_doc, accountData) => updateMinTravelTimeAndSpeed(accountData),
-        "sailingCaptainExperience": (_doc, accountData) => updateSailingCaptainExperience(accountData),
-        "farming": (_doc, accountData) => updateFarmingDisplayData(accountData),
         "sigilsChargeSpeed": (_doc, accountData) => updateSigilsChargeSpeed(accountData),
         "breedingShinyAndBreedingSpeed": (_doc, accountData) => updateBreedingDisplayData(accountData),
         "petBeastmaster": (_doc, accountData) => updateBeastMasterImpact(accountData),
         "compassDamageEfficiency": (_doc, accountData) => updateCompassDamageEfficiency(accountData),
         "grimoireEfficiency": (_doc, accountData) => updateGrimoireEfficiency(accountData),
-        "emperorMaxAttempts": (_doc, accountData) => updateEmperorMaxAttempts(accountData),
         "tesseractEfficiency": (_doc, accountData) => updateTesseractEfficiency(accountData),
         "nonDepositedZenithClusters": (_doc, accountData) => updateNonDepositedZenithClusters(accountData),
     }),
+    publishes: {
+        "players.extraMaths": accountData => accountData.get("players"),
+    },
 });
 
 const legacyPostLateDisplayBlock = defineLegacyBlock({
@@ -790,19 +788,8 @@ const legacyPostLateDisplayBlock = defineLegacyBlock({
     phaseLabel: "post-post-processing",
     persistResult: true,
     entries: toLegacyEntries({
-        // Shared ninja inputs need settled account Star Signs and final talent, statue, ballot, and Land Rank bonuses.
-        "sneakingNinjas": (_doc, accountData) => updateSneakingNinjas(accountData),
-        // Omnijade summaries and Charm Collector need the prepared permanent charms and settled account providers.
-        "sneakingOmnijade": (_doc, accountData) => updateSneakingOmnijade(accountData),
         "shinyCritterRewardMultiplier": (_doc, accountData) => updateShinyCritterRewardMultiplier(accountData),
-        // These Gaming results are UI-only; Imports, Garden and Palette chances need the settled account inputs above.
-        "gaming": (_doc, accountData) => updateGamingDisplay(accountData),
-        // Hole inspection uses settled account bonuses, Player contexts and matching Statue bonuses.
-        "holePresentation": (_doc, accountData) => updateHolePresentation(accountData),
     }),
-    publishes: {
-        "hole.presentation": accountData => accountData.get("hole"),
-    },
 });
 
 const legacyPostFinalBlock = defineLegacyBlock({
@@ -812,6 +799,17 @@ const legacyPostFinalBlock = defineLegacyBlock({
         "spelunking.core",
         "research.display",
         "menagerie.missions",
+        "gaming.display",
+        "summoning.upgrades",
+        "slab.display",
+        "sailing.artifactBuildSpeed",
+        "sailing.speed",
+        "sailing.captainExperience",
+        "farming.display",
+        "hole.presentation",
+        "sneaking.omnijade",
+        "sneaking.rates",
+        "rift.sneakMastery",
     ],
     phaseLabel: "post-post-processing",
     persistResult: true,
@@ -830,8 +828,6 @@ const legacyPostFinalBlock = defineLegacyBlock({
         },
         // Late character combat and AFK breakdowns consume every settled account and character domain.
         "playerCombatBreakdowns": (_doc, accountData) => updatePlayerCombatBreakdowns(accountData),
-        // Sneaking ninja rate breakdowns consume final talent contexts and account multipliers.
-        "sneakingRates": (_doc, accountData) => updateSneakingRates(accountData),
         // Alerts evaluate after all late display and calculation updaters finish.
         "alerts": (_doc, accountData) => updateAlerts(accountData),
     }),
@@ -841,6 +837,10 @@ export const calculationPipelineNodes: readonly PipelineNode[] = [
     arcadeBonusesStep,
     divinityDootStep,
     playersActiveBubblesStep,
+    sneakingProgressionStep,
+    riftSneakMasteryStep,
+    holeUpgradeEffectsStep,
+    sailingArtifactsStep,
     menageriePreparedStep,
     clamworksCoreStep,
     coralReefMaximumLevelsStep,
@@ -852,31 +852,58 @@ export const calculationPipelineNodes: readonly PipelineNode[] = [
     legendTalentsCoreStep,
     meritocratyCoreStep,
     mineheadCombatStep,
+    farmingStickersStep,
+    gamingCoreStep,
+    slabCoreStep,
+    emperorCoreStep,
+    summoningCoreStep,
+    cookingWinnerBonusStep,
     legacyEarlyPreArmoryBlock,
     royalArmoryEarlyStep,
     legacyPostArmoryPreDivinityBlock,
     divinityLinksStep,
     legacyPostDivinityPreTomeBlock,
+    sailingArtifactSlabBoostStep,
+    farmingCoreStep,
     coralKidCoreStep,
     glimboCoreStep,
     upgradeVaultCoreStep,
     sushiCoreStep,
     tomeScoreStep,
     legacyPostTomeScorePreBonusesBlock,
+    holeCoreStep,
     alchemyTomeBubblesStep,
     tomeBonusesStep,
     legacyPostTomePreArcadeRatesBlock,
     arcadeRatesStep,
-    legacyPostArcadePreDivinityBlessingsBlock,
+    legacyPostArcadeToLabBlock,
+    sneakingCoreStep,
+    sneakingGemstonesStep,
+    farmingLandRanksStep,
+    holeWellStep,
+    legacyPostLabPreDivinityBlessingsBlock,
     mineheadCurrencyGainStep,
     divinityBlessingsStep,
     legacyLateCoreBlock,
+    holeCharacterCapabilitiesStep,
+    sailingCoreStep,
+    summoningUpgradesStep,
+    slabDisplayStep,
+    sailingSpeedStep,
+    sailingCaptainExperienceStep,
+    farmingDisplayStep,
     legacyPostEarlyBlock,
+    sailingArtifactBuildSpeedStep,
     jellyOperatorPresentationStep,
     coralReefDailyGainStep,
     royalArmoryFinalStep,
     spelunkingCoreStep,
     researchDisplayStep,
+    sneakingNinjasStep,
+    sneakingOmnijadeStep,
+    sneakingRatesStep,
+    gamingDisplayStep,
+    holePresentationStep,
     legacyPostLateDisplayBlock,
     menagerieMissionsStep,
     legacyPostFinalBlock,

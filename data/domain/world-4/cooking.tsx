@@ -17,6 +17,7 @@ import { Sailing } from "../world-5/sailing/sailing";
 import { Sigils } from "../world-2/alchemy/sigils";
 import { Stamp } from "../world-1/stamps";
 import { Domain, RawData } from "../base/domain";
+import { defineStep } from "../base/pipeline";
 import { Item } from "../items";
 import { Equinox, FoodLust } from "../world-3/equinox";
 import { CropScientistBonusText, Farming } from "../world-6/farming";
@@ -1413,9 +1414,11 @@ export const updateCooking = (data: Map<string, any>) => {
     const foodLust = (equinox.upgrades[9] as FoodLust);
     const ribbonCloudBonus = equinox.getChallengeBonus(73);
     const ribbonJellyBonus = jellyOperator.getObstructionBonus(60);
+    const mealWinnerBonus = summoning.getSummoningWinnerBonusFromIndex(26);
     cooking.meals.forEach(meal => {
         meal.mainframeBonus = jewelMealBonus;
         meal.companion162Bonus = companion162Bonus;
+        meal.winnerBonus = mealWinnerBonus;
         meal.reducedCostToUpgrade = voidPlateAchiev;
         meal.foodLustDiscount = foodLust.getBonus();
         meal.armorSetBonus = equipmentSets.getSetBonus("EMPEROR_SET", true);
@@ -1705,6 +1708,29 @@ export const updateCooking = (data: Map<string, any>) => {
 
     return cooking;
 }
+
+declare module "../pipeline/capabilities" {
+    interface DomainRegistry {
+        cooking: Cooking;
+    }
+
+    interface CapabilityMap {
+        "cooking.winnerBonus": Cooking;
+    }
+}
+
+export const cookingWinnerBonusStep = defineStep({
+    id: "cooking.winnerBonus",
+    owner: "cooking",
+    requires: ["summoning.core"],
+    run: (cooking, deps) => {
+        const mealWinnerBonus = deps.get("summoning.core").getSummoningWinnerBonusFromIndex(26);
+        cooking.meals.forEach(meal => {
+            meal.winnerBonus = mealWinnerBonus;
+        });
+        return cooking;
+    },
+});
 
 export const updateCookingRibbons = (data: Map<string, any>): void => {
     const cooking = data.get("cooking") as Cooking;

@@ -1,5 +1,6 @@
 import { SkillsIndex } from "../SkillsIndex";
 import { Domain, RawData } from "../base/domain";
+import { defineStep } from "../base/pipeline";
 import { initMarketInfoRepo } from "../data/MarketInfoRepo";
 import { ExoticMarketUpgradeBase, initExoticMarketRepo } from "../data/ExoticMarketRepo";
 import { initSeedInfoRepo } from "../data/SeedInfoRepo";
@@ -9,38 +10,14 @@ import { SeedInfoModel } from "../model/seedInfoModel";
 import { Player } from "../player";
 import { ImageData } from "../imageData";
 import { nFormatter } from '../../utility';
-import { GemStore } from '../gemPurchases';
-import { Lab } from '../world-4/lab';
-import { Summoning } from './summoning';
-import { Stamp } from '../world-1/stamps';
-import { Alchemy } from '../world-2/alchemy/alchemy';
-import { JadeUpgrade, Sneaking } from "./sneaking";
-import { Cooking } from "../world-4/cooking";
-import { Rift, SkillMastery } from '../world-4/rift';
-import { StarSigns } from "../starsigns";
-import { Achievement } from "../achievements";
-import { KillRoy } from "../world-2/killroy";
-import { Votes } from "../world-2/votes";
-import { TaskBoard } from "../tasks";
-import { Grimoire } from "../grimoire";
-import { UpgradeVault } from "../upgradeVault";
-import { LegendTalents } from "../world-7/legendTalents";
-import { Emperor } from "./emperor";
+import { JadeUpgrade } from "./sneaking";
+import { SkillMastery } from '../world-4/rift';
 import { FarmingStickerBase, initFarmingStickerRepo } from "../data/FarmingStickerRepo";
 import { FarmingStickerModel } from "../model/farmingStickerModel";
-import { EventShop } from "../eventShop";
-import { Gaming } from "../world-5/gaming";
-import { ResearchGrid } from "../world-7/research";
 import { Talent } from "../talents";
 import { ExoticMarketUpgradeModel } from "../model/exoticMarketUpgradeModel";
 import LavaRand from "../base/lavaRand";
-import { Arcade } from "../world-2/arcade";
-import { Companion, getCompanionActiveBonus } from "../companions";
-import { Menagerie } from "../menagerie";
-import { SushiStation } from "../world-7/sushi";
-import type { Hole } from "../world-5/hole/hole";
-import type { Card } from "../cards";
-import type { Button } from "../world-7/button";
+import { getCompanionActiveBonus } from "../companions";
 import {
     baseContributor,
     compositeContributor,
@@ -50,6 +27,18 @@ import {
     type BreakdownContributor,
     type StatBreakdown,
 } from "../base/statBreakdown";
+
+declare module "../pipeline/capabilities" {
+    interface DomainRegistry {
+        farming: Farming;
+    }
+    interface CapabilityMap {
+        "farming.stickers": Farming;
+        "farming.core": Farming;
+        "farming.landRanks": Farming;
+        "farming.display": Farming;
+    }
+}
 
 export interface ExoticMarketRotation {
     upgradeIds: number[];
@@ -2306,218 +2295,275 @@ export class Farming extends Domain {
     }
 }
 
-export const updateFarmingStickerBonuses = (data: Map<string, any>): Farming => {
-    const farming = data.get("farming") as Farming;
-    const research = data.get("research") as ResearchGrid;
-    const eventShop = data.get("eventShop") as EventShop;
-    const gaming = data.get("gaming") as Gaming;
-    const arcade = data.get("arcade") as Arcade;
-    const sushi = data.get("sushi") as SushiStation;
-    const companions = data.get("companions") as Companion[];
-    const menagerie = data.get("menagerie") as Menagerie;
+export const farmingStickersStep = defineStep({
+    id: "farming.stickers",
+    owner: "farming",
+    requires: [
+        "menagerie.prepared",
+        "players.parsed",
+        "research.core",
+        "eventShop.parsed",
+        "gaming.parsed",
+        "arcade.bonuses",
+        "sushi.parsed",
+        "companions.parsed",
+    ],
+    run: (farming, deps) => {
+        const menagerie = deps.get("menagerie.prepared");
+        const players = deps.get("players.parsed");
+        const research = deps.get("research.core");
+        const eventShop = deps.get("eventShop.parsed");
+        const gaming = deps.get("gaming.parsed");
+        const arcade = deps.get("arcade.bonuses");
+        const sushi = deps.get("sushi.parsed");
+        const companions = deps.get("companions.parsed");
 
-    const researchAndEventMultiplier = 1 + (research.getBonusForId(68, 2) + 30 * (eventShop.isBonusOwned(37) ? 1 : 0)) / 100;
-    const superbitMultiplier = 1 + 20 * (gaming.isSuperbitPurchased(62) ? 1 : 0) / 100;
-    farming.stickers.forEach(sticker => {
-        sticker.updateBonus(researchAndEventMultiplier, superbitMultiplier);
-    });
-    farming.updateStickerDamageInput(research.getBonusForId(47, 0));
+        const resources = menagerie.resourceBalances;
+        farming.organicLabelsOwned = resources.organicLabels;
+        farming.organicLabelsAvailable = resources.organicLabelsAvailable;
 
-    farming.updateStickerFindInputs(
-        1 + research.getBonusForId(67, 2) / 100,
-        1 + research.getBonusForId(88) / 100,
-        1 + arcade.bonuses[64].getBonus() / 100,
-        1 + 0.02 * Number(gaming.isSuperbitPurchased(55)) * Math.max(0, farming.farmingLevel - 300),
-        1 + sushi.getBonusFromIndex(55) / 100,
-        1 + getCompanionActiveBonus(companions, 109),
-        menagerie.getUnlocks()[22].owned,
-    );
-
-    return farming;
-}
-
-export const updateFarmingLevel = (data: Map<string, any>) => {
-    const farming = data.get("farming") as Farming;
-    const menagerie = data.get("menagerie") as Menagerie;
-    const players = data.get("players") as Player[];
-
-    const resources = menagerie.getResourceBalances();
-    farming.organicLabelsOwned = resources.organicLabels;
-    farming.organicLabelsAvailable = resources.organicLabelsAvailable;
-
-    let farmingLevel = 0;
-    let farmingEXP = 0;
-    for (const player of players) {
-        const farmingSkill = player.skills.get(SkillsIndex.Farming);
-        const level = farmingSkill?.level ?? 0;
-        const currentXP = farmingSkill?.currentXP ?? 0;
-        if (level > farmingLevel || (level === farmingLevel && currentXP > farmingEXP)) {
-            farmingLevel = level;
-            farmingEXP = currentXP;
+        let farmingLevel = 0;
+        let farmingEXP = 0;
+        for (const player of players) {
+            const farmingSkill = player.skills.get(SkillsIndex.Farming);
+            const level = farmingSkill?.level ?? 0;
+            const currentXP = farmingSkill?.currentXP ?? 0;
+            if (level > farmingLevel || (level === farmingLevel && currentXP > farmingEXP)) {
+                farmingLevel = level;
+                farmingEXP = currentXP;
+            }
         }
-    }
+        farming.farmingLevel = farmingLevel;
 
-    farming.farmingLevel = farmingLevel;
-}
+        const researchAndEventMultiplier = 1 + (research.getBonusForId(68, 2) + 30 * (eventShop.isBonusOwned(37) ? 1 : 0)) / 100;
+        const superbitMultiplier = 1 + 20 * (gaming.isSuperbitPurchased(62) ? 1 : 0) / 100;
+        farming.stickers.forEach(sticker => {
+            sticker.updateBonus(researchAndEventMultiplier, superbitMultiplier);
+        });
+        farming.updateStickerDamageInput(research.getBonusForId(47, 0));
 
-export const updateFarmingCropScientistBonuses = (data: Map<string, any>) => {
-    const farming = data.get("farming") as Farming;
-    const mainframe = data.get("lab") as Lab;
-    const sneaking = data.get("sneaking") as Sneaking;
-    const grimoire = data.get("grimoire") as Grimoire;
-    const upgradeVault = data.get("upgradeVault") as UpgradeVault;
+        farming.updateStickerFindInputs(
+            1 + research.getBonusForId(67, 2) / 100,
+            1 + research.getBonusForId(88) / 100,
+            1 + arcade.getBonus(64) / 100,
+            1 + 0.02 * Number(gaming.isSuperbitPurchased(55)) * Math.max(0, farming.farmingLevel - 300),
+            1 + sushi.getBonusFromIndex(55) / 100,
+            1 + getCompanionActiveBonus(companions, 109),
+            menagerie.unlocks[22].owned,
+        );
 
-    // Set bonus to unlocked if the corresponding Jade Upgrade have been purchased
-    farming.cropScientist.updateUnlockedCropScientist(sneaking.jadeUpgrades);
+        return farming;
+    },
+});
 
-    // Update all CropScientist bonuses so we can use those values in other pages (cooking for example)
-    const labBonusCropScientist = mainframe.bonuses.find(bonus => bonus.index == 17)?.getBonus() ?? 0;
-    const grimoire22Bonus = grimoire.getUpgradeBonus(22);
-    const exoticMarket40Bonus = farming.getExoticMarketBonusValue(40);
-    const vault79Bonus = upgradeVault.getBonusForId(79);
-    farming.cropScientist.updateCropScientistBonusValues(farming.discoveredCrops, labBonusCropScientist, grimoire22Bonus, exoticMarket40Bonus, vault79Bonus);
-}
+export const farmingCoreStep = defineStep({
+    id: "farming.core",
+    owner: "farming",
+    requires: [
+        "farming.stickers",
+        "lab.core",
+        "sneaking.parsed",
+        "grimoire.parsed",
+        "upgradeVault.parsed",
+    ],
+    run: (farming, deps) => {
+        const mainframe = deps.get("lab.core");
+        const sneaking = deps.get("sneaking.parsed");
+        const grimoire = deps.get("grimoire.parsed");
+        const upgradeVault = deps.get("upgradeVault.parsed");
 
-export const updateFarmingLandRankBonuses = (data: Map<string, any>): void => {
-    const farming = data.get("farming") as Farming;
-    const players = data.get("players") as Player[];
-    farming.landrankDatabase.updateBonusInputs(players, farming.getExoticMarketBonusValue(14));
-}
+        // Set bonus to unlocked if the corresponding Jade Upgrade has been purchased.
+        farming.cropScientist.updateUnlockedCropScientist(sneaking.jadeUpgrades as JadeUpgrade[]);
 
-export const updateFarmingDisplayData = (data: Map<string, any>) => {
-    const farming = data.get("farming") as Farming;
-    const gemStore = data.get("gems") as GemStore;
-    const alchemy = data.get("alchemy") as Alchemy;
-    const stamps = data.get("stamps") as Stamp[][];
-    const cooking = data.get("cooking") as Cooking;
-    const summoning = data.get("summoning") as Summoning;
-    const sneaking = data.get("sneaking") as Sneaking;
-    const rift = data.get("rift") as Rift;
-    const buildNowMs = (data.get("buildNowMs") as number | undefined) ?? Date.now();
-    const starSigns = data.get("starsigns") as StarSigns;
-    const achievements = data.get("achievements") as Achievement[];
-    const killroy = data.get("killroy") as KillRoy;
-    const votes = data.get("votes") as Votes;
-    const taskBoard = data.get("taskboard") as TaskBoard;
-    const legendTalents = data.get("legendTalents") as LegendTalents;
-    const grimoire = data.get("grimoire") as Grimoire;
-    const emperor = data.get("emperor") as Emperor;
-    const players = data.get("players") as Player[];
-    const menagerie = data.get("menagerie") as Menagerie;
-    const hole = data.get("hole") as Hole;
-    const sushi = data.get("sushi") as SushiStation;
-    const cards = data.get("cards") as Card[];
-    const button = data.get("button") as Button;
+        // Update all CropScientist bonuses so other domains can read them.
+        const labBonusCropScientist = mainframe.bonuses.find(bonus => bonus.index == 17)?.getBonus() ?? 0;
+        const grimoire22Bonus = grimoire.getUpgradeBonus(22);
+        const exoticMarket40Bonus = farming.getExoticMarketBonusValue(40);
+        const vault79Bonus = upgradeVault.getBonusForId(79);
+        farming.cropScientist.updateCropScientistBonusValues(
+            farming.discoveredCrops,
+            labBonusCropScientist,
+            grimoire22Bonus,
+            exoticMarket40Bonus,
+            vault79Bonus,
+        );
 
-    farming.updateLandRankExpInputs(players, menagerie.getBonusValue(19));
+        return farming;
+    },
+});
 
-    const skillMastery = rift.bonuses.find(bonus => bonus.name == "Skill Mastery") as SkillMastery;
+export const farmingLandRanksStep = defineStep({
+    id: "farming.landRanks",
+    owner: "farming",
+    requires: ["farming.core", "players.talentContexts"],
+    run: (farming, deps) => {
+        const players = deps.get("players.talentContexts");
+        farming.landrankDatabase.updateBonusInputs(players, farming.getExoticMarketBonusValue(14));
+        return farming;
+    },
+});
 
-    const emperorFarmingDiscount = emperor.getEffectiveBonus(2);
-    farming.updateMarketCostDiscount(emperorFarmingDiscount);
+export const farmingDisplayStep = defineStep({
+    id: "farming.display",
+    owner: "farming",
+    requires: [
+        "farming.landRanks",
+        "gems.parsed",
+        "alchemy.settled",
+        "stamps.settled",
+        "cooking.core",
+        "summoning.upgrades",
+        "sneaking.parsed",
+        "rift.parsed",
+        "starsigns.settled",
+        "achievements.parsed",
+        "killroy.core",
+        "votes.core",
+        "taskboard.parsed",
+        "legendTalents.core",
+        "grimoire.parsed",
+        "emperor.core",
+        "players.final",
+        "menagerie.prepared",
+        "hole.core",
+        "sushi.core",
+        "cards.core",
+        "button.core",
+        "upgradeVault.parsed",
+    ],
+    run: (farming, deps, context) => {
+        const gemStore = deps.get("gems.parsed");
+        const alchemy = deps.get("alchemy.settled");
+        const stamps = deps.get("stamps.settled");
+        const cooking = deps.get("cooking.core");
+        const summoning = deps.get("summoning.upgrades");
+        const sneaking = deps.get("sneaking.parsed");
+        const rift = deps.get("rift.parsed");
+        const starSigns = deps.get("starsigns.settled");
+        const achievements = deps.get("achievements.parsed");
+        const killroy = deps.get("killroy.core");
+        const votes = deps.get("votes.core");
+        const taskBoard = deps.get("taskboard.parsed");
+        const legendTalents = deps.get("legendTalents.core");
+        const grimoire = deps.get("grimoire.parsed");
+        const emperor = deps.get("emperor.core");
+        const players = deps.get("players.final");
+        const menagerie = deps.get("menagerie.prepared");
+        const hole = deps.get("hole.core");
+        const sushi = deps.get("sushi.core");
+        const cards = deps.get("cards.core");
+        const button = deps.get("button.core");
+        const upgradeVault = deps.get("upgradeVault.parsed");
 
-    // Update Min and Max possible quantity to collect from one fully grown crop 
-    const gemInstagrowPurchase = gemStore.purchases.find(purchase => purchase.no == 139)!.pucrhased;
-    farming.updatePossibleQuantityToCollect(farming.getMarketUpgradeBonusValue(1), gemInstagrowPurchase);
+        farming.updateLandRankExpInputs(players as Player[], menagerie.getBonusValue(19));
 
-    // Update growth speed for displayng when crops will be ready
-    const vialGrowthSpeedBonus = alchemy.getVialBonusForKey("6FarmSpd");
-    const summoningWinnerBonus2 = summoning.summonBonuses.find(bonus => bonus.index == 2)!.getBonus();
-    farming.updateGrowthRate(vialGrowthSpeedBonus, summoningWinnerBonus2);
+        const skillMastery = rift.bonuses.find(bonus => bonus.name == "Skill Mastery") as SkillMastery;
 
-    // Update Magic beans collected if collecting now
-    const emporiumBonus15 = Number(sneaking.jadeUpgrades.find(upgrade => upgrade.index === 15)!.purchased);
-    const achievementBonus363 = achievements[363].completed ? 1 : 0;
-    const upgradeVault = data.get("upgradeVault") as UpgradeVault;
-    farming.updateBeansFromConvertinCurrentDepot(emporiumBonus15, achievementBonus363, upgradeVault.getBonusForId(85), achievements[363].data.name);
+        const emperorFarmingDiscount = emperor.getEffectiveBonus(2);
+        farming.updateMarketCostDiscount(emperorFarmingDiscount);
 
-    // Update each Crops Evolution chance in plots
-    const summoningWinnerBonus10 = summoning.summonBonuses.find(bonus => bonus.index == 10)!.getBonus();
-    const bubbleBonusCropChapter = alchemy.getBubbleBonusForKey("W10AllCharz");
-    const bubbleBonusCropiusMapper = alchemy.getBubbleBonusForKey("Y6");
-    const vialEvolutionChanceBonus = alchemy.getVialBonusForKey("6FarmEvo");
-    const mealBonusZCropEvo = cooking.getMealBonusForKey("zCropEvo");
-    const mealBonusZCropEvoSumm = cooking.getMealBonusForKey("zCropEvoSumm");
-    const stampCropEvolutionChance = stamps.flatMap(tab => tab).reduce((sum, stamp) => sum += stamp.data.effect == "CropEvo" ? stamp.getBonus() : 0, 0);
-    const starSignBonus65 = starSigns.unlockedStarSigns.find(sign => sign.name == "Cropiovo Minor")?.getBonus("Crop Evo chance per Farming LV") ?? 0;
-    const riftBonusCropEvolutionChance = skillMastery.getSkillBonus(SkillsIndex.Farming, 1);
-    const achievementBonus355 = achievements[355].completed ? 5 : 0; // x1.05
-    const killroyBonus1 = killroy.farmingNextEvoChanceBonus;
-    const votingBonus29 = votes.getCurrentBonus(29);
-    const lamp20 = hole.lamp.getBonus(false, 2, 0);
-    const sushi35 = sushi.getBonusFromIndex(35);
-    const cardW7b5 = cards.find(card => card.id === "w7b5")!;
-    const cardW7b5Bonus = 50 * cardW7b5.getLevels();
-    const vault78 = upgradeVault.getBonusForId(78);
-    const monumentWisdom4 = hole.getMonumentBonus("Wisdom", 4);
-    const grimoire14 = grimoire.getUpgradeBonus(14);
-    let talent205 = 1;
-    for (const recipient of players) {
-        talent205 = Math.max(talent205, Talent.getAccountTalentBonus(players, 205, recipient.finalTalentInputs));
-    }
-    const button5 = button.getBonusForIndex(5);
-    const sticker4 = farming.getStickerBonus(4);
-    farming.updateCropsEvolutionChance(
-        summoning.summoningLevel,
-        farming.getMarketUpgradeBonusValue(4),
-        farming.getMarketUpgradeBonusValue(9),
-        summoningWinnerBonus10,
-        bubbleBonusCropChapter,
-        bubbleBonusCropiusMapper,
-        vialEvolutionChanceBonus,
-        mealBonusZCropEvo,
-        mealBonusZCropEvoSumm,
-        stampCropEvolutionChance,
-        starSignBonus65,
-        riftBonusCropEvolutionChance,
-        achievementBonus355,
-        killroyBonus1,
-        votingBonus29,
-        {
-            lamp20,
-            sushi35,
-            cardW7b5Bonus,
-            cardW7b5Name: cardW7b5.displayName,
-            achievementName355: achievements[355].data.name,
-            vault78,
-            monumentWisdom4,
-            grimoire14,
-            talent205,
-            button5,
-            sticker4,
-        },
-    );
-    // Update each Crops multiplyer when collecting for each plot
-    farming.updatePlotQuantityMultiplyer(farming.getMarketUpgradeBonusValue(5), votingBonus29);
+        // Update Min and Max possible quantity to collect from one fully grown crop.
+        const gemInstagrowPurchase = gemStore.purchases.find(purchase => purchase.no == 139)!.pucrhased;
+        farming.updatePossibleQuantityToCollect(farming.getMarketUpgradeBonusValue(1), gemInstagrowPurchase);
 
-    // Update OG chances for all plots
-    const marketBonus11 = farming.getMarketUpgradeBonusValue(11);
-    const pristineCharm11 = sneaking.pristineCharms.find(charm => charm.data.itemId == 11)!;
-    const starSignBonus67 = starSigns.unlockedStarSigns.find(sign => sign.name == "O.G. Signalais")?.getBonus("OG Chance") ?? 0;
-    const taskBoardOGChanceBonus = taskBoard.merits.find(merit => merit.index == 42)!.level * 2;
-    const achievementBonus365 = achievements[365].completed ? 15 : 0; // x1.15;
-    farming.updatePlotsOGChance(marketBonus11, pristineCharm11.unlocked ? pristineCharm11.data.x1 : 0, starSignBonus67, taskBoardOGChanceBonus, achievementBonus365, achievements[365].data.name);
+        // Update growth speed for displaying when crops will be ready.
+        const vialGrowthSpeedBonus = alchemy.getVialBonusForKey("6FarmSpd");
+        const summoningWinnerBonus2 = summoning.summonBonuses.find(bonus => bonus.index == 2)!.getBonus();
+        farming.updateGrowthRate(vialGrowthSpeedBonus, summoningWinnerBonus2);
 
-    farming.updateCropsToCollect();
+        // Update Magic beans collected if collecting now.
+        const emporiumBonus15 = Number(sneaking.jadeUpgrades.find(upgrade => upgrade.index === 15)!.purchased);
+        const achievementBonus363 = achievements[363].completed ? 1 : 0;
+        farming.updateBeansFromConvertinCurrentDepot(emporiumBonus15, achievementBonus363, upgradeVault.getBonusForId(85), achievements[363].data.name);
 
-    farming.updatePlotGrowthSinceSave(buildNowMs);
+        // Update each Crop's Evolution chance in plots.
+        const summoningWinnerBonus10 = summoning.summonBonuses.find(bonus => bonus.index == 10)!.getBonus();
+        const bubbleBonusCropChapter = alchemy.getBubbleBonusForKey("W10AllCharz");
+        const bubbleBonusCropiusMapper = alchemy.getBubbleBonusForKey("Y6");
+        const vialEvolutionChanceBonus = alchemy.getVialBonusForKey("6FarmEvo");
+        const mealBonusZCropEvo = cooking.getMealBonusForKey("zCropEvo");
+        const mealBonusZCropEvoSumm = cooking.getMealBonusForKey("zCropEvoSumm");
+        const stampCropEvolutionChance = stamps.flatMap(tab => tab).reduce((sum, stamp) => sum + (stamp.data.effect == "CropEvo" ? stamp.getBonus() : 0), 0);
+        const starSignBonus65 = starSigns.unlockedStarSigns.find(sign => sign.name == "Cropiovo Minor")?.getBonus("Crop Evo chance per Farming LV") ?? 0;
+        const riftBonusCropEvolutionChance = skillMastery.getSkillBonus(SkillsIndex.Farming, 1);
+        const achievementBonus355 = achievements[355].completed ? 5 : 0; // x1.05
+        const killroyBonus1 = killroy.farmingNextEvoChanceBonus;
+        const votingBonus29 = votes.getCurrentBonus(29);
+        const lamp20 = hole.lamp.getBonus(false, 2, 0);
+        const sushi35 = sushi.getBonusFromIndex(35);
+        const cardW7b5 = cards.find(card => card.id === "w7b5")!;
+        const cardW7b5Bonus = 50 * cardW7b5.getLevels();
+        const vault78 = upgradeVault.getBonusForId(78);
+        const monumentWisdom4 = hole.getMonumentBonus("Wisdom", 4);
+        const grimoire14 = grimoire.getUpgradeBonus(14);
+        let talent205 = 1;
+        for (const recipient of players) {
+            talent205 = Math.max(talent205, Talent.getAccountTalentBonus(players as Player[], 205, recipient.finalTalentInputs));
+        }
+        const button5 = button.getBonusForIndex(5);
+        const sticker4 = farming.getStickerBonus(4);
+        farming.updateCropsEvolutionChance(
+            summoning.summoningLevel,
+            farming.getMarketUpgradeBonusValue(4),
+            farming.getMarketUpgradeBonusValue(9),
+            summoningWinnerBonus10,
+            bubbleBonusCropChapter,
+            bubbleBonusCropiusMapper,
+            vialEvolutionChanceBonus,
+            mealBonusZCropEvo,
+            mealBonusZCropEvoSumm,
+            stampCropEvolutionChance,
+            starSignBonus65,
+            riftBonusCropEvolutionChance,
+            achievementBonus355,
+            killroyBonus1,
+            votingBonus29,
+            {
+                lamp20,
+                sushi35,
+                cardW7b5Bonus,
+                cardW7b5Name: cardW7b5.displayName,
+                achievementName355: achievements[355].data.name,
+                vault78,
+                monumentWisdom4,
+                grimoire14,
+                talent205,
+                button5,
+                sticker4,
+            },
+        );
+        // Update each Crop's multiplier when collecting for each plot.
+        farming.updatePlotQuantityMultiplyer(farming.getMarketUpgradeBonusValue(5), votingBonus29);
 
-    // Fifth land ranks column bonuses max level
-    const grimoireBonus = grimoire.getUpgradeBonus(9);
-    const exoticMarketBonus = farming.getExoticMarketBonusValue(15);
-    const legendTalentsBonus = legendTalents.getBonusFromIndex(3);
-    farming.landrankDatabase.upgrades.filter(upgrade => upgrade.fifthColumnBonus).forEach(upgrade => {
-        upgrade.maxLevel = Math.round(1 + (grimoireBonus + Math.ceil(exoticMarketBonus)) + legendTalentsBonus);
-    });
+        // Update OG chances for all plots.
+        const marketBonus11 = farming.getMarketUpgradeBonusValue(11);
+        const pristineCharm11 = sneaking.pristineCharms.find(charm => charm.data.itemId == 11)!;
+        const starSignBonus67 = starSigns.unlockedStarSigns.find(sign => sign.name == "O.G. Signalais")?.getBonus("OG Chance") ?? 0;
+        const taskBoardOGChanceBonus = taskBoard.merits.find(merit => merit.index == 42)!.level * 2;
+        const achievementBonus365 = achievements[365].completed ? 15 : 0; // x1.15;
+        farming.updatePlotsOGChance(marketBonus11, pristineCharm11.unlocked ? pristineCharm11.data.x1 : 0, starSignBonus67, taskBoardOGChanceBonus, achievementBonus365, achievements[365].data.name);
 
-    // Nice info to have for the UI
-    farming.starSignOGUnlocked = starSigns.isStarSignUnlocked("O.G. Signalais");
-    farming.starSignOGInfinity = (starSigns.infinityStarSigns.find(sign => sign.name == "O.G. Signalais") != undefined);
-    farming.starSignEvoUnlocked = starSigns.isStarSignUnlocked("Cropiovo Minor");
-    farming.starSignEvoInfinity = (starSigns.infinityStarSigns.find(sign => sign.name == "Cropiovo Minor") != undefined);
+        farming.updateCropsToCollect();
 
-    return farming;
-}
+        farming.updatePlotGrowthSinceSave(context.nowMs);
+
+        // Fifth land ranks column bonuses max level.
+        const grimoireBonus = grimoire.getUpgradeBonus(9);
+        const exoticMarketBonus = farming.getExoticMarketBonusValue(15);
+        const legendTalentsBonus = legendTalents.getBonusFromIndex(3);
+        farming.landrankDatabase.upgrades.filter(upgrade => upgrade.fifthColumnBonus).forEach(upgrade => {
+            upgrade.maxLevel = Math.round(1 + (grimoireBonus + Math.ceil(exoticMarketBonus)) + legendTalentsBonus);
+        });
+
+        // Nice info to have for the UI.
+        farming.starSignOGUnlocked = starSigns.isStarSignUnlocked("O.G. Signalais");
+        farming.starSignOGInfinity = starSigns.infinityStarSigns.find(sign => sign.name == "O.G. Signalais") != undefined;
+        farming.starSignEvoUnlocked = starSigns.isStarSignUnlocked("Cropiovo Minor");
+        farming.starSignEvoInfinity = starSigns.infinityStarSigns.find(sign => sign.name == "Cropiovo Minor") != undefined;
+
+        return farming;
+    },
+});
 
 export interface MarketUpgradeCost {
     cropId: number,

@@ -30,7 +30,19 @@ import { Arcade } from '../../data/domain/world-2/arcade';
 import { Tome } from '../../data/domain/world-4/tome';
 import { Equinox } from '../../data/domain/world-3/equinox';
 import { Divinity } from '../../data/domain/world-5/divinity';
+import { Gaming } from '../../data/domain/world-5/gaming';
+import { Hole } from '../../data/domain/world-5/hole/hole';
+import { Sailing } from '../../data/domain/world-5/sailing/sailing';
+import { Slab } from '../../data/domain/world-5/slab';
+import { Emperor } from '../../data/domain/world-6/emperor';
+import { Farming } from '../../data/domain/world-6/farming';
 import { RoyalArmory } from '../../data/domain/world-6/royalArmory/royalArmory';
+import { Sneaking, sneakingCoreStep, sneakingProgressionStep } from '../../data/domain/world-6/sneaking';
+import { Summoning } from '../../data/domain/world-6/summoning';
+import { AtomCollider } from '../../data/domain/world-3/construction/atomCollider';
+import { Construction } from '../../data/domain/world-3/construction/construction';
+import { Cooking } from '../../data/domain/world-4/cooking';
+import { Rift, SneakMastery } from '../../data/domain/world-4/rift';
 import { BigFish } from '../../data/domain/world-7/bigFish';
 import { Button } from '../../data/domain/world-7/button';
 import { Clamworks } from '../../data/domain/world-7/clamworks';
@@ -355,7 +367,7 @@ describe('Phase 1 — Calculation Graph Engine and Pilot Slices', () => {
                 id: 'tome.score',
                 owner: 'tome',
                 requires: ['alchemy.tomeBubbles'],
-                run: () => ({ highestScore: 0, highestScoreIndex: 0, unlocked: false }),
+                run: () => ({ highestScore: 0, highestScoreIndex: 0, unlocked: false, totalAccountLevel: 0, totalSkillLevel: 0 }),
             });
             const stepB = defineStep({
                 id: 'alchemy.tomeBubbles',
@@ -828,5 +840,271 @@ describe('Phase 3A — World 7 & Modern Account', () => {
         // Running glimbo.core alone must not write prices or max levels onto UpgradeVault.
         expect(glimboOnlySnapshot.getDomain<UpgradeVault>('upgradeVault').getCostReductionMultipliers().sushiRoll).toBe(1);
         expect(glimboOnlySnapshot.getDomain<UpgradeVault>('upgradeVault').getCostReductionMultipliers().sushiStation).toBe(1);
+    });
+});
+
+const extractSlice3BSummary = (snapshot: AccountSnapshot) => {
+    const gaming = snapshot.getDomain<Gaming>('gaming');
+    const summoning = snapshot.getDomain<Summoning>('summoning');
+    const slab = snapshot.getDomain<Slab>('slab');
+    const sneaking = snapshot.getDomain<Sneaking>('sneaking');
+    const sailing = snapshot.getDomain<Sailing>('sailing');
+    const farming = snapshot.getDomain<Farming>('farming');
+    const hole = snapshot.getDomain<Hole>('hole');
+    const emperor = snapshot.getDomain<Emperor>('emperor');
+    const construction = snapshot.getDomain<Construction>('construction');
+    const collider = snapshot.getDomain<AtomCollider>('collider');
+    const equinox = snapshot.getDomain<Equinox>('equinox');
+    const cooking = snapshot.getDomain<Cooking>('cooking');
+    const rift = snapshot.getDomain<Rift>('rift');
+    const players = snapshot.getDomain<Player[]>('players');
+    const sneakMastery = rift.bonuses.find(bonus => bonus.name === 'Sneak Mastery') as SneakMastery;
+
+    return {
+        gaming: {
+            level: gaming.level,
+            paletteTotalLevels: gaming.palette.totalLevels,
+            paletteBonusLuck: gaming.palette.bonusLuck,
+            paletteBonus7: gaming.getPaletteBonus(7),
+            paletteBonus28: gaming.getPaletteBonus(28),
+            growthCycleSeconds: gaming.garden.growthCycleSeconds,
+            harvestBits: gaming.garden.harvestBits,
+            logbookBitsMultiplier: gaming.logbook.bitsMultiplier,
+            superbitBoardsAccessible: gaming.superbitBoards.map(board => board.accessible),
+        },
+        summoning: {
+            summoningLevel: summoning.summoningLevel,
+            doublersOwned: summoning.summoningDoublersOwned,
+            doublerMultiplier: summoning.summoningDoublerMultiplier,
+            allEssenceMultiplier: summoning.allEssenceMultiplierBreakdown.value,
+            essences: summoning.summonEssences.map(essence => ({
+                color: essence.color,
+                unlocked: essence.unlocked,
+                generationPerHour: essence.generationPerHour,
+            })),
+            bonusesSample: [0, 5, 10, 24, 26].map(index => summoning.getSummoningWinnerBonusFromIndex(index)),
+            upgrade79Bonus: summoning.getUpgradeBonusFromIndex(79),
+        },
+        slab: {
+            rawObtainedCount: slab.rawObtainedCount,
+            registeredItemCount: slab.registeredItemCount,
+            obtainedItemsCount: slab.obtainableItems.filter(item => slab.isItemObtained(item.internalName)).length,
+            slabBonusMultiplier: slab.getSlabBonusMultiplier(),
+            bonuses: slab.bonuses.map(bonus => ({ type: bonus.type, bonus: bonus.bonus })),
+            trophy23Obtained: slab.isItemObtained('Trophy23'),
+        },
+        sneaking: {
+            completedMasteries: sneaking.completedMasteries,
+            unlockedFloors: sneaking.getUnlockedFloors(),
+            currencyConduitDiscount: sneaking.sneakingUpgrades.find(upgrade => upgrade.index === 8)!.bubbleDiscount,
+            gemstoneBonuses: sneaking.gemstones.map(gemstone => gemstone.getBonus()),
+            omnijadeAvailable: sneaking.omnijade.getAvailableCount(),
+            charmCollectorBonus: sneaking.sneakingUpgrades.find(upgrade => upgrade.index === 11)!.getBonus(),
+            ninjas: sneaking.players.map(ninja => ({
+                floor: ninja.floor,
+                stealth: ninja.stealth,
+                detectionChance: ninja.detectionChance,
+                jadePerAction: ninja.jadePerAction,
+                xpPerAction: ninja.xpPerAction,
+            })),
+        },
+        sailing: {
+            highestSailingLevel: sailing.highestSailingLevel,
+            maxChests: sailing.maxChests,
+            daveyJonesAccountBonus: sailing.daveyJonesAccountBonus,
+            researchExpSlabBonus: sailing.getResearchExpSlabBonus(),
+            captainExpMultiplier: sailing.captainExpMultiplierBreakdown.value,
+            artifactsSample: [2, 8, 10, 18, 20, 32].map(index => sailing.artifacts[index].getBonus()),
+            boat0: {
+                lootValue: sailing.boats[0]?.getLootValue(),
+                speedBaseMath: sailing.boats[0]?.speedBaseMath,
+                minTravelTime: sailing.boats[0]?.minTravelTime,
+            },
+        },
+        farming: {
+            farmingLevel: farming.farmingLevel,
+            organicLabelsOwned: farming.organicLabelsOwned,
+            marketCostMultiplier: farming.marketCostMultiplier,
+            growthRate: farming.growthRate,
+            cropEvolutionValue: farming.cropEvolutionBreakdown.value,
+            ogChanceValue: farming.ogChanceBreakdown.value,
+            stickerOddsMultiplier: farming.stickerOddsMultiplierBreakdown.value,
+            cropScientistBonuses: farming.cropScientist.bonuses.map(bonus => ({
+                unlocked: bonus.unlocked,
+                bonusValue: bonus.bonusValue,
+            })),
+            landRank9Player0: farming.landrankDatabase.getUpgradeBonusForPlayer(9, players[0]),
+        },
+        hole: {
+            cavernsOwned: hole.cavernsOwned,
+            gambitBonus0: hole.gambit.getBonus(0),
+            measurement12: hole.measurements[12].effectiveBenefit,
+            opalLedgerEarned: hole.opalLedger.earned,
+            monumentBravery4: hole.getMonumentBonus('Bravery', 4),
+            coveAccountEffects: hole.cove.accountEffects,
+            jarRupieValue: hole.jar.rupieValue,
+        },
+        emperor: {
+            maxEmperorAttempts: emperor.maxEmperorAttempts,
+            dailyEmperorTries: emperor.dailyEmperorTries,
+            combinedBonusPercent: emperor.getCombinedBonusPercent(),
+            effectiveBonuses: emperor.emperorBonuses.map(bonus => emperor.getEffectiveBonus(bonus.index)),
+        },
+        foreignPulls: {
+            constructionGamingCheckoutBoost: construction.library.gamingCheckoutBoost,
+            colliderAtom0MaxLevel: collider.atoms[0].getMaxLevel(),
+            colliderAtom0Superbit21: collider.atoms[0].superbit21Discount,
+            colliderAtom0Superbit23: collider.atoms[0].superbit23MaxLevelBoost,
+            equinoxUpgrade4MaxLevel: equinox.upgrades[4].maxLevel,
+            equinoxUpgrade4Superbit35: equinox.upgrades[4].bonusLevelFromSuperBit35,
+            equinoxUpgrade4Summoning24: equinox.upgrades[4].bonusLevelFromSummoningWinner24,
+            cookingMeal0WinnerBonus: cooking.meals[0].winnerBonus,
+            riftHighestSneakMastery: sneakMastery.highestMastery,
+        },
+    };
+};
+
+describe('Phase 3B — World 5 & World 6', () => {
+    it('matches pre-migration baseline values across all Slice 3B domains, keeps Item free of obtained state, and freezes cleanly', () => {
+        const snapshot = buildLatestSnapshot();
+        const summary = extractSlice3BSummary(snapshot);
+        const slab = snapshot.getDomain<Slab>('slab');
+
+        expect(snapshot.failedSteps).toEqual([]);
+        expect('obtained' in slab.obtainableItems[0]).toBe(false);
+
+        expect(summary.gaming.level).toBe(435);
+        expect(summary.gaming.paletteBonusLuck).toBeCloseTo(214.1094431502861, 10);
+        expect(summary.gaming.harvestBits).toBeCloseTo(2.3607635325767153e+83, -72);
+
+        expect(summary.summoning.allEssenceMultiplier).toBeCloseTo(4516220941950.925, 2);
+        expect(summary.summoning.bonusesSample[3]).toBe(15);
+        expect(summary.summoning.bonusesSample[4]).toBeCloseTo(251.784, 10);
+
+        expect(summary.slab.obtainedItemsCount).toBe(1642);
+        expect(summary.slab.slabBonusMultiplier).toBeCloseTo(1.56, 10);
+        expect(summary.slab.trophy23Obtained).toBe(true);
+
+        expect(summary.sneaking.completedMasteries).toBe(6);
+        expect(summary.sneaking.ninjas.length).toBeGreaterThan(0);
+
+        expect(summary.sailing.captainExpMultiplier).toBeCloseTo(12073.113585746101, 6);
+        expect(summary.sailing.boat0.speedBaseMath).toBeCloseTo(6709330.86913173, 4);
+
+        expect(summary.farming.cropEvolutionValue).toBeCloseTo(2.8165950921401004e+105, -94);
+        expect(summary.farming.stickerOddsMultiplier).toBeCloseTo(20709.509925676142, 6);
+
+        expect(summary.hole.opalLedgerEarned).toBe(402);
+
+        expect(summary.emperor.maxEmperorAttempts).toBe(10);
+        expect(summary.emperor.combinedBonusPercent).toBeCloseTo(33.6, 10);
+
+        expect(summary.foreignPulls).toEqual({
+            constructionGamingCheckoutBoost: 435,
+            colliderAtom0MaxLevel: 50,
+            colliderAtom0Superbit21: 10,
+            colliderAtom0Superbit23: 10,
+            equinoxUpgrade4MaxLevel: 48,
+            equinoxUpgrade4Superbit35: 10,
+            equinoxUpgrade4Summoning24: 15,
+            cookingMeal0WinnerBonus: 251.78400000000002,
+            riftHighestSneakMastery: 6,
+        });
+
+        expect(() => guardAndFreeze(snapshot.getData())).not.toThrow();
+    });
+
+    it('produces identical Slice 3B outputs across forward and reverse topological sorts', () => {
+        const forwardPipeline = compilePipeline(
+            calculationPipelineNodes,
+            parsedCapabilityIds,
+            { compareReady: (left, right) => left.id.localeCompare(right.id) },
+        );
+        const reversePipeline = compilePipeline(
+            calculationPipelineNodes,
+            parsedCapabilityIds,
+            { compareReady: (left, right) => right.id.localeCompare(left.id) },
+        );
+
+        expect(forwardPipeline.orderedNodes.map(node => node.id)).not.toEqual(
+            reversePipeline.orderedNodes.map(node => node.id),
+        );
+
+        const forwardSnapshot = buildLatestSnapshot({ pipeline: forwardPipeline });
+        const reverseSnapshot = buildLatestSnapshot({ pipeline: reversePipeline });
+
+        expect(extractSlice3BSummary(reverseSnapshot)).toEqual(extractSlice3BSummary(forwardSnapshot));
+    });
+
+    it('keeps Gaming, Summoning, and Sneaking steps strictly single-owner without mutating foreign domains', () => {
+        const collectSubgraph = (targetIds: readonly string[]) => {
+            const producerByCap = new Map<string, (typeof calculationPipelineNodes)[number]>();
+            for (const node of calculationPipelineNodes) {
+                producerByCap.set(node.id, node);
+                if (node.kind === 'legacy' && node.publishes) {
+                    for (const cap of Object.keys(node.publishes)) {
+                        producerByCap.set(cap, node);
+                    }
+                }
+            }
+            const included = new Set<string>();
+            const visit = (capId: string) => {
+                if (parsedCapabilityIds.includes(capId as (typeof parsedCapabilityIds)[number])) {
+                    return;
+                }
+                const producer = producerByCap.get(capId);
+                if (!producer || included.has(producer.id)) {
+                    return;
+                }
+                included.add(producer.id);
+                for (const req of producer.requires) {
+                    visit(req);
+                }
+            };
+            for (const targetId of targetIds) {
+                visit(targetId);
+            }
+            return calculationPipelineNodes.filter(node => included.has(node.id));
+        };
+
+        const gamingOnlySnapshot = buildLatestSnapshot({
+            pipeline: compilePipeline(collectSubgraph(['gaming.core']), parsedCapabilityIds),
+        });
+
+        expect(gamingOnlySnapshot.getDomain<Gaming>('gaming').level).toBe(435);
+        expect(gamingOnlySnapshot.getDomain<Construction>('construction').library.gamingCheckoutBoost).toBe(0);
+        expect(gamingOnlySnapshot.getDomain<AtomCollider>('collider').atoms[0].superbit21Discount).toBe(0);
+        expect(gamingOnlySnapshot.getDomain<AtomCollider>('collider').atoms[0].superbit23MaxLevelBoost).toBe(0);
+        expect(gamingOnlySnapshot.getDomain<Equinox>('equinox').upgrades[4].bonusLevelFromSuperBit35).toBe(0);
+
+        const summoningOnlySnapshot = buildLatestSnapshot({
+            pipeline: compilePipeline(collectSubgraph(['summoning.core']), parsedCapabilityIds),
+        });
+
+        expect(summoningOnlySnapshot.getDomain<Summoning>('summoning').getSummoningWinnerBonusFromIndex(26)).toBeGreaterThan(0);
+        expect(summoningOnlySnapshot.getDomain<Equinox>('equinox').upgrades[4].bonusLevelFromSummoningWinner24).toBe(0);
+        expect(summoningOnlySnapshot.getDomain<Cooking>('cooking').meals[0].winnerBonus).toBe(0);
+
+        const alchemyStub = defineStep({
+            id: 'alchemy.settled',
+            owner: 'alchemy',
+            requires: [],
+            run: owner => owner,
+        });
+        const sneakingOnlySnapshot = buildLatestSnapshot({
+            pipeline: compilePipeline([alchemyStub, sneakingProgressionStep, sneakingCoreStep], parsedCapabilityIds),
+        });
+        const sneakMastery = sneakingOnlySnapshot
+            .getDomain<Rift>('rift')
+            .bonuses.find(bonus => bonus.name === 'Sneak Mastery') as SneakMastery;
+
+        expect(sneakingOnlySnapshot.getDomain<Sneaking>('sneaking').completedMasteries).toBe(6);
+        expect(sneakMastery.highestMastery).toBe(0);
+
+        // Verify Cooking pulls Summoning winner bonus 26 before the first Lab pass runs.
+        const preFirstLabSnapshot = buildLatestSnapshot({
+            pipeline: compilePipeline(collectSubgraph(['lab.core']), parsedCapabilityIds),
+        });
+        expect(preFirstLabSnapshot.getDomain<Cooking>('cooking').meals[0].winnerBonus).toBeCloseTo(251.784, 10);
     });
 });

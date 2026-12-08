@@ -1,6 +1,7 @@
 import { Domain, RawData } from '../base/domain';
+import { defineStep } from '../base/pipeline';
 import { initSlabItemSortRepo } from '../data/SlabItemSortRepo';
-import { Item } from '../items'
+import { Item } from '../items';
 import { Lab } from '../world-4/lab';
 import type { Sailing } from './sailing/sailing';
 import type { SlabInfluencedArtifact } from './sailing/artifacts';
@@ -9,6 +10,16 @@ import { ImageData } from "../imageData";
 import { Meritocraty } from '../world-7/meritocraty';
 import { LegendTalents } from '../world-7/legendTalents';
 import { UpgradeVault } from '../upgradeVault';
+
+declare module '../pipeline/capabilities' {
+    interface DomainRegistry {
+        slab: Slab;
+    }
+    interface CapabilityMap {
+        "slab.core": Slab;
+        "slab.display": Slab;
+    }
+}
 
 export enum SlabBonusesText {
     TotalDamage = "Total Damage",
@@ -35,11 +46,17 @@ export class Slab extends Domain {
     // Keeping track of the raw number from cloudsave because it has fake items and therefore doesn't match up with our "realistic" obtainableItems array.
     rawObtainedCount: number = 0;
     rawObtainedItems: Set<string> = new Set();
+    // Tracks filtered Slab items obtained in this save without mutating shared Item instances.
+    obtainedItems: Set<string> = new Set();
     // Count every saved registration, including entries excluded from the displayed Slab.
     registeredItemCount: number = 0;
 
     hasObtainedItem = (internalName: string): boolean => {
         return this.rawObtainedItems.has(internalName);
+    }
+
+    isItemObtained = (internalName: string): boolean => {
+        return this.obtainedItems.has(internalName);
     }
     // Keeping track of the max possible slab items to make it easy to display.
     obtainableCount: number = 0;
@@ -79,11 +96,72 @@ export class Slab extends Domain {
     }
 
 
-    updateCalculationState(meritocraty: Meritocraty, legendTalents: LegendTalents, upgradeVault: UpgradeVault): void {
+    updateCalculationState(
+        meritocraty: Readonly<Meritocraty>,
+        legendTalents: Readonly<LegendTalents>,
+        upgradeVault: Readonly<UpgradeVault>,
+    ): void {
         // Multi Meritocracy, Legend Talents, and Super Slab multiply every Slab bonus.
         this.slabBonusMultiplier = (1 + meritocraty.getCurrentBonus(23) / 100)
             * (1 + legendTalents.getBonusFromIndex(28) / 100)
             * (1 + upgradeVault.getBonusForId(74) / 100);
+    }
+
+    updateBonusDisplay(
+        sneaking: Readonly<Sneaking>,
+        sailing: Readonly<Sailing>,
+        lab: Readonly<Lab>,
+    ): void {
+        this.bonuses.forEach(bonus => {
+            switch (bonus.type) {
+                case SlabBonusesText.AllEssenceGain:
+                    bonus.bonus = this.getAllEssenceGainBonus(
+                        lab.bonuses[15].getBonus(),
+                        sneaking.jadeUpgrades.find(upgrade => upgrade.index === 18)!.purchased,
+                    );
+                    bonus.icon = {
+                        location: 'Slab5',
+                        width: 22,
+                        height: 20,
+                    };
+                    break;
+                case SlabBonusesText.DivinityPoints:
+                    bonus.bonus = (sailing.artifacts[18] as SlabInfluencedArtifact).getBonus();
+                    bonus.icon = (sailing.artifacts[18] as SlabInfluencedArtifact).getImageData();
+                    bonus.icon.width = 22;
+                    bonus.icon.height = 20;
+                    break;
+                case SlabBonusesText.JadeCoins:
+                    bonus.bonus = this.getJadeCoinsBonus(
+                        lab.bonuses[15].getBonus(),
+                        sneaking.jadeUpgrades.find(upgrade => upgrade.index === 17)!.purchased,
+                    );
+                    bonus.icon = {
+                        location: 'Slab4',
+                        width: 22,
+                        height: 20,
+                    };
+                    break;
+                case SlabBonusesText.MoreBits:
+                    bonus.bonus = (sailing.artifacts[20] as SlabInfluencedArtifact).getBonus();
+                    bonus.icon = (sailing.artifacts[20] as SlabInfluencedArtifact).getImageData();
+                    bonus.icon.width = 22;
+                    bonus.icon.height = 20;
+                    break;
+                case SlabBonusesText.SailingSpeed:
+                    bonus.bonus = (sailing.artifacts[10] as SlabInfluencedArtifact).getBonus();
+                    bonus.icon = (sailing.artifacts[10] as SlabInfluencedArtifact).getImageData();
+                    bonus.icon.width = 22;
+                    bonus.icon.height = 20;
+                    break;
+                case SlabBonusesText.TotalDamage:
+                    bonus.bonus = (sailing.artifacts[2] as SlabInfluencedArtifact).getBonus();
+                    bonus.icon = (sailing.artifacts[2] as SlabInfluencedArtifact).getImageData();
+                    bonus.icon.width = 22;
+                    bonus.icon.height = 20;
+                    break;
+            }
+        });
     }
 
     getRawKeys(): RawData[] {
@@ -121,19 +199,14 @@ export class Slab extends Domain {
             item.indexOf("Spice") == -1
         )
         const lootedSet = new Set(lootedInfo);
+        slab.obtainedItems = lootedSet;
 
-        const obtainableNames = new Set<string>();
-        slab.obtainableItems.forEach(item => {
-            obtainableNames.add(item.internalName);
-            item.obtained = lootedSet.has(item.internalName);
-        })
+        const obtainableNames = new Set(slab.obtainableItems.map(item => item.internalName));
 
         // All Items doesn't contain certain things that don't naturally drop (refinery books / anvil recipes etc). So add them in as fake items
         lootedInfo.forEach(looted => {
             if (!obtainableNames.has(looted) && slabOrderByItem.has(looted)) {
-                const fakeItem = Item.emptyItem(looted);
-                fakeItem.obtained = true;
-                slab.obtainableItems.push(fakeItem);
+                slab.obtainableItems.push(Item.emptyItem(looted));
                 obtainableNames.add(looted);
             }
         })
@@ -158,69 +231,33 @@ export const slabItems = initSlabItemSortRepo().map(slabItem => {
 
 const slabOrderByItem = new Map(slabItems.map(entry => [entry.item, entry.order]));
 
-export const updateSlabBonusMultiplier = (data: Map<string, any>) => {
-    const slab = data.get("slab") as Slab;
-    const meritocraty = data.get("meritocraty") as Meritocraty;
-    const legendTalents = data.get("legendTalents") as LegendTalents;
-    const upgradeVault = data.get("upgradeVault") as UpgradeVault;
+export const slabCoreStep = defineStep({
+    id: "slab.core",
+    owner: "slab",
+    requires: ["meritocraty.core", "legendTalents.core", "upgradeVault.parsed"],
+    run: (slab, deps) => {
+        slab.updateCalculationState(
+            deps.get("meritocraty.core"),
+            deps.get("legendTalents.core"),
+            deps.get("upgradeVault.parsed"),
+        );
+        return slab;
+    },
+});
 
-    slab.updateCalculationState(meritocraty, legendTalents, upgradeVault);
-    return slab;
-}
-
-export const updateSlabBonusDisplay = (data: Map<string, any>) => {
-    const slab = data.get("slab") as Slab;
-    const sneaking = data.get("sneaking") as Sneaking;
-    const sailing = data.get("sailing") as Sailing;
-    const lab = data.get("lab") as Lab;
-
-    slab.bonuses.forEach(bonus => {
-        switch (bonus.type) {
-            case SlabBonusesText.AllEssenceGain:
-                bonus.bonus = slab.getAllEssenceGainBonus(lab.bonuses[15].getBonus(), sneaking.jadeUpgrades.find(upgrade => upgrade.index === 18)!.purchased);
-                bonus.icon = {
-                    location: 'Slab5',
-                    width: 22,
-                    height: 20
-                }
-                break;
-            case SlabBonusesText.DivinityPoints:
-                bonus.bonus = (sailing.artifacts[18] as SlabInfluencedArtifact).getBonus();
-                bonus.icon = (sailing.artifacts[18] as SlabInfluencedArtifact).getImageData();
-                bonus.icon.width = 22;
-                bonus.icon.height = 20;
-                break;
-            case SlabBonusesText.JadeCoins:
-                bonus.bonus = slab.getJadeCoinsBonus(lab.bonuses[15].getBonus(), sneaking.jadeUpgrades.find(upgrade => upgrade.index === 17)?.purchased ?? false);
-                bonus.icon = {
-                    location: 'Slab4',
-                    width: 22,
-                    height: 20
-                }
-                break;
-            case SlabBonusesText.MoreBits:
-                bonus.bonus = (sailing.artifacts[20] as SlabInfluencedArtifact).getBonus();
-                bonus.icon = (sailing.artifacts[20] as SlabInfluencedArtifact).getImageData();
-                bonus.icon.width = 22;
-                bonus.icon.height = 20;
-                break;
-            case SlabBonusesText.SailingSpeed:
-                bonus.bonus = (sailing.artifacts[10] as SlabInfluencedArtifact).getBonus();
-                bonus.icon = (sailing.artifacts[10] as SlabInfluencedArtifact).getImageData();
-                bonus.icon.width = 22;
-                bonus.icon.height = 20;
-                break;
-            case SlabBonusesText.TotalDamage:
-                bonus.bonus = (sailing.artifacts[2] as SlabInfluencedArtifact).getBonus();
-                bonus.icon = (sailing.artifacts[2] as SlabInfluencedArtifact).getImageData();
-                bonus.icon.width = 22;
-                bonus.icon.height = 20;
-                break;
-        }
-    })
-
-    return slab;
-}
+export const slabDisplayStep = defineStep({
+    id: "slab.display",
+    owner: "slab",
+    requires: ["slab.core", "sneaking.parsed", "sailing.core", "lab.settled"],
+    run: (slab, deps) => {
+        slab.updateBonusDisplay(
+            deps.get("sneaking.parsed"),
+            deps.get("sailing.core"),
+            deps.get("lab.settled"),
+        );
+        return slab;
+    },
+});
 
 export const customHandCraftedListOfUnobtainableItems = [
     "Godshard",

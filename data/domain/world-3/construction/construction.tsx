@@ -21,6 +21,7 @@ import { CogBoard, getRoyalOutpostCogBuildSpeedMultiplier } from "./cog";
 import type { RoyalArmory } from "../../world-6/royalArmory/royalArmory";
 import { SushiStation } from "../../world-7/sushi";
 import type { Hole } from "../../world-5/hole/hole";
+import type { Gaming } from "../../world-5/gaming";
 import type { ResearchGrid } from "../../world-7/research";
 import type { Card } from "../../cards";
 import type { GemStore } from "../../gemPurchases";
@@ -327,6 +328,7 @@ export const updateConstruction = (data: Map<string, any>) => {
     const menagerie = data.get("menagerie") as Menagerie;
     const sushi = data.get("sushi") as SushiStation;
     const hole = data.get("hole") as Hole;
+    const gaming = data.get("gaming") as Gaming;
     const costCruncher = construction?.buildings.find(building => building.index == 5) as Building;
 
     // Figure out max building levels
@@ -393,6 +395,7 @@ export const updateConstruction = (data: Map<string, any>) => {
 
 
     // Lib checkout speed
+    construction.library.gamingCheckoutBoost = gaming.isSuperbitPurchased(12) ? gaming.level : 0;
     const mealBonus = cooking.getMealBonusForKey("Lib");
     const alchemyBonus = alchemy.getBubbleBonusForKey("booksSpeed");
     const vialBonus = alchemy.getVialBonusForKey("TalBookSpd");

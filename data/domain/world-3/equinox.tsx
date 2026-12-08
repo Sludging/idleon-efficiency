@@ -25,6 +25,8 @@ import { EventShop } from "../eventShop";
 import { ResearchGrid } from "../world-7/research";
 import { RoyalArmory } from "../world-6/royalArmory/royalArmory";
 import { LegendTalents } from "../world-7/legendTalents";
+import { Gaming } from "../world-5/gaming";
+import { Summoning } from "../world-6/summoning";
 
 class Challenge {
   complete: boolean = false;
@@ -397,6 +399,17 @@ export function updateEquinoxBar(data: Map<string, any>) {
   const eventShop = data.get("eventShop") as EventShop;
   const legendTalents = data.get("legendTalents") as LegendTalents;
   const royalArmory = data.get("royalArmory") as RoyalArmory;
+  const gaming = data.get("gaming") as Gaming;
+  const summoning = data.get("summoning") as Summoning;
+
+  // Apply Superbit 35 and Summoning winner bonus 24 to upgrade max levels.
+  const superbit35MaxLevelBoost = gaming.isSuperbitPurchased(35) ? 10 : 0;
+  const summoningWinner24MaxLevelBoost = summoning.getSummoningWinnerBonusFromIndex(24);
+  equinox.upgrades.forEach((upgrade) => {
+    upgrade.bonusLevelFromSuperBit35 = superbit35MaxLevelBoost;
+    upgrade.bonusLevelFromSummoningWinner24 = summoningWinner24MaxLevelBoost;
+    upgrade.setMaxLevel(equinox.challenges);
+  });
 
   let bundleInfo = undefined;
   // Make sure we have bundle info, this usually is missing for public profiles.

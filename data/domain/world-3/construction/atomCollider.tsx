@@ -206,6 +206,8 @@ export function updateAtomCollider(data: Map<string, any>) {
     const meritBonus = (taskBoard.merits.find(merit => merit.descLine1.includes("reduction in Atom Upgrade Costs"))?.level ?? 0) * 7;
     const stampBonus = getStampBonusForKey(stamps, "AtomCost");
     const paletteBonus35 = gaming.getPaletteBonus(35);
+    const superbit21Discount = gaming.isSuperbitPurchased(21) ? 10 : 0;
+    const superbit23MaxLevelBoost = gaming.isSuperbitPurchased(23) ? 10 : 0;
     const grimoireBonus51 = grimoire.getUpgradeBonus(51);
     const compassBonus50 = compass.getUpgradeBonus(50);
     const bubbaBonus7 = bubba.getGlobalBonus(7);
@@ -220,6 +222,8 @@ export function updateAtomCollider(data: Map<string, any>) {
         atom.meritBonus = meritBonus;
         atom.stampDiscount = stampBonus;
         atom.paletteBonus35 = paletteBonus35;
+        atom.superbit21Discount = superbit21Discount;
+        atom.superbit23MaxLevelBoost = superbit23MaxLevelBoost;
         atom.grimoireBonus51 = grimoireBonus51;
         atom.compassBonus50 = compassBonus50;
         atom.bubbaBonus7 = bubbaBonus7;

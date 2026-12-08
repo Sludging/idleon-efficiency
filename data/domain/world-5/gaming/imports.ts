@@ -1,19 +1,10 @@
-import type { Gaming } from "../gaming";
+import type { Gaming, GamingDisplayInputs } from "../gaming";
 import type { GamingImportBase } from "../../data/GamingImportRepo";
 import type { GamingBoxBase } from "../../data/GamingBoxRepo";
 import type { GamingImportModel } from "../../model/gamingImportModel";
 import type { GamingBoxModel } from "../../model/gamingBoxModel";
 import type { ImageData } from "../../imageData";
-import type { Arcade } from "../../world-2/arcade";
-import type { Votes } from "../../world-2/votes";
-import type { IslandExpeditions } from "../../world-2/islandExpedition";
-import type { Bribe } from "../../world-1/bribes";
-import type { Equinox, MetalDetector } from "../../world-3/equinox";
-import type { AtomCollider } from "../../world-3/construction/atomCollider";
-import type { Hole } from "../hole/hole";
-import type { ResearchGrid } from "../../world-7/research";
-import type { SushiStation } from "../../world-7/sushi";
-import type { JellyOperator } from "../../world-7/jellyOperator";
+import type { MetalDetector } from "../../world-3/equinox";
 import { letterToNumber } from "../../../utility";
 import {
     baseContributor,
@@ -39,7 +30,7 @@ export abstract class ShopUpgrade {
     ) { }
 
     abstract parse(data: Map<string, any>): void;
-    abstract update(data: Map<string, any>): void;
+    abstract update(gaming: Gaming): void;
     abstract getCurrencyImageData(): ImageData;
 }
 
@@ -58,8 +49,7 @@ export class AcornShopUpgrade extends ShopUpgrade {
         this.level = Number(this.index === 2 ? options[415] ?? 0 : row[this.index + 2] ?? 0);
     }
 
-    override update(data: Map<string, any>): void {
-        const gaming = data.get("gaming") as Gaming;
+    override update(gaming: Gaming): void {
         const squirrel = gaming.getImport(2) as SquirrelImport;
         const level = this.level;
 
@@ -85,8 +75,7 @@ export class KingTokenShopUpgrade extends ShopUpgrade {
         this.level = Number(row[this.index + 1] ?? 0);
     }
 
-    override update(data: Map<string, any>): void {
-        const gaming = data.get("gaming") as Gaming;
+    override update(gaming: Gaming): void {
         const kingRat = gaming.getImport(8) as KingRatImport;
 
         this.label = gaming.metadata.ratShopUpgrades.find(label => label.upgradeId === this.index)!.label;
@@ -157,8 +146,7 @@ export class Import {
         this.level = Number(row[0] ?? 0);
     }
 
-    update(data: Map<string, any>): void {
-        const gaming = data.get("gaming") as Gaming;
+    update(gaming: Gaming, _inputs: GamingDisplayInputs): void {
         this.accessible = gaming.level >= 20;
         this.purchaseCostBits = this.costBase * Math.pow(10, this.costExponent);
         // The native UI permits POiNG upgrades as well, even though they grant no bonus.
@@ -188,9 +176,8 @@ export class SprinklerImport extends Import {
         this.goldenSprinklerPurchases = Number(data.get("GemItemsPurchased")?.[131] ?? 0);
     }
 
-    override update(data: Map<string, any>): void {
-        super.update(data);
-        const gaming = data.get("gaming") as Gaming;
+    override update(gaming: Gaming, inputs: GamingDisplayInputs): void {
+        super.update(gaming, inputs);
         this.rechargeBonusPercent = this.bonus;
         const rechargeMultiplier = 1 + this.rechargeBonusPercent / 100;
 
@@ -225,15 +212,11 @@ export class ShovelImport extends Import {
         this.bestNugget = Number(saved[8] ?? 0);
     }
 
-    override update(data: Map<string, any>): void {
-        super.update(data);
-        const islands = data.get("islandExpeditions") as IslandExpeditions;
-        const bribes = data.get("bribes") as Bribe[];
-        const arcade = data.get("arcade") as Arcade;
-        const votes = data.get("votes") as Votes;
-        const equinox = data.get("equinox") as Equinox;
+    override update(gaming: Gaming, inputs: GamingDisplayInputs): void {
+        super.update(gaming, inputs);
+        const { islandExpeditions: islands, bribes, arcade, votes, equinox } = inputs;
         const bribeBonus = bribes.find(bribe => bribe.bribeIndex === 37)!.getBonus();
-        const arcadeBonus = arcade.bonuses.find(bonus => bonus.index === 31)!.getBonus();
+        const arcadeBonus = arcade.getBonus(31);
 
         this.bonus = Math.floor(10 * (1 + Math.pow(60 * this.level / (250 + this.level), 1.7))) / 10;
         this.bigNuggetLuck = this.bonus;
@@ -276,13 +259,13 @@ export class SquirrelImport extends Import {
         this.shop.forEach(upgrade => upgrade.parse(data));
     }
 
-    override update(data: Map<string, any>): void {
-        super.update(data);
+    override update(gaming: Gaming, inputs: GamingDisplayInputs): void {
+        super.update(gaming, inputs);
         this.bonus = Math.round(5 * this.level);
         this.acornBonusPercent = this.bonus;
         this.acornsReady = Math.floor(Math.pow(this.accumulatedSeconds * (1 + this.acornBonusPercent / 100) / 3600, 0.85));
         this.acornsPerHour = Math.pow(1 + this.acornBonusPercent / 100, 0.85);
-        this.shop.forEach(upgrade => upgrade.update(data));
+        this.shop.forEach(upgrade => upgrade.update(gaming));
     }
 
     override getBonusText = (): string => this.upgradeBonusText.replace("{", this.acornBonusPercent.toString());
@@ -313,8 +296,8 @@ export class ShellImport extends Import {
         return rank <= 0 ? 0 : (15 * rank + Math.pow(5 * rank, 1.2)) * Math.pow(1.25, rank) - 17;
     }
 
-    override update(data: Map<string, any>): void {
-        super.update(data);
+    override update(gaming: Gaming, inputs: GamingDisplayInputs): void {
+        super.update(gaming, inputs);
         this.rank = this.completedRankUps + 1;
         const previousThreshold = this.getRankRequirement(this.completedRankUps);
         this.nextRankThreshold = this.getRankRequirement(this.rank);
@@ -345,9 +328,8 @@ export class KitsuneImport extends Import {
         this.active = Number(row[1] ?? 0) === 1;
     }
 
-    override update(data: Map<string, any>): void {
-        super.update(data);
-        const gaming = data.get("gaming") as Gaming;
+    override update(gaming: Gaming, inputs: GamingDisplayInputs): void {
+        super.update(gaming, inputs);
         this.canToggle = this.purchased && gaming.garden.slots.every(slot => slot.plant === null);
         this.growthMultiplier = 1 + (3 + this.bonus / 100) * Number(this.active);
         this.rewardMultiplier = 1 / (1 + 2 * Number(this.active));
@@ -366,8 +348,8 @@ export class HighScoreImport extends Import {
         this.highScore = Number(saved[10] ?? 0);
     }
 
-    override update(data: Map<string, any>): void {
-        super.update(data);
+    override update(gaming: Gaming, inputs: GamingDisplayInputs): void {
+        super.update(gaming, inputs);
         this.bitsMultiplier = Math.max(1 + Math.pow(this.highScore, 0.5) / 100, 1);
     }
 }
@@ -388,9 +370,8 @@ export class BogLogImport extends HighScoreImport {
         this.highScore = Number(options[497] ?? 0);
     }
 
-    override update(data: Map<string, any>): void {
-        super.update(data);
-        const gaming = data.get("gaming") as Gaming;
+    override update(gaming: Gaming, inputs: GamingDisplayInputs): void {
+        super.update(gaming, inputs);
         this.bonus = Math.floor(60 * this.level / (100 + this.level) * 10) / 10;
         this.bitsMultiplier = Math.max(1, Math.pow(1.2, this.highScore - 1));
         this.freeGameProbability = Math.min(0.8, (this.bonus + gaming.getPaletteBonus(9)) / 100);
@@ -430,11 +411,9 @@ export class SnailImport extends Import {
         this.protectionLayers = Number(row[2] ?? 0);
     }
 
-    override update(data: Map<string, any>): void {
-        super.update(data);
-        const gaming = data.get("gaming") as Gaming;
-        const hole = data.get("hole") as Hole;
-        const collider = data.get("collider") as AtomCollider;
+    override update(gaming: Gaming, inputs: GamingDisplayInputs): void {
+        super.update(gaming, inputs);
+        const { hole, collider } = inputs;
         const level = this.currentLevel;
         const encouragement = this.protectionLayers;
         this.levelCap = Math.round(25 + 10 * Number(gaming.isSuperbitPurchased(29))
@@ -499,16 +478,12 @@ export class KingRatImport extends Import {
         this.shop.forEach(upgrade => upgrade.parse(data));
     }
 
-    override update(data: Map<string, any>): void {
-        super.update(data);
-        const gaming = data.get("gaming") as Gaming;
-        const research = data.get("research") as ResearchGrid;
-        const arcade = data.get("arcade") as Arcade;
-        const sushi = data.get("sushi") as SushiStation;
-        const jelly = data.get("jellyOperator") as JellyOperator;
+    override update(gaming: Gaming, inputs: GamingDisplayInputs): void {
+        super.update(gaming, inputs);
+        const { research, arcade, sushi, jellyOperator: jelly } = inputs;
         this.crownCount = this.crownIds.length;
         this.remainingCrowns = 100 - this.crownCount;
-        this.shop.forEach(upgrade => upgrade.update(data));
+        this.shop.forEach(upgrade => upgrade.update(gaming));
         this.bitsMultiplier = Math.max(1, Math.pow(1.13, this.crownCount) + (100 * Math.min(10, this.crownCount) + 50 * Math.max(0, this.crownCount - 10)) / 100);
 
         const researchBonus = research.getBonusForId(108, 0);
@@ -568,7 +543,7 @@ export class KingRatImport extends Import {
         });
         this.tokensPerHour = this.tokensPerHourBreakdown.value;
 
-        const arcadeBonus = arcade.bonuses.find(bonus => bonus.index === 65)!.getBonus();
+        const arcadeBonus = arcade.getBonus(65);
         const crownBonus = this.shop[2].bonusPercent! + (this.bonus + arcadeBonus);
         const sushiBonus = sushi.getBonusFromIndex(31);
         const jellyBonus = jelly.obstructions.find(obstruction => obstruction.index === 42)!.getBonus();
