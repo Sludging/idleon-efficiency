@@ -589,7 +589,7 @@ export const sailingCoreStep = defineStep({
         "legendTalents.core",
         "slab.core",
         "gaming.parsed",
-        "lab.settled",
+        "lab.network",
         "menagerie.prepared",
         "research.core",
         "upgradeVault.parsed",
@@ -608,7 +608,7 @@ export const sailingCoreStep = defineStep({
         const legendTalents = deps.get("legendTalents.core");
         const slab = deps.get("slab.core");
         const gaming = deps.get("gaming.parsed");
-        const lab = deps.get("lab.settled");
+        const lab = deps.get("lab.network");
         const menagerie = deps.get("menagerie.prepared");
         const research = deps.get("research.core");
         const upgradeVault = deps.get("upgradeVault.parsed");
@@ -717,7 +717,7 @@ export const sailingSpeedStep = defineStep({
     owner: "sailing",
     requires: [
         "sailing.core",
-        "breeding.core",
+        "breeding.shinies",
         "family.core",
         "gems.parsed",
         "legendTalents.core",
@@ -734,6 +734,7 @@ export const sailingSpeedStep = defineStep({
         "upgradeVault.parsed",
     ],
     run: (sailing, deps) => {
+        const breeding = deps.get("breeding.shinies");
         const family = deps.get("family.core");
         const gemStore = deps.get("gems.parsed");
         const legendTalents = deps.get("legendTalents.core");
@@ -799,6 +800,7 @@ export const sailingSpeedStep = defineStep({
         const secondMathNoSign = buildSecondMathContributor(0);
 
         // Minimum travel time
+        sailing.shinyMinSpeedBonus = breeding.shinyBonuses.find(bonus => bonus.data.index == 18)?.getBonus() ?? 0;
         const siegeBonus = family.classBonus.get(ClassIndex.Siege_Breaker)?.getBonus() ?? 0;
         const gemShopPurchases = gemStore.purchases.find(upgrade => upgrade.no == 8)?.pucrhased ?? 0;
         const legendPointsBonus = legendTalents.getBonusFromIndex(11);

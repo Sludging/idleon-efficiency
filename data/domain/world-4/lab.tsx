@@ -1,4 +1,5 @@
 import { Domain, RawData } from "../base/domain"
+import { defineStep } from "../base/pipeline"
 import {
     baseContributor,
     createStatBreakdown,
@@ -8,30 +9,28 @@ import {
     type ContributionPool,
     type StatBreakdown,
 } from "../base/statBreakdown"
-import { Breeding } from "./breeding"
-import { Card, CardInfo } from "../cards"
-import { Cooking } from "./cooking"
+import type { Breeding } from "./breeding"
+import type { Card } from "../cards"
+import type { Cooking } from "./cooking"
 import { ChipBase, initChipRepo } from "../data/ChipRepo"
 import { initJewelRepo, JewelBase } from "../data/JewelRepo"
 import { initLabBonusRepo, LabBonusBase } from "../data/LabBonusRepo"
-import { Deathnote } from "../world-3/construction/deathnote"
-import { Divinity } from "../world-5/divinity"
-import { Equinox } from "../world-3/equinox"
-import { GemStore } from "../gemPurchases"
+import type { Deathnote } from "../world-3/construction/deathnote"
+import type { Divinity, DivinityLinksOutput } from "../world-5/divinity"
+import type { Equinox } from "../world-3/equinox"
+import type { GemStore } from "../gemPurchases"
 import { ImageData } from "../imageData"
 import { Item } from "../items"
 import { ChipModel } from "../model/chipModel"
 import { JewelModel } from "../model/jewelModel"
 import { LabBonusModel } from "../model/labBonusModel"
-import { Activity, Player } from "../player"
-import { StarSigns } from "../starsigns"
+import { Activity, type Player } from "../player"
 import { SkillsIndex } from "../SkillsIndex"
-import { Storage } from "../storage"
+import type { Storage } from "../storage"
 import { Talent } from "../talents"
-import { TaskBoard } from "../tasks"
-import { Sneaking } from "../world-6/sneaking"
-import { Summoning } from "../world-6/summoning"
-import type { ResearchGrid } from "../world-7/research"
+import type { TaskBoard } from "../tasks"
+import type { Summoning } from "../world-6/summoning"
+import type { ResearchCoreOutput, ResearchGrid } from "../world-7/research"
 
 export const chipSlotReq = [5, 10, 15, 25, 35, 50, 75];
 
@@ -366,6 +365,7 @@ export class Lab extends Domain {
 
     bestBuboPlayerID: number = -1;
     playerLineWidthBreakdowns: StatBreakdown[] = [];
+    playerSupped: Record<number, boolean> = {};
 
     getPlayerLineWidthBreakdown = (playerID: number): StatBreakdown => {
         return this.playerLineWidthBreakdowns[playerID] ?? createStatBreakdown({
@@ -375,6 +375,32 @@ export class Lab extends Domain {
             suffix: ' px',
             pools: [],
         });
+    }
+
+    getPlayerLineWidth = (playerID: number): number => {
+        return this.playerLineWidthBreakdowns[playerID]?.value ?? 0;
+    }
+
+    isPlayerSupped = (playerID: number): boolean => {
+        return this.playerSupped[playerID] ?? false;
+    }
+
+    getPlayerChipBonus = (playerID: number, stat: string): number => {
+        const chips = this.playerChips[playerID];
+        if (!chips) {
+            return 0;
+        }
+        let bonus = 0;
+        for (const chip of chips) {
+            if (chip.data.stat == stat) {
+                bonus += chip.getBonus();
+            }
+        }
+        return bonus;
+    }
+
+    hasGlobalStarSignChip = (): boolean => {
+        return Object.values(this.playerChips).some(chips => chips.some(chip => chip.data.name == "Silkrode Nanochip"));
     }
 
 
@@ -432,13 +458,28 @@ export class Lab extends Domain {
     }
 }
 
+interface LabNetworkInputs {
+    readonly players: readonly Player[];
+    readonly cooking: Readonly<Cooking>;
+    readonly breeding: Readonly<Breeding>;
+    readonly cards: readonly Card[];
+    readonly gemStore: Readonly<GemStore>;
+    readonly divinity: Pick<DivinityLinksOutput, "getMajorBonus" | "isPlayerLinkedToGod">;
+    readonly research: Pick<ResearchCoreOutput, "getBonusForId"> | undefined;
+    readonly deathnote: Readonly<Deathnote>;
+    readonly storage: Readonly<Storage>;
+    readonly taskBoard: Readonly<TaskBoard>;
+    readonly equinox: Readonly<Equinox>;
+    readonly summoning: Readonly<Summoning>;
+}
+
 const _findPrismSource = (lab: Lab) => {
     for (let playerIndex = 0; playerIndex < lab.playersInTubes.length; playerIndex++) {
         const player = lab.playersInTubes[playerIndex];
         const playerCords = lab.playerCords[player.playerID];
 
         if (playerCords) {
-            if (lab.getDistance(43, 229, playerCords.x, playerCords.y) < player.labInfo.lineWidth) {
+            if (lab.getDistance(43, 229, playerCords.x, playerCords.y) < lab.getPlayerLineWidth(player.playerID)) {
                 return player
             }
         }
@@ -458,7 +499,7 @@ const _calculatePlayerImpact = (connectedPlayers: Player[], chainIndex: number, 
     let hasImpact = false
     lab.playersInTubes.forEach(tubePlayer => {
         const tubePlayerCoords = lab.playerCords[tubePlayer.playerID];
-        const inRange = lab.getDistance(playerCords.x, playerCords.y, tubePlayerCoords.x, tubePlayerCoords.y) < tubePlayer.labInfo.lineWidth;
+        const inRange = lab.getDistance(playerCords.x, playerCords.y, tubePlayerCoords.x, tubePlayerCoords.y) < lab.getPlayerLineWidth(tubePlayer.playerID);
         if (!connectedPlayers.includes(tubePlayer) && inRange) {
             connectedPlayers.push(tubePlayer);
             hasImpact = true;
@@ -484,18 +525,14 @@ const _calculatePlayerImpact = (connectedPlayers: Player[], chainIndex: number, 
     return hasImpact;
 }
 
-const _computePlayersLineWidthBreakdowns = (data: Map<string, any>): void => {
-    const lab = data.get("lab") as Lab;
-    const players = data.get("players") as Player[];
-    const cooking = data.get("cooking") as Cooking;
-    const breeding = data.get("breeding") as Breeding;
-    const cards = data.get("cards") as Card[];
-    const gemStore = data.get("gems") as GemStore;
-    const divinity = data.get("divinity") as Divinity;
-    const research = data.get("research") as ResearchGrid | undefined;
+const _computePlayersLineWidthBreakdowns = (lab: Lab, inputs: LabNetworkInputs): void => {
+    const { players, cooking, breeding, cards, gemStore, divinity, research } = inputs;
 
+    const jewel16Bonus = lab.jewels[16].active ? lab.jewels[16].getBonus() : 0;
     const pxMealBonus = cooking.getMealBonusForKey("PxLine");
-    const linePctMealBonus = cooking.getMealBonusForKey("LinePct");
+    const linePctMealBonus = cooking.meals
+        .filter(meal => meal.bonusKey === "LinePct")
+        .reduce((sum, meal) => sum + meal.getBonus(false, jewel16Bonus), 0);
     const crystal3CardLevel = cards.find(card => card.id === "Crystal3")?.getLevels() ?? 0;
     const cardLineBonus = Math.min(2 * crystal3CardLevel, 50);
     const petArena13Bonus = breeding.hasBonus(13) ? 20 : 0;
@@ -521,7 +558,7 @@ const _computePlayersLineWidthBreakdowns = (data: Map<string, any>): void => {
         for (const recipient of players) {
             accountBuboBoost = Math.max(
                 accountBuboBoost,
-                Talent.getAccountTalentBonus(players, 535, recipient.finalTalentInputs),
+                Talent.getAccountTalentBonus(players as Player[], 535, recipient.finalTalentInputs),
             );
         }
     } else {
@@ -534,6 +571,7 @@ const _computePlayersLineWidthBreakdowns = (data: Map<string, any>): void => {
         .map(player => player.playerID);
 
     lab.playerLineWidthBreakdowns = [];
+    lab.playerSupped = {};
     for (const player of players) {
         const labLevel = player.skills.get(SkillsIndex.Intellect)?.level ?? 0;
         const playerCords = lab.playerCords[player.playerID];
@@ -546,7 +584,7 @@ const _computePlayersLineWidthBreakdowns = (data: Map<string, any>): void => {
         const buboBoost = (playerCords && playerCords.x >= buboX) ? accountBuboBoost : 0;
 
         // Line Width chips multiply equipped copies by the chip's base bonus.
-        const chipLineWidthBonus = player.getChipBonus("linewidth");
+        const chipLineWidthBonus = lab.getPlayerChipBonus(player.playerID, "linewidth");
 
         const physicalIndex = physicalLabPlayerIds.indexOf(player.playerID);
         let bonusLineWidth = 0;
@@ -624,22 +662,12 @@ const _computePlayersLineWidthBreakdowns = (data: Map<string, any>): void => {
         });
 
         lab.playerLineWidthBreakdowns[player.playerID] = breakdown;
-        player.labInfo.lineWidth = breakdown.value;
-        player.labInfo.supped = bonusLineWidth > 0;
+        lab.playerSupped[player.playerID] = bonusLineWidth > 0;
     }
 };
 
-const _resolveLabConnectionsAndBonuses = (data: Map<string, any>): void => {
-    const lab = data.get("lab") as Lab;
-    const playerData = data.get("players") as Player[];
-    const cooking = data.get("cooking") as Cooking;
-    const breeding = data.get("breeding") as Breeding;
-    const deathnote = data.get("deathnote") as Deathnote;
-    const storage = data.get("storage") as Storage;
-    const taskBoard = data.get("taskboard") as TaskBoard;
-    const divinity = data.get("divinity") as Divinity;
-    const equinox = data.get("equinox") as Equinox;
-    const summoning = data.get("summoning") as Summoning;
+const _resolveLabConnectionsAndBonuses = (lab: Lab, inputs: LabNetworkInputs): void => {
+    const { players, cooking, breeding, deathnote, storage, taskBoard, divinity, equinox, summoning } = inputs;
 
     // Reset active flags before re-resolving connections with the shared line-width formula.
     lab.bonuses.forEach(bonus => {
@@ -650,10 +678,10 @@ const _resolveLabConnectionsAndBonuses = (data: Map<string, any>): void => {
         jewel.bonusMultiplier = 1;
     });
 
-    const playersInLab = [...playerData]
+    const playersInLab = [...players]
         .filter(player =>
             player.currentMonster?.id == "Laboratory"
-            || (divinity.playerInfo[player.playerID]?.isLinkedToGod(1) ?? false)
+            || divinity.isPlayerLinkedToGod(player.playerID, 1)
         )
         .sort((player1, player2) => player1.playerID > player2.playerID ? 1 : -1);
 
@@ -668,52 +696,44 @@ const _resolveLabConnectionsAndBonuses = (data: Map<string, any>): void => {
     extraPxFromBonuses += equinox.upgrades[6].getBonus();
     extraPxFromBonuses += (summoning.summonBonuses.find(bonus => bonus.index == 4)?.getBonus() ?? 0);
 
-    let loopAgain = true;
     const connectedPlayers: Player[] = [];
-    while (loopAgain) {
-        loopAgain = false;
-        _computePlayersLineWidthBreakdowns(data);
+    const applyJewelMultiplier = (): number => {
+        // Pure Opal Navette
+        (lab.bonuses[8] as SpelunkerObolBonus).jewelBoost = (lab.jewels[19].getBonus() / 100);
+        const jewelMultiplier = (lab.bonuses[8] as SpelunkerObolBonus).getBonus();
+        lab.jewels.filter(jewel => jewel.index != 19).forEach(jewel => jewel.bonusMultiplier = jewelMultiplier);
+        return jewelMultiplier;
+    };
 
-        if (lab.playersInTubes.length > 0 && connectedPlayers.length == 0) {
-            const prismPlayer = _findPrismSource(lab);
-            if (prismPlayer) {
-                connectedPlayers.push(prismPlayer);
+    const runConnectionPass = () => {
+        let loopAgain = true;
+        while (loopAgain) {
+            loopAgain = false;
+            _computePlayersLineWidthBreakdowns(lab, inputs);
+
+            if (lab.playersInTubes.length > 0 && connectedPlayers.length == 0) {
+                const prismPlayer = _findPrismSource(lab);
+                if (prismPlayer) {
+                    connectedPlayers.push(prismPlayer);
+                }
+            }
+
+            for (let chainIndex = 0; chainIndex < lab.playersInTubes.length; chainIndex++) {
+                if (connectedPlayers.length > chainIndex && _calculatePlayerImpact(connectedPlayers, chainIndex, lab, extraPxFromBonuses)) {
+                    loopAgain = true;
+                }
             }
         }
+    };
 
-        for (let chainIndex = 0; chainIndex < lab.playersInTubes.length; chainIndex++) {
-            if (connectedPlayers.length > chainIndex) {
-                loopAgain = _calculatePlayerImpact(connectedPlayers, chainIndex, lab, extraPxFromBonuses);
-            }
-        }
+    let settled = false;
+    while (!settled) {
+        const prevMultiplier = applyJewelMultiplier();
+        const prevJewel16Active = lab.jewels[16].active;
+        runConnectionPass();
+        const nextMultiplier = applyJewelMultiplier();
+        settled = nextMultiplier === prevMultiplier && lab.jewels[16].active === prevJewel16Active;
     }
-
-    if (lab.jewels[16].available) {
-        lab.jewels[16].active = true;
-        _computePlayersLineWidthBreakdowns(data);
-        lab.jewels[16].active = false;
-
-        if (lab.playersInTubes.length > 0 && connectedPlayers.length == 0) {
-            const prismPlayer = _findPrismSource(lab);
-            if (prismPlayer) {
-                connectedPlayers.push(prismPlayer);
-            }
-        }
-
-        for (let chainIndex = 0; chainIndex < lab.playersInTubes.length; chainIndex++) {
-            if (connectedPlayers.length > chainIndex) {
-                loopAgain = _calculatePlayerImpact(connectedPlayers, chainIndex, lab, extraPxFromBonuses);
-            }
-        }
-
-        _computePlayersLineWidthBreakdowns(data);
-    }
-
-    // Pure Opal Navette
-    (lab.bonuses[8] as SpelunkerObolBonus).jewelBoost = (lab.jewels[19].getBonus() / 100);
-    const jewelMultiplier = (lab.bonuses[8] as SpelunkerObolBonus).getBonus();
-
-    lab.jewels.filter(jewel => jewel.index != 19).forEach(jewel => jewel.bonusMultiplier = jewelMultiplier);
 
     // Special Jewel handling
     (lab.jewels[0] as AmethystRhinestoneJewel).numberOfActivePurples = lab.jewels.filter(jewel => (jewel.data.name.includes("Amethyst") || jewel.data.name.includes("Purple")) && jewel.active).length;
@@ -742,60 +762,91 @@ const _resolveLabConnectionsAndBonuses = (data: Map<string, any>): void => {
 
 export const updateLabLineWidths = (data: Map<string, any>): boolean => {
     const lab = data.get("lab") as Lab;
+    const divinity = data.get("divinity") as Divinity;
     const prevBonusActive = lab.bonuses.map(bonus => bonus.active);
     const prevJewelActive = lab.jewels.map(jewel => jewel.active);
 
-    _resolveLabConnectionsAndBonuses(data);
+    _resolveLabConnectionsAndBonuses(lab, {
+        players: data.get("players") as Player[],
+        cooking: data.get("cooking") as Cooking,
+        breeding: data.get("breeding") as Breeding,
+        cards: data.get("cards") as Card[],
+        gemStore: data.get("gems") as GemStore,
+        divinity: {
+            getMajorBonus: (playerIndex, bonusIndex) => divinity.getMajorBonus(playerIndex, bonusIndex),
+            isPlayerLinkedToGod: (playerIndex, godIndex) => divinity.playerInfo[playerIndex]?.isLinkedToGod(godIndex) ?? false,
+        },
+        research: data.get("research") as ResearchGrid | undefined,
+        deathnote: data.get("deathnote") as Deathnote,
+        storage: data.get("storage") as Storage,
+        taskBoard: data.get("taskboard") as TaskBoard,
+        equinox: data.get("equinox") as Equinox,
+        summoning: data.get("summoning") as Summoning,
+    });
 
     const bonusChanged = lab.bonuses.some((bonus, index) => bonus.active !== prevBonusActive[index]);
     const jewelChanged = lab.jewels.some((jewel, index) => jewel.active !== prevJewelActive[index]);
     return bonusChanged || jewelChanged;
 };
 
-export const updateLab = (data: Map<string, any>) => {
-    const lab = data.get("lab") as Lab;
-    const playerData = data.get("players") as Player[];
-    const starsigns = data.get("starsigns") as StarSigns | undefined;
-    const sneaking = data.get("sneaking") as Sneaking;
+declare module "../pipeline/capabilities" {
+    interface DomainRegistry {
+        lab: Lab;
+    }
 
-    lab.bonuses[14].unlocked = sneaking.jadeUpgrades.find(upgrade => upgrade.index == 8)?.purchased ?? false;
-    lab.bonuses[15].unlocked = sneaking.jadeUpgrades.find(upgrade => upgrade.index == 9)?.purchased ?? false;
-    lab.bonuses[16].unlocked = sneaking.jadeUpgrades.find(upgrade => upgrade.index == 10)?.purchased ?? false;
-    lab.bonuses[17].unlocked = sneaking.jadeUpgrades.find(upgrade => upgrade.index == 11)?.purchased ?? false;
-
-    // Reset chip state before applying the current per-player lab loadouts.
-    playerData.forEach(player => player.starSigns.forEach(sign => sign.hasChip = false));
-    let hasGlobalStarSignChip = false;
-
-    // Append chip info to the players.
-    Object.entries(lab.playerChips).forEach(([playerIndex, chips]) => {
-        const index = parseInt(playerIndex);
-        chips.forEach((chip, chipIndex) => {
-            playerData[index].labInfo.chips[chipIndex].chip = chip;
-        })
-        // Update card boost, kinda ugly here but easiest solution for now.
-        if (chips.filter(chip => chip.data.name == "Omega Nanochip").length > 0 && playerData[index].cardInfo) {
-            (playerData[index].cardInfo as CardInfo).equippedCards[0].chipBoost = 2;
-        }
-        if (chips.filter(chip => chip.data.name == "Omega Motherboard").length > 0 && playerData[index].cardInfo) {
-            (playerData[index].cardInfo as CardInfo).equippedCards[7].chipBoost = 2;
-        }
-        // Silkrode applies to every infinite sign in the account-wide StarSigns table,
-        // while its active-sign effect remains scoped to the player wearing the chip.
-        const hasSilkrode = chips.some(chip => chip.data.name == "Silkrode Nanochip");
-        if (hasSilkrode) {
-            hasGlobalStarSignChip = true;
-        }
-        playerData[index].starSigns.forEach(sign => sign.hasChip = hasSilkrode);
-    })
-    starsigns?.unlockedStarSigns.forEach(sign => sign.hasChip = hasGlobalStarSignChip);
-    starsigns?.infinityStarSigns.forEach(sign => sign.hasChip = hasGlobalStarSignChip);
-
-    _resolveLabConnectionsAndBonuses(data);
-
-    return lab;
+    interface CapabilityMap {
+        "lab.loadouts": Lab;
+        "lab.network": Lab;
+    }
 }
 
-export const connectionRangeFromEquinox = (_data: Map<string, any>) => {
+export const labLoadoutsStep = defineStep({
+    id: "lab.loadouts",
+    owner: "lab",
+    requires: ["sneaking.parsed"],
+    run: (lab, deps) => {
+        const sneaking = deps.get("sneaking.parsed");
+        lab.bonuses[14].unlocked = sneaking.jadeUpgrades.find(upgrade => upgrade.index == 8)?.purchased ?? false;
+        lab.bonuses[15].unlocked = sneaking.jadeUpgrades.find(upgrade => upgrade.index == 9)?.purchased ?? false;
+        lab.bonuses[16].unlocked = sneaking.jadeUpgrades.find(upgrade => upgrade.index == 10)?.purchased ?? false;
+        lab.bonuses[17].unlocked = sneaking.jadeUpgrades.find(upgrade => upgrade.index == 11)?.purchased ?? false;
+        return lab;
+    },
+});
 
-}
+export const labNetworkStep = defineStep({
+    id: "lab.network",
+    owner: "lab",
+    requires: [
+        "lab.loadouts",
+        "players.talentLevelES",
+        "cooking.mealBonuses",
+        "breeding.shinies",
+        "cards.core",
+        "gems.parsed",
+        "divinity.links",
+        "research.core",
+        "deathnote.core",
+        "storage.core",
+        "taskboard.parsed",
+        "equinox.parsed",
+        "summoning.core",
+    ],
+    run: (lab, deps) => {
+        _resolveLabConnectionsAndBonuses(lab, {
+            players: deps.get("players.talentLevelES"),
+            cooking: deps.get("cooking.mealBonuses"),
+            breeding: deps.get("breeding.shinies"),
+            cards: deps.get("cards.core"),
+            gemStore: deps.get("gems.parsed"),
+            divinity: deps.get("divinity.links"),
+            research: deps.get("research.core"),
+            deathnote: deps.get("deathnote.core"),
+            storage: deps.get("storage.core"),
+            taskBoard: deps.get("taskboard.parsed"),
+            equinox: deps.get("equinox.parsed"),
+            summoning: deps.get("summoning.core"),
+        });
+        return lab;
+    },
+});

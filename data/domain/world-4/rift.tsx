@@ -14,6 +14,7 @@ declare module "../pipeline/capabilities" {
  }
  interface CapabilityMap {
   "rift.sneakMastery": Rift;
+  "rift.infiniteStars": Rift;
  }
 }
 
@@ -515,6 +516,18 @@ export const riftSneakMasteryStep = defineStep({
  run: (rift, deps) => {
   // The highest mastery display uses completed runs, not the selected difficulty.
   rift.updateHighestSneakMastery(deps.get("sneaking.parsed").completedMasteries);
+  return rift;
+ },
+});
+
+export const riftInfiniteStarsStep = defineStep({
+ id: "rift.infiniteStars",
+ owner: "rift",
+ requires: ["breeding.shinies"],
+ run: (rift, deps) => {
+  const breeding = deps.get("breeding.shinies");
+  const infiniteBonus = rift.bonuses.find(bonus => bonus.name == "Infinite Stars") as InfiniteStarsBonus;
+  infiniteBonus.shinyBonus = breeding.shinyBonuses.find(bonus => bonus.data.index == 3)?.getBonus() ?? 0;
   return rift;
  },
 });

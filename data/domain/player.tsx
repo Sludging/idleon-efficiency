@@ -52,6 +52,9 @@ declare module './pipeline/capabilities' {
     }
     interface CapabilityMap {
         "players.activeBubbles": PlayerActiveBubblesOutput;
+        "players.labChips": Player[];
+        "players.labNetwork": Player[];
+        "players.libraryBookLevels": Player[];
     }
 }
 import { Equinox } from './world-3/equinox';
@@ -71,7 +74,6 @@ import { UpgradeVault } from './upgradeVault';
 import { Bubba } from './world-3/bubba';
 import { AtomCollider } from './world-3/construction/atomCollider';
 import { Summoning } from './world-6/summoning';
-import { Construction } from './world-3/construction/construction';
 import { Gaming } from './world-5/gaming';
 import type { Gallery } from './world-7/gallery';
 import type { HatRack } from './world-7/hatRack';
@@ -1613,6 +1615,65 @@ export const playersActiveBubblesStep = defineStep({
     fallback: () => ({ sheepOwned: false }),
 });
 
+export const playersLabChipsStep = defineStep({
+    id: "players.labChips",
+    owner: "players",
+    requires: ["lab.loadouts", "legacy.postDivinityPreLab"],
+    run: (players, deps) => {
+        const lab = deps.get("lab.loadouts");
+
+        // Reset chip state before applying the current per-player Lab loadouts.
+        players.forEach(player => player.starSigns.forEach(sign => sign.hasChip = false));
+
+        Object.entries(lab.playerChips).forEach(([playerIndex, chips]) => {
+            const index = parseInt(playerIndex);
+            chips.forEach((chip, chipIndex) => {
+                players[index].labInfo.chips[chipIndex].chip = chip;
+            });
+            if (chips.some(chip => chip.data.name == "Omega Nanochip") && players[index].cardInfo) {
+                players[index].cardInfo.equippedCards[0].chipBoost = 2;
+            }
+            if (chips.some(chip => chip.data.name == "Omega Motherboard") && players[index].cardInfo) {
+                players[index].cardInfo.equippedCards[7].chipBoost = 2;
+            }
+            const hasSilkrode = chips.some(chip => chip.data.name == "Silkrode Nanochip");
+            players[index].starSigns.forEach(sign => sign.hasChip = hasSilkrode);
+        });
+
+        return players;
+    },
+});
+
+export const playersLabNetworkStep = defineStep({
+    id: "players.labNetwork",
+    owner: "players",
+    requires: ["lab.network", "players.labChips"],
+    run: (players, deps) => {
+        const lab = deps.get("lab.network");
+        for (const player of players) {
+            player.labInfo.lineWidth = lab.getPlayerLineWidth(player.playerID);
+            player.labInfo.supped = lab.isPlayerSupped(player.playerID);
+        }
+        return players;
+    },
+});
+
+export const playersLibraryBookLevelsStep = defineStep({
+    id: "players.libraryBookLevels",
+    owner: "players",
+    requires: ["players.final", "construction.libraryBookLevels"],
+    run: (players, deps) => {
+        const library = deps.get("construction.libraryBookLevels").library;
+        for (const player of players) {
+            const eligibleSkills = library.getEligibleTalentSkills(player.classId);
+            for (const talent of player.talents) {
+                talent.libraryMaxLevel = library.getTalentLibraryMaxLevel(eligibleSkills, talent.skillIndex);
+            }
+        }
+        return players;
+    },
+});
+
 export const updatePlayers = (data: Map<string, any>) => {
     const players = data.get("players") as Player[];
     const obols = data.get("obols") as ObolsData;
@@ -1660,7 +1721,6 @@ export const playerExtraCalculations = (data: Map<string, any>) => {
     const bubba = data.get("bubba") as Bubba;
     const atomCollider = data.get("collider") as AtomCollider;
     const summoning = data.get("summoning") as Summoning;
-    const construction = data.get("construction") as Construction;
     const gaming = data.get("gaming") as Gaming;
 
     const skillMastery = rift.bonuses.find(bonus => bonus.name == "Construct Mastery") as ConstructionMastery;
@@ -1750,8 +1810,6 @@ export const playerExtraCalculations = (data: Map<string, any>) => {
                 palette25Name: palette25?.name,
             });
     });
-
-    construction.totalBuildSpeed = players.reduce((sum, player) => sum += player.buildSpeed.value, 0);
 }
 
 

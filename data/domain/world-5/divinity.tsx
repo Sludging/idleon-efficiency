@@ -13,6 +13,9 @@ export interface DivinityLinksOutput {
     readonly dootOwned: boolean;
     readonly godRank: number;
     readonly gamingGrowthMinorLinkBonus: number;
+    getMajorBonus(playerIndex: number, bonusIndex: number): number;
+    isPlayerLinkedToGod(playerIndex: number, godIndex: number): boolean;
+    getGodLinkedPlayerIds(godIndex: number): readonly number[];
 }
 
 declare module "../pipeline/capabilities" {
@@ -967,6 +970,11 @@ export class Divinity extends Domain {
             dootOwned: this.dootOwned,
             godRank: this.godRank,
             gamingGrowthMinorLinkBonus: this.gamingGrowthMinorLinkBonus,
+            getMajorBonus: (playerIndex: number, bonusIndex: number) => this.getMajorBonus(playerIndex, bonusIndex),
+            isPlayerLinkedToGod: (playerIndex: number, godIndex: number) =>
+                this.playerInfo[playerIndex]?.isLinkedToGod(godIndex) ?? false,
+            getGodLinkedPlayerIds: (godIndex: number) =>
+                this.gods[godIndex]?.linkedPlayers.map(linked => linked.playerID) ?? [],
         };
     }
 }
@@ -1008,6 +1016,9 @@ export const divinityLinksStep = defineStep({
         dootOwned: divinity.dootOwned,
         godRank: divinity.godRank,
         gamingGrowthMinorLinkBonus: divinity.gamingGrowthMinorLinkBonus,
+        getMajorBonus: () => 0,
+        isPlayerLinkedToGod: () => false,
+        getGodLinkedPlayerIds: () => [],
     }),
 });
 

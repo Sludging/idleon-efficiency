@@ -1,6 +1,6 @@
 import { round } from "../../utility";
-import { Alchemy } from "../world-2/alchemy/alchemy";
 import { Domain, RawData } from "../base/domain";
+import { defineStep } from "../base/pipeline";
 import {
     baseContributor,
     createStatBreakdown,
@@ -11,20 +11,14 @@ import {
 } from "../base/statBreakdown";
 import { Card } from "../cards";
 import { MapDataBase } from "../data/MapDataRepo";
-import { Gaming } from "../world-5/gaming";
 import { Item } from "../items";
 import { MapInfo } from "../maps";
 import { SkullItemModel } from "../model/skullItemModel";
-import { Player } from "../player";
+import type { Player } from "../player";
 import { getStatCards } from "../player-stats";
 import { SkillsIndex } from "../SkillsIndex";
-import { getStampBonusForKey, Stamp } from "../world-1/stamps";
+import { getStampBonusForKey, type Stamp } from "../world-1/stamps";
 import { ClassIndex, TalentConst } from "../talents";
-import { Sneaking } from "../world-6/sneaking";
-import { UpgradeVault } from "../upgradeVault";
-import { Arcade } from "../world-2/arcade";
-import { EquipmentSets } from "../misc/equipmentSets";
-import { Bubba } from "./bubba";
 
 const totemNames: string[] = "Goblin_Gorefest Wakawaka_War Acorn_Assault Frosty_Firefight Clash_of_Cans Citric_Conflict Breezy_Battle Pufferblob_Brawl".split(" ");
 const totemMapIds: number[] = [26, 63, 30, 107, 155, 208, 259, 308];
@@ -393,140 +387,164 @@ export class Worship extends Domain {
     }
 }
 
-export const updateWorshipTotalizer = (data: Map<string, any>) => {
-    const worship = data.get("worship") as Worship;
-    const gaming = data.get("gaming") as Gaming;
-    const sneaking = data.get("sneaking") as Sneaking;
-
-    worship.totalizer.totalWaves = worship.totemInfo.reduce((sum, totem) => sum += totem.maxWave, 0);
-
-    worship.totalizer.unlockedBonuses = [];
-    worship.totalizer.unlocked = gaming.isSuperbitPurchased(7);
-    
-    if (gaming.isSuperbitPurchased(7)) {
-        worship.totalizer.unlockedBonuses.push(TotalizerBonus.Damage);
-    }
-    if (gaming.isSuperbitPurchased(13)) {
-        worship.totalizer.unlockedBonuses.push(TotalizerBonus.Cooking);
-    }
-    if (gaming.isSuperbitPurchased(3)) {
-        worship.totalizer.unlockedBonuses.push(TotalizerBonus.BoatSpeed);
-    }
-    if (gaming.isSuperbitPurchased(20)) {
-        worship.totalizer.unlockedBonuses.push(TotalizerBonus.BitValue);
-    }
-    if (gaming.isSuperbitPurchased(11)) {
-        worship.totalizer.unlockedBonuses.push(TotalizerBonus.ExpMulti);
-    }
-    if (gaming.isSuperbitPurchased(16)) {
-        worship.totalizer.unlockedBonuses.push(TotalizerBonus.SkillExp);
-    }
-    if (sneaking.jadeUpgrades.find(upgrade => upgrade.index == 12)?.purchased ?? false) {
-        worship.totalizer.unlockedBonuses.push(TotalizerBonus.FarmingExp);
-    }
-    if (sneaking.jadeUpgrades.find(upgrade => upgrade.index == 13)?.purchased ?? false) {
-        worship.totalizer.unlockedBonuses.push(TotalizerBonus.JadeCoin);
-    }
-    if (sneaking.jadeUpgrades.find(upgrade => upgrade.index == 14)?.purchased ?? false) {
-        worship.totalizer.unlockedBonuses.push(TotalizerBonus.EssenceGain);
-    }
-    if (gaming.isSuperbitPurchased(27)) {
-        worship.totalizer.unlockedBonuses.push(TotalizerBonus.SpelunkingPow);
-    }
-    if (gaming.isSuperbitPurchased(44)) {
-        worship.totalizer.unlockedBonuses.push(TotalizerBonus.ResearchExp);
+declare module "../pipeline/capabilities" {
+    interface DomainRegistry {
+        worship: Worship;
     }
 
-    return worship;
+    interface CapabilityMap {
+        "worship.totalizer": Worship;
+        "worship.core": Worship;
+    }
 }
 
-export const updateWorship = (data: Map<string, any>) => {
-    const worship = data.get("worship") as Worship;
-    const players = data.get("players") as Player[];
-    const alchemy = data.get("alchemy") as Alchemy;
-    const stamps = data.get("stamps") as Stamp[][];
+export const worshipTotalizerStep = defineStep({
+    id: "worship.totalizer",
+    owner: "worship",
+    requires: ["gaming.core", "sneaking.parsed"],
+    run: (worship, deps) => {
+        const gaming = deps.get("gaming.core");
+        const sneaking = deps.get("sneaking.parsed");
 
-    // Reset the data since it will all be calculated in the next section.
-    worship.playerData = [];
-    
-    if (worship.totemInfo.length > 0) {
-        players.forEach(player => {
-            const worshipLevel = player.skills.get(SkillsIndex.Worship)?.level ?? 0;
-            const gospelLeaderBonus = alchemy.getBubbleBonusForKey("maxCharge", player);
-            const popeFromActive = player.activeBubbles.find(bubble => bubble.data.bonusKey == "worshipACTIVE");
-            const popeBonus = popeFromActive ? alchemy.getBubbleBonusForKey("worshipACTIVE", player) : 0;
+        worship.totalizer.totalWaves = worship.totemInfo.reduce((sum, totem) => sum += totem.maxWave, 0);
 
-            // Make skull info available.
-            const playerSkull = player.gear.tools[5] ? (player.gear.tools[5].data.item as SkullItemModel) : undefined;
-            const statCards = getStatCards(player);
+        worship.totalizer.unlockedBonuses = [];
+        worship.totalizer.unlocked = gaming.isSuperbitPurchased(7);
 
-            // max charge
-            const maxChargeCardBonus = Card.GetTotalBonusForId(statCards, 52);
-            const talentChargeBonus = player.activeBuffs.some(x => x.skillIndex == TalentConst.ChargeSiphonIndex)
-                ? player.getTalentBonusAtInputs(TalentConst.ChargeSiphonIndex, player.finalTalentInputs, true)
-                : 0;
-            const postOfficeBonus = player.getPostOfficeBonus("18b");
-            const maxChargeStampBonus = getStampBonusForKey(stamps, "WorshipMax", player);
-            const maxChargeBreakdown = playerSkull
-                ? Worship.getMaxChargeBreakdown(playerSkull.maxCharge, maxChargeCardBonus, talentChargeBonus, maxChargeStampBonus, gospelLeaderBonus, worshipLevel, popeBonus, postOfficeBonus)
-                : createStatBreakdown({ id: 'worship.maxCharge', name: 'Worship Max Charge', format: 'number', pools: [] });
-            const maxCharge = maxChargeBreakdown.value;
+        if (gaming.isSuperbitPurchased(7)) {
+            worship.totalizer.unlockedBonuses.push(TotalizerBonus.Damage);
+        }
+        if (gaming.isSuperbitPurchased(13)) {
+            worship.totalizer.unlockedBonuses.push(TotalizerBonus.Cooking);
+        }
+        if (gaming.isSuperbitPurchased(3)) {
+            worship.totalizer.unlockedBonuses.push(TotalizerBonus.BoatSpeed);
+        }
+        if (gaming.isSuperbitPurchased(20)) {
+            worship.totalizer.unlockedBonuses.push(TotalizerBonus.BitValue);
+        }
+        if (gaming.isSuperbitPurchased(11)) {
+            worship.totalizer.unlockedBonuses.push(TotalizerBonus.ExpMulti);
+        }
+        if (gaming.isSuperbitPurchased(16)) {
+            worship.totalizer.unlockedBonuses.push(TotalizerBonus.SkillExp);
+        }
+        if (sneaking.jadeUpgrades.find(upgrade => upgrade.index == 12)?.purchased ?? false) {
+            worship.totalizer.unlockedBonuses.push(TotalizerBonus.FarmingExp);
+        }
+        if (sneaking.jadeUpgrades.find(upgrade => upgrade.index == 13)?.purchased ?? false) {
+            worship.totalizer.unlockedBonuses.push(TotalizerBonus.JadeCoin);
+        }
+        if (sneaking.jadeUpgrades.find(upgrade => upgrade.index == 14)?.purchased ?? false) {
+            worship.totalizer.unlockedBonuses.push(TotalizerBonus.EssenceGain);
+        }
+        if (gaming.isSuperbitPurchased(27)) {
+            worship.totalizer.unlockedBonuses.push(TotalizerBonus.SpelunkingPow);
+        }
+        if (gaming.isSuperbitPurchased(44)) {
+            worship.totalizer.unlockedBonuses.push(TotalizerBonus.ResearchExp);
+        }
 
-            // charge rate
-            const chargeStampBonus = getStampBonusForKey(stamps, "WorshipCharge", player);
-            const talentBonus = player.getTalentBonusAtInputs(TalentConst.NearbyOutletIndex, player.finalTalentInputs);
-            const chargeCardBonus = Card.GetTotalBonusForId(statCards, 54);
-            const chargeRateBreakdown = playerSkull
-                ? Worship.getChargeRateBreakdown(playerSkull.Speed, worshipLevel, popeBonus, chargeCardBonus, chargeStampBonus, talentBonus)
-                : createStatBreakdown({ id: 'worship.chargeRate', name: 'Worship Charge Rate', format: 'ratePerHour', suffix: '/HR', pools: [] });
-            const chargeRate = chargeRateBreakdown.value;
+        return worship;
+    },
+});
 
-            worship.playerData.push({
-                maxCharge,
-                chargeRate,
-                maxChargeBreakdown,
-                chargeRateBreakdown,
-                currentCharge: round(player.currentCharge),
-                estimatedCharge: round(Worship.getEstimatedCharge(player.currentCharge, chargeRate, maxCharge, player.afkFor)),
-                playerID: player.playerID
-            })
+export const worshipCoreStep = defineStep({
+    id: "worship.core",
+    owner: "worship",
+    requires: [
+        "worship.totalizer",
+        "players.final",
+        "alchemy.settled",
+        "stamps.settled",
+        "upgradeVault.core",
+        "arcade.bonuses",
+        "equipmentSets.core",
+        "bubba.core",
+    ],
+    run: (worship, deps) => {
+        const players = deps.get("players.final");
+        const alchemy = deps.get("alchemy.settled");
+        const stamps = deps.get("stamps.settled") as Stamp[][];
+        const upgradeVault = deps.get("upgradeVault.core");
+        const arcade = deps.get("arcade.bonuses");
+        const equipmentSets = deps.get("equipmentSets.core");
+        const bubba = deps.get("bubba.core");
+
+        // Reset the data since it will all be calculated in the next section.
+        worship.playerData = [];
+
+        if (worship.totemInfo.length > 0) {
+            players.forEach(player => {
+                const worshipLevel = player.skills.get(SkillsIndex.Worship)?.level ?? 0;
+                const gospelLeaderBonus = alchemy.getBubbleBonusForKey("maxCharge", player);
+                const popeFromActive = player.activeBubbles.find(bubble => bubble.data.bonusKey == "worshipACTIVE");
+                const popeBonus = popeFromActive ? alchemy.getBubbleBonusForKey("worshipACTIVE", player) : 0;
+
+                // Make skull info available.
+                const playerSkull = player.gear.tools[5] ? (player.gear.tools[5].data.item as SkullItemModel) : undefined;
+                const statCards = getStatCards(player as Player);
+
+                // max charge
+                const maxChargeCardBonus = Card.GetTotalBonusForId(statCards, 52);
+                const talentChargeBonus = player.activeBuffs.some(x => x.skillIndex == TalentConst.ChargeSiphonIndex)
+                    ? player.getTalentBonusAtInputs(TalentConst.ChargeSiphonIndex, player.finalTalentInputs, true)
+                    : 0;
+                const postOfficeBonus = player.getPostOfficeBonus("18b");
+                const maxChargeStampBonus = getStampBonusForKey(stamps, "WorshipMax", player);
+                const maxChargeBreakdown = playerSkull
+                    ? Worship.getMaxChargeBreakdown(playerSkull.maxCharge, maxChargeCardBonus, talentChargeBonus, maxChargeStampBonus, gospelLeaderBonus, worshipLevel, popeBonus, postOfficeBonus)
+                    : createStatBreakdown({ id: 'worship.maxCharge', name: 'Worship Max Charge', format: 'number', pools: [] });
+                const maxCharge = maxChargeBreakdown.value;
+
+                // charge rate
+                const chargeStampBonus = getStampBonusForKey(stamps, "WorshipCharge", player);
+                const talentBonus = player.getTalentBonusAtInputs(TalentConst.NearbyOutletIndex, player.finalTalentInputs);
+                const chargeCardBonus = Card.GetTotalBonusForId(statCards, 54);
+                const chargeRateBreakdown = playerSkull
+                    ? Worship.getChargeRateBreakdown(playerSkull.Speed, worshipLevel, popeBonus, chargeCardBonus, chargeStampBonus, talentBonus)
+                    : createStatBreakdown({ id: 'worship.chargeRate', name: 'Worship Charge Rate', format: 'ratePerHour', suffix: '/HR', pools: [] });
+                const chargeRate = chargeRateBreakdown.value;
+
+                worship.playerData.push({
+                    maxCharge,
+                    chargeRate,
+                    maxChargeBreakdown,
+                    chargeRateBreakdown,
+                    currentCharge: round(player.currentCharge),
+                    estimatedCharge: round(Worship.getEstimatedCharge(player.currentCharge, chargeRate, maxCharge, player.afkFor)),
+                    playerID: player.playerID
+                });
+            });
+        }
+
+        const bestWizard = players
+            .filter(player => [ClassIndex.Wizard, ClassIndex.Elemental_Sorcerer].includes(player.classId))
+            .sort((player1, player2) => player1.getTalentMaxLevel(475) > player2.getTalentMaxLevel(475) ? -1 : 1)[0];
+        if (bestWizard) {
+            worship.bestWizardPlayerID = bestWizard.playerID;
+
+            worship.totalData.currentCharge = worship.playerData.filter(player => player.playerID != bestWizard.playerID).reduce((sum, player) => sum += player.estimatedCharge, 0) ?? 0;
+            worship.totalData.chargeRate = worship.playerData.filter(player => player.playerID != bestWizard.playerID).reduce((sum, player) => sum += player.chargeRate, 0) ?? 0;
+            worship.totalData.maxCharge = worship.playerData[bestWizard.playerID].maxCharge + (bestWizard.talents.find(talent => talent.skillIndex == 475)?.getBonus(false, true, true) ?? 0);
+            worship.totalData.overFlowTime = (worship.totalData.maxCharge - worship.totalData.currentCharge) / (worship.totalData.chargeRate / 60 / 60);
+        }
+
+        // Totem soul gain bonuses
+        const bubbaBonus3 = bubba.getGlobalBonus(3);
+        const dementiaSet = equipmentSets.equipmentSets.find(set => set.data.name == "DEMENTIA_SET");
+        const dementiaSetBonus = dementiaSet?.getBonus(true) || 0;
+        const arcadeBonus24 = arcade.getBonus(24);
+        const vaultUpgrade50 = upgradeVault.getBonusForId(50);
+
+        worship.dementiaSetAlwaysActive = dementiaSet?.unlocked || false;
+        worship.totemInfo.forEach(totem => {
+            totem.bubbaBonus3 = bubbaBonus3;
+            totem.dementiaSetBonus = dementiaSetBonus;
+            totem.arcadeBonus24 = arcadeBonus24;
+            totem.vaultUpgrade50 = vaultUpgrade50;
         });
-    }
 
-    const bestWizard = players.filter(player => [ClassIndex.Wizard, ClassIndex.Elemental_Sorcerer].includes(player.classId)).sort((player1, player2) => player1.getTalentMaxLevel(475) > player2.getTalentMaxLevel(475) ? -1 : 1)[0];
-    if (bestWizard) {
-        worship.bestWizardPlayerID = bestWizard.playerID;
-
-        worship.totalData.currentCharge = worship.playerData.filter(player => player.playerID != bestWizard.playerID).reduce((sum, player) => sum += player.estimatedCharge, 0) ?? 0;
-        worship.totalData.chargeRate = worship.playerData.filter(player => player.playerID != bestWizard.playerID).reduce((sum, player) => sum += player.chargeRate, 0) ?? 0;
-        worship.totalData.maxCharge = worship.playerData[bestWizard.playerID].maxCharge + (bestWizard.talents.find(talent => talent.skillIndex == 475)?.getBonus(false, true, true) ?? 0);
-        worship.totalData.overFlowTime = (worship.totalData.maxCharge - worship.totalData.currentCharge) / (worship.totalData.chargeRate / 60 / 60);
-    }
-
-    return worship;
-}
-
-export const updateTotemsBonuses = (data: Map<string, any>) => {
-    const worship = data.get("worship") as Worship;
-    const upgradeVault = data.get("upgradeVault") as UpgradeVault;
-    const arcade = data.get("arcade") as Arcade;
-    const equipmentSets = data.get("equipmentSets") as EquipmentSets;
-    const bubba = data.get("bubba") as Bubba;
-
-    const bubbaBonus3 = bubba.getGlobalBonus(3);
-    const dementiaSet = equipmentSets.equipmentSets.find(set => set.data.name == "DEMENTIA_SET");
-    const dementiaSetBonus = dementiaSet?.getBonus(true) || 0;
-    const arcadeBonus24 = arcade.bonuses.find(bonus => bonus.index == 24)?.getBonus() || 0;
-    const vaultUpgrade50 = upgradeVault.getBonusForId(50);
-
-    worship.dementiaSetAlwaysActive = dementiaSet?.unlocked || false;
-
-    worship.totemInfo.forEach(totem =>{
-        totem.bubbaBonus3 = bubbaBonus3;
-        totem.dementiaSetBonus = dementiaSetBonus;
-        totem.arcadeBonus24 = arcadeBonus24;
-        totem.vaultUpgrade50 = vaultUpgrade50;
-    });
-
-    return worship;
-}
+        return worship;
+    },
+});

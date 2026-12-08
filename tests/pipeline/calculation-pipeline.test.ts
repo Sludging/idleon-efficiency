@@ -41,8 +41,16 @@ import { Sneaking, sneakingCoreStep, sneakingProgressionStep } from '../../data/
 import { Summoning } from '../../data/domain/world-6/summoning';
 import { AtomCollider } from '../../data/domain/world-3/construction/atomCollider';
 import { Construction } from '../../data/domain/world-3/construction/construction';
+import { Deathnote } from '../../data/domain/world-3/construction/deathnote';
+import { Printer } from '../../data/domain/world-3/construction/printer';
+import { Refinery } from '../../data/domain/world-3/construction/refinery';
+import { Traps } from '../../data/domain/world-3/traps';
+import { TotalizerBonus, Worship } from '../../data/domain/world-3/worship';
+import { Breeding } from '../../data/domain/world-4/breeding';
 import { Cooking } from '../../data/domain/world-4/cooking';
-import { Rift, SneakMastery } from '../../data/domain/world-4/rift';
+import { Lab } from '../../data/domain/world-4/lab';
+import { InfiniteStars, Rift, SneakMastery } from '../../data/domain/world-4/rift';
+import { StarSigns } from '../../data/domain/starsigns';
 import { BigFish } from '../../data/domain/world-7/bigFish';
 import { Button } from '../../data/domain/world-7/button';
 import { Clamworks } from '../../data/domain/world-7/clamworks';
@@ -211,6 +219,7 @@ const createMinimalStepContext = (): StepContext => ({
     serverVars: { ArcGballPCT: 0 },
     timeAway: { GlobalTime: 1000 },
     nowMs: PINNED_NOW_MS,
+    lastUpdatedMs: PINNED_NOW_MS,
     charCount: 1,
     playerNames: ['Hero'],
 });
@@ -964,6 +973,36 @@ const extractSlice3BSummary = (snapshot: AccountSnapshot) => {
     };
 };
 
+const collectPipelineSubgraph = (targetIds: readonly string[]) => {
+    const producerByCap = new Map<string, (typeof calculationPipelineNodes)[number]>();
+    for (const node of calculationPipelineNodes) {
+        producerByCap.set(node.id, node);
+        if (node.kind === 'legacy' && node.publishes) {
+            for (const cap of Object.keys(node.publishes)) {
+                producerByCap.set(cap, node);
+            }
+        }
+    }
+    const included = new Set<string>();
+    const visit = (capId: string) => {
+        if (parsedCapabilityIds.includes(capId as (typeof parsedCapabilityIds)[number])) {
+            return;
+        }
+        const producer = producerByCap.get(capId);
+        if (!producer || included.has(producer.id)) {
+            return;
+        }
+        included.add(producer.id);
+        for (const req of producer.requires) {
+            visit(req);
+        }
+    };
+    for (const targetId of targetIds) {
+        visit(targetId);
+    }
+    return calculationPipelineNodes.filter(node => included.has(node.id));
+};
+
 describe('Phase 3B — World 5 & World 6', () => {
     it('matches pre-migration baseline values across all Slice 3B domains, keeps Item free of obtained state, and freezes cleanly', () => {
         const snapshot = buildLatestSnapshot();
@@ -1037,38 +1076,8 @@ describe('Phase 3B — World 5 & World 6', () => {
     });
 
     it('keeps Gaming, Summoning, and Sneaking steps strictly single-owner without mutating foreign domains', () => {
-        const collectSubgraph = (targetIds: readonly string[]) => {
-            const producerByCap = new Map<string, (typeof calculationPipelineNodes)[number]>();
-            for (const node of calculationPipelineNodes) {
-                producerByCap.set(node.id, node);
-                if (node.kind === 'legacy' && node.publishes) {
-                    for (const cap of Object.keys(node.publishes)) {
-                        producerByCap.set(cap, node);
-                    }
-                }
-            }
-            const included = new Set<string>();
-            const visit = (capId: string) => {
-                if (parsedCapabilityIds.includes(capId as (typeof parsedCapabilityIds)[number])) {
-                    return;
-                }
-                const producer = producerByCap.get(capId);
-                if (!producer || included.has(producer.id)) {
-                    return;
-                }
-                included.add(producer.id);
-                for (const req of producer.requires) {
-                    visit(req);
-                }
-            };
-            for (const targetId of targetIds) {
-                visit(targetId);
-            }
-            return calculationPipelineNodes.filter(node => included.has(node.id));
-        };
-
         const gamingOnlySnapshot = buildLatestSnapshot({
-            pipeline: compilePipeline(collectSubgraph(['gaming.core']), parsedCapabilityIds),
+            pipeline: compilePipeline(collectPipelineSubgraph(['gaming.core']), parsedCapabilityIds),
         });
 
         expect(gamingOnlySnapshot.getDomain<Gaming>('gaming').level).toBe(435);
@@ -1078,7 +1087,7 @@ describe('Phase 3B — World 5 & World 6', () => {
         expect(gamingOnlySnapshot.getDomain<Equinox>('equinox').upgrades[4].bonusLevelFromSuperBit35).toBe(0);
 
         const summoningOnlySnapshot = buildLatestSnapshot({
-            pipeline: compilePipeline(collectSubgraph(['summoning.core']), parsedCapabilityIds),
+            pipeline: compilePipeline(collectPipelineSubgraph(['summoning.core']), parsedCapabilityIds),
         });
 
         expect(summoningOnlySnapshot.getDomain<Summoning>('summoning').getSummoningWinnerBonusFromIndex(26)).toBeGreaterThan(0);
@@ -1101,10 +1110,369 @@ describe('Phase 3B — World 5 & World 6', () => {
         expect(sneakingOnlySnapshot.getDomain<Sneaking>('sneaking').completedMasteries).toBe(6);
         expect(sneakMastery.highestMastery).toBe(0);
 
-        // Verify Cooking pulls Summoning winner bonus 26 before the first Lab pass runs.
+        // Verify Cooking pulls Summoning winner bonus 26 before Lab resolves line widths.
         const preFirstLabSnapshot = buildLatestSnapshot({
-            pipeline: compilePipeline(collectSubgraph(['lab.core']), parsedCapabilityIds),
+            pipeline: compilePipeline(collectPipelineSubgraph(['lab.network']), parsedCapabilityIds),
         });
         expect(preFirstLabSnapshot.getDomain<Cooking>('cooking').meals[0].winnerBonus).toBeCloseTo(251.784, 10);
+    });
+});
+
+const extractSlice3CSummary = (snapshot: AccountSnapshot) => {
+    const lab = snapshot.getDomain<Lab>('lab');
+    const breeding = snapshot.getDomain<Breeding>('breeding');
+    const cooking = snapshot.getDomain<Cooking>('cooking');
+    const construction = snapshot.getDomain<Construction>('construction');
+    const worship = snapshot.getDomain<Worship>('worship');
+    const refinery = snapshot.getDomain<Refinery>('refinery');
+    const printer = snapshot.getDomain<Printer>('printer');
+    const deathnote = snapshot.getDomain<Deathnote>('deathnote');
+    const equinox = snapshot.getDomain<Equinox>('equinox');
+    const traps = snapshot.getDomain<Traps>('traps');
+    const players = snapshot.getDomain<Player[]>('players');
+    const starSigns = snapshot.getDomain<StarSigns>('starsigns');
+    const rift = snapshot.getDomain<Rift>('rift');
+    const sailing = snapshot.getDomain<Sailing>('sailing');
+
+    const infiniteStars = rift.bonuses.find(bonus => bonus.name === 'Infinite Stars') as InfiniteStars;
+    const player0Talents = players[0].talents;
+
+    return {
+        lab: {
+            bestBuboPlayerID: lab.bestBuboPlayerID,
+            playersInTubesIds: lab.playersInTubes.map(player => player.playerID),
+            bonuses: lab.bonuses.map(bonus => ({
+                index: bonus.index,
+                unlocked: bonus.unlocked,
+                active: bonus.active,
+                bonus: bonus.getBonus(),
+            })),
+            jewels: lab.jewels.map(jewel => ({
+                index: jewel.index,
+                available: jewel.available,
+                active: jewel.active,
+                bonusMultiplier: jewel.bonusMultiplier,
+                bonus: jewel.getBonus(),
+            })),
+            lineWidths: players.map(player => ({
+                playerID: player.playerID,
+                labLineWidth: lab.getPlayerLineWidth(player.playerID),
+                labSupped: lab.isPlayerSupped(player.playerID),
+                playerLineWidth: player.labInfo.lineWidth,
+                playerSupped: player.labInfo.supped,
+                chips: player.labInfo.chips.map(chip => chip.chip?.index ?? -1),
+                cardChip0: player.cardInfo.equippedCards[0]?.chipBoost ?? 0,
+                cardChip7: player.cardInfo.equippedCards[7]?.chipBoost ?? 0,
+                starSignHasChip: player.starSigns.some(sign => sign.hasChip),
+            })),
+        },
+        starsigns: {
+            unlockedHasChip: starSigns.unlockedStarSigns.some(sign => sign.hasChip),
+            infinityHasChip: starSigns.infinityStarSigns.some(sign => sign.hasChip),
+        },
+        breeding: {
+            shinyBonuses: breeding.shinyBonuses.map(bonus => ({
+                index: bonus.data.index,
+                bonus: bonus.getBonus(),
+            })),
+            eggCapacity: breeding.eggCapacity,
+            totalEggTime: breeding.totalEggTime,
+            petDamage: breeding.getPetDamageMultiplier(),
+            shinySpeedMulti: breeding.shinySpeedMulti,
+            breedingSpeedMulti: breeding.breedingSpeedMulti,
+            territory0Trek: breeding.territory[0].trekkingSpeedHr,
+        },
+        cooking: {
+            bestBerserkerId: cooking.bestBerserker?.playerID ?? -1,
+            totalCookingSpeed: cooking.totalCookingSpeed.value,
+            mealsDiscovered: cooking.mealsDiscovered,
+            meal0: {
+                shinyBonus: cooking.meals[0].shinyBonus,
+                winnerBonus: cooking.meals[0].winnerBonus,
+                mainframeBonus: cooking.meals[0].mainframeBonus,
+                companion162Bonus: cooking.meals[0].companion162Bonus,
+                maxLevel: cooking.meals[0].maxLevel,
+                bonus: cooking.meals[0].getBonus(),
+            },
+            linePctBonus: cooking.getMealBonusForKey('LinePct'),
+            pxLineBonus: cooking.getMealBonusForKey('PxLine'),
+            masteryRate: cooking.getMasteryExperienceRate(),
+            ribbonsDailyCount: cooking.ribbons.dailyQuantity.dailyCount,
+            ribbonsAvgRank: cooking.ribbons.averageDailyRank,
+            noMealLeftBehindTarget: cooking.noMealLeftBehind.targetMealIndex,
+        },
+        construction: {
+            trimmedSlotCount: construction.trimmedSlotCount,
+            bestBuildingTimingRate: construction.bestBuildingTiming?.normalBuildSpeed ?? 0,
+            bestBuildingTimingTrimmed: construction.bestBuildingTiming?.trimmedBuildSpeed ?? 0,
+            libraryMaxBookLevel: construction.library.maximumBookLevel,
+            libraryVipMembership: construction.library.vipMembership,
+            libraryCheckoutSpeed: construction.library.libCheckoutSpeed,
+            player0BookableCount: player0Talents.filter(talent => talent.libraryMaxLevel !== undefined).length,
+            player0LibraryMaxSample: player0Talents.find(talent => talent.libraryMaxLevel !== undefined)?.libraryMaxLevel ?? 0,
+        },
+        worship: {
+            totalWaves: worship.totalizer.totalWaves,
+            totalizerUnlocked: worship.totalizer.unlocked,
+            totalizerCooking: worship.totalizer.getBonus(TotalizerBonus.Cooking),
+            totalizerDamage: worship.totalizer.getBonus(TotalizerBonus.Damage),
+            bestWizardPlayerID: worship.bestWizardPlayerID,
+            totalData: worship.totalData,
+            dementiaSetAlwaysActive: worship.dementiaSetAlwaysActive,
+            totem0SoulRewards: worship.totemInfo[0].getSoulRewards(10000),
+            player0Charge: worship.playerData[0].estimatedCharge,
+        },
+        refinery: {
+            shinyBonusSpeed: refinery.shinyBonusSpeed,
+            speedMultiplier: refinery.speedBreakdown.value,
+            polySpeedMultiplier: refinery.polymerizationSpeedBreakdown.value,
+            cycleTimes: {
+                Combustion: refinery.cycleInfo.Combustion.cycleTime,
+                Synthesis: refinery.cycleInfo.Synthesis.cycleTime,
+                Polymerization: refinery.cycleInfo.Polymerization.cycleTime,
+            },
+            salts: Object.entries(refinery.salts).map(([name, salt]) => ({
+                name,
+                outputPerHour: salt.outputPerHour,
+                consumedPerHour: salt.consumedPerHour,
+                balancePerHour: salt.balancePerHour,
+                maxSafeRank: salt.maxSafeRank,
+                fuelTimeSeconds: salt.fuelTimeSeconds,
+            })),
+        },
+        printer: {
+            slotsUnlocked: printer.slotsUnlocked,
+            accountTalent178Bonus: printer.accountTalent178Bonus,
+            divineKnightOrbKills: printer.divineKnightOrbKills,
+            outputMultiplier: printer.printingTotalBoostBreakdown.value,
+            sampleRates: players.map(player => printer.getSampleRate(player.playerID)),
+            sample0InLab: printer.samples[0][0].inLab,
+            sample0Harriep: printer.samples[0][0].harriep,
+            oakActive: printer.GetTotalActive('OakTree'),
+        },
+        deathnote: {
+            hasRiftBonus: deathnote.hasRiftBonus,
+            hasMinibosses: deathnote.hasMinibosses,
+            totalWorldRank: deathnote.getTotalWorldRank(),
+            minibossRank: deathnote.getMinibossRank(),
+            totalRank: deathnote.getTotalRank(),
+            eclipseSkullsBonus: deathnote.getEclipseSkullsDamageBonus(),
+        },
+        equinox: {
+            barRate: equinox.bar.rate,
+            barMax: equinox.bar.max,
+            upgrade4MaxLevel: equinox.upgrades[4].maxLevel,
+        },
+        traps: {
+            shinyCritterRewardMultiplier: traps.getShinyCritterRewardMultiplier(),
+            regularCritterCount0: traps.regularCritterCounts[0],
+            shinyCritterCount0: traps.shinyCritterCounts[0],
+            trapRewardsLength: traps.trapRewards.length,
+        },
+        foreignPulls: {
+            riftInfiniteStarsShinyBonus: infiniteStars.shinyBonus,
+            sailingShinyMinSpeedBonus: sailing.shinyMinSpeedBonus,
+            sailingBoat0MinTravelTime: sailing.boats[0].minTravelTime,
+        },
+    };
+};
+
+describe('Phase 3C — World 3 & World 4', () => {
+    it('matches pre-migration baseline values across all Slice 3C domains, foreign pulls, and freezes cleanly', () => {
+        const snapshot = buildLatestSnapshot();
+        const summary = extractSlice3CSummary(snapshot);
+
+        expect(snapshot.failedSteps).toEqual([]);
+
+        expect(summary.lab.bestBuboPlayerID).toBe(8);
+        expect(summary.lab.playersInTubesIds).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+        expect(summary.lab.bonuses[0].bonus).toBeCloseTo(122.4, 10);
+        expect(summary.lab.jewels[16].bonus).toBeCloseTo(25.6, 10);
+        expect(summary.lab.lineWidths[0]).toEqual({
+            playerID: 0,
+            labLineWidth: 14505,
+            labSupped: true,
+            playerLineWidth: 14505,
+            playerSupped: true,
+            chips: [21, 20, 9, 17, 16, 15, 8],
+            cardChip0: 2,
+            cardChip7: 2,
+            starSignHasChip: true,
+        });
+        expect(summary.starsigns).toEqual({
+            unlockedHasChip: true,
+            infinityHasChip: true,
+        });
+
+        expect(summary.breeding.eggCapacity).toBe(15);
+        expect(summary.breeding.totalEggTime).toBeCloseTo(690.2984569149378, 8);
+        expect(summary.breeding.petDamage).toBeCloseTo(561.9036694821408, 8);
+        expect(summary.breeding.shinySpeedMulti).toBeCloseTo(15908.094135909743, 6);
+        expect(summary.breeding.breedingSpeedMulti).toBeCloseTo(46400.09083212863, 6);
+
+        expect(summary.cooking.bestBerserkerId).toBe(0);
+        expect(summary.cooking.mealsDiscovered).toBe(74);
+        expect(summary.cooking.meal0).toEqual({
+            shinyBonus: 17,
+            winnerBonus: 251.78400000000002,
+            mainframeBonus: 25.6,
+            companion162Bonus: 1.6,
+            maxLevel: 160,
+            bonus: 6503.1119509824,
+        });
+        expect(summary.cooking.linePctBonus).toBeCloseTo(835.738877344, 8);
+        expect(summary.cooking.pxLineBonus).toBe(478);
+        expect(summary.cooking.ribbonsDailyCount).toBeCloseTo(11.763317827130852, 8);
+        expect(summary.cooking.noMealLeftBehindTarget).toBe(19);
+
+        expect(summary.construction.trimmedSlotCount).toBe(6);
+        expect(summary.construction.libraryMaxBookLevel).toBe(389);
+        expect(summary.construction.libraryVipMembership).toBeCloseTo(15780.289470560001, 6);
+        expect(summary.construction.player0BookableCount).toBe(77);
+        expect(summary.construction.player0LibraryMaxSample).toBe(389);
+
+        expect(summary.worship.totalWaves).toBe(1170);
+        expect(summary.worship.totalizerCooking).toBe(1521);
+        expect(summary.worship.bestWizardPlayerID).toBe(4);
+        expect(summary.worship.dementiaSetAlwaysActive).toBe(true);
+        expect(summary.worship.totem0SoulRewards).toBe(643192);
+
+        expect(summary.refinery.shinyBonusSpeed).toBe(38);
+        expect(summary.refinery.speedMultiplier).toBeCloseTo(143.43128413996382, 8);
+        expect(summary.refinery.polySpeedMultiplier).toBeCloseTo(392.32142750972235, 8);
+        expect(summary.refinery.cycleTimes).toEqual({
+            Combustion: 7,
+            Synthesis: 26,
+            Polymerization: 918,
+        });
+
+        expect(summary.printer.slotsUnlocked).toBe(10);
+        expect(summary.printer.outputMultiplier).toBeCloseTo(1900.0608516239881, 6);
+        expect(summary.printer.sample0InLab).toBe(true);
+        expect(summary.printer.sample0Harriep).toBe(true);
+        expect(summary.printer.oakActive).toBe(2608042539018841);
+
+        expect(summary.deathnote).toEqual({
+            hasRiftBonus: true,
+            hasMinibosses: true,
+            totalWorldRank: 2080,
+            minibossRank: 16,
+            totalRank: 2096,
+            eclipseSkullsBonus: 400,
+        });
+
+        expect(summary.equinox.barRate).toBeCloseTo(139288.31092353273, 6);
+        expect(summary.equinox.barMax).toBe(601114);
+        expect(summary.equinox.upgrade4MaxLevel).toBe(48);
+
+        expect(summary.traps.shinyCritterRewardMultiplier).toBe(1);
+        expect(summary.traps.regularCritterCount0).toEqual({
+            id: 'Critter1',
+            count: 1050000000,
+            location: 'Jungle Perimeter',
+        });
+        expect(summary.traps.trapRewardsLength).toBe(2);
+
+        expect(summary.foreignPulls).toEqual({
+            riftInfiniteStarsShinyBonus: 82,
+            sailingShinyMinSpeedBonus: 10,
+            sailingBoat0MinTravelTime: 30,
+        });
+
+        expect(() => guardAndFreeze(snapshot.getData())).not.toThrow();
+    });
+
+    it('produces identical Slice 3C outputs across forward and reverse topological sorts', () => {
+        const forwardPipeline = compilePipeline(
+            calculationPipelineNodes,
+            parsedCapabilityIds,
+            { compareReady: (left, right) => left.id.localeCompare(right.id) },
+        );
+        const reversePipeline = compilePipeline(
+            calculationPipelineNodes,
+            parsedCapabilityIds,
+            { compareReady: (left, right) => right.id.localeCompare(left.id) },
+        );
+
+        expect(forwardPipeline.orderedNodes.map(node => node.id)).not.toEqual(
+            reversePipeline.orderedNodes.map(node => node.id),
+        );
+
+        const forwardSnapshot = buildLatestSnapshot({ pipeline: forwardPipeline });
+        const reverseSnapshot = buildLatestSnapshot({ pipeline: reversePipeline });
+
+        expect(extractSlice3CSummary(reverseSnapshot)).toEqual(extractSlice3CSummary(forwardSnapshot));
+    });
+
+    it('keeps Lab, Breeding, and Construction steps strictly single-owner without mutating foreign domains', () => {
+        const labOnlySnapshot = buildLatestSnapshot({
+            pipeline: compilePipeline(collectPipelineSubgraph(['lab.network']), parsedCapabilityIds),
+        });
+        const labOnlyPlayers = labOnlySnapshot.getDomain<Player[]>('players');
+        const labOnlyStarSigns = labOnlySnapshot.getDomain<StarSigns>('starsigns');
+
+        expect(labOnlySnapshot.getDomain<Lab>('lab').getPlayerLineWidth(0)).toBe(14505);
+        expect(labOnlySnapshot.getDomain<Lab>('lab').isPlayerSupped(0)).toBe(true);
+        expect(labOnlyPlayers[0].labInfo.lineWidth).toBe(0);
+        expect(labOnlyPlayers[0].labInfo.supped).toBe(false);
+        expect(labOnlyPlayers[0].cardInfo.equippedCards[0].chipBoost).toBe(1);
+        expect(labOnlyPlayers[0].starSigns[0].hasChip).toBe(false);
+        expect(labOnlyStarSigns.unlockedStarSigns[0].hasChip).toBe(false);
+
+        const breedingOnlySnapshot = buildLatestSnapshot({
+            pipeline: compilePipeline(collectPipelineSubgraph(['breeding.shinies']), parsedCapabilityIds),
+        });
+        const breedingOnlyInfiniteStars = breedingOnlySnapshot
+            .getDomain<Rift>('rift')
+            .bonuses.find(bonus => bonus.name === 'Infinite Stars') as InfiniteStars;
+
+        const breedingOnlyBreeding = breedingOnlySnapshot.getDomain<Breeding>('breeding');
+        const getShinyBonus = (index: number) =>
+            breedingOnlyBreeding.shinyBonuses.find(bonus => bonus.data.index === index)?.getBonus() ?? 0;
+
+        expect(getShinyBonus(3)).toBe(82);
+        expect(getShinyBonus(15)).toBe(38);
+        expect(getShinyBonus(18)).toBe(10);
+        expect(getShinyBonus(20)).toBe(17);
+        expect(breedingOnlyInfiniteStars.shinyBonus).toBe(0);
+        expect(breedingOnlySnapshot.getDomain<Refinery>('refinery').shinyBonusSpeed).toBe(0);
+        expect(breedingOnlySnapshot.getDomain<Sailing>('sailing').shinyMinSpeedBonus).toBe(0);
+        expect(breedingOnlySnapshot.getDomain<Cooking>('cooking').meals[0].shinyBonus).toBe(0);
+
+        const libraryOnlySnapshot = buildLatestSnapshot({
+            pipeline: compilePipeline(collectPipelineSubgraph(['construction.libraryBookLevels']), parsedCapabilityIds),
+        });
+        expect(libraryOnlySnapshot.getDomain<Construction>('construction').library.maximumBookLevel).toBe(389);
+        expect(
+            libraryOnlySnapshot.getDomain<Player[]>('players')[0].talents.every(talent => talent.libraryMaxLevel === undefined),
+        ).toBe(true);
+    });
+
+    it('reflects Silkrode Nanochip unequip cleanly in a rebuilt snapshot without mutating the prior snapshot', () => {
+        const originalSnapshot = buildLatestSnapshot();
+        const saveWithoutSilkrode = loadTestSave('latest');
+        const rawLab = saveWithoutSilkrode.getJson<number[][]>('Lab', []).map(row => [...row]);
+        for (let playerIndex = 1; playerIndex <= 11 && playerIndex < rawLab.length; playerIndex++) {
+            rawLab[playerIndex] = rawLab[playerIndex].map(chipId => (chipId === 15 ? -1 : chipId));
+        }
+        saveWithoutSilkrode.addField('Lab', JSON.stringify(rawLab) as unknown as object);
+
+        const updatedSnapshot = buildSnapshot(saveWithoutSilkrode, {
+            charNames: saveWithoutSilkrode.get('playerNames'),
+            companions: normalizeCompanionStates(saveWithoutSilkrode.get('companions')),
+            serverVars: saveWithoutSilkrode.get('servervars'),
+            isStatic: true,
+            nowMs: PINNED_NOW_MS,
+            failOnStepError: true,
+            pipeline: defaultCompiledPipeline,
+            guardMode: true,
+        });
+
+        expect(originalSnapshot.getDomain<StarSigns>('starsigns').unlockedStarSigns.some(sign => sign.hasChip)).toBe(true);
+        expect(originalSnapshot.getDomain<Player[]>('players')[0].starSigns.some(sign => sign.hasChip)).toBe(true);
+
+        expect(updatedSnapshot.getDomain<StarSigns>('starsigns').unlockedStarSigns.some(sign => sign.hasChip)).toBe(false);
+        expect(updatedSnapshot.getDomain<StarSigns>('starsigns').infinityStarSigns.some(sign => sign.hasChip)).toBe(false);
+        expect(updatedSnapshot.getDomain<Player[]>('players')[0].starSigns.some(sign => sign.hasChip)).toBe(false);
     });
 });

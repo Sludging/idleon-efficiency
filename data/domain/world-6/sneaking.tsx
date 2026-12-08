@@ -1616,7 +1616,7 @@ export const sneakingRatesStep = defineStep({
         "guild.parsed",
         "hole.core",
         "killroy.core",
-        "lab.settled",
+        "lab.network",
         "legendTalents.core",
         "meritocraty.core",
         "rift.parsed",
@@ -1645,7 +1645,7 @@ export const sneakingRatesStep = defineStep({
         const guild = deps.get("guild.parsed");
         const hole = deps.get("hole.core");
         const killroy = deps.get("killroy.core");
-        const lab = deps.get("lab.settled");
+        const lab = deps.get("lab.network");
         const legendTalents = deps.get("legendTalents.core");
         const meritocraty = deps.get("meritocraty.core");
         const rift = deps.get("rift.parsed");

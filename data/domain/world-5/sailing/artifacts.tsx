@@ -472,9 +472,9 @@ export const sailingArtifactsStep = defineStep({
 export const sailingArtifactSlabBoostStep = defineStep({
     id: "sailing.artifactSlabBoost",
     owner: "sailing",
-    requires: ["sailing.artifacts", "lab.core", "slab.core"],
+    requires: ["sailing.artifacts", "lab.network", "slab.core"],
     run: (sailing, deps) => {
-        const lab = deps.get("lab.core");
+        const lab = deps.get("lab.network");
         const slab = deps.get("slab.core");
 
         const mainframeBonus = lab.bonuses[15].active ? (lab.bonuses[15] as SlabSovereigntyBonus).getBonus() : 0;

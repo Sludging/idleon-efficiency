@@ -2361,13 +2361,13 @@ export const farmingCoreStep = defineStep({
     owner: "farming",
     requires: [
         "farming.stickers",
-        "lab.core",
+        "lab.network",
         "sneaking.parsed",
         "grimoire.parsed",
         "upgradeVault.parsed",
     ],
     run: (farming, deps) => {
-        const mainframe = deps.get("lab.core");
+        const mainframe = deps.get("lab.network");
         const sneaking = deps.get("sneaking.parsed");
         const grimoire = deps.get("grimoire.parsed");
         const upgradeVault = deps.get("upgradeVault.parsed");

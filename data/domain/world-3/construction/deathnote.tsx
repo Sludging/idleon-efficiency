@@ -1,11 +1,10 @@
 import { range } from "../../../utility";
 import { Domain, RawData } from "../../base/domain";
+import { defineStep } from "../../base/pipeline";
 import { EnemyInfo } from '../../enemies';
 import { ImageData } from '../../imageData';
 import { Item } from "../../items";
 import { MapInfo } from "../../maps";
-import { Rift } from "../../world-4/rift";
-import { Sneaking } from "../../world-6/sneaking";
 import { initEnemyRepo } from "../../data/EnemyRepo";
 import { AFKTypeEnum } from "../../enum/aFKTypeEnum";
 
@@ -286,31 +285,37 @@ export class Deathnote extends Domain {
     }
 }
 
-export const updateDeathnoteWorldRanks = (data: Map<string, any>): void => {
-    const deathNote = data.get("deathnote") as Deathnote;
-    const rift = data.get("rift") as Rift;
+declare module "../../pipeline/capabilities" {
+    interface DomainRegistry {
+        deathnote: Deathnote;
+    }
 
-    deathNote.prepareWorldRanks(rift.bonuses.find(bonus => bonus.name == "Eclipse Skulls")!.active);
-}
-
-export const updateDeathnote = (data: Map<string, any>) => {
-    const deathNote = data.get("deathnote") as Deathnote;
-    const rift = data.get("rift") as Rift;
-
-    deathNote.hasRiftBonus = rift.bonuses.find(bonus => bonus.name == "Eclipse Skulls")?.active ?? false;
-}
-
-export const updateDeathnoteMiniboss = (data: Map<string, any>) => {
-    const deathNote = data.get("deathnote") as Deathnote;
-    const sneaking = data.get("sneaking") as Sneaking;
-
-    deathNote.hasMinibosses = sneaking.jadeUpgrades.find(upgrade => upgrade.index == 7)?.purchased ?? false;
-
-    if (deathNote.hasMinibosses) {
-        sneaking.minibossKills.forEach((killCount, index) => {
-            if (index < deathNoteMinibossesOrder.length && deathNote.mobKillCount.has(deathNoteMinibossesOrder[index])) {
-                deathNote.mobKillCount.get(deathNoteMinibossesOrder[index])?.push(killCount);
-            }
-        })
+    interface CapabilityMap {
+        "deathnote.core": Deathnote;
     }
 }
+
+export const deathnoteCoreStep = defineStep({
+    id: "deathnote.core",
+    owner: "deathnote",
+    requires: ["sneaking.parsed", "rift.parsed"],
+    run: (deathNote, deps) => {
+        const sneaking = deps.get("sneaking.parsed");
+        const rift = deps.get("rift.parsed");
+
+        deathNote.hasMinibosses = sneaking.jadeUpgrades.find(upgrade => upgrade.index == 7)?.purchased ?? false;
+        if (deathNote.hasMinibosses) {
+            sneaking.minibossKills.forEach((killCount, index) => {
+                if (index < deathNoteMinibossesOrder.length && deathNote.mobKillCount.has(deathNoteMinibossesOrder[index])) {
+                    deathNote.mobKillCount.get(deathNoteMinibossesOrder[index])?.push(killCount);
+                }
+            });
+        }
+
+        const eclipseSkullsActive = rift.bonuses.find(bonus => bonus.name == "Eclipse Skulls")?.active ?? false;
+        deathNote.hasRiftBonus = eclipseSkullsActive;
+        deathNote.prepareWorldRanks(eclipseSkullsActive);
+
+        return deathNote;
+    },
+});

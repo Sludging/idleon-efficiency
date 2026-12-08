@@ -1,5 +1,5 @@
-import { Domain } from './base/domain';
-import { RawData } from './base/domain';
+import { Domain, RawData } from './base/domain';
+import { defineStep } from './base/pipeline';
 import { Item } from "./items";
 import { InfiniteStarsBonus, Rift } from "./world-4/rift";
 import { Tesseract } from './tesseract';
@@ -191,6 +191,28 @@ export const updateStarSignMeritocracyBonus = (data: Map<string, any>) => {
         }
     }
 }
+
+declare module "./pipeline/capabilities" {
+    interface DomainRegistry {
+        starsigns: StarSigns;
+    }
+
+    interface CapabilityMap {
+        "starsigns.labChip": StarSigns;
+    }
+}
+
+export const starSignsLabChipStep = defineStep({
+    id: "starsigns.labChip",
+    owner: "starsigns",
+    requires: ["lab.loadouts", "legacy.postDivinityPreLab"],
+    run: (starSigns, deps) => {
+        const hasGlobalStarSignChip = deps.get("lab.loadouts").hasGlobalStarSignChip();
+        starSigns.unlockedStarSigns.forEach(sign => sign.hasChip = hasGlobalStarSignChip);
+        starSigns.infinityStarSigns.forEach(sign => sign.hasChip = hasGlobalStarSignChip);
+        return starSigns;
+    },
+});
 
 export const getStarSignAfkBonus = (player: Player, kind: 'fight' | 'skill'): number => {
     let rawTotal = 0;

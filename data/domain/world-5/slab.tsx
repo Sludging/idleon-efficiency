@@ -248,12 +248,12 @@ export const slabCoreStep = defineStep({
 export const slabDisplayStep = defineStep({
     id: "slab.display",
     owner: "slab",
-    requires: ["slab.core", "sneaking.parsed", "sailing.core", "lab.settled"],
+    requires: ["slab.core", "sneaking.parsed", "sailing.core", "lab.network"],
     run: (slab, deps) => {
         slab.updateBonusDisplay(
             deps.get("sneaking.parsed"),
             deps.get("sailing.core"),
-            deps.get("lab.settled"),
+            deps.get("lab.network"),
         );
         return slab;
     },

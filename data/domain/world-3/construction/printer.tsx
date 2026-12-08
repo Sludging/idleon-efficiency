@@ -1,6 +1,7 @@
 import { lavaLog, range } from "../../../utility";
 import type { Achievement } from "../../achievements";
 import { Domain, RawData } from "../../base/domain";
+import { defineStep } from "../../base/pipeline";
 import {
     baseContributor,
     createStatBreakdown,
@@ -12,7 +13,7 @@ import { Companion, getCompanionActiveBonus } from "../../companions";
 import { Compass } from "../../compass";
 import { EquipmentBonus } from "../../equipment-effects";
 import type { Family } from "../../family";
-import { Divinity } from "../../world-5/divinity";
+import type { Divinity, DivinityLinksOutput } from "../../world-5/divinity";
 import { GoldRelicArtifact } from "../../world-5/sailing/artifacts";
 import { EventShop } from "../../eventShop";
 import { GemStore } from "../../gemPurchases";
@@ -25,7 +26,7 @@ import { ClassIndex, Talent } from "../../talents";
 import type { TaskBoard } from "../../tasks";
 import { getStampBonusForKey, type Stamp } from "../../world-1/stamps";
 import type { Alchemy } from "../../world-2/alchemy/alchemy";
-import type { Arcade } from "../../world-2/arcade";
+import type { Arcade, ArcadeBonusesOutput } from "../../world-2/arcade";
 import { Votes } from "../../world-2/votes";
 import type { SaltLick } from "./saltLick";
 import type { Prayer } from "../prayers";
@@ -181,21 +182,36 @@ export class Printer extends Domain {
     }
 }
 
-export const updatePrinter = (data: Map<string, any>) => {
-    const printer = data.get("printer") as Printer;
-    const lab = data.get("lab") as Lab;
-    const divinity = data.get("divinity") as Divinity;
-    const sailing = data.get("sailing") as Sailing;
-    const players = data.get("players") as Player[];
-    const gemStore = data.get("gems") as GemStore;
-    const rift = data.get("rift") as Rift;
-    const optLacc = data.get("OptLacc") as number[];
-    const sneaking = data.get("sneaking") as Sneaking;
-    const eventShop = data.get("eventShop") as EventShop;
-    const votes = data.get("votes") as Votes;
-    const companions = data.get("companions") as Companion[];
-    const compass = data.get("compass") as Compass;
-    const legendTalents = data.get("legendTalents") as LegendTalents;
+interface PrinterCoreInputs {
+    readonly lab: Readonly<Lab>;
+    readonly divinity: Pick<DivinityLinksOutput, "getGodLinkedPlayerIds">;
+    readonly sailing: Readonly<Sailing>;
+    readonly players: readonly Player[];
+    readonly gemStore: Readonly<GemStore>;
+    readonly rift: Readonly<Rift>;
+    readonly optLacc: readonly (string | number)[];
+    readonly sneaking: Readonly<Sneaking>;
+    readonly eventShop: Readonly<EventShop>;
+    readonly votes: Readonly<Votes>;
+    readonly companions: readonly Companion[];
+    readonly compass: Readonly<Compass>;
+    readonly legendTalents: Readonly<LegendTalents>;
+    readonly saltLick?: Readonly<SaltLick>;
+    readonly alchemy?: Readonly<Alchemy>;
+    readonly achievements?: readonly Achievement[];
+    readonly prayers?: readonly Prayer[];
+    readonly stamps?: readonly (readonly Stamp[])[];
+    readonly taskBoard?: Readonly<TaskBoard>;
+    readonly family?: Readonly<Family>;
+    readonly arcade?: Pick<ArcadeBonusesOutput, "getBonus">;
+}
+
+const applyPrinterCore = (printer: Printer, inputs: PrinterCoreInputs): Printer => {
+    const {
+        lab, divinity, sailing, players, gemStore, rift, optLacc, sneaking,
+        eventShop, votes, companions, compass, legendTalents,
+        saltLick, alchemy, achievements, prayers, stamps, taskBoard, family, arcade,
+    } = inputs;
 
     const skillMastery = rift.bonuses.find(bonus => bonus.name == "Skill Mastery") as SkillMastery;
 
@@ -203,28 +219,28 @@ export const updatePrinter = (data: Map<string, any>) => {
     if (lab.bonuses[1].active) {
         lab.playersInTubes.forEach(player => {
             printer.samples[player.playerID].forEach(sample => sample.inLab = true);
-        })
+        });
     }
 
-    divinity.gods[3].linkedPlayers.forEach(linkedPlayer => {
-        printer.samples[linkedPlayer.playerID].forEach(sample => sample.harriep = true);
-    })
+    divinity.getGodLinkedPlayerIds(3).forEach(linkedPlayerID => {
+        printer.samples[linkedPlayerID].forEach(sample => sample.harriep = true);
+    });
 
-    printer.divineKnightOrbKills = optLacc[138] || 0;
+    printer.divineKnightOrbKills = Number(optLacc[138]) || 0;
     printer.accountTalent178Bonus = 0;
     // King of the Remembered is the only recipient-dependent factor in account-wide Printer growth.
     for (const recipient of players) {
-        const talentBonus = Talent.getAccountTalentBonus(players, 178, recipient.finalTalentInputs);
+        const talentBonus = Talent.getAccountTalentBonus(players as Player[], 178, recipient.finalTalentInputs);
         printer.accountTalent178Bonus = Math.max(printer.accountTalent178Bonus, talentBonus);
     }
     const talent178Bonus = 1 + printer.accountTalent178Bonus * lavaLog(printer.divineKnightOrbKills) / 100;
 
     // Printing boosts
-    const artifactDaysSinceLastSample = optLacc[INDEX_DAYS_SINCE_SAMPLE_ARTIFACT] || 0;
-    const eventShopDaysSinceLastSample = optLacc[INDEX_DAYS_SINCE_SAMPLE_EVENTSHOP] || 0;
-    const companionDaysSinceLastSample = optLacc[INDEX_DAYS_SINCE_SAMPLE_COMPANION] || 0;
-    const compassDaysSinceLastSample = optLacc[INDEX_DAYS_SINCE_SAMPLE_COMPASS] || 0;
-    const legendTalentDaysSinceLastSample = optLacc[INDEX_DAYS_SINCE_SAMPLE_LEGENDTALENT] || 0;
+    const artifactDaysSinceLastSample = Number(optLacc[INDEX_DAYS_SINCE_SAMPLE_ARTIFACT]) || 0;
+    const eventShopDaysSinceLastSample = Number(optLacc[INDEX_DAYS_SINCE_SAMPLE_EVENTSHOP]) || 0;
+    const companionDaysSinceLastSample = Number(optLacc[INDEX_DAYS_SINCE_SAMPLE_COMPANION]) || 0;
+    const compassDaysSinceLastSample = Number(optLacc[INDEX_DAYS_SINCE_SAMPLE_COMPASS]) || 0;
+    const legendTalentDaysSinceLastSample = Number(optLacc[INDEX_DAYS_SINCE_SAMPLE_LEGENDTALENT]) || 0;
     const pristineCharm15 = sneaking.pristineCharms.find(charm => charm.data.itemId == 15);
     const companion17Bonus = getCompanionActiveBonus(companions, 17);
     const compassUpgrade = compass.upgrades.find(upgrade => upgrade.id == 43);
@@ -297,15 +313,6 @@ export const updatePrinter = (data: Map<string, any>) => {
 
     printer.slotsUnlocked = 4 + (gemStore.purchases.find(purchase => purchase.no == 112)?.pucrhased ?? 0);
 
-    const saltLick = data.get("saltLick") as SaltLick | undefined;
-    const alchemy = data.get("alchemy") as Alchemy | undefined;
-    const achievements = data.get("achievements") as Achievement[] | undefined;
-    const prayers = data.get("prayers") as Prayer[] | undefined;
-    const stamps = data.get("stamps") as Stamp[][] | undefined;
-    const taskBoard = data.get("taskboard") as TaskBoard | undefined;
-    const family = data.get("family") as Family | undefined;
-    const arcade = data.get("arcade") as Arcade | undefined;
-
     printer.sampleRateBreakdowns = [];
     if (saltLick && alchemy && achievements && prayers && stamps && taskBoard && family && arcade) {
         const saltLickBonus = saltLick.getBonus(0);
@@ -314,10 +321,10 @@ export const updatePrinter = (data: Map<string, any>) => {
         const vialBonus = alchemy.getVialBonusForKey("SampleSize");
         const sampleVialName = alchemy.vials.find(vial => vial.data.bonusKey === "SampleSize")!.data.name;
         const prayer9 = prayers.find(prayer => prayer.index === 9)!;
-        const stampBonus = getStampBonusForKey(stamps, "SampleRate");
+        const stampBonus = getStampBonusForKey(stamps as Stamp[][], "SampleRate");
         const w3Merit4Level = taskBoard.merits[20].level;
         const meritBonus = Math.min(5, 0.5 * w3Merit4Level);
-        const arcadeBonus = arcade.bonuses[5].getBonus();
+        const arcadeBonus = arcade.getBonus(5);
         const maestroFamilyBonus = family.getClassBonus(ClassIndex.Maestro);
 
         for (const player of players) {
@@ -325,8 +332,8 @@ export const updatePrinter = (data: Map<string, any>) => {
             const amplestSamplingTalent = player.getTalentBonusAtInputs(133, player.finalTalentInputs);
             const equipmentBonus = player.gear.getBonus(EquipmentBonus.SampleSize);
             const bubbleBonus = alchemy.getBubbleBonusForKey("SampleSize", player);
-            const prayerBonus = prayer9.getBonusForPlayer(player);
-            const familyBonus = Math.min(5, maestroFamilyBonus?.getBonus(player) ?? 0);
+            const prayerBonus = prayer9.getBonusForPlayer(player as Player);
+            const familyBonus = Math.min(5, maestroFamilyBonus?.getBonus(player as Player) ?? 0);
             const postOfficeBonus = player.getPostOfficeBonus("13a");
 
             printer.sampleRateBreakdowns[player.playerID] = createStatBreakdown({
@@ -436,4 +443,94 @@ export const updatePrinter = (data: Map<string, any>) => {
     }
 
     return printer;
+};
+
+export const updatePrinter = (data: Map<string, any>) => {
+    const divinity = data.get("divinity") as Divinity;
+    const arcade = data.get("arcade") as Arcade | undefined;
+    return applyPrinterCore(data.get("printer") as Printer, {
+        lab: data.get("lab") as Lab,
+        divinity: {
+            getGodLinkedPlayerIds: godIndex => divinity.gods[godIndex]?.linkedPlayers.map(player => player.playerID) ?? [],
+        },
+        sailing: data.get("sailing") as Sailing,
+        players: data.get("players") as Player[],
+        gemStore: data.get("gems") as GemStore,
+        rift: data.get("rift") as Rift,
+        optLacc: data.get("OptLacc") as number[],
+        sneaking: data.get("sneaking") as Sneaking,
+        eventShop: data.get("eventShop") as EventShop,
+        votes: data.get("votes") as Votes,
+        companions: data.get("companions") as Companion[],
+        compass: data.get("compass") as Compass,
+        legendTalents: data.get("legendTalents") as LegendTalents,
+        saltLick: data.get("saltLick") as SaltLick | undefined,
+        alchemy: data.get("alchemy") as Alchemy | undefined,
+        achievements: data.get("achievements") as Achievement[] | undefined,
+        prayers: data.get("prayers") as Prayer[] | undefined,
+        stamps: data.get("stamps") as Stamp[][] | undefined,
+        taskBoard: data.get("taskboard") as TaskBoard | undefined,
+        family: data.get("family") as Family | undefined,
+        arcade: arcade ? { getBonus: index => arcade.bonuses[index]?.getBonus() ?? 0 } : undefined,
+    });
+};
+
+declare module "../../pipeline/capabilities" {
+    interface DomainRegistry {
+        printer: Printer;
+    }
+
+    interface CapabilityMap {
+        "printer.core": Printer;
+    }
 }
+
+export const printerCoreStep = defineStep({
+    id: "printer.core",
+    owner: "printer",
+    requires: [
+        "lab.network",
+        "divinity.links",
+        "sailing.artifacts",
+        "players.final",
+        "gems.parsed",
+        "rift.parsed",
+        "sneaking.parsed",
+        "eventShop.parsed",
+        "votes.core",
+        "companions.parsed",
+        "compass.parsed",
+        "legendTalents.core",
+        "saltLick.parsed",
+        "alchemy.settled",
+        "achievements.parsed",
+        "prayers.core",
+        "stamps.settled",
+        "taskboard.parsed",
+        "family.core",
+        "arcade.bonuses",
+    ],
+    run: (printer, deps, context) => applyPrinterCore(printer, {
+        lab: deps.get("lab.network"),
+        divinity: deps.get("divinity.links"),
+        sailing: deps.get("sailing.artifacts"),
+        players: deps.get("players.final"),
+        gemStore: deps.get("gems.parsed"),
+        rift: deps.get("rift.parsed"),
+        optLacc: context.optionListAccount,
+        sneaking: deps.get("sneaking.parsed"),
+        eventShop: deps.get("eventShop.parsed"),
+        votes: deps.get("votes.core"),
+        companions: deps.get("companions.parsed"),
+        compass: deps.get("compass.parsed"),
+        legendTalents: deps.get("legendTalents.core"),
+        saltLick: deps.get("saltLick.parsed"),
+        alchemy: deps.get("alchemy.settled"),
+        achievements: deps.get("achievements.parsed"),
+        prayers: deps.get("prayers.core"),
+        stamps: deps.get("stamps.settled"),
+        taskBoard: deps.get("taskboard.parsed"),
+        family: deps.get("family.core"),
+        arcade: deps.get("arcade.bonuses"),
+    }),
+});

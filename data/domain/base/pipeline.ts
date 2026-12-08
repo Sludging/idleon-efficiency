@@ -20,6 +20,7 @@ export interface StepContext {
     readonly serverVars: Readonly<Record<string, unknown>>;
     readonly timeAway: Readonly<Record<string, number>>;
     readonly nowMs: number;
+    readonly lastUpdatedMs: number;
     readonly charCount: number;
     readonly playerNames: readonly string[];
 }
@@ -47,14 +48,9 @@ export interface CalculationStep<
     readonly fallback?: (owner: DomainRegistry[TOwner]) => AllCapabilities[TId];
 }
 
-export interface LegacyRunHelpers {
-    refreshCapability(id: CapabilityId, value: unknown): void;
-    runSteps(steps: readonly CalculationStep<any, any, any>[]): void;
-}
-
 export interface LegacyStepEntry {
     readonly key: string;
-    readonly run: (doc: Cloudsave, accountData: Map<string, any>, helpers: LegacyRunHelpers) => unknown;
+    readonly run: (doc: Cloudsave, accountData: Map<string, any>) => unknown;
 }
 
 export type LegacyPublishers = Partial<{
@@ -431,22 +427,11 @@ export const executePipeline = (
         }
     };
 
-    const legacyHelpers: LegacyRunHelpers = {
-        refreshCapability(id, value) {
-            capabilities.set(id, value);
-        },
-        runSteps(steps) {
-            for (const step of steps) {
-                runCalculationStep(step);
-            }
-        },
-    };
-
     for (const node of compiled.orderedNodes) {
         if (node.kind === "legacy") {
             for (const entry of node.entries) {
                 try {
-                    const result = entry.run(cloudsave!, accountData, legacyHelpers);
+                    const result = entry.run(cloudsave!, accountData);
                     if (node.persistResult && result !== undefined) {
                         accountData.set(entry.key, result);
                     }

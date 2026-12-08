@@ -1,14 +1,12 @@
 import { range } from "../../utility";
 import { Domain, RawData } from "../base/domain";
+import { defineStep } from "../base/pipeline";
 import { ImageData } from "../imageData";
 import { Item, getTrapCapacity } from "../items";
 import { initTrapBoxRepo } from "../data/TrapBoxRepo";
 import { TrapBoxTimeModel } from "../model/trapBoxTimeModel";
 import { initCritterRepo } from "../data/CritterRepo";
 import { initRandoListRepo } from "../data/RandoListRepo";
-import { Storage } from "../storage";
-import type { Menagerie } from "../menagerie";
-import type { Meritocraty } from "../world-7/meritocraty";
 
 
 export interface OwnedCritters {
@@ -154,47 +152,55 @@ export class Traps extends Domain {
     }
 }
 
-export const updateShinyCritterRewardMultiplier = (data: Map<string, any>): Traps => {
-    const traps = data.get("traps") as Traps;
-    const menagerie = data.get("menagerie") as Menagerie;
-    const meritocraty = data.get("meritocraty") as Meritocraty;
+declare module "../pipeline/capabilities" {
+    interface DomainRegistry {
+        traps: Traps;
+    }
 
-    traps.updateShinyCritterRewardMultiplier(
-        meritocraty.getCurrentBonus(4),
-        menagerie.getBonusValue(13),
-    );
+    interface CapabilityMap {
+        "traps.core": Traps;
+    }
+}
 
-    return traps;
-};
+export const trapsCoreStep = defineStep({
+    id: "traps.core",
+    owner: "traps",
+    requires: ["storage.core", "meritocraty.core", "menagerie.prepared"],
+    run: (traps, deps) => {
+        const storage = deps.get("storage.core");
+        const meritocraty = deps.get("meritocraty.core");
+        const menagerie = deps.get("menagerie.prepared");
 
-export const updateTrapDisplayData = (data: Map<string, any>): Traps => {
-    const traps = data.get("traps") as Traps;
-    const storage = data.get("storage") as Storage;
+        traps.regularCritterCounts = critterRepo.map(critter => ({
+            id: critter.id,
+            count: storage.amountInStorage(critter.id),
+            location: critter.data.location,
+        }));
 
-    traps.regularCritterCounts = critterRepo.map(critter => ({
-        id: critter.id,
-        count: storage?.amountInStorage(critter.id) ?? 0,
-        location: critter.data.location,
-    }));
+        traps.shinyCritterCounts = critterRepo.map(critter => ({
+            id: critter.data.shiny,
+            count: storage.amountInStorage(critter.data.shiny),
+            location: critter.data.location,
+        }));
 
-    traps.shinyCritterCounts = critterRepo.map(critter => ({
-        id: critter.data.shiny,
-        count: storage?.amountInStorage(critter.data.shiny) ?? 0,
-        location: critter.data.location,
-    }));
+        const rewardsByCritterName = new Map<string, number>();
+        traps.playerTraps
+            .flat()
+            .filter(trap => trap?.placed)
+            .forEach(trap => {
+                const current = rewardsByCritterName.get(trap.critterName) ?? 0;
+                rewardsByCritterName.set(trap.critterName, current + (trap.critters ?? 0));
+            });
 
-    const rewardsByCritterName = new Map<string, number>();
-    traps.playerTraps
-        .flat()
-        .filter(trap => trap?.placed)
-        .forEach(trap => {
-            const current = rewardsByCritterName.get(trap.critterName) ?? 0;
-            rewardsByCritterName.set(trap.critterName, current + (trap.critters ?? 0));
-        });
+        traps.trapRewards = Array.from(rewardsByCritterName.entries())
+            .map(([name, count]) => ({ name, count }))
+            .sort((a, b) => a.name.localeCompare(b.name));
 
-    traps.trapRewards = Array.from(rewardsByCritterName.entries())
-        .map(([name, count]) => ({ name, count }))
-        .sort((a, b) => a.name.localeCompare(b.name));
+        traps.updateShinyCritterRewardMultiplier(
+            meritocraty.getCurrentBonus(4),
+            menagerie.getBonusValue(13),
+        );
 
-    return traps;
-};
+        return traps;
+    },
+});
