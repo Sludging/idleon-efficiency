@@ -473,10 +473,33 @@ describe('World 1 to World 7 stat breakdowns', () => {
       getPostOfficeBonus: (key: string) =>
         key === '22c' ? players[0].getPostOfficeBonus(key) + 100 : players[0].getPostOfficeBonus(key),
     });
-    const divinityData = new Map(gameData);
-    divinityData.set('divinity', clonedDivinity);
-    divinityData.set('players', [clonedPlayer0, ...players.slice(1)]);
-    clonedDivinity.updateRates(divinityData);
+    clonedDivinity.updateRates({
+      players: [clonedPlayer0, ...players.slice(1)],
+      coralKid: gameData.get('coralKid'),
+      coralReef: gameData.get('coralReef'),
+      gems: gameData.get('gems'),
+      companions: gameData.get('companions'),
+      hole: gameData.get('hole'),
+      sneaking: gameData.get('sneaking'),
+      sailing: gameData.get('sailing'),
+      alchemy: gameData.get('alchemy'),
+      legendTalents: gameData.get('legendTalents'),
+      sushi: gameData.get('sushi'),
+      skilling: gameData.get('skilling'),
+      achievements: gameData.get('achievements'),
+      bribes: gameData.get('bribes'),
+      guild: gameData.get('guild'),
+      taskboard: gameData.get('taskboard'),
+      arcade: gameData.get('arcade'),
+      cooking: gameData.get('cooking'),
+      statues: gameData.get('statues'),
+      sigils: gameData.get('sigils'),
+      rift: gameData.get('rift'),
+      equipmentSets: gameData.get('equipmentSets'),
+      votes: gameData.get('votes'),
+      upgradeVault: gameData.get('upgradeVault'),
+      stamps: gameData.get('stamps'),
+    });
     expect(clonedDivinity.sharedPointsMultiplierBreakdown.value).toBe(sharedPtsBefore);
     expect(clonedDivinity.sharedExpMultiplierBreakdown.value).toBe(sharedExpBefore);
     expect(clonedDivinity.playerInfo[0].pointsPerHourSummaryBreakdown.value).not.toBe(p0PtsBefore);

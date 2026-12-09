@@ -498,8 +498,8 @@ describe('Phase 1 — Calculation Graph Engine and Pilot Slices', () => {
                         godRank: 1,
                         nested: { count: 2 },
                         gods: [{ unlocked: false }],
-                        lookup: new Map([['a', 1]]),
-                        tags: new Set(['x']),
+                        lookup: new Map([['a', { level: 1 }]]),
+                        tags: new Set([{ label: 'x' }]),
                     }],
                 ]);
                 return () => executePipeline(compiled, accountData, createMinimalStepContext(), {
@@ -517,12 +517,145 @@ describe('Phase 1 — Calculation Graph Engine and Pilot Slices', () => {
             expect(runMutationCase(foreign => { foreign.gods.push({ unlocked: true }); })).toThrow(
                 /cannot mutate read-only dependency "divinity\.parsed"/,
             );
-            expect(runMutationCase(foreign => { foreign.lookup.set('b', 2); })).toThrow(
+            expect(runMutationCase(foreign => { foreign.lookup.set('b', { level: 2 }); })).toThrow(
                 /cannot mutate read-only dependency "divinity\.parsed"/,
             );
-            expect(runMutationCase(foreign => { foreign.tags.add('y'); })).toThrow(
+            expect(runMutationCase(foreign => {
+                for (const entry of foreign.lookup.values()) {
+                    entry.level = 99;
+                }
+            })).toThrow(/cannot mutate read-only dependency "divinity\.parsed"/);
+            expect(runMutationCase(foreign => {
+                for (const [, entry] of foreign.lookup.entries()) {
+                    entry.level = 99;
+                }
+            })).toThrow(/cannot mutate read-only dependency "divinity\.parsed"/);
+            expect(runMutationCase(foreign => {
+                for (const [, entry] of foreign.lookup) {
+                    entry.level = 99;
+                }
+            })).toThrow(/cannot mutate read-only dependency "divinity\.parsed"/);
+            expect(runMutationCase(foreign => {
+                foreign.lookup.forEach((entry: { level: number }) => {
+                    entry.level = 99;
+                });
+            })).toThrow(/cannot mutate read-only dependency "divinity\.parsed"/);
+            expect(runMutationCase(foreign => { foreign.tags.add({ label: 'y' }); })).toThrow(
                 /cannot mutate read-only dependency "divinity\.parsed"/,
             );
+            expect(runMutationCase(foreign => {
+                for (const tag of foreign.tags.values()) {
+                    tag.label = 'mutated';
+                }
+            })).toThrow(/cannot mutate read-only dependency "divinity\.parsed"/);
+            expect(runMutationCase(foreign => {
+                for (const tag of foreign.tags) {
+                    tag.label = 'mutated';
+                }
+            })).toThrow(/cannot mutate read-only dependency "divinity\.parsed"/);
+            expect(runMutationCase(foreign => {
+                for (const [, tag] of foreign.tags.entries()) {
+                    tag.label = 'mutated';
+                }
+            })).toThrow(/cannot mutate read-only dependency "divinity\.parsed"/);
+            expect(runMutationCase(foreign => {
+                foreign.tags.forEach((tag: { label: string }) => {
+                    tag.label = 'mutated';
+                });
+            })).toThrow(/cannot mutate read-only dependency "divinity\.parsed"/);
+        });
+
+        it('recovers explicitly when a step mutates its owner before throwing under failOnStepError: false', () => {
+            const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+            const onStepError = jest.fn();
+            const rawCompanions = [{ id: 0, owned: true }];
+            const rawDivinity = { dootOwned: false, partialWrite: false, storedRef: undefined as unknown };
+            let observedFallbackOutput: unknown;
+
+            const failingStep = defineStep({
+                id: 'divinity.doot',
+                owner: 'divinity',
+                requires: ['companions.parsed'],
+                run: (owner, deps) => {
+                    const mutableOwner = owner as unknown as typeof rawDivinity;
+                    mutableOwner.partialWrite = true;
+                    mutableOwner.storedRef = deps.get('companions.parsed');
+                    throw new Error('mid-mutation failure');
+                },
+                fallback: owner => {
+                    const mutableOwner = owner as unknown as typeof rawDivinity;
+                    mutableOwner.dootOwned = false;
+                    return { dootOwned: false };
+                },
+            });
+            const downstreamStep = defineStep({
+                id: 'arcade.rates',
+                owner: 'arcade',
+                requires: ['divinity.doot'],
+                run: (owner, deps) => {
+                    observedFallbackOutput = deps.get('divinity.doot');
+                    return owner;
+                },
+            });
+
+            try {
+                const compiled = compilePipeline([failingStep, downstreamStep], ['companions.parsed']);
+                const accountData = new Map<string, any>([
+                    ['divinity', rawDivinity],
+                    ['arcade', {}],
+                    ['companions', rawCompanions],
+                ]);
+
+                const result = executePipeline(compiled, accountData, createMinimalStepContext(), {
+                    failOnStepError: false,
+                    onStepError,
+                    guardMode: true,
+                });
+
+                expect(result.failedSteps).toEqual(['divinity.doot']);
+                expect(onStepError).toHaveBeenCalledWith('divinity.doot', expect.any(Error));
+                // Fallback publishes a safe capability for downstream consumers.
+                expect(observedFallbackOutput).toEqual({ dootOwned: false });
+                // Even though the step threw mid-mutation, any foreign reference written to owner was unwrapped.
+                expect(rawDivinity.partialWrite).toBe(true);
+                expect(rawDivinity.storedRef).toBe(rawCompanions);
+                expect(() => guardAndFreeze(accountData)).not.toThrow();
+            } finally {
+                consoleErrorSpy.mockRestore();
+            }
+        });
+
+        it('keeps all terminal pipeline steps as ancestors of alerts.core to prevent silent drift', () => {
+            const dependedOn = new Set<string>();
+            for (const step of calculationPipelineSteps) {
+                for (const req of step.requires) {
+                    dependedOn.add(req);
+                }
+            }
+
+            // Compute all transitive ancestors of alerts.core.
+            const alertsAncestors = new Set<string>();
+            const queue = ['alerts.core'];
+            while (queue.length > 0) {
+                const current = queue.shift()!;
+                const reqs = defaultCompiledPipeline.stepRequiresById.get(current);
+                if (!reqs) {
+                    continue;
+                }
+                for (const req of reqs) {
+                    if (!alertsAncestors.has(req)) {
+                        alertsAncestors.add(req);
+                        queue.push(req);
+                    }
+                }
+            }
+
+            const unreachedTerminalSteps = calculationPipelineSteps
+                .filter(step => step.id !== 'alerts.core' && !dependedOn.has(step.id))
+                .map(step => step.id)
+                .filter(id => !alertsAncestors.has(id));
+
+            expect(unreachedTerminalSteps).toEqual([]);
         });
 
         it('enables the single-owner write guard by default in test mode when guardMode is omitted', () => {

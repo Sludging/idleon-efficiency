@@ -85,7 +85,12 @@ export const makeCapeAccount = (inputs: CapeAccountInputs = {}) => {
     data.set(`KLA_${index}`, kills);
   }
   hatRack.parse(data);
-  hatRack.updateContributions(data);
+  hatRack.updateContributions({
+    companions: data.get('companions') as Companion[],
+    eventShop: data.get('eventShop') as EventShop,
+    minehead: data.get('minehead') as Minehead,
+    sushi: data.get('sushi') as SushiStation,
+  });
   capeVine.parse(data);
   capeVine.updateContributions(data);
   return { capeVine, hatRack, players, allItems, data };

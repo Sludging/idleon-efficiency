@@ -29,7 +29,7 @@ import { SkillsIndex } from './SkillsIndex';
 import { AFKTypeEnum } from './enum/aFKTypeEnum';
 import { Shrine, ShrineConstants } from './world-3/construction/shrines';
 import { Domain, RawData } from './base/domain';
-import { defineStep } from './base/pipeline';
+import { defineStep, type StepDependencies } from './base/pipeline';
 
 /** Read-only active bubble summary published by players.activeBubbles. */
 export interface PlayerActiveBubblesOutput {
@@ -948,10 +948,9 @@ const keyFunctionMap: Record<string, Function> = {
     ),
     "postoffice": (doc: Cloudsave, player: Player) => parsePostOffice(doc.get(`POu_${player.playerID}`), player),
     "activeBubbles": (doc: Cloudsave, player: Player) => { player.activeBubblesString = (JSON.parse(doc.get('CauldronBubbles')) as string[][])[player.playerID] },
-    "timeaway": (doc: Cloudsave, player: Player) => {
+    "timeaway": (doc: Cloudsave, player: Player, nowMs: number = Date.now()) => {
         const timeAway = JSON.parse(doc.get('TimeAway'));
-        const time = new Date()
-        const gapFromLastSave = (time.getTime() / 1000) - timeAway['Player'];
+        const gapFromLastSave = (nowMs / 1000) - timeAway['Player'];
         // If less than 5 mintues from last time save was updated, just rely on save data
         if (gapFromLastSave < 60 * 5) {
             player.afkFor = timeAway['Player'] - (doc.get(`PTimeAway_${player.playerID}`) * 1000);
@@ -1127,12 +1126,16 @@ export class Players extends Domain {
 
         // Prefer the direct Cloudsave instance when provided by buildSnapshot to avoid a JSON round-trip.
         const raw = (data.get("cloudsave") as Cloudsave | undefined) ?? Cloudsave.fromJSON(data.get("rawData"));
+        const nowMs = (data.get("nowMs") as number | undefined) ?? Date.now();
 
         players.map(player => {
             Object.entries(keyFunctionMap).forEach(([key, toExecute]) => {
                 try {
                     if (key == "equipment") {
                         toExecute(raw, player, allItems);
+                    }
+                    else if (key == "timeaway") {
+                        toExecute(raw, player, nowMs);
                     }
                     else {
                         toExecute(raw, player);
@@ -1519,6 +1522,30 @@ const getPlayerTalentLevelInputs = (
     allTalentCap,
 });
 
+const TALENT_LEVEL_SOURCE_CAPABILITIES = [
+    "achievements.parsed",
+    "companions.parsed",
+    "equinox.parsed",
+    "grimoire.core",
+    "equipmentSets.parsed",
+    "tesseract.core",
+    "gaming.core",
+    "sneaking.progression",
+] as const;
+
+const readTalentLevelInputSources = (
+    deps: StepDependencies<typeof TALENT_LEVEL_SOURCE_CAPABILITIES>,
+): TalentLevelInputSources => ({
+    achievements: deps.get("achievements.parsed"),
+    companions: deps.get("companions.parsed"),
+    equinox: deps.get("equinox.parsed"),
+    grimoire: deps.get("grimoire.core"),
+    equipmentSets: deps.get("equipmentSets.parsed"),
+    tesseract: deps.get("tesseract.core"),
+    gaming: deps.get("gaming.core"),
+    sneaking: deps.get("sneaking.progression"),
+});
+
 // Prepare inputs without Elemental Sorcerer levels. Family calculates its bonuses in game order.
 export const playersTalentLevelPreESStep = defineStep({
     id: "players.talentLevelPreES",
@@ -1527,28 +1554,12 @@ export const playersTalentLevelPreESStep = defineStep({
         "players.specialTalents",
         "divinity.links",
         "legendTalents.core",
-        "achievements.parsed",
-        "companions.parsed",
-        "equinox.parsed",
-        "grimoire.core",
-        "equipmentSets.parsed",
-        "tesseract.core",
-        "gaming.core",
-        "sneaking.progression",
+        ...TALENT_LEVEL_SOURCE_CAPABILITIES,
     ],
     run: (players, deps) => {
         const divinity = deps.get("divinity.links");
         const legendTalents = deps.get("legendTalents.core");
-        const sources: TalentLevelInputSources = {
-            achievements: deps.get("achievements.parsed"),
-            companions: deps.get("companions.parsed"),
-            equinox: deps.get("equinox.parsed"),
-            grimoire: deps.get("grimoire.core"),
-            equipmentSets: deps.get("equipmentSets.parsed"),
-            tesseract: deps.get("tesseract.core"),
-            gaming: deps.get("gaming.core"),
-            sneaking: deps.get("sneaking.progression"),
-        };
+        const sources = readTalentLevelInputSources(deps);
         for (const player of players) {
             const inputs = getPlayerTalentLevelInputs(sources, player, 0, divinity.getGodMinorLinkBonus(1, player), legendTalents.superTalentBonusLevels, 9999);
             player.extraLevelsFromTalent = Math.floor(inputs.eliteTalentLevels);
@@ -1576,30 +1587,14 @@ export const playersTalentLevelESStep = defineStep({
         "divinity.links",
         "legendTalents.core",
         "royalArmory.early",
-        "achievements.parsed",
-        "companions.parsed",
-        "equinox.parsed",
-        "grimoire.core",
-        "equipmentSets.parsed",
-        "tesseract.core",
-        "gaming.core",
-        "sneaking.progression",
+        ...TALENT_LEVEL_SOURCE_CAPABILITIES,
     ],
     run: (players, deps) => {
         const family = deps.get("family.core");
         const divinity = deps.get("divinity.links");
         const legendTalents = deps.get("legendTalents.core");
         const royalArmory = deps.get("royalArmory.early");
-        const sources: TalentLevelInputSources = {
-            achievements: deps.get("achievements.parsed"),
-            companions: deps.get("companions.parsed"),
-            equinox: deps.get("equinox.parsed"),
-            grimoire: deps.get("grimoire.core"),
-            equipmentSets: deps.get("equipmentSets.parsed"),
-            tesseract: deps.get("tesseract.core"),
-            gaming: deps.get("gaming.core"),
-            sneaking: deps.get("sneaking.progression"),
-        };
+        const sources = readTalentLevelInputSources(deps);
         for (const player of players) {
             const familyLevels = family.getClassBonus(ClassIndex.Elemental_Sorcerer)?.getBonus(player) ?? 0;
             const inputs = getPlayerTalentLevelInputs(sources, player, familyLevels, divinity.getGodMinorLinkBonus(1, player),
@@ -1624,14 +1619,7 @@ export const playersTalentContextsStep = defineStep({
         "coralKid.core",
         "legendTalents.core",
         "royalArmory.early",
-        "achievements.parsed",
-        "companions.parsed",
-        "equinox.parsed",
-        "grimoire.core",
-        "equipmentSets.parsed",
-        "tesseract.core",
-        "gaming.core",
-        "sneaking.progression",
+        ...TALENT_LEVEL_SOURCE_CAPABILITIES,
     ],
     run: (players, deps) => {
         const family = deps.get("family.core");
@@ -1639,16 +1627,7 @@ export const playersTalentContextsStep = defineStep({
         const coralKid = deps.get("coralKid.core");
         const legendTalents = deps.get("legendTalents.core");
         const royalArmory = deps.get("royalArmory.early");
-        const sources: TalentLevelInputSources = {
-            achievements: deps.get("achievements.parsed"),
-            companions: deps.get("companions.parsed"),
-            equinox: deps.get("equinox.parsed"),
-            grimoire: deps.get("grimoire.core"),
-            equipmentSets: deps.get("equipmentSets.parsed"),
-            tesseract: deps.get("tesseract.core"),
-            gaming: deps.get("gaming.core"),
-            sneaking: deps.get("sneaking.progression"),
-        };
+        const sources = readTalentLevelInputSources(deps);
         const bearLinkedIds = new Set(divinity.getGodLinkedPlayerIds(1));
         const bearPassiveMax = divinity.getGodPassiveMax(1);
         for (const player of players) {

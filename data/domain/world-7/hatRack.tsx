@@ -5,7 +5,7 @@ import type { EventShop } from "../eventShop";
 import type { Item } from "../items";
 import type { Player } from "../player";
 import type { Companion } from "../companions";
-import type { Minehead } from "./minehead";
+import type { MineheadCoreOutput } from "./minehead";
 import type { SushiStation } from "./sushi";
 import { TypeGenEnum } from "../enum/typeGenEnum";
 import type { ArmourItemModel } from "../model/armourItemModel";
@@ -19,6 +19,13 @@ export class HatRackHat {
     stored: boolean = false;
 
     constructor(public internalName: string, public name: string, public item: Item) {}
+}
+
+export interface HatRackContributionInputs {
+    readonly companions: readonly Companion[];
+    readonly eventShop: Readonly<EventShop>;
+    readonly minehead: Readonly<MineheadCoreOutput>;
+    readonly sushi: Readonly<SushiStation>;
 }
 
 export class HatRack extends Domain {
@@ -123,11 +130,8 @@ export class HatRack extends Domain {
     }
 
 
-    updateContributions(data: Map<string, any>): void {
-        const companions = data.get("companions") as Companion[];
-        const eventShop = data.get("eventShop") as EventShop;
-        const minehead = data.get("minehead") as Minehead;
-        const sushi = data.get("sushi") as SushiStation;
+    updateContributions(inputs: HatRackContributionInputs): void {
+        const { companions, eventShop, minehead, sushi } = inputs;
 
         const multiplier = 1 + (
             this.depositedHats.length + (
@@ -178,12 +182,12 @@ export const hatRackCoreStep = defineStep({
     owner: "hatRack",
     requires: ["companions.parsed", "eventShop.parsed", "minehead.core", "sushi.core"],
     run: (hatRack, deps) => {
-        hatRack.updateContributions(new Map<string, any>([
-            ["companions", deps.get("companions.parsed")],
-            ["eventShop", deps.get("eventShop.parsed")],
-            ["minehead", deps.get("minehead.core")],
-            ["sushi", deps.get("sushi.core")],
-        ]));
+        hatRack.updateContributions({
+            companions: deps.get("companions.parsed"),
+            eventShop: deps.get("eventShop.parsed"),
+            minehead: deps.get("minehead.core"),
+            sushi: deps.get("sushi.core"),
+        });
         return hatRack;
     },
 });

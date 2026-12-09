@@ -374,8 +374,7 @@ export const getRightHandOfActionBonus = (players: readonly Player[], recipient:
     return talent.getRecipientBonus(source, recipient, skill);
 }
 
-export const updateRightHandOfActionBonuses = (accountData: Map<string, any>): void => {
-    const players = accountData.get("players") as Player[];
+export const updateRightHandOfActionBonuses = (players: readonly Player[]): void => {
     let enhancementBonus = 0;
     for (const player of players) {
         enhancementBonus = Math.max(enhancementBonus, player.getTalentBonus(49));

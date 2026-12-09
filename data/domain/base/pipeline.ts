@@ -79,6 +79,36 @@ export const defineStep = <
     const TRequires extends readonly CapabilityId[],
 >(config: CalculationStep<TId, TOwner, TRequires>): CalculationStep<TId, TOwner, TRequires> => config;
 
+/** Any settled capability value owned by `K` (either full domain or a staged view). */
+export type DomainCapabilityValue<K extends DomainKey> =
+    | Readonly<DomainRegistry[K]>
+    | Readonly<AllCapabilities[Extract<CapabilityId, `${K}.${string}`>]>;
+
+/** Typed record mapping selected domain keys to their settled domain or stage capability types. */
+export type DomainDataRecord<K extends DomainKey = DomainKey> = {
+    readonly [P in K]: DomainCapabilityValue<P>;
+};
+
+/**
+ * Builds a domain-keyed Map for large legacy multi-domain sinks while type-checking
+ * every domain key against DomainRegistry and every value against its declared type.
+ */
+export const createDomainDataMap = <K extends DomainKey>(
+    domains: DomainDataRecord<K>,
+    extras?: Readonly<Record<string, unknown>>,
+): Map<string, any> => {
+    const map = new Map<string, any>();
+    for (const [key, value] of Object.entries(domains)) {
+        map.set(key, value);
+    }
+    if (extras) {
+        for (const [key, value] of Object.entries(extras)) {
+            map.set(key, value);
+        }
+    }
+    return map;
+};
+
 const isObject = (value: unknown): value is object =>
     value !== null && typeof value === "object";
 
@@ -147,9 +177,23 @@ const unwrapProxy = <T>(value: T, cache?: WeakMap<object, unknown>): T => {
     return value;
 };
 
+const wrapIterator = <T, U>(
+    iterator: IterableIterator<T>,
+    transform: (item: T) => U,
+): IterableIterator<U> => ({
+    next(): IteratorResult<U> {
+        const result = iterator.next();
+        return result.done ? { done: true, value: undefined } : { done: false, value: transform(result.value) };
+    },
+    [Symbol.iterator]() {
+        return this;
+    },
+});
+
 /**
- * Lightweight recursive read-only Proxy used in test mode to catch accidental writes
- * to foreign domains. Bypassed completely in production for zero overhead.
+ * Lightweight recursive read-only Proxy used in test mode as a diagnostic guard to catch
+ * accidental writes to foreign domains. It is not airtight against arrow-bound `this` closures,
+ * and is bypassed completely in production for zero overhead.
  */
 const createReadOnlyProxy = <T>(rootValue: T, stepId: string, depId: string): T => {
     const cache = new WeakMap<object, object>();
@@ -177,6 +221,22 @@ const createReadOnlyProxy = <T>(rootValue: T, stepId: string, depId: string): T 
                     if (MAP_MUTATORS.has(prop)) {
                         return () => rejectWrite(`Map.${String(prop)}()`);
                     }
+                    if (prop === "values") {
+                        return () => wrapIterator(target.values(), value => wrap(value));
+                    }
+                    if (prop === "keys") {
+                        return () => wrapIterator(target.keys(), key => wrap(key));
+                    }
+                    if (prop === "entries" || prop === Symbol.iterator) {
+                        return () => wrapIterator(target.entries(), ([key, value]) => [wrap(key), wrap(value)]);
+                    }
+                    if (prop === "forEach") {
+                        return (callback: (value: unknown, key: unknown, map: unknown) => void, thisArg?: unknown) => {
+                            target.forEach((value, key) => {
+                                callback.call(thisArg, wrap(value), wrap(key), proxy);
+                            });
+                        };
+                    }
                     const member = Reflect.get(target, prop, target);
                     if (typeof member !== "function") {
                         return member;
@@ -189,6 +249,20 @@ const createReadOnlyProxy = <T>(rootValue: T, stepId: string, depId: string): T 
                 if (target instanceof Set) {
                     if (SET_MUTATORS.has(prop)) {
                         return () => rejectWrite(`Set.${String(prop)}()`);
+                    }
+                    if (prop === "values" || prop === "keys" || prop === Symbol.iterator) {
+                        return () => wrapIterator(target.values(), value => wrap(value));
+                    }
+                    if (prop === "entries") {
+                        return () => wrapIterator(target.entries(), ([first, second]) => [wrap(first), wrap(second)]);
+                    }
+                    if (prop === "forEach") {
+                        return (callback: (value: unknown, value2: unknown, set: unknown) => void, thisArg?: unknown) => {
+                            target.forEach(value => {
+                                const wrapped = wrap(value);
+                                callback.call(thisArg, wrapped, wrapped, proxy);
+                            });
+                        };
                     }
                     const member = Reflect.get(target, prop, target);
                     return typeof member === "function" ? member.bind(target) : member;
@@ -374,6 +448,11 @@ export const compilePipeline = (
 /**
  * Executes a compiled pipeline against a fresh AccountSnapshot data map.
  * Uses the read-only Proxy guard in tests; runs without proxies in production.
+ * When `failOnStepError` is false, a throwing step records its id, notifies `onStepError`,
+ * and publishes `step.fallback(rawOwner)` (or `rawOwner` itself) so downstream steps can proceed.
+ * Partial mutations made to `owner` before throwing remain on `rawOwner` (with any foreign
+ * references already unwrapped in guard mode), so steps with partial-write risks should supply
+ * a `fallback` that resets or returns safe defaults.
  */
 export const executePipeline = (
     compiled: CompiledPipeline,

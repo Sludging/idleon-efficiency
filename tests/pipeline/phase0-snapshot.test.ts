@@ -213,6 +213,42 @@ describe('Phase 0 — Snapshot Isolation, Caching, and Purity', () => {
             expect(t1.getDomain<Divinity>('divinity').gods.every(god => god.unlocked)).toBe(true);
             expect(t1.getDomain<Player[]>('players')).not.toBe(t2Players);
         });
+
+        it('produces identical player.afkFor values across builds that share a pinned nowMs', () => {
+            const baseSave = loadTestSave('latest');
+            const rawBase = baseSave.toJSON();
+            const charNames = baseSave.get('playerNames') as string[];
+            const serverVars = baseSave.get('servervars') as Record<string, any>;
+            const pinnedNowMs = 1_770_000_000_000;
+
+            const buildWithPinnedClock = () => buildSnapshot(
+                Cloudsave.fromJSON({ ...rawBase }),
+                {
+                    charNames,
+                    companions: normalizeCompanionStates(baseSave.get('companions')),
+                    serverVars,
+                    isStatic: true,
+                    nowMs: pinnedNowMs,
+                    companionOverrides: [],
+                    failOnStepError: true,
+                },
+            );
+
+            const dateNowSpy = jest.spyOn(Date, 'now');
+            try {
+                dateNowSpy.mockReturnValue(pinnedNowMs + 60_000);
+                const first = buildWithPinnedClock();
+
+                dateNowSpy.mockReturnValue(pinnedNowMs + 600_000);
+                const second = buildWithPinnedClock();
+
+                expect(second.getDomain<Player[]>('players').map(p => p.afkFor)).toEqual(
+                    first.getDomain<Player[]>('players').map(p => p.afkFor),
+                );
+            } finally {
+                dateNowSpy.mockRestore();
+            }
+        });
     });
 
     describe('Farming constant-time projection and PlotDisplay purity', () => {

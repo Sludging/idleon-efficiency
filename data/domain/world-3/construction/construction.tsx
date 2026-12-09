@@ -4,7 +4,7 @@ import { AtomCollider, CarbonAtom } from "./atomCollider";
 import { getCompanionActiveBonus } from "../../companions";
 import type { Companion } from "../../companions";
 import { Domain, RawData } from "../../base/domain";
-import { defineStep } from "../../base/pipeline";
+import { createDomainDataMap, defineStep } from "../../base/pipeline";
 import { Building } from "./buildings";
 import type { BuildingCompletionTimes } from "./buildings";
 import { Cooking } from "../../world-4/cooking";
@@ -552,22 +552,38 @@ export const constructionBuildingTimingStep = defineStep({
                 royalArmory.builtOutpostCount,
             ));
 
-        const buildRateData = new Map<string, any>([
-            ["stamps", deps.get("stamps.settled")],
-            ["guild", deps.get("guild.parsed")],
-            ["achievements", deps.get("achievements.parsed")],
-            ["rift", deps.get("rift.parsed")],
-            ["alchemy", deps.get("alchemy.tomeBubbles")],
-            ["arcade", deps.get("arcade.rates")],
-            ["votes", deps.get("votes.core")],
-            ["bubba", deps.get("bubba.core")],
-            ["collider", collider],
-            ["storage", deps.get("storage.core")],
-            ["deathnote", deps.get("deathnote.core")],
-            ["upgradeVault", deps.get("upgradeVault.parsed")],
-            ["summoning", deps.get("summoning.core")],
-            ["gaming", deps.get("gaming.core")],
-        ]);
+        type CogBuildRateDomainKeys =
+            | "stamps"
+            | "guild"
+            | "achievements"
+            | "rift"
+            | "alchemy"
+            | "arcade"
+            | "votes"
+            | "bubba"
+            | "collider"
+            | "storage"
+            | "deathnote"
+            | "upgradeVault"
+            | "summoning"
+            | "gaming";
+
+        const buildRateData = createDomainDataMap<CogBuildRateDomainKeys>({
+            stamps: deps.get("stamps.settled"),
+            guild: deps.get("guild.parsed"),
+            achievements: deps.get("achievements.parsed"),
+            rift: deps.get("rift.parsed"),
+            alchemy: deps.get("alchemy.tomeBubbles"),
+            arcade: deps.get("arcade.rates"),
+            votes: deps.get("votes.core"),
+            bubba: deps.get("bubba.core"),
+            collider,
+            storage: deps.get("storage.core"),
+            deathnote: deps.get("deathnote.core"),
+            upgradeVault: deps.get("upgradeVault.parsed"),
+            summoning: deps.get("summoning.core"),
+            gaming: deps.get("gaming.core"),
+        });
 
         construction.prepareBuildingTiming(players.map(player => ({
             player,

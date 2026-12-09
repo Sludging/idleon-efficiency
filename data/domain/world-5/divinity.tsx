@@ -257,6 +257,34 @@ export class GodOffering {
     constructor(public index: number, public odds: number) { }
 }
 
+export interface DivinityRateInputs {
+    readonly players: readonly Player[];
+    readonly coralKid: Readonly<CoralKid>;
+    readonly coralReef: Readonly<CoralReef>;
+    readonly gems: Readonly<GemStore>;
+    readonly companions: readonly Companion[];
+    readonly hole: Readonly<Hole>;
+    readonly sneaking: Readonly<Sneaking>;
+    readonly sailing: Readonly<Sailing>;
+    readonly alchemy: Readonly<Alchemy>;
+    readonly legendTalents: Readonly<LegendTalents>;
+    readonly sushi: Readonly<SushiStation>;
+    readonly skilling: Readonly<Skilling>;
+    readonly achievements: readonly Achievement[];
+    readonly bribes: readonly Bribe[];
+    readonly guild: Readonly<Guild>;
+    readonly taskboard: Readonly<TaskBoard>;
+    readonly arcade: Readonly<Arcade>;
+    readonly cooking: Readonly<Cooking>;
+    readonly statues: readonly PlayerStatues[];
+    readonly sigils: Readonly<Sigils>;
+    readonly rift: Readonly<Rift>;
+    readonly equipmentSets: Readonly<EquipmentSets>;
+    readonly votes: Readonly<Votes>;
+    readonly upgradeVault: Readonly<UpgradeVault>;
+    readonly stamps: readonly (readonly Stamp[])[];
+}
+
 export class Divinity extends Domain {
     playerInfo: PlayerDivinityInfo[] = [];
     pointsPerHourByPlayerIndex: number[] = [];
@@ -332,7 +360,7 @@ export class Divinity extends Domain {
         return Math.max(1, multiplier);
     }
 
-    private getMajorBonus6Multiplier(companions: Companion[], hole: Hole): number {
+    private getMajorBonus6Multiplier(companions: readonly Companion[], hole: Readonly<Hole>): number {
         if (getCompanionActiveBonus(companions, 0) === 1
             || hole.majiks.pocketDivinity.selections.some(selection => selection.active && selection.bonusId === 6)
             || this.w7ChosenDivinityBonusIndex === 6) {
@@ -354,32 +382,34 @@ export class Divinity extends Domain {
     getDivinityExpPerHourBreakdown = (playerIndex: number): StatBreakdown | undefined =>
         this.playerInfo[playerIndex]?.expPerHourBreakdown;
 
-    updateRates(data: Map<string, unknown>): void {
-        const players = data.get("players") as Player[];
-        const coralKid = data.get("coralKid") as CoralKid;
-        const coralReef = data.get("coralReef") as CoralReef;
-        const gemStore = data.get("gems") as GemStore;
-        const companions = data.get("companions") as Companion[];
-        const hole = data.get("hole") as Hole;
-        const sneaking = data.get("sneaking") as Sneaking;
-        const sailing = data.get("sailing") as Sailing;
-        const alchemy = data.get("alchemy") as Alchemy;
-        const legendTalents = data.get("legendTalents") as LegendTalents;
-        const sushi = data.get("sushi") as SushiStation;
-        const skilling = data.get("skilling") as Skilling;
-        const achievements = data.get("achievements") as Achievement[];
-        const bribes = data.get("bribes") as Bribe[];
-        const guild = data.get("guild") as Guild;
-        const taskboard = data.get("taskboard") as TaskBoard;
-        const arcade = data.get("arcade") as Arcade;
-        const cooking = data.get("cooking") as Cooking;
-        const statues = data.get("statues") as PlayerStatues[];
-        const sigils = data.get("sigils") as Sigils;
-        const rift = data.get("rift") as Rift;
-        const equipmentSets = data.get("equipmentSets") as EquipmentSets;
-        const votes = data.get("votes") as Votes;
-        const upgradeVault = data.get("upgradeVault") as UpgradeVault;
-        const stamps = data.get("stamps") as Stamp[][];
+    updateRates(inputs: DivinityRateInputs): void {
+        const {
+            players,
+            coralKid,
+            coralReef,
+            gems: gemStore,
+            companions,
+            hole,
+            sneaking,
+            sailing,
+            alchemy,
+            legendTalents,
+            sushi,
+            skilling,
+            achievements,
+            bribes,
+            guild,
+            taskboard,
+            arcade,
+            cooking,
+            statues,
+            sigils,
+            rift,
+            equipmentSets,
+            votes,
+            upgradeVault,
+            stamps,
+        } = inputs;
         const gemPurchaseCount = gemStore.purchases.find(purchase => purchase.no === 130)!.pucrhased;
         const skillMastery = rift.bonuses.find(bonus => bonus.name === SkillMastery.displayName) as SkillMastery;
         const divinityRiftRank = skillMastery.getSkillRank(SkillsIndex.Divinity);
@@ -1079,33 +1109,33 @@ export const divinityRatesStep = defineStep({
         "stamps.settled",
     ],
     run: (divinity, deps) => {
-        divinity.updateRates(new Map<string, unknown>([
-            ["players", deps.get("players.starSignMeritocracy")],
-            ["coralKid", deps.get("coralKid.core")],
-            ["coralReef", deps.get("coralReef.dailyGain")],
-            ["gems", deps.get("gems.parsed")],
-            ["companions", deps.get("companions.parsed")],
-            ["hole", deps.get("hole.presentation")],
-            ["sneaking", deps.get("sneaking.core")],
-            ["sailing", deps.get("sailing.artifactSlabBoost")],
-            ["alchemy", deps.get("alchemy.tomeBubbles")],
-            ["legendTalents", deps.get("legendTalents.core")],
-            ["sushi", deps.get("sushi.core")],
-            ["skilling", deps.get("skilling.allSkillExperienceMultiplier")],
-            ["achievements", deps.get("achievements.parsed")],
-            ["bribes", deps.get("bribes.parsed")],
-            ["guild", deps.get("guild.parsed")],
-            ["taskboard", deps.get("taskboard.parsed")],
-            ["arcade", deps.get("arcade.rates")],
-            ["cooking", deps.get("cooking.core")],
-            ["statues", deps.get("statues.core")],
-            ["sigils", deps.get("sigils.core")],
-            ["rift", deps.get("rift.infiniteStars")],
-            ["equipmentSets", deps.get("equipmentSets.core")],
-            ["votes", deps.get("votes.core")],
-            ["upgradeVault", deps.get("upgradeVault.core")],
-            ["stamps", deps.get("stamps.settled")],
-        ]));
+        divinity.updateRates({
+            players: deps.get("players.starSignMeritocracy"),
+            coralKid: deps.get("coralKid.core"),
+            coralReef: deps.get("coralReef.dailyGain"),
+            gems: deps.get("gems.parsed"),
+            companions: deps.get("companions.parsed"),
+            hole: deps.get("hole.presentation"),
+            sneaking: deps.get("sneaking.core"),
+            sailing: deps.get("sailing.artifactSlabBoost"),
+            alchemy: deps.get("alchemy.tomeBubbles"),
+            legendTalents: deps.get("legendTalents.core"),
+            sushi: deps.get("sushi.core"),
+            skilling: deps.get("skilling.allSkillExperienceMultiplier"),
+            achievements: deps.get("achievements.parsed"),
+            bribes: deps.get("bribes.parsed"),
+            guild: deps.get("guild.parsed"),
+            taskboard: deps.get("taskboard.parsed"),
+            arcade: deps.get("arcade.rates"),
+            cooking: deps.get("cooking.core"),
+            statues: deps.get("statues.core"),
+            sigils: deps.get("sigils.core"),
+            rift: deps.get("rift.infiniteStars"),
+            equipmentSets: deps.get("equipmentSets.core"),
+            votes: deps.get("votes.core"),
+            upgradeVault: deps.get("upgradeVault.core"),
+            stamps: deps.get("stamps.settled"),
+        });
         return divinity;
     },
 });

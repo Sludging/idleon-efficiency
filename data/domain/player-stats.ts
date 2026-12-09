@@ -72,28 +72,28 @@ import {
 } from './base/statBreakdown';
 
 interface AttributeSources {
-    alchemy: Alchemy;
-    stamps: Stamp[][];
-    family: Family;
-    sigils: Sigils;
-    breeding: Breeding;
-    arcade: Arcade;
-    islandExpeditions: IslandExpeditions;
-    orion: Orion;
-    companions: Companion[];
-    sneaking: Sneaking;
-    cooking: Cooking;
-    guild: Guild;
-    hole: Hole;
-    lab: Lab;
-    summoning: Summoning;
-    sailing: Sailing;
-    goldenFood: GoldenFood;
-    achievements: Achievement[];
-    farming: Farming;
-    votes: Votes;
-    equipmentSets: EquipmentSets;
-    quests: Quests;
+    readonly alchemy: Readonly<Alchemy>;
+    readonly stamps: readonly (readonly Stamp[])[];
+    readonly family: Readonly<Family>;
+    readonly sigils: Readonly<Sigils>;
+    readonly breeding: Readonly<Breeding>;
+    readonly arcade: Readonly<Arcade>;
+    readonly islandExpeditions: Readonly<IslandExpeditions>;
+    readonly orion: Readonly<Orion>;
+    readonly companions: readonly Companion[];
+    readonly sneaking: Readonly<Sneaking>;
+    readonly cooking: Readonly<Cooking>;
+    readonly guild: Readonly<Guild>;
+    readonly hole: Readonly<Hole>;
+    readonly lab: Readonly<Lab>;
+    readonly summoning: Readonly<Summoning>;
+    readonly sailing: Readonly<Sailing>;
+    readonly goldenFood: Readonly<GoldenFood>;
+    readonly achievements: readonly Achievement[];
+    readonly farming: Readonly<Farming>;
+    readonly votes: Readonly<Votes>;
+    readonly equipmentSets: Readonly<EquipmentSets>;
+    readonly quests: Readonly<Quests>;
 }
 
 export type SkillPowerSkill =
@@ -158,74 +158,74 @@ function prepareSkillStatsDN(player: Player, inputs: SkillStatsDNInputs): SkillS
 
 
 interface PowerSources {
-    alchemy: Alchemy;
-    family: Family;
-    sigils: Sigils;
-    arcade: Arcade;
-    guild: Guild;
-    dungeons: Dungeons;
-    breeding: Breeding;
-    statues: PlayerStatues[];
-    boostFoodStamp: number;
+    readonly alchemy: Readonly<Alchemy>;
+    readonly family: Readonly<Family>;
+    readonly sigils: Readonly<Sigils>;
+    readonly arcade: Readonly<Arcade>;
+    readonly guild: Readonly<Guild>;
+    readonly dungeons: Readonly<Dungeons>;
+    readonly breeding: Readonly<Breeding>;
+    readonly statues: readonly PlayerStatues[];
+    readonly boostFoodStamp: number;
 }
 
 interface SecondaryStatSources {
-    account: Account;
-    alchemy: Alchemy;
-    stamps: Stamp[][];
-    sigils: Sigils;
-    saltLick: SaltLick;
-    arcade: Arcade;
-    statues: PlayerStatues[];
-    upgradeVault: UpgradeVault;
-    companions: Companion[];
-    cooking: Cooking;
-    shrines: Shrine[];
-    bribes: Bribe[];
-    prayers: Prayer[];
-    goldenFood: GoldenFood;
-    dungeons: Dungeons;
-    equipmentSets: EquipmentSets;
-    divinity: Readonly<DivinityLinksOutput>;
-    votes: Votes;
-    poppy: Poppy;
+    readonly account: Readonly<Account>;
+    readonly alchemy: Readonly<Alchemy>;
+    readonly stamps: readonly (readonly Stamp[])[];
+    readonly sigils: Readonly<Sigils>;
+    readonly saltLick: Readonly<SaltLick>;
+    readonly arcade: Readonly<Arcade>;
+    readonly statues: readonly PlayerStatues[];
+    readonly upgradeVault: Readonly<UpgradeVault>;
+    readonly companions: readonly Companion[];
+    readonly cooking: Readonly<Cooking>;
+    readonly shrines: readonly Shrine[];
+    readonly bribes: readonly Bribe[];
+    readonly prayers: readonly Prayer[];
+    readonly goldenFood: Readonly<GoldenFood>;
+    readonly dungeons: Readonly<Dungeons>;
+    readonly equipmentSets: Readonly<EquipmentSets>;
+    readonly divinity: Readonly<DivinityLinksOutput>;
+    readonly votes: Readonly<Votes>;
+    readonly poppy: Readonly<Poppy>;
 }
 
 interface DropRateSources {
-    account: Account;
-    alchemy: Alchemy;
-    stamps: Stamp[][];
-    family: Family;
-    sigils: Sigils;
-    breeding: Breeding;
-    arcade: Arcade;
-    guild: Guild;
-    hole: Hole;
-    shrines: Shrine[];
-    prayers: Prayer[];
-    goldenFood: GoldenFood;
-    equipmentSets: EquipmentSets;
-    votes: Votes;
-    orion: Orion;
-    companions: Companion[];
-    sneaking: Sneaking;
-    summoning: Summoning;
-    achievements: Achievement[];
-    farming: Farming;
-    grimoire: Grimoire;
-    upgradeVault: UpgradeVault;
-    emperor: Emperor;
-    friends: Friends;
-    legendTalents: LegendTalents;
-    spelunking: Spelunking;
-    royalArmory: Readonly<RoyalArmoryEarlyOutput>;
-    tome: Tome;
-    research: Readonly<ResearchCoreOutput>;
-    minehead: Readonly<MineheadCombatOutput>;
-    equinox: Equinox;
-    sushi: SushiStation;
-    jellyOperator: Readonly<JellyOperatorCoreOutput>;
-    menagerie: Readonly<MenageriePreparedOutput>;
+    readonly account: Readonly<Account>;
+    readonly alchemy: Readonly<Alchemy>;
+    readonly stamps: readonly (readonly Stamp[])[];
+    readonly family: Readonly<Family>;
+    readonly sigils: Readonly<Sigils>;
+    readonly breeding: Readonly<Breeding>;
+    readonly arcade: Readonly<Arcade>;
+    readonly guild: Readonly<Guild>;
+    readonly hole: Readonly<Hole>;
+    readonly shrines: readonly Shrine[];
+    readonly prayers: readonly Prayer[];
+    readonly goldenFood: Readonly<GoldenFood>;
+    readonly equipmentSets: Readonly<EquipmentSets>;
+    readonly votes: Readonly<Votes>;
+    readonly orion: Readonly<Orion>;
+    readonly companions: readonly Companion[];
+    readonly sneaking: Readonly<Sneaking>;
+    readonly summoning: Readonly<Summoning>;
+    readonly achievements: readonly Achievement[];
+    readonly farming: Readonly<Farming>;
+    readonly grimoire: Readonly<Grimoire>;
+    readonly upgradeVault: Readonly<UpgradeVault>;
+    readonly emperor: Readonly<Emperor>;
+    readonly friends: Readonly<Friends>;
+    readonly legendTalents: Readonly<LegendTalents>;
+    readonly spelunking: Readonly<Spelunking>;
+    readonly royalArmory: Readonly<RoyalArmoryEarlyOutput>;
+    readonly tome: Readonly<Tome>;
+    readonly research: Readonly<ResearchCoreOutput>;
+    readonly minehead: Readonly<MineheadCombatOutput>;
+    readonly equinox: Readonly<Equinox>;
+    readonly sushi: Readonly<SushiStation>;
+    readonly jellyOperator: Readonly<JellyOperatorCoreOutput>;
+    readonly menagerie: Readonly<MenageriePreparedOutput>;
 }
 
 export function getStatCards(player: Player): Card[] {
@@ -2277,60 +2277,94 @@ export const playersFinalStep = defineStep({
         "menagerie.prepared",
     ],
     run: (players, deps) => {
-        const data = new Map<string, any>([
-            ["players", players],
-            ["goldenFood", deps.get("goldenFood.core")],
-            ["alchemy", deps.get("alchemy.tomeBubbles")],
-            ["stamps", deps.get("stamps.settled")],
-            ["family", deps.get("family.core")],
-            ["sigils", deps.get("sigils.core")],
-            ["breeding", deps.get("breeding.shinies")],
-            ["arcade", deps.get("arcade.rates")],
-            ["islandExpeditions", deps.get("islandExpeditions.core")],
-            ["orion", deps.get("orion.core")],
-            ["companions", deps.get("companions.parsed")],
-            ["sneaking", deps.get("sneaking.core")],
-            ["cooking", deps.get("cooking.core")],
-            ["guild", deps.get("guild.parsed")],
-            ["hole", deps.get("hole.core")],
-            ["lab", deps.get("lab.network")],
-            ["summoning", deps.get("summoning.core")],
-            ["sailing", deps.get("sailing.artifactSlabBoost")],
-            ["achievements", deps.get("achievements.parsed")],
-            ["farming", deps.get("farming.landRanks")],
-            ["votes", deps.get("votes.core")],
-            ["equipmentSets", deps.get("equipmentSets.core")],
-            ["quests", deps.get("quests.parsed")],
-            ["statues", deps.get("statues.core")],
-            ["shrines", deps.get("shrines.core")],
-            ["storage", deps.get("storage.core")],
-            ["dungeons", deps.get("dungeons.parsed")],
-            ["account", deps.get("account.parsed")],
-            ["saltLick", deps.get("saltLick.parsed")],
-            ["upgradeVault", deps.get("upgradeVault.core")],
-            ["bribes", deps.get("bribes.parsed")],
-            ["prayers", deps.get("prayers.core")],
-            ["divinity", deps.get("divinity.links")],
-            ["poppy", deps.get("poppy.fishPerCatch")],
-            ["grimoire", deps.get("grimoire.core")],
-            ["emperor", deps.get("emperor.core")],
-            ["friends", deps.get("friends.core")],
-            ["legendTalents", deps.get("legendTalents.core")],
-            ["spelunking", deps.get("spelunking.parsed")],
-            ["royalArmory", deps.get("royalArmory.early")],
-            ["tome", deps.get("tome.bonuses")],
-            ["research", deps.get("research.core")],
-            ["minehead", deps.get("minehead.combat")],
-            ["equinox", deps.get("equinox.core")],
-            ["sushi", deps.get("sushi.core")],
-            ["jellyOperator", deps.get("jellyOperator.core")],
-            ["menagerie", deps.get("menagerie.prepared")],
-        ]);
-        updatePlayerStats(data);
-        updatePlayerHealth(data);
-        updatePlayerPowers(data);
-        updatePlayerSecondaryStats(data);
-        updatePlayerDropRates(data);
+        const account = deps.get("account.parsed");
+        const achievements = deps.get("achievements.parsed");
+        const alchemy = deps.get("alchemy.tomeBubbles");
+        const arcade = deps.get("arcade.rates");
+        const breeding = deps.get("breeding.shinies");
+        const bribes = deps.get("bribes.parsed");
+        const companions = deps.get("companions.parsed");
+        const cooking = deps.get("cooking.core");
+        const divinity = deps.get("divinity.links");
+        const dungeons = deps.get("dungeons.parsed");
+        const emperor = deps.get("emperor.core");
+        const equipmentSets = deps.get("equipmentSets.core");
+        const equinox = deps.get("equinox.core");
+        const family = deps.get("family.core");
+        const farming = deps.get("farming.landRanks");
+        const friends = deps.get("friends.core");
+        const goldenFood = deps.get("goldenFood.core");
+        const grimoire = deps.get("grimoire.core");
+        const guild = deps.get("guild.parsed");
+        const hole = deps.get("hole.core");
+        const islandExpeditions = deps.get("islandExpeditions.core");
+        const jellyOperator = deps.get("jellyOperator.core");
+        const lab = deps.get("lab.network");
+        const legendTalents = deps.get("legendTalents.core");
+        const menagerie = deps.get("menagerie.prepared");
+        const minehead = deps.get("minehead.combat");
+        const orion = deps.get("orion.core");
+        const poppy = deps.get("poppy.fishPerCatch");
+        const prayers = deps.get("prayers.core");
+        const quests = deps.get("quests.parsed");
+        const research = deps.get("research.core");
+        const royalArmory = deps.get("royalArmory.early");
+        const sailing = deps.get("sailing.artifactSlabBoost");
+        const saltLick = deps.get("saltLick.parsed");
+        const shrines = deps.get("shrines.core");
+        const sigils = deps.get("sigils.core");
+        const sneaking = deps.get("sneaking.core");
+        const spelunking = deps.get("spelunking.parsed");
+        const stamps = deps.get("stamps.settled");
+        const statues = deps.get("statues.core");
+        const storage = deps.get("storage.core");
+        const summoning = deps.get("summoning.core");
+        const sushi = deps.get("sushi.core");
+        const tome = deps.get("tome.bonuses");
+        const upgradeVault = deps.get("upgradeVault.core");
+        const votes = deps.get("votes.core");
+
+        const attributeSources: AttributeSources = {
+            alchemy, stamps, family, sigils, breeding, arcade, islandExpeditions, orion,
+            companions, sneaking, cooking, guild, hole, lab, summoning, sailing, goldenFood,
+            achievements, farming, votes, equipmentSets, quests,
+        };
+        for (const player of players) {
+            player.stats.update(player, players, attributeSources);
+        }
+
+        updatePlayerHealth(players, {
+            alchemy, stamps, family, statues, shrines, quests, storage, goldenFood,
+        });
+
+        const powerSources: PowerSources = {
+            alchemy, family, sigils, arcade, guild, dungeons, breeding, statues,
+            boostFoodStamp: getStampBonusForKey(stamps, 'BFood'),
+        };
+        for (const player of players) {
+            player.stats.updatePowers(player, powerSources);
+        }
+
+        const secondarySources: SecondaryStatSources = {
+            account, alchemy, stamps, sigils, saltLick, arcade, statues, upgradeVault,
+            companions, cooking, shrines, bribes, prayers, goldenFood, dungeons,
+            equipmentSets, divinity, votes, poppy,
+        };
+        for (const player of players) {
+            player.stats.updateSecondaryStats(player, secondarySources);
+        }
+
+        const dropRateSources: DropRateSources = {
+            account, alchemy, stamps, family, sigils, breeding, arcade, guild, hole,
+            shrines, prayers, goldenFood, equipmentSets, votes, orion, companions,
+            sneaking, summoning, achievements, farming, grimoire, upgradeVault, emperor,
+            friends, legendTalents, spelunking, royalArmory, tome, research, minehead,
+            equinox, sushi, jellyOperator, menagerie,
+        };
+        for (const player of players) {
+            player.stats.updateDropRate(player, players, dropRateSources);
+        }
+
         return players;
     },
 });
@@ -2355,7 +2389,7 @@ export const playersSkillStatsDNStep = defineStep({
                 totalCatchingPower: player.stats.getSkillPower(SkillsIndex.Catching),
             });
         }
-        updateRightHandOfActionBonuses(new Map<string, any>([["players", players]]));
+        updateRightHandOfActionBonuses(players);
         return players;
     },
 });
