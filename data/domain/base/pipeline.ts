@@ -159,6 +159,24 @@ const unwrapProxy = <T>(value: T, cache?: WeakMap<object, unknown>): T => {
         seen.set(value, result);
         return result;
     }
+    if (value instanceof Set) {
+        const seen = cache ?? new WeakMap<object, unknown>();
+        const next = new Set<unknown>();
+        seen.set(value, next);
+        let changed = false;
+        for (const item of value.values()) {
+            const unwrapped = unwrapProxy(item, seen);
+            if (unwrapped !== item) {
+                changed = true;
+            }
+            next.add(unwrapped);
+        }
+        if (!changed) {
+            seen.set(value, value);
+            return value;
+        }
+        return next as T;
+    }
     if (Object.getPrototypeOf(value) === Object.prototype) {
         const seen = cache ?? new WeakMap<object, unknown>();
         let changed = false;
@@ -237,18 +255,21 @@ const createReadOnlyProxy = <T>(rootValue: T, stepId: string, depId: string): T 
                             });
                         };
                     }
-                    const member = Reflect.get(target, prop, target);
-                    if (typeof member !== "function") {
-                        return member;
+                    if (prop === "get") {
+                        return (key: unknown) => wrap(target.get(isObject(key) ? unwrapDirectProxy(key) : key));
                     }
-                    return (...args: unknown[]) => {
-                        const result = member.apply(target, args);
-                        return prop === "get" ? wrap(result) : result;
-                    };
+                    if (prop === "has") {
+                        return (key: unknown) => target.has(isObject(key) ? unwrapDirectProxy(key) : key);
+                    }
+                    const member = Reflect.get(target, prop, target);
+                    return typeof member === "function" ? member.bind(target) : member;
                 }
                 if (target instanceof Set) {
                     if (SET_MUTATORS.has(prop)) {
                         return () => rejectWrite(`Set.${String(prop)}()`);
+                    }
+                    if (prop === "has") {
+                        return (value: unknown) => target.has(isObject(value) ? unwrapDirectProxy(value) : value);
                     }
                     if (prop === "values" || prop === "keys" || prop === Symbol.iterator) {
                         return () => wrapIterator(target.values(), value => wrap(value));

@@ -565,6 +565,58 @@ describe('Phase 1 — Calculation Graph Engine and Pilot Slices', () => {
             })).toThrow(/cannot mutate read-only dependency "divinity\.parsed"/);
         });
 
+        it('preserves object-key Map/Set lookups across guarded iterators and unwraps Set copies stored on owner', () => {
+            const keyObj = { id: 'k1' };
+            const valObj = { level: 7 };
+            const tagObj = { label: 't1' };
+            const rawArcade: { copiedSet?: Set<{ label: string }>; cyclicSet?: Set<unknown> } = {};
+            let lookupResults: { mapHas: boolean; mapGetLevel: number | undefined; setHas: boolean } | undefined;
+
+            const lookupStep = defineStep({
+                id: 'arcade.rates',
+                owner: 'arcade',
+                requires: ['divinity.parsed'],
+                run: (owner, deps) => {
+                    const foreign = deps.get('divinity.parsed') as unknown as {
+                        lookup: Map<{ id: string }, { level: number }>;
+                        tags: Set<{ label: string }>;
+                    };
+                    const [iteratedKey] = foreign.lookup.keys();
+                    const [iteratedTag] = foreign.tags.values();
+                    lookupResults = {
+                        mapHas: foreign.lookup.has(iteratedKey),
+                        mapGetLevel: foreign.lookup.get(iteratedKey)?.level,
+                        setHas: foreign.tags.has(iteratedTag),
+                    };
+                    const mutableOwner = owner as unknown as typeof rawArcade;
+                    mutableOwner.copiedSet = new Set(foreign.tags);
+                    const cyclic = new Set<unknown>();
+                    cyclic.add(cyclic);
+                    mutableOwner.cyclicSet = cyclic;
+                    return owner;
+                },
+            });
+
+            const compiled = compilePipeline([lookupStep], ['divinity.parsed']);
+            const accountData = new Map<string, any>([
+                ['arcade', rawArcade],
+                ['divinity', {
+                    lookup: new Map([[keyObj, valObj]]),
+                    tags: new Set([tagObj]),
+                }],
+            ]);
+
+            executePipeline(compiled, accountData, createMinimalStepContext(), {
+                failOnStepError: true,
+                guardMode: true,
+            });
+
+            expect(lookupResults).toEqual({ mapHas: true, mapGetLevel: 7, setHas: true });
+            expect(rawArcade.copiedSet?.has(tagObj)).toBe(true);
+            expect(rawArcade.cyclicSet?.has(rawArcade.cyclicSet)).toBe(true);
+            expect(() => guardAndFreeze(accountData)).not.toThrow();
+        });
+
         it('recovers explicitly when a step mutates its owner before throwing under failOnStepError: false', () => {
             const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
             const onStepError = jest.fn();
@@ -625,7 +677,7 @@ describe('Phase 1 — Calculation Graph Engine and Pilot Slices', () => {
             }
         });
 
-        it('keeps all terminal pipeline steps as ancestors of alerts.core to prevent silent drift', () => {
+        it('keeps alerts.core as the sole terminal pipeline step to prevent silent drift', () => {
             const dependedOn = new Set<string>();
             for (const step of calculationPipelineSteps) {
                 for (const req of step.requires) {
@@ -633,29 +685,12 @@ describe('Phase 1 — Calculation Graph Engine and Pilot Slices', () => {
                 }
             }
 
-            // Compute all transitive ancestors of alerts.core.
-            const alertsAncestors = new Set<string>();
-            const queue = ['alerts.core'];
-            while (queue.length > 0) {
-                const current = queue.shift()!;
-                const reqs = defaultCompiledPipeline.stepRequiresById.get(current);
-                if (!reqs) {
-                    continue;
-                }
-                for (const req of reqs) {
-                    if (!alertsAncestors.has(req)) {
-                        alertsAncestors.add(req);
-                        queue.push(req);
-                    }
-                }
-            }
+            // Every other step must feed into at least one downstream step (transitively reaching alerts.core).
+            const terminalSteps = calculationPipelineSteps
+                .filter(step => !dependedOn.has(step.id))
+                .map(step => step.id);
 
-            const unreachedTerminalSteps = calculationPipelineSteps
-                .filter(step => step.id !== 'alerts.core' && !dependedOn.has(step.id))
-                .map(step => step.id)
-                .filter(id => !alertsAncestors.has(id));
-
-            expect(unreachedTerminalSteps).toEqual([]);
+            expect(terminalSteps).toEqual(['alerts.core']);
         });
 
         it('enables the single-owner write guard by default in test mode when guardMode is omitted', () => {

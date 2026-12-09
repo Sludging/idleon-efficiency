@@ -219,10 +219,22 @@ describe('Phase 0 — Snapshot Isolation, Caching, and Purity', () => {
             const rawBase = baseSave.toJSON();
             const charNames = baseSave.get('playerNames') as string[];
             const serverVars = baseSave.get('servervars') as Record<string, any>;
-            const pinnedNowMs = 1_770_000_000_000;
+            const savePlayerTime = 1_700_000_000;
+            const pTimeAway0 = Number(rawBase['PTimeAway_0']);
+            const controlledRaw = {
+                ...rawBase,
+                TimeAway: JSON.stringify({
+                    ...baseSave.getJson<Record<string, number>>('TimeAway', {}),
+                    GlobalTime: savePlayerTime,
+                    Player: savePlayerTime,
+                }),
+            };
+            // Pin 1,000s after the save (> 5 min threshold) so gapFromLastSave is added to afkFor.
+            const pinnedNowMs = (savePlayerTime + 1000) * 1000;
+            const expectedPlayer0AfkFor = (savePlayerTime - (pTimeAway0 * 1000)) + 1000;
 
             const buildWithPinnedClock = () => buildSnapshot(
-                Cloudsave.fromJSON({ ...rawBase }),
+                Cloudsave.fromJSON({ ...controlledRaw }),
                 {
                     charNames,
                     companions: normalizeCompanionStates(baseSave.get('companions')),
@@ -234,19 +246,21 @@ describe('Phase 0 — Snapshot Isolation, Caching, and Purity', () => {
                 },
             );
 
-            const dateNowSpy = jest.spyOn(Date, 'now');
+            jest.useFakeTimers();
             try {
-                dateNowSpy.mockReturnValue(pinnedNowMs + 60_000);
+                // Fake both Date.now() and new Date() to distinct wall-clock times far from pinnedNowMs.
+                jest.setSystemTime(pinnedNowMs + 600_000);
                 const first = buildWithPinnedClock();
 
-                dateNowSpy.mockReturnValue(pinnedNowMs + 600_000);
+                jest.setSystemTime(pinnedNowMs + 3_600_000);
                 const second = buildWithPinnedClock();
 
-                expect(second.getDomain<Player[]>('players').map(p => p.afkFor)).toEqual(
-                    first.getDomain<Player[]>('players').map(p => p.afkFor),
-                );
+                const firstAfk = first.getDomain<Player[]>('players').map(p => p.afkFor);
+                const secondAfk = second.getDomain<Player[]>('players').map(p => p.afkFor);
+                expect(firstAfk[0]).toBe(expectedPlayer0AfkFor);
+                expect(secondAfk).toEqual(firstAfk);
             } finally {
-                dateNowSpy.mockRestore();
+                jest.useRealTimers();
             }
         });
     });
