@@ -1,5 +1,6 @@
 import { lavaLog as gameLog, lavaLog2, nFormatter } from "../utility";
 import { Domain, RawData } from "./base/domain";
+import { defineStep } from "./base/pipeline";
 import { TesseractUpgradeBase, initTesseractUpgradeRepo } from "./data/TesseractUpgradeRepo";
 import { ImageData } from "./imageData";
 import { Item } from "./items";
@@ -15,11 +16,6 @@ import {
 } from "../../lib/efficiencyEngine/efficiencyEngine";
 import { CheapestPathCalculator } from "../../lib/efficiencyEngine/calculators";
 import { EfficiencyCalculator } from "../../lib/efficiencyEngine/efficiencyEngine";
-import { Sneaking } from "./world-6/sneaking";
-import { Arcade } from "./world-2/arcade";
-import { Lab } from "./world-4/lab";
-import { Emperor } from "./world-6/emperor";
-import type { MasterClasses } from "./masterClasses";
 
 export class TesseractUpgrade implements EfficiencyUpgrade {
  public level: number = 0;
@@ -933,64 +929,81 @@ export class Tesseract extends Domain implements EfficiencyDomain {
  }
 }
 
-export const updateTesseractUpgradeCosts = (accountData: Map<string, unknown>): void => {
- const tesseract = accountData.get("tesseract") as Tesseract;
- const masterClasses = accountData.get("masterClasses") as MasterClasses;
+declare module "./pipeline/capabilities" {
+ interface DomainRegistry {
+  tesseract: Tesseract;
+ }
 
- tesseract.updateUpgradeCosts(
-  masterClasses.getFirstThreeUpgradeCostMultiplier(),
-  masterClasses.getUpgradeCostMultiplier(),
- );
-};
-
-export const updateArcaneCultistImpact = (accountData: Map<string, any>) => {
- const tesseract = accountData.get("tesseract") as Tesseract;
- const players = accountData.get("players") as Player[];
- const prismaBubbleUpgrade = tesseract.upgrades[3] as PrismaBubbleTesseractUpgrade;
-
- const arcaneCultist = players.slice().sort((player1, player2) => player1.level > player2.level ? -1 : 1).find((player: any) => player.classId === ClassIndex.Arcane_Cultist);
-
- if (arcaneCultist) {
-  prismaBubbleUpgrade.dropRarity = 1; // TODO: Get real DR at some point
-  prismaBubbleUpgrade.currentMap = arcaneCultist.currentMapId;
-  prismaBubbleUpgrade.talent594Value = arcaneCultist.talents.find((talent: any) => talent.skillIndex === 594)?.getBonus() || 0;
+ interface CapabilityMap {
+  "tesseract.core": Tesseract;
+  "tesseract.arcaneCultist": Tesseract;
+  "tesseract.efficiency": Tesseract;
  }
 }
 
-/** Update function for tesseract efficiency calculations */
-export const updateTesseractEfficiency = (accountData: Map<string, any>) => {
- const tesseract = accountData.get("tesseract") as Tesseract;
- const players = accountData.get("players") as Player[];
- const sneaking = accountData.get("sneaking") as Sneaking;
- const arcade = accountData.get("arcade") as Arcade;
- const lab = accountData.get("lab") as Lab;
- const emperor = accountData.get("emperor") as Emperor;
+export const tesseractCoreStep = defineStep({
+ id: "tesseract.core",
+ owner: "tesseract",
+ requires: ["masterClasses.core"],
+ run: (tesseract, deps) => {
+  const masterClasses = deps.get("masterClasses.core");
+  tesseract.updateUpgradeCosts(
+   masterClasses.getFirstThreeUpgradeCostMultiplier(),
+   masterClasses.getUpgradeCostMultiplier(),
+  );
+  return tesseract;
+ },
+});
 
- try {
-  // Find best Arcane Cultist
-  const arcaneCultist = players.slice().sort((a, b) => b.level - a.level).find(p => p.classId === 40);
+export const tesseractArcaneCultistStep = defineStep({
+ id: "tesseract.arcaneCultist",
+ owner: "tesseract",
+ requires: ["tesseract.core", "players.talentLevelES"],
+ run: (tesseract, deps) => {
+  const players = deps.get("players.talentLevelES");
+  const prismaBubbleUpgrade = tesseract.upgrades[3] as PrismaBubbleTesseractUpgrade;
+
+  const arcaneCultist = players.slice().sort((player1, player2) => player1.level > player2.level ? -1 : 1).find(player => player.classId === ClassIndex.Arcane_Cultist);
+
   if (arcaneCultist) {
-   tesseract.bestArcaneCultist = arcaneCultist;
-
-   // Set ETC bonuses from Arcane Cultist equipment
-   tesseract.etcBonus93 = arcaneCultist.gear.getBonus(EquipmentBonus.ArcanistDamage);
-   tesseract.etcBonus94 = arcaneCultist.gear.getBonus(EquipmentBonus.ArcanistAccuracy);
-   tesseract.etcBonus95 = arcaneCultist.gear.getBonus(EquipmentBonus.ExtraTachyons);
+   prismaBubbleUpgrade.dropRarity = 1; // TODO: Get real DR at some point
+   prismaBubbleUpgrade.currentMap = arcaneCultist.currentMapId;
+   prismaBubbleUpgrade.talent594Value = arcaneCultist.talents.find(talent => talent.skillIndex === 594)?.getBonus() || 0;
   }
+  return tesseract;
+ },
+});
 
-  // Set pristine bonus 22 from sneaking
-  tesseract.pristineBonus22 = sneaking.pristineCharms.find(c => c.index === 22)?.unlocked ? sneaking.pristineCharms.find(c => c.index === 22)?.getBonus() ?? 0 : 0;
-  // Set arcade bonus 50
-  tesseract.arcadeBonus50 = arcade.bonuses[50]?.getBonus() ?? 0;
-  // Set lab bonus 123
-  tesseract.labBonus123 = lab.bonuses.find(b => b.index === 123)?.getBonus() ?? 0;
+export const tesseractEfficiencyStep = defineStep({
+ id: "tesseract.efficiency",
+ owner: "tesseract",
+ requires: ["tesseract.arcaneCultist", "players.final", "sneaking.core", "arcade.rates", "lab.network", "emperor.core"],
+ run: (tesseract, deps) => {
+  const players = deps.get("players.final");
+  const sneaking = deps.get("sneaking.core");
+  const arcade = deps.get("arcade.rates");
+  const lab = deps.get("lab.network");
+  const emperor = deps.get("emperor.core");
 
-  // Set emperor bonus 6 (Arcane Cultist Extra Tachyons)
-  tesseract.emperorBonus6 = emperor.getEffectiveBonus(6);
+  try {
+   const arcaneCultist = players.slice().sort((a, b) => b.level - a.level).find(p => p.classId === 40);
+   if (arcaneCultist) {
+    tesseract.bestArcaneCultist = arcaneCultist;
+    tesseract.etcBonus93 = arcaneCultist.gear.getBonus(EquipmentBonus.ArcanistDamage);
+    tesseract.etcBonus94 = arcaneCultist.gear.getBonus(EquipmentBonus.ArcanistAccuracy);
+    tesseract.etcBonus95 = arcaneCultist.gear.getBonus(EquipmentBonus.ExtraTachyons);
+   }
 
-  tesseract.prepareCurrentStats();
- } catch (error) {
-  console.error("Failed to calculate tesseract efficiency:", error);
- }
- return tesseract;
-}
+   const charm22 = sneaking.pristineCharms.find(c => c.index === 22);
+   tesseract.pristineBonus22 = charm22?.unlocked ? charm22.getBonus() : 0;
+   tesseract.arcadeBonus50 = arcade.bonuses[50]?.getBonus() ?? 0;
+   tesseract.labBonus123 = lab.bonuses.find(b => b.index === 123)?.getBonus() ?? 0;
+   tesseract.emperorBonus6 = emperor.getEffectiveBonus(6);
+
+   tesseract.prepareCurrentStats();
+  } catch (error) {
+   console.error("Failed to calculate tesseract efficiency:", error);
+  }
+  return tesseract;
+ },
+});

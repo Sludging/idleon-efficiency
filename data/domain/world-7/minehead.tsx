@@ -1,4 +1,5 @@
 import { Domain, RawData } from "../base/domain";
+import { defineStep } from "../base/pipeline";
 import {
     baseContributor,
     createStatBreakdown,
@@ -18,9 +19,47 @@ import { MineheadOpponentModel } from "../model/mineheadOpponentModel";
 import { MineheadUpgradeModel } from "../model/mineheadUpgradeModel";
 import { TaskBoard } from "../tasks";
 import { commaNotation, lavaLog, notateNumber } from "../../utility";
+import type { EventShop } from "../eventShop";
 import type { ImageData } from "../imageData";
+import type { MenageriePreparedOutput } from "../menagerie";
+import type { ArcadeBonusesOutput } from "../world-2/arcade";
+import type { AtomCollider } from "../world-3/construction/atomCollider";
+import type { Equinox } from "../world-3/equinox";
+import type { Cooking } from "../world-4/cooking";
+import type { Gaming } from "../world-5/gaming";
+import type { Sailing } from "../world-5/sailing/sailing";
+import type { RoyalArmoryEarlyOutput } from "../world-6/royalArmory/royalArmory";
+import type { Sneaking } from "../world-6/sneaking";
+import type { ButtonCoreOutput } from "./button";
+import type { DancingCoral } from "./dancingCoral";
+import type { JellyOperatorCoreOutput } from "./jellyOperator";
+import type { LegendTalents } from "./legendTalents";
+import type { ResearchCoreOutput } from "./research";
+import type { Spelunking } from "./spelunking";
 import { SushiStation } from "./sushi";
-import type { ResearchGrid } from "./research";
+
+/** Read-only Minehead opponent unlocks and upgrades published before combat stats run. */
+export interface MineheadCoreOutput {
+    readonly opponents: readonly MineheadOpponent[];
+    readonly opponentsDefeated: number;
+    getOpponentsDefeated(): number;
+    getBonusFromIndex(index: number): number;
+}
+
+export interface MineheadCombatOutput extends MineheadCoreOutput {
+    getTradeDropRateMultiplier(): number;
+}
+
+declare module "../pipeline/capabilities" {
+    interface DomainRegistry {
+        minehead: Minehead;
+    }
+    interface CapabilityMap {
+        "minehead.core": MineheadCoreOutput;
+        "minehead.combat": MineheadCombatOutput;
+        "minehead.currencyGain": Minehead;
+    }
+}
 
 // Native upgrades use these token rules; opponent rewards use them only for website previews, not native-render parity.
 const formatMineheadDescription = (description: string, value: number): string => {
@@ -314,7 +353,7 @@ export class Minehead extends Domain {
         });
     }
 
-    setDailyTries(research: ResearchGrid): void {
+    setDailyTries(research: Readonly<ResearchCoreOutput>): void {
         this.dailyTries = Math.round(3 + research.getBonusForId(147, 1));
     }
 
@@ -322,7 +361,7 @@ export class Minehead extends Domain {
         return this.upgrades.find(u => u.index === index)!.data.name;
     }
 
-    setBaseDamage(research: ResearchGrid, sailingBonus: number, dancingCoralBonus: number,
+    setBaseDamage(research: Readonly<ResearchCoreOutput>, sailingBonus: number, dancingCoralBonus: number,
         legendTalentBonus: number, jellyBonus: number): void {
         const MULTI = { id: "multipliers", label: "Multipliers" } as const;
         this.baseDamageBreakdown = createStatBreakdown({
@@ -371,25 +410,41 @@ export class Minehead extends Domain {
         this.baseDamage = this.baseDamageBreakdown.value;
     }
 
-    setCurrencyGain(data: Map<string, any>): void {
-        const research = data.get("research") as ResearchGrid;
-        const sushi = data.get("sushi") as SushiStation;
-        const companions = data.get("companions") as Companion[];
-        const eventShop = data.get("eventShop") as { isBonusOwned(index: number): boolean };
-        const armory = data.get("royalArmory") as { getMineheadCurrencyOutpostMultiplier(): number };
-        const jelly = data.get("jellyOperator") as { getObstructionBonus(index: number): number };
-        const dancingCoral = data.get("dancingCoral") as { getBonusFromIndex(index: number): number };
-        const button = data.get("button") as { getBonusForIndex(index: number): number };
-        const arcade = data.get("arcade") as { bonuses: { index: number; getBonus(): number }[] };
-        const collider = data.get("collider") as { atoms: { index: number; getBonus(): number }[] };
-        const cooking = data.get("cooking") as { getMealBonusForKey(key: string): number };
-        const tasks = data.get("taskboard") as TaskBoard;
-        const legend = data.get("legendTalents") as { getBonusFromIndex(index: number): number };
+    setCurrencyGain(inputs: {
+        research: Readonly<ResearchCoreOutput>;
+        sushi: Readonly<SushiStation>;
+        companions: readonly Companion[];
+        eventShop: Readonly<EventShop>;
+        armory: Readonly<RoyalArmoryEarlyOutput>;
+        jelly: Readonly<JellyOperatorCoreOutput>;
+        dancingCoral: Readonly<DancingCoral>;
+        button: Readonly<ButtonCoreOutput>;
+        arcade: Readonly<ArcadeBonusesOutput>;
+        collider: Readonly<AtomCollider>;
+        cooking: Readonly<Cooking>;
+        tasks: Readonly<TaskBoard>;
+        legend: Readonly<LegendTalents>;
+    }): void {
+        const {
+            research,
+            sushi,
+            companions,
+            eventShop,
+            armory,
+            jelly,
+            dancingCoral,
+            button,
+            arcade,
+            collider,
+            cooking,
+            tasks,
+            legend,
+        } = inputs;
         const taskLevel = tasks.merits.find(merit => merit.index === 52)!.level;
         const companion143 = companions.find(c => c.id === 143)!;
         const companionBonus = Math.max(1, Math.min(2, getCompanionActiveBonus(companions, 143))
             + Number(isCompanionLevelTwo(companions, 143)));
-        const arcadeBonus = arcade.bonuses.find(bonus => bonus.index === 62)!.getBonus();
+        const arcadeBonus = arcade.getBonus(62);
         const colliderBonus = collider.atoms.find(atom => atom.index === 13)!.getBonus();
 
         const MULTI = { id: "multipliers", label: "Multipliers" } as const;
@@ -415,7 +470,7 @@ export class Minehead extends Domain {
                     contributors: [
                         multiplierContributor("minehead.curr.eventShop44", "Event Shop — Minehead Currency", 1 + Number(eventShop.isBonusOwned(44)), { sourceDomain: "eventShop" }),
                         multiplierContributor("minehead.curr.research148", "Research Grid — Minehead Currency Boost", 1 + research.getBonusForId(148) / 100, { sourceDomain: "research" }),
-                        multiplierContributor("minehead.curr.royalArmory", "Royal Armory — Minehead Outpost", Math.max(1, armory.getMineheadCurrencyOutpostMultiplier()), { sourceDomain: "royalArmory" }),
+                        multiplierContributor("minehead.curr.royalArmory", "Royal Armory — Minehead Outpost", Math.max(1, armory.mineheadCurrencyOutpostMultiplier), { sourceDomain: "royalArmory" }),
                         multiplierContributor("minehead.curr.sushi12", "Sushi Station — Minehead Currency", 1 + sushi.getBonusFromIndex(12) / 100, { sourceDomain: "sushi" }),
                         multiplierContributor("minehead.curr.jelly8", "Jelly Operator — Fatbone", 1 + jelly.getObstructionBonus(8) / 100, { sourceDomain: "jellyOperator" }),
                         multiplierContributor("minehead.curr.bundleBanJ", "Gem Shop — Companion Bundle", 1 + Number(sushi.bundleBanJ), { sourceDomain: "bundles" }),
@@ -496,71 +551,166 @@ export class Minehead extends Domain {
         return upgrade !== undefined && upgrade.isUnlocked()
             && this.currency >= upgrade.nextLevelCost() && !upgrade.isMaxed();
     }
+
+    getCoreOutput(): MineheadCoreOutput {
+        return {
+            opponents: this.opponents,
+            opponentsDefeated: this.opponentsDefeated,
+            getOpponentsDefeated: () => this.getOpponentsDefeated(),
+            getBonusFromIndex: index => this.getBonusFromIndex(index),
+        };
+    }
+
+    updateCore(menagerie: Readonly<MenageriePreparedOutput>, sushi: Readonly<SushiStation>): MineheadCoreOutput {
+        this.prepareMenagerieDoublerSelections(menagerie);
+        this.mineheadDoublersOwned = menagerie.resourceBalances.mineheadDoublersOwned;
+        this.mineheadDoublersRemaining = menagerie.resourceBalances.mineheadDoublers;
+
+        this.maxLives = Math.round(3 + this.getUpgradeBonus(6));
+        // Progression indices gate earned rewards; display IDs are presentation-only.
+        this.opponents.forEach(opponent => {
+            opponent.defeated = this.opponentsDefeated > opponent.index;
+        });
+        this.setOpponentMaximumHp();
+
+        const serverCostScaling = Math.max(1, this.serverCostScaling);
+        const mineheadCostReduction = 1 / (1 + this.getUpgradeBonus(26) / 100);
+        // Sushi discounts replace one another; they do not stack, and leave at least 10% of the cost.
+        const sushiCostReduction = Math.max(0.1, 1 - Math.max(sushi.getBonusFromIndex(1), sushi.getBonusFromIndex(16)) / 100);
+        this.upgrades.forEach(upgrade => {
+            upgrade.serverCostScaling = serverCostScaling;
+            upgrade.mineheadCostReduction = mineheadCostReduction;
+            upgrade.sushiCostReduction = sushiCostReduction;
+        });
+        return this.getCoreOutput();
+    }
+
+    getCombatOutput(): MineheadCombatOutput {
+        return {
+            ...this.getCoreOutput(),
+            getTradeDropRateMultiplier: () => this.getTradeDropRateMultiplier(),
+        };
+    }
+
+    updateCombat(inputs: {
+        research: Readonly<ResearchCoreOutput>;
+        sailing: Readonly<Sailing>;
+        dancingCoral: Readonly<DancingCoral>;
+        legendTalents: Readonly<LegendTalents>;
+        jellyOperator: Readonly<JellyOperatorCoreOutput>;
+        gaming: Readonly<Gaming>;
+        equinox: Readonly<Equinox>;
+        sneaking: Readonly<Sneaking>;
+        spelunking: Readonly<Spelunking>;
+    }): void {
+        const {
+            research,
+            sailing,
+            dancingCoral,
+            legendTalents,
+            jellyOperator,
+            gaming,
+            equinox,
+            sneaking,
+            spelunking,
+        } = inputs;
+
+        this.setDailyTries(research);
+        this.prepareTradeDropRateMultiplier(research.getBonusForId(168, 0), research.getBonusForId(168, 2));
+        this.setBaseDamage(
+            research,
+            sailing.getMineheadDamageSailingLevel(),
+            dancingCoral.getBonusFromIndex(5),
+            legendTalents.getBonusFromIndex(40),
+            jellyOperator.getObstructionBonus(9),
+        );
+        this.setOpponentDepthCharges(
+            gaming,
+            equinox.getChallengeBonus(41),
+            sneaking.jadeUpgrades.find(upgrade => upgrade.index === 45)?.purchased ?? false,
+            spelunking.getMineheadDepthChargeCellLevel(),
+        );
+    }
 }
 
-export const updateMinehead = (data: Map<string, any>) => {
-    const minehead = data.get("minehead") as Minehead;
-    const sushi = data.get("sushi") as SushiStation;
-    const menagerie = data.get("menagerie") as {
-        getResourceBalances(): { mineheadDoublersOwned: number; mineheadDoublers: number };
-    };
-    const resources = menagerie.getResourceBalances();
-    minehead.mineheadDoublersOwned = resources.mineheadDoublersOwned;
-    minehead.mineheadDoublersRemaining = resources.mineheadDoublers;
+export const mineheadCoreStep = defineStep({
+    id: "minehead.core",
+    owner: "minehead",
+    requires: ["menagerie.prepared", "sushi.parsed"],
+    run: (minehead, deps) => minehead.updateCore(
+        deps.get("menagerie.prepared"),
+        deps.get("sushi.parsed"),
+    ),
+    fallback: minehead => minehead.getCoreOutput(),
+});
 
-    minehead.maxLives = Math.round(3 + minehead.getUpgradeBonus(6));
-    // Progression indices gate earned rewards; display IDs are presentation-only.
-    minehead.opponents.forEach(opponent => {
-        opponent.defeated = minehead.opponentsDefeated > opponent.index;
-    });
-    minehead.setOpponentMaximumHp();
+export const mineheadCombatStep = defineStep({
+    id: "minehead.combat",
+    owner: "minehead",
+    requires: [
+        "minehead.core",
+        "research.core",
+        "sailing.parsed",
+        "dancingCoral.parsed",
+        "legendTalents.core",
+        "jellyOperator.core",
+        "gaming.parsed",
+        "equinox.parsed",
+        "sneaking.parsed",
+        "spelunking.parsed",
+    ],
+    run: (minehead, deps) => {
+        minehead.updateCombat({
+            research: deps.get("research.core"),
+            sailing: deps.get("sailing.parsed"),
+            dancingCoral: deps.get("dancingCoral.parsed"),
+            legendTalents: deps.get("legendTalents.core"),
+            jellyOperator: deps.get("jellyOperator.core"),
+            gaming: deps.get("gaming.parsed"),
+            equinox: deps.get("equinox.parsed"),
+            sneaking: deps.get("sneaking.parsed"),
+            spelunking: deps.get("spelunking.parsed"),
+        });
+        return minehead.getCombatOutput();
+    },
+    fallback: minehead => minehead.getCombatOutput(),
+});
 
-    const serverCostScaling = Math.max(1, minehead.serverCostScaling);
-    const mineheadCostReduction = 1 / (1 + minehead.getUpgradeBonus(26) / 100);
-    // Sushi discounts replace one another; they do not stack, and leave at least 10% of the cost.
-    const sushiCostReduction = Math.max(0.1, 1 - Math.max(sushi.getBonusFromIndex(1), sushi.getBonusFromIndex(16)) / 100);
-    minehead.upgrades.forEach(upgrade => {
-        upgrade.serverCostScaling = serverCostScaling;
-        upgrade.mineheadCostReduction = mineheadCostReduction;
-        upgrade.sushiCostReduction = sushiCostReduction;
-    });
-    return minehead;
-};
-
-export const updateMineheadDropRate = (data: Map<string, any>): void => {
-    const minehead = data.get("minehead") as Minehead;
-    const research = data.get("research") as ResearchGrid;
-    minehead.prepareTradeDropRateMultiplier(research.getBonusForId(168, 0), research.getBonusForId(168, 2));
-};
-export const updateMineheadDailyTries = (data: Map<string, any>): void => {
-    const minehead = data.get("minehead") as Minehead;
-    minehead.setDailyTries(data.get("research") as ResearchGrid);
-};
-
-export const updateMineheadBaseDamage = (data: Map<string, any>): void => {
-    const minehead = data.get("minehead") as Minehead;
-    minehead.setBaseDamage(
-        data.get("research") as ResearchGrid,
-        (data.get("sailing") as { getMineheadDamageSailingLevel(): number }).getMineheadDamageSailingLevel(),
-        (data.get("dancingCoral") as { getBonusFromIndex(index: number): number }).getBonusFromIndex(5),
-        (data.get("legendTalents") as { getBonusFromIndex(index: number): number }).getBonusFromIndex(40),
-        (data.get("jellyOperator") as { getObstructionBonus(index: number): number }).getObstructionBonus(9),
-    );
-};
-
-export const updateMineheadDepthCharges = (data: Map<string, any>): void => {
-    const minehead = data.get("minehead") as Minehead;
-    const equinox = data.get("equinox") as { getChallengeBonus(index: number): number };
-    const sneaking = data.get("sneaking") as { jadeUpgrades: { index: number; purchased: boolean }[] };
-    const spelunking = data.get("spelunking") as { getMineheadDepthChargeCellLevel(): number };
-    minehead.setOpponentDepthCharges(
-        data.get("gaming"),
-        equinox.getChallengeBonus(41),
-        sneaking.jadeUpgrades.find(upgrade => upgrade.index === 45)?.purchased ?? false,
-        spelunking.getMineheadDepthChargeCellLevel(),
-    );
-};
-
-export const updateMineheadCurrencyGain = (data: Map<string, any>): void => {
-    (data.get("minehead") as Minehead).setCurrencyGain(data);
-};
+export const mineheadCurrencyGainStep = defineStep({
+    id: "minehead.currencyGain",
+    owner: "minehead",
+    requires: [
+        "minehead.combat",
+        "research.core",
+        "sushi.core",
+        "companions.parsed",
+        "eventShop.parsed",
+        "royalArmory.early",
+        "jellyOperator.core",
+        "dancingCoral.parsed",
+        "button.core",
+        "arcade.bonuses",
+        "collider.core",
+        "cooking.core",
+        "taskboard.parsed",
+        "legendTalents.core",
+    ],
+    run: (minehead, deps) => {
+        minehead.setCurrencyGain({
+            research: deps.get("research.core"),
+            sushi: deps.get("sushi.core"),
+            companions: deps.get("companions.parsed"),
+            eventShop: deps.get("eventShop.parsed"),
+            armory: deps.get("royalArmory.early"),
+            jelly: deps.get("jellyOperator.core"),
+            dancingCoral: deps.get("dancingCoral.parsed"),
+            button: deps.get("button.core"),
+            arcade: deps.get("arcade.bonuses"),
+            collider: deps.get("collider.core"),
+            cooking: deps.get("cooking.core"),
+            tasks: deps.get("taskboard.parsed"),
+            legend: deps.get("legendTalents.core"),
+        });
+        return minehead;
+    },
+});

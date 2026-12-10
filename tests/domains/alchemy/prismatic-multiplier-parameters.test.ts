@@ -48,8 +48,7 @@ const parameterSpecs = {
   extractionKey: 'world_6_trophy_bonus',
   domainExtractor: (gameData: Map<string, any>) => {
    const slab = gameData.get("slab") as Slab;
-   const world6Trophy = slab.obtainableItems.find(item => item.internalName === "Trophy23");
-   return world6Trophy?.obtained ? 10 : 0;
+   return slab.isItemObtained("Trophy23") ? 10 : 0;
   }
  },
 

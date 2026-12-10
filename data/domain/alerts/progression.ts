@@ -283,7 +283,7 @@ export function deriveAccountProgression(accountData: Map<string, any>): Account
         && Boolean(hole?.villagers?.some(villager => villager.rescued));
 
     const hasSlab = highestUnlockedWorld >= 5
-        && Boolean(slab?.obtainableItems?.some(item => item.obtained));
+        && Boolean(slab?.obtainableItems?.some(item => slab.isItemObtained(item.internalName)));
 
     const hasFarming = highestUnlockedWorld >= 6 && (
         highestSkillLevel(players, SkillsIndex.Farming) > 0

@@ -6,6 +6,8 @@ export interface TomeScoreOutput {
     readonly highestScore: number;
     readonly highestScoreIndex: number;
     readonly unlocked: boolean;
+    readonly totalAccountLevel: number;
+    readonly totalSkillLevel: number;
 }
 
 declare module '../pipeline/capabilities' {
@@ -68,9 +70,9 @@ import { Bubba } from '../world-3/bubba';
 import { CoralReef } from '../world-7/coralReef';
 import { Spelunking } from '../world-7/spelunking';
 import { HatRack } from '../world-7/hatRack';
-import type { CrownCountResearchGridBonus, GlimboTradesResearchGridBonus, ResearchGrid } from '../world-7/research';
-import { Minehead } from '../world-7/minehead';
-import { JellyOperator } from '../world-7/jellyOperator';
+import type { CrownCountResearchGridBonus, GlimboTradesResearchGridBonus, ResearchCoreOutput } from '../world-7/research';
+import type { MineheadCoreOutput } from '../world-7/minehead';
+import type { JellyOperatorCoreOutput } from '../world-7/jellyOperator';
 import { EventShop } from '../eventShop';
 import { IslandExpeditions } from '../world-2/islandExpedition';
 import { Menagerie } from '../menagerie';
@@ -532,9 +534,9 @@ interface TomeScoreInputs {
     readonly coralReef: Readonly<CoralReef>;
     readonly spelunking: Readonly<Spelunking>;
     readonly hatRack: Readonly<HatRack>;
-    readonly researchGrid: Readonly<ResearchGrid>;
-    readonly minehead: Readonly<Minehead>;
-    readonly jellyOperator: Readonly<JellyOperator>;
+    readonly researchGrid: Readonly<ResearchCoreOutput>;
+    readonly minehead: Readonly<MineheadCoreOutput>;
+    readonly jellyOperator: Readonly<JellyOperatorCoreOutput>;
     readonly slab: Readonly<Slab>;
     readonly menagerie: Readonly<Menagerie>;
 }
@@ -599,7 +601,7 @@ const calculateTomeScores = (tome: Tome, inputs: TomeScoreInputs): TomeScoreOutp
     let obolCount: number = 0;
     let nametagCount: number = 0;
     slab.obtainableItems.forEach((item) => {
-        if (item.obtained) {
+        if (slab.isItemObtained(item.internalName)) {
             if (item.internalName.indexOf("Trophy") == 0) {
                 trophyCount++;
             } else if (item.internalName.indexOf("Obol") == 0) {
@@ -1314,6 +1316,8 @@ const calculateTomeScores = (tome: Tome, inputs: TomeScoreInputs): TomeScoreOutp
         highestScore: tome.getHighestScore(),
         highestScoreIndex: tome.highestScoreIndex,
         unlocked: tome.unlocked,
+        totalAccountLevel: tome.totalAccountLevel,
+        totalSkillLevel: tome.totalSkillLevel,
     };
 };
 
@@ -1332,9 +1336,9 @@ export const tomeScoreStep = defineStep({
         "sailing.artifacts",
         "islandExpeditions.core",
         "sigils.core",
-        "lab.core",
+        "lab.network",
         "breeding.shinies",
-        "deathnote.miniboss",
+        "deathnote.core",
         "slab.core",
         "gaming.core",
         "summoning.core",
@@ -1391,13 +1395,13 @@ export const tomeScoreStep = defineStep({
             refineryData: deps.get("refinery.parsed"),
             atomCollider: deps.get("collider.core"),
             sushiStation: deps.get("sushi.parsed"),
-            deathnote: deps.get("deathnote.miniboss"),
+            deathnote: deps.get("deathnote.core"),
             construction: deps.get("construction.parsed"),
             rift: deps.get("rift.parsed"),
             storage: deps.get("storage.core"),
             breeding: deps.get("breeding.shinies"),
             cooking: deps.get("cooking.parsed"),
-            lab: deps.get("lab.core"),
+            lab: deps.get("lab.network"),
             sailing: deps.get("sailing.artifacts"),
             divinityGodRank: deps.get("divinity.links").godRank,
             gaming: deps.get("gaming.core"),
@@ -1430,6 +1434,8 @@ export const tomeScoreStep = defineStep({
         highestScore: tome.getHighestScore(),
         highestScoreIndex: tome.highestScoreIndex,
         unlocked: tome.unlocked,
+        totalAccountLevel: tome.totalAccountLevel,
+        totalSkillLevel: tome.totalSkillLevel,
     }),
 });
 

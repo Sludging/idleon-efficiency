@@ -1014,7 +1014,7 @@ export const GLOBAL_ALERT_RULES: readonly AlertRule[] = [
 
             const missingSlabMap = new Map<string, Item>();
             for (const item of slab.obtainableItems) {
-                if (!item.obtained && !UNOBTAINABLE_SLAB_ITEMS.has(item.internalName)) {
+                if (!slab.isItemObtained(item.internalName) && !UNOBTAINABLE_SLAB_ITEMS.has(item.internalName)) {
                     missingSlabMap.set(item.internalName, item);
                 }
             }

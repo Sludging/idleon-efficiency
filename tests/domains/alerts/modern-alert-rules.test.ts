@@ -22,7 +22,9 @@ import { StatusType } from '../../../data/domain/world-1/statues';
 import { KillRoy } from '../../../data/domain/world-2/killroy';
 import { Votes } from '../../../data/domain/world-2/votes';
 import { Gaming } from '../../../data/domain/world-5/gaming';
-import { Hole, updateHole, updateHoleStudyEffects } from '../../../data/domain/world-5/hole/hole';
+import { Hole } from '../../../data/domain/world-5/hole/hole';
+import type { Tome } from '../../../data/domain/world-4/tome';
+import type { Arcade } from '../../../data/domain/world-2/arcade';
 import { Sailing } from '../../../data/domain/world-5/sailing/sailing';
 import { Emperor } from '../../../data/domain/world-6/emperor';
 import { Farming } from '../../../data/domain/world-6/farming';
@@ -315,12 +317,13 @@ describe('Bet 3 extended alert rules and progression defaults', () => {
                 ],
                 slab: {
                     obtainableItems: [
-                        { internalName: 'AlreadyFound', displayName: 'Found', obtained: true },
-                        { internalName: 'ChestItem', displayName: 'Chest Hat', obtained: false },
-                        { internalName: 'BagItem', displayName: 'Bag Ring', obtained: false },
-                        { internalName: 'EqHat1', displayName: 'Equipped Hat', obtained: false },
-                        { internalName: 'Godshard', displayName: 'Unobtainable', obtained: false },
+                        { internalName: 'AlreadyFound', displayName: 'Found' },
+                        { internalName: 'ChestItem', displayName: 'Chest Hat' },
+                        { internalName: 'BagItem', displayName: 'Bag Ring' },
+                        { internalName: 'EqHat1', displayName: 'Equipped Hat' },
+                        { internalName: 'Godshard', displayName: 'Unobtainable' },
                     ],
+                    isItemObtained: (internalName: string) => internalName === 'AlreadyFound',
                 },
                 storage: {
                     chest: [
@@ -600,8 +603,34 @@ describe('Bet 3 extended alert rules and progression defaults', () => {
             holeParseMap.set('Holes', rawHoles);
             holeParseMap.set('Jars', Array.from({ length: 120 }, () => [0, 0, 0, 0, 0]));
             parsedHole.parse(holeParseMap);
-            updateHoleStudyEffects(holeParseMap);
-            updateHole(holeParseMap);
+            parsedHole.prepareSharedStudyEffects();
+            const tome = holeParseMap.get('tome') as Tome;
+            const arcade = holeParseMap.get('arcade') as Arcade;
+            parsedHole.updateCore({
+                slab: holeParseMap.get('slab'),
+                taskboard: holeParseMap.get('taskboard'),
+                tomeScore: {
+                    highestScore: tome.getHighestScore(),
+                    highestScoreIndex: tome.highestScoreIndex,
+                    unlocked: tome.unlocked,
+                    totalAccountLevel: tome.totalAccountLevel,
+                    totalSkillLevel: tome.totalSkillLevel,
+                },
+                farming: holeParseMap.get('farming'),
+                deathnote: holeParseMap.get('deathnote'),
+                tesseract: holeParseMap.get('tesseract'),
+                legendTalents: holeParseMap.get('legendTalents'),
+                zenithMarket: holeParseMap.get('zenithMarket'),
+                gaming: holeParseMap.get('gaming'),
+                arcade: {
+                    companion27Bonus: arcade.bonuses[0].companion27Bonus,
+                    totalUpgradeLevel: arcade.bonuses.reduce((sum, bonus) => sum + bonus.level, 0),
+                    getBonus: index => arcade.bonuses[index].getBonus(),
+                },
+                players: holeParseMap.get('players'),
+                divinity: holeParseMap.get('divinity'),
+                meritocraty: holeParseMap.get('meritocraty'),
+            });
 
             expect(parsedHole.cavernsOwned).toBe(3);
             expect(parsedHole.well.expandWhenFull).toBe(true);

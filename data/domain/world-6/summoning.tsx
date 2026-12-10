@@ -1,4 +1,5 @@
 import { Domain, RawData } from "../base/domain";
+import { defineStep } from "../base/pipeline";
 import { SummonUpgradeBase, initSummonUpgradeRepo } from "../data/SummonUpgradeRepo";
 import { initSummonEnemyRepo } from "../data/SummonEnemyRepo";
 import { initSummonEnemyBonusRepo } from "../data/SummonEnemyBonusRepo";
@@ -8,40 +9,39 @@ import { SummonUpgradeModel } from "../model/summonUpgradeModel";
 import { SkillsIndex } from "../SkillsIndex";
 import { Player } from "../player";
 import { SummonEnemyBonusModel } from "../model/summonEnemyBonusModel";
-import { Sneaking } from "./sneaking";
+import type { Sneaking } from "./sneaking";
 import { nFormatter } from "../../utility";
 import { deathNoteMobOrder } from '../world-3/construction/deathnote';
 import { SummonEnemyModel } from "../model/summonEnemyModel";
-import { Sailing } from "../world-5/sailing/sailing";
-import { TaskBoard } from "../tasks";
-import { Achievement } from "../achievements";
-import { Equinox } from "../world-3/equinox";
-import { Cooking } from "../world-4/cooking";
-import { Emperor } from "./emperor";
-import { EquipmentSets } from "../misc/equipmentSets";
-import { Tesseract } from "../tesseract";
-import { GemStore } from "../gemPurchases";
-import { Menagerie } from "../menagerie";
+import type { Sailing } from "../world-5/sailing/sailing";
+import type { TaskBoard } from "../tasks";
+import type { Achievement } from "../achievements";
+import type { Cooking } from "../world-4/cooking";
+import type { Emperor } from "./emperor";
+import type { EquipmentSets } from "../misc/equipmentSets";
+import type { Tesseract } from "../tesseract";
+import type { GemStore } from "../gemPurchases";
+import type { MenageriePreparedOutput } from "../menagerie";
 import type { Spelunking } from "../world-7/spelunking";
 import { initSummonEssenceRepo } from "../data/SummonEssenceRepo";
 import { SummonEssenceModel } from "../model/summonEssenceModel";
 import { initSummonStoneBossMetadataRepo } from "../data/SummonStoneBossMetadataRepo";
 import { SummonStoneBossModel } from "../model/summonStoneBossModel";
 import { Talent } from "../talents";
-import { Hole } from "../world-5/hole/hole";
-import { Alchemy } from "../world-2/alchemy/alchemy";
+import type { Hole } from "../world-5/hole/hole";
+import type { Alchemy } from "../world-2/alchemy/alchemy";
 import { Stamp, getStampBonusForKey } from "../world-1/stamps";
 import { Rift, SkillMastery } from "../world-4/rift";
-import { JellyOperator } from "../world-7/jellyOperator";
-import { SushiStation } from "../world-7/sushi";
-import { PlayerStatues } from "../world-1/statues";
-import { Arcade } from "../world-2/arcade";
-import { UpgradeVault } from "../upgradeVault";
-import { Votes } from "../world-2/votes";
-import { Slab } from "../world-5/slab";
-import { Lab } from "../world-4/lab";
+import type { JellyOperatorCoreOutput } from "../world-7/jellyOperator";
+import type { SushiStation } from "../world-7/sushi";
+import type { PlayerStatues } from "../world-1/statues";
+import type { ArcadeBonusesOutput } from "../world-2/arcade";
+import type { UpgradeVault } from "../upgradeVault";
+import type { Votes } from "../world-2/votes";
+import type { Slab } from "../world-5/slab";
+import type { Lab } from "../world-4/lab";
 import { Worship, TotalizerBonus } from "../world-3/worship";
-import { EventShop } from "../eventShop";
+import type { EventShop } from "../eventShop";
 import {
     baseContributor,
     createStatBreakdown,
@@ -51,6 +51,16 @@ import {
     type ContributionPool,
     type StatBreakdown,
 } from "../base/statBreakdown";
+
+declare module "../pipeline/capabilities" {
+    interface DomainRegistry {
+        summoning: Summoning;
+    }
+    interface CapabilityMap {
+        "summoning.core": Summoning;
+        "summoning.upgrades": Summoning;
+    }
+}
 
 const WhiteBattleOrder = [
     "Pet1", "Pet2", "Pet3", "Pet0", "Pet4", "Pet6", "Pet5", "Pet10", "Pet11"
@@ -601,7 +611,7 @@ export class Summoning extends Domain {
         this.summoningDoublersAvailable = Math.max(0, Math.round(this.summoningDoublersOwned - this.summoningDoublersUsed));
     }
 
-    public updateTealEssenceUnlock(spelunking: Spelunking): void {
+    public updateTealEssenceUnlock(spelunking: Readonly<Spelunking>): void {
         const chucklemire = spelunking.tunnels.find(tunnel => tunnel.index === 4)!;
         const tealEssence = this.summonEssences.find(essence => essence.color === SummonEssenceColor.Teal)!;
 
@@ -887,381 +897,450 @@ export class Summoning extends Domain {
     static getEssenceColorName = (color: SummonEssenceColor): string => {
         return Object.keys(SummonEssenceColor)[Object.values(SummonEssenceColor).indexOf(color as number as SummonEssenceColor)];
     }
-}
+    updateWinnerBonusBoost(inputs: {
+        sneaking: Readonly<Sneaking>;
+        sailing: Readonly<Sailing>;
+        taskboard: Readonly<TaskBoard>;
+        achievements: readonly Achievement[];
+        emperor: Readonly<Emperor>;
+        equipmentSets: Readonly<EquipmentSets>;
+        gemStore: Readonly<GemStore>;
+    }): void {
+        const { sneaking, sailing, taskboard, achievements, emperor, equipmentSets, gemStore } = inputs;
+        const crystalComb = sneaking.pristineCharms.find(charm => charm.data.itemId == 8);
+        const charmBonus = (crystalComb && crystalComb.unlocked) ? (1 + crystalComb.data.x1 / 100) : 1;
+        const sailingArtifactBonus = sailing.artifacts[32].getBonus();
 
-export const updateSummoningWinnerBonusBoost = (data: Map<string, any>) => {
-    const summoning = data.get("summoning") as Summoning;
-    const sneaking = data.get("sneaking") as Sneaking;
-    const sailing = data.get("sailing") as Sailing;
-    const taskboard = data.get("taskboard") as TaskBoard;
-    const achievements = data.get("achievements") as Achievement[];
-    const emperor = data.get("emperor") as Emperor;
-    const equipmentSets = data.get("equipmentSets") as EquipmentSets;   
-    const gemStore = data.get("gems") as GemStore;
+        const achiev379 = achievements[379].completed ? 1 : 0; // x1.01
+        const achiev373 = achievements[373].completed ? 1 : 0; // x1.01
+        const taskBonus = taskboard.merits[44].getBonus();
+        const emperorBonus = emperor.getEffectiveBonus(8);
+        const godshardSetBonus = equipmentSets.getSetBonus("GODSHARD_SET", true);
+        const gemItemPurchased = gemStore.purchases.find(purchase => purchase.no == 11)?.pucrhased || 0;
 
-    const crystalComb = sneaking.pristineCharms?.find(charm => charm.data.itemId == 8);
-    const charmBonus = (crystalComb && crystalComb.unlocked) ? (1 + crystalComb.data.x1 / 100) : 1;
-    const sailingArtifactBonus = sailing.artifacts[32].getBonus();
+        // This bonus isn't affected by any boost, so we can calculate it first.
+        const summonBonus = this.getSummoningWinnerBonusFromIndex(31);
 
-    const achiev379 = achievements[379].completed ? 1 : 0; // x1.01
-    const achiev373 = achievements[373].completed ? 1 : 0; // x1.01
-    const taskBonus = taskboard.merits[44].getBonus();
-    const emperorBonus = emperor.getEffectiveBonus(8);
-    const godshardSetBonus = equipmentSets.getSetBonus("GODSHARD_SET", true);
-    const gemItemPurchased = gemStore.purchases.find(purchase => purchase.no == 11)?.pucrhased || 0;
-    
-    // this bonus isn't affected by any boost, so we can already calculate it here
-    const summonBonus = summoning.getSummoningWinnerBonusFromIndex(31);
-
-    summoning.summonBonuses.forEach(bonus => {
-        bonus.pristineCharmBonus = charmBonus;
-        bonus.artifactBonus = sailingArtifactBonus;
-        bonus.taskBoardBonus = taskBonus;
-        bonus.achievement373Bonus = achiev373;
-        bonus.achievement379Bonus = achiev379;
-        bonus.summoning31Bonus = summonBonus;
-        bonus.godshardSetBonus = godshardSetBonus;
-        bonus.emperorBonus = emperorBonus;
-        bonus.gemItemPurchased = gemItemPurchased;
-    });
-
-    return summoning;
-}
-
-// Kinda like what have been done for breeding Shiny with updateAllShinyEffects(), easier to manage this way
-export const updateSummoningWinnerImpact = (data: Map<string, any>) => {
-    const summoning = data.get("summoning") as Summoning;
-    const equinox = data.get("equinox") as Equinox;
-    const cooking = data.get("cooking") as Cooking;
-
-    // Equinox Max Level
-    const bonusEquinoxLevel = (summoning.summonBonuses.find(bonus => bonus.index == 24)?.getBonus() ?? 0);
-    // Don't bother if == 0
-    if (bonusEquinoxLevel > 0) {
-        equinox.upgrades.forEach((upgrade) => {
-            upgrade.bonusLevelFromSummoningWinner24 = bonusEquinoxLevel;
-            upgrade.setMaxLevel(equinox.challenges);
+        this.summonBonuses.forEach(bonus => {
+            bonus.pristineCharmBonus = charmBonus;
+            bonus.artifactBonus = sailingArtifactBonus;
+            bonus.taskBoardBonus = taskBonus;
+            bonus.achievement373Bonus = achiev373;
+            bonus.achievement379Bonus = achiev379;
+            bonus.summoning31Bonus = summonBonus;
+            bonus.godshardSetBonus = godshardSetBonus;
+            bonus.emperorBonus = emperorBonus;
+            bonus.gemItemPurchased = gemItemPurchased;
         });
     }
 
-    // Meal Bonus
-    const mealBonus = (summoning.summonBonuses.find(bonus => bonus.index == 26)?.getBonus() ?? 0);
+    updateUpgradesAndEssences(inputs: {
+        players: readonly Player[];
+        tesseract: Readonly<Tesseract>;
+        menagerie: Readonly<MenageriePreparedOutput>;
+        spelunking: Readonly<Spelunking>;
+        jellyOperator: Readonly<JellyOperatorCoreOutput>;
+        sushi: Readonly<SushiStation>;
+        hole: Readonly<Hole>;
+        eventShop: Readonly<EventShop>;
+        gems: Readonly<GemStore>;
+        sneaking: Readonly<Sneaking>;
+        rift: Readonly<Rift>;
+        alchemy: Readonly<Alchemy>;
+        cooking: Readonly<Cooking>;
+        worship: Readonly<Worship>;
+        slab: Readonly<Slab>;
+        lab: Readonly<Lab>;
+        achievements: readonly Achievement[];
+        votes: Readonly<Votes>;
+        statues: readonly PlayerStatues[];
+        arcade: Readonly<ArcadeBonusesOutput>;
+        upgradeVault: Readonly<UpgradeVault>;
+        stamps: readonly (readonly Stamp[])[];
+    }): void {
+        const {
+            players,
+            tesseract,
+            menagerie,
+            spelunking,
+            jellyOperator,
+            sushi,
+            hole,
+            eventShop,
+            gems,
+            sneaking,
+            rift,
+            alchemy,
+            cooking,
+            worship,
+            slab,
+            lab,
+            achievements,
+            votes,
+            statues,
+            arcade,
+            upgradeVault: vault,
+            stamps,
+        } = inputs;
 
-    cooking.meals.forEach(meal => {
-        meal.winnerBonus = mealBonus;
-    });
+        this.updateDoublerCapacity(hole.gambit.getBonus(0), eventShop.isBonusOwned(15));
 
-    return summoning;
-}
+        // Account projections use the strongest recipient context, not the currently selected character.
+        this.summoningLevel = players.reduce(
+            (highest, player) => Math.max(highest, player.skills.get(SkillsIndex.Summoning)?.level ?? 0),
+            0,
+        );
+        const talentBonus597 = players.reduce(
+            (highest, recipient) => Math.max(highest, Talent.getAccountTalentBonus(players as Player[], 597, recipient.finalTalentInputs)),
+            0,
+        );
+        const doublerBonus = 2 + (Math.max(0, talentBonus597 / 100 - 1) + this.getUpgradeBonusFromIndex(78) / 100);
+        this.summoningDoublerMultiplier = doublerBonus;
 
-export const updateSummoningUpgrades= (data: Map<string, any>) => {
-    const summoning = data.get("summoning") as Summoning;
-    const players = data.get("players") as Player[];
-    const tesseract = data.get("tesseract") as Tesseract;
-    const menagerie = data.get("menagerie") as Menagerie;
-    const spelunking = data.get("spelunking") as Spelunking;
-    const jellyOperator = data.get("jellyOperator") as JellyOperator;
-    const sushi = data.get("sushi") as SushiStation;
-    const hole = data.get("hole") as Hole;
-    const eventShop = data.get("eventShop") as EventShop;
+        this.summonUpgrades.forEach(upgrade => {
+            upgrade.doublerBonus = upgrade.isDoubled ? doublerBonus : 1;
+            upgrade.stoneBossBonus = parseInt(upgrade.data.filler) == 1
+                ? this.summonEssences[upgrade.data.colour].stoneBonusMultiplier
+                : 1;
+        });
+        this.updateSecondaryBonus();
+        this.updatePlayersUnitStats();
 
-    summoning.updateDoublerCapacity(hole.gambit.getBonus(0), eventShop.isBonusOwned(15));
-    
-    // Account projections use the strongest recipient context, not the currently selected character.
-    summoning.summoningLevel = players.reduce(
-        (highest, player) => Math.max(highest, player.skills.get(SkillsIndex.Summoning)?.level ?? 0),
-        0,
-    );
-    const talentBonus597 = players.reduce(
-        (highest, recipient) => Math.max(highest, Talent.getAccountTalentBonus(players, 597, recipient.finalTalentInputs)),
-        0,
-    );
-    const doublerBonus = 2 + (Math.max(0, talentBonus597 / 100 - 1) + summoning.getUpgradeBonusFromIndex(78) / 100);
-    summoning.summoningDoublerMultiplier = doublerBonus;
+        // Update cost reduction for upgrades
+        const talentBonus595 = players.reduce(
+            (highest, recipient) => Math.max(highest, Talent.getAccountTalentBonus(players as Player[], 595, recipient.finalTalentInputs)),
+            0,
+        );
+        // Initialized native prices count each complete group of 100 purchased levels.
+        const purchasedUpgradeGroups = Math.max(0, Math.floor(this.summonUpgrades.reduce((sum, upgrade) => sum + upgrade.level, 0) / 100));
+        const costReductionFromTalent595 = 1 / (1 + talentBonus595 * purchasedUpgradeGroups / 100);
+        const costReductionFromTesseract54 = 1 / (1 + tesseract.getUpgradeBonus(54) * (this.summonEssences.find(essence => essence.color == SummonEssenceColor.Endless)?.victories ?? 0) / 100);
+        const costReductionFromUpgrade49 = 1 / (1 + this.getUpgradeBonusFromIndex(49) / 100);
+        const costReductionFromJelly = 1 / (1 + jellyOperator.getObstructionBonus(27) / 100);
+        const costReductionFromSushi = Math.max(0.1, 1 - Math.max(sushi.getBonusFromIndex(9), sushi.getBonusFromIndex(34)) / 100);
+        const costReductionFromUpgrade57 = 1 / (1 + this.getUpgradeBonusFromIndex(57) / 100);
+        const costReductionFromUpgrade72 = 1 / (1 + this.getUpgradeBonusFromIndex(72) / 100);
+        const costReductionFromUpgrade75 = 1 / (1 + this.getUpgradeBonusFromIndex(75) / 100);
 
-    summoning.summonUpgrades.forEach(upgrade => {
-        upgrade.doublerBonus = upgrade.isDoubled ? doublerBonus : 1;
-        upgrade.stoneBossBonus = parseInt(upgrade.data.filler) == 1
-            ? summoning.summonEssences[upgrade.data.colour].stoneBonusMultiplier
-            : 1;
-    });
-    summoning.updateSecondaryBonus();
-    summoning.updatePlayersUnitStats();
+        const totalCostReductionBeforeMenagerie = costReductionFromTalent595 * costReductionFromUpgrade49
+            * costReductionFromJelly * costReductionFromSushi * costReductionFromTesseract54
+            * costReductionFromUpgrade57 * costReductionFromUpgrade72;
 
-    // Update cost reduction for upgrades
-    const talentBonus595 = players.reduce(
-        (highest, recipient) => Math.max(highest, Talent.getAccountTalentBonus(players, 595, recipient.finalTalentInputs)),
-        0,
-    );
-    // Initialized native prices count each complete group of 100 purchased levels.
-    const purchasedUpgradeGroups = Math.max(0, Math.floor(summoning.summonUpgrades.reduce((sum, upgrade) => sum + upgrade.level, 0) / 100));
-    const costReductionFromTalent595 = 1 / (1 + talentBonus595 * purchasedUpgradeGroups / 100);
-    const costReductionFromTesseract54 = 1 / (1 + tesseract.getUpgradeBonus(54) * (summoning.summonEssences?.find(essence => essence.color == SummonEssenceColor.Endless)?.victories ?? 0) / 100);
-    const costReductionFromUpgrade49 = 1 / (1 + summoning.getUpgradeBonusFromIndex(49) / 100);
-    const costReductionFromJelly = 1 / (1 + jellyOperator.getObstructionBonus(27) / 100);
-    const costReductionFromSushi = Math.max(0.1, 1 - Math.max(sushi.getBonusFromIndex(9), sushi.getBonusFromIndex(34)) / 100);
-    const costReductionFromUpgrade57 = 1 / (1 + summoning.getUpgradeBonusFromIndex(57) / 100);
-    const costReductionFromUpgrade72 = 1 / (1 + summoning.getUpgradeBonusFromIndex(72) / 100);
-    const costReductionFromUpgrade75 = 1 / (1 + summoning.getUpgradeBonusFromIndex(75) / 100);
-    
-    const totalCostReductionBeforeMenagerie = costReductionFromTalent595 * costReductionFromUpgrade49
-        * costReductionFromJelly * costReductionFromSushi * costReductionFromTesseract54
-        * costReductionFromUpgrade57 * costReductionFromUpgrade72;
-    
-    summoning.summonUpgrades.forEach(upgrade => {
         const boostQuantity = menagerie.getBonusValue(7);
-        const menagerieCostReduction = 1 / Math.max(1, Math.pow(Math.min(50, 1 + boostQuantity / 100), Math.floor(upgrade.level / 50)));
-        upgrade.totalCostReduction = totalCostReductionBeforeMenagerie * menagerieCostReduction * costReductionFromUpgrade75;
-    });
+        this.summonUpgrades.forEach(upgrade => {
+            const menagerieCostReduction = 1 / Math.max(1, Math.pow(Math.min(50, 1 + boostQuantity / 100), Math.floor(upgrade.level / 50)));
+            upgrade.totalCostReduction = totalCostReductionBeforeMenagerie * menagerieCostReduction * costReductionFromUpgrade75;
+        });
 
-    summoning.updateTealEssenceUnlock(spelunking);
-    updateSummoningEssenceGeneration(data);
-    return summoning;
+        this.updateTealEssenceUnlock(spelunking);
+
+        const pristineCharm = sneaking.pristineCharms.find(charm => charm.data.itemId === 12)!;
+        const pristineMultiplier = pristineCharm.unlocked ? pristineCharm.getBonus() : 1;
+        const essencePurchases = gems.purchases.find(purchase => purchase.no === 137)!.pucrhased;
+        const skillMastery = rift.bonuses.find(bonus => bonus.name === SkillMastery.displayName) as SkillMastery;
+        const essenceConfetti = sneaking.jadeUpgrades.find(upgrade => upgrade.index === 18)!;
+        const slabEssenceBonus = slab.getAllEssenceGainBonus(lab.bonuses[15].getBonus(), essenceConfetti.purchased);
+        const endlessVictories = this.summonEssences[SummonEssenceColor.Endless].victories;
+
+        // Alchemy, meals, Worship Totalizer, and Slab share one additive group.
+        const alchemyAllEssence = alchemy.getBubbleBonusForKey("M10AllCharz");
+        const mealAllEssence = cooking.getMealBonusForKey("zSumEss");
+        const totalizerAllEssence = worship.totalizer.getBonus(TotalizerBonus.EssenceGain);
+        const ach372 = 5 * Number(achievements[372].completed);
+        const ach374 = 5 * Number(achievements[374].completed);
+
+        this.allEssenceMultiplierBreakdown = createStatBreakdown({
+            id: 'summoning.allEssenceMultiplier',
+            name: 'All Essence Multiplier',
+            format: 'multiplier',
+            suffix: 'x',
+            pools: [
+                {
+                    id: 'summoning.allEssence.base',
+                    label: 'Base',
+                    kind: 'base',
+                    contributors: [
+                        baseContributor('summoning.allEssence.baseValue', 'Base Multiplier', 1, { sourceDomain: 'summoning' }),
+                    ],
+                },
+                {
+                    id: 'summoning.allEssence.winner',
+                    label: 'Summoning Winner Bonus',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('summoning.allEssence.winnerBonus', 'All Essence Winner Bonus', this.getSummoningWinnerBonusFromIndex(5), { sourceDomain: 'summoning' }),
+                    ],
+                },
+                {
+                    id: 'summoning.allEssence.lamp',
+                    label: 'The Hole Lamp',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('summoning.allEssence.lampBonus', 'Lamp Wish: Essence Gain', hole.lamp.getBonus(false, 2, 2), { sourceDomain: 'hole' }),
+                    ],
+                },
+                {
+                    id: 'summoning.allEssence.gambit',
+                    label: 'The Hole Gambit',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('summoning.allEssence.gambitBonus', 'Gambit: Essence Gain', hole.gambit.getBonus(5), { sourceDomain: 'hole' }),
+                    ],
+                },
+                {
+                    id: 'summoning.allEssence.menagerie',
+                    label: 'Menagerie',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('summoning.allEssence.menagerieBonus', 'Menagerie: All Essence', menagerie.getBonusValue(14), { sourceDomain: 'menagerie' }),
+                    ],
+                },
+                {
+                    id: 'summoning.allEssence.gemAndCharm',
+                    label: 'Gem Shop & Sneaking',
+                    kind: 'multiply',
+                    contributors: [
+                        multiplierContributor('summoning.allEssence.gemShop', 'Gem Shop: Essence Boost', Math.pow(1.4, essencePurchases), {
+                            sourceDomain: 'gemShop',
+                            note: `${essencePurchases} purchased`,
+                        }),
+                        multiplierContributor('summoning.allEssence.pristineCharm', pristineCharm.data.name, pristineMultiplier, { sourceDomain: 'sneaking' }),
+                    ],
+                },
+                {
+                    id: 'summoning.allEssence.fountain',
+                    label: 'The Hole Fountain',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('summoning.allEssence.fountainBonus', 'The Hole Fountain: Essence', hole.getFountainBonus(1, 17), { sourceDomain: 'hole' }),
+                    ],
+                },
+                {
+                    id: 'summoning.allEssence.monument',
+                    label: 'Justice Monument',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('summoning.allEssence.justiceBonus', 'Justice Monument: Essence', hole.getMonumentBonus("Justice", 4), { sourceDomain: 'hole' }),
+                    ],
+                },
+                {
+                    id: 'summoning.allEssence.skillMastery',
+                    label: 'Rift Skill Mastery',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('summoning.allEssence.skillMasteryBonus', 'Skill Mastery: Summoning', skillMastery.getSkillBonus(SkillsIndex.Summoning, 1), { sourceDomain: 'rift' }),
+                    ],
+                },
+                {
+                    id: 'summoning.allEssence.endless',
+                    label: 'Endless Summoning',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor(
+                            'summoning.allEssence.upgrade62',
+                            this.summonUpgrades[62].data.name,
+                            this.summonUpgrades[62].getBaseBonus() * endlessVictories,
+                            { sourceDomain: 'summoning', note: `${endlessVictories} endless victories` },
+                        ),
+                    ],
+                },
+                {
+                    id: 'summoning.allEssence.additive',
+                    label: 'Shared Additive Bonuses',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    reductionOrder: 'right',
+                    contributors: [
+                        percentContributor('summoning.allEssence.alchemyBubble', 'Alchemy Bubble: All Essence', alchemyAllEssence, { sourceDomain: 'alchemy' }),
+                        percentContributor('summoning.allEssence.meal', 'Cooking Meals: All Essence', mealAllEssence, { sourceDomain: 'cooking' }),
+                        percentContributor('summoning.allEssence.totalizer', 'Worship Totalizer: Essence Gain', totalizerAllEssence, { sourceDomain: 'worship' }),
+                        percentContributor('summoning.allEssence.slab', 'The Slab: Essence Gain', slabEssenceBonus, { sourceDomain: 'slab' }),
+                    ],
+                },
+                {
+                    id: 'summoning.allEssence.achievements',
+                    label: 'Achievements',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('summoning.allEssence.ach372', achievements[372].data.name, ach372, { sourceDomain: 'achievements' }),
+                        percentContributor('summoning.allEssence.ach374', achievements[374].data.name, ach374, { sourceDomain: 'achievements' }),
+                    ],
+                },
+                {
+                    id: 'summoning.allEssence.votes',
+                    label: 'Ballot Bonus',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('summoning.allEssence.voteBonus', 'Ballot: Essence Gain', votes.getCurrentBonus(28), { sourceDomain: 'votes' }),
+                    ],
+                },
+            ],
+        });
+
+        const whiteStatueBonus = players.reduce((highest, player) => Math.max(
+            highest,
+            statues.find(record => record.playerID === player.playerID)!.statues.find(statue => statue.index === 27)!.getBonus(player),
+        ), 0);
+        const whiteVialBonus = alchemy.getVialBonusForKey("6WhiteEss");
+        const whiteArcadeBonus = arcade.getBonus(34);
+        const whiteVaultBonus = vault.getBonusForId(83);
+        const vaultEssenceBonus = vault.getBonusForId(87);
+        const earlyStampBonus = getStampBonusForKey(stamps as Stamp[][], "123Ess");
+        const lateStampBonus = getStampBonusForKey(stamps as Stamp[][], "456Ess");
+        const whiteStampBonus = getStampBonusForKey(stamps as Stamp[][], "WhiteEss");
+
+        for (const essence of this.summonEssences) {
+            const prefix = `summoning.essence.${SummonEssenceColor[essence.color].toLowerCase()}`;
+            let alchemyInfo = { label: 'Alchemy Bubble', value: 0 };
+            let colorContributors: BreakdownContributor[] = [
+                percentContributor(`${prefix}.vault87`, 'Upgrade Vault: Essence Gain', vaultEssenceBonus, { sourceDomain: 'upgradeVault' }),
+            ];
+            let stampInfo = { label: 'Essence Stamp', value: 0 };
+            switch (essence.color) {
+                case SummonEssenceColor.White:
+                    colorContributors = [
+                        percentContributor(`${prefix}.whiteVial`, 'Alchemy Vial: White Essence', whiteVialBonus, { sourceDomain: 'alchemy' }),
+                        percentContributor(`${prefix}.whiteStatue`, statues[0].statues[27].displayName, whiteStatueBonus, { sourceDomain: 'statues' }),
+                        percentContributor(`${prefix}.whiteArcade`, 'Arcade: White Essence', whiteArcadeBonus, { sourceDomain: 'arcade' }),
+                        percentContributor(`${prefix}.whiteVault`, 'Upgrade Vault: White Essence', whiteVaultBonus, { sourceDomain: 'upgradeVault' }),
+                    ];
+                    stampInfo = { label: 'White Essence Stamp', value: whiteStampBonus };
+                    break;
+                case SummonEssenceColor.Green:
+                    alchemyInfo = { label: 'Alchemy Bubble: Green Essence', value: alchemy.getAllCharacterBubbleBonusForKey("A7AllCharz", players as Player[]) };
+                    colorContributors = [
+                        percentContributor(`${prefix}.earlyStamp`, 'Early Essence Stamp', earlyStampBonus, { sourceDomain: 'stamps' }),
+                        percentContributor(`${prefix}.vault87`, 'Upgrade Vault: Essence Gain', vaultEssenceBonus, { sourceDomain: 'upgradeVault' }),
+                    ];
+                    break;
+                case SummonEssenceColor.Yellow:
+                    alchemyInfo = { label: 'Alchemy Bubble: Yellow Essence', value: alchemy.getBubbleBonusForKey("Y7") };
+                    colorContributors = [
+                        percentContributor(`${prefix}.earlyStamp`, 'Early Essence Stamp', earlyStampBonus, { sourceDomain: 'stamps' }),
+                        percentContributor(`${prefix}.vault87`, 'Upgrade Vault: Essence Gain', vaultEssenceBonus, { sourceDomain: 'upgradeVault' }),
+                    ];
+                    break;
+                case SummonEssenceColor.Blue:
+                    colorContributors = [
+                        percentContributor(`${prefix}.earlyStamp`, 'Early Essence Stamp', earlyStampBonus, { sourceDomain: 'stamps' }),
+                        percentContributor(`${prefix}.vault87`, 'Upgrade Vault: Essence Gain', vaultEssenceBonus, { sourceDomain: 'upgradeVault' }),
+                    ];
+                    break;
+                case SummonEssenceColor.Purple:
+                    alchemyInfo = { label: 'Alchemy Bubble: Purple Essence', value: alchemy.getAllCharacterBubbleBonusForKey("M8AllCharz", players as Player[]) };
+                    colorContributors = [
+                        percentContributor(`${prefix}.lateStamp`, 'Late Essence Stamp', lateStampBonus, { sourceDomain: 'stamps' }),
+                        percentContributor(`${prefix}.vault87`, 'Upgrade Vault: Essence Gain', vaultEssenceBonus, { sourceDomain: 'upgradeVault' }),
+                    ];
+                    break;
+                case SummonEssenceColor.Red:
+                    alchemyInfo = { label: 'Alchemy Bubble: Red Essence', value: alchemy.getAllCharacterBubbleBonusForKey("W9AllCharz", players as Player[]) };
+                    colorContributors = [
+                        percentContributor(`${prefix}.lateStamp`, 'Late Essence Stamp', lateStampBonus, { sourceDomain: 'stamps' }),
+                        percentContributor(`${prefix}.vault87`, 'Upgrade Vault: Essence Gain', vaultEssenceBonus, { sourceDomain: 'upgradeVault' }),
+                    ];
+                    break;
+                case SummonEssenceColor.Cyan:
+                    colorContributors = [
+                        percentContributor(`${prefix}.lateStamp`, 'Late Essence Stamp', lateStampBonus, { sourceDomain: 'stamps' }),
+                        percentContributor(`${prefix}.vault87`, 'Upgrade Vault: Essence Gain', vaultEssenceBonus, { sourceDomain: 'upgradeVault' }),
+                    ];
+                    break;
+            }
+            essence.updateGeneration(this, this.allEssenceMultiplierBreakdown, alchemyInfo, colorContributors, stampInfo);
+        }
+    }
 }
 
-const updateSummoningEssenceGeneration = (data: Map<string, any>): void => {
-    const summoning = data.get("summoning") as Summoning;
-    const players = data.get("players") as Player[];
-    const hole = data.get("hole") as Hole;
-    const menagerie = data.get("menagerie") as Menagerie;
-    const gems = data.get("gems") as GemStore;
-    const sneaking = data.get("sneaking") as Sneaking;
-    const rift = data.get("rift") as Rift;
-    const alchemy = data.get("alchemy") as Alchemy;
-    const cooking = data.get("cooking") as Cooking;
-    const worship = data.get("worship") as Worship;
-    const slab = data.get("slab") as Slab;
-    const lab = data.get("lab") as Lab;
-    const achievements = data.get("achievements") as Achievement[];
-    const votes = data.get("votes") as Votes;
-    const statues = data.get("statues") as PlayerStatues[];
-    const arcade = data.get("arcade") as Arcade;
-    const vault = data.get("upgradeVault") as UpgradeVault;
-    const stamps = data.get("stamps") as Stamp[][];
+export const summoningCoreStep = defineStep({
+    id: "summoning.core",
+    owner: "summoning",
+    requires: [
+        "sneaking.parsed",
+        "sailing.parsed",
+        "taskboard.parsed",
+        "achievements.parsed",
+        "emperor.core",
+        "equipmentSets.parsed",
+        "gems.parsed",
+    ],
+    run: (summoning, deps) => {
+        summoning.updateWinnerBonusBoost({
+            sneaking: deps.get("sneaking.parsed"),
+            sailing: deps.get("sailing.parsed"),
+            taskboard: deps.get("taskboard.parsed"),
+            achievements: deps.get("achievements.parsed"),
+            emperor: deps.get("emperor.core"),
+            equipmentSets: deps.get("equipmentSets.parsed"),
+            gemStore: deps.get("gems.parsed"),
+        });
+        return summoning;
+    },
+});
 
-    const pristineCharm = sneaking.pristineCharms.find(charm => charm.data.itemId === 12)!;
-    const pristineMultiplier = pristineCharm.unlocked ? pristineCharm.getBonus() : 1;
-    const essencePurchases = gems.purchases.find(purchase => purchase.no === 137)!.pucrhased;
-    const skillMastery = rift.bonuses.find(bonus => bonus.name === SkillMastery.displayName) as SkillMastery;
-    const essenceConfetti = sneaking.jadeUpgrades.find(upgrade => upgrade.index === 18)!;
-    const slabEssenceBonus = slab.getAllEssenceGainBonus(lab.bonuses[15].getBonus(), essenceConfetti.purchased);
-    const endlessVictories = summoning.summonEssences[SummonEssenceColor.Endless].victories;
-
-    // Alchemy, meals, Worship Totalizer, and Slab share one additive group.
-    const alchemyAllEssence = alchemy.getBubbleBonusForKey("M10AllCharz");
-    const mealAllEssence = cooking.getMealBonusForKey("zSumEss");
-    const totalizerAllEssence = worship.totalizer.getBonus(TotalizerBonus.EssenceGain);
-    const ach372 = 5 * Number(achievements[372].completed);
-    const ach374 = 5 * Number(achievements[374].completed);
-
-    summoning.allEssenceMultiplierBreakdown = createStatBreakdown({
-        id: 'summoning.allEssenceMultiplier',
-        name: 'All Essence Multiplier',
-        format: 'multiplier',
-        suffix: 'x',
-        pools: [
-            {
-                id: 'summoning.allEssence.base',
-                label: 'Base',
-                kind: 'base',
-                contributors: [
-                    baseContributor('summoning.allEssence.baseValue', 'Base Multiplier', 1, { sourceDomain: 'summoning' }),
-                ],
-            },
-            {
-                id: 'summoning.allEssence.winner',
-                label: 'Summoning Winner Bonus',
-                kind: 'addPercent',
-                percentMode: 'factor',
-                contributors: [
-                    percentContributor('summoning.allEssence.winnerBonus', 'All Essence Winner Bonus', summoning.getSummoningWinnerBonusFromIndex(5), { sourceDomain: 'summoning' }),
-                ],
-            },
-            {
-                id: 'summoning.allEssence.lamp',
-                label: 'The Hole Lamp',
-                kind: 'addPercent',
-                percentMode: 'factor',
-                contributors: [
-                    percentContributor('summoning.allEssence.lampBonus', 'Lamp Wish: Essence Gain', hole.lamp.getBonus(false, 2, 2), { sourceDomain: 'hole' }),
-                ],
-            },
-            {
-                id: 'summoning.allEssence.gambit',
-                label: 'The Hole Gambit',
-                kind: 'addPercent',
-                percentMode: 'factor',
-                contributors: [
-                    percentContributor('summoning.allEssence.gambitBonus', 'Gambit: Essence Gain', hole.gambit.getBonus(5), { sourceDomain: 'hole' }),
-                ],
-            },
-            {
-                id: 'summoning.allEssence.menagerie',
-                label: 'Menagerie',
-                kind: 'addPercent',
-                percentMode: 'factor',
-                contributors: [
-                    percentContributor('summoning.allEssence.menagerieBonus', 'Menagerie: All Essence', menagerie.getBonusValue(14), { sourceDomain: 'menagerie' }),
-                ],
-            },
-            {
-                id: 'summoning.allEssence.gemAndCharm',
-                label: 'Gem Shop & Sneaking',
-                kind: 'multiply',
-                contributors: [
-                    multiplierContributor('summoning.allEssence.gemShop', 'Gem Shop: Essence Boost', Math.pow(1.4, essencePurchases), {
-                        sourceDomain: 'gemShop',
-                        note: `${essencePurchases} purchased`,
-                    }),
-                    multiplierContributor('summoning.allEssence.pristineCharm', pristineCharm.data.name, pristineMultiplier, { sourceDomain: 'sneaking' }),
-                ],
-            },
-            {
-                id: 'summoning.allEssence.fountain',
-                label: 'The Hole Fountain',
-                kind: 'addPercent',
-                percentMode: 'factor',
-                contributors: [
-                    percentContributor('summoning.allEssence.fountainBonus', 'The Hole Fountain: Essence', hole.getFountainBonus(1, 17), { sourceDomain: 'hole' }),
-                ],
-            },
-            {
-                id: 'summoning.allEssence.monument',
-                label: 'Justice Monument',
-                kind: 'addPercent',
-                percentMode: 'factor',
-                contributors: [
-                    percentContributor('summoning.allEssence.justiceBonus', 'Justice Monument: Essence', hole.getMonumentBonus("Justice", 4), { sourceDomain: 'hole' }),
-                ],
-            },
-            {
-                id: 'summoning.allEssence.skillMastery',
-                label: 'Rift Skill Mastery',
-                kind: 'addPercent',
-                percentMode: 'factor',
-                contributors: [
-                    percentContributor('summoning.allEssence.skillMasteryBonus', 'Skill Mastery: Summoning', skillMastery.getSkillBonus(SkillsIndex.Summoning, 1), { sourceDomain: 'rift' }),
-                ],
-            },
-            {
-                id: 'summoning.allEssence.endless',
-                label: 'Endless Summoning',
-                kind: 'addPercent',
-                percentMode: 'factor',
-                contributors: [
-                    percentContributor(
-                        'summoning.allEssence.upgrade62',
-                        summoning.summonUpgrades[62].data.name,
-                        summoning.summonUpgrades[62].getBaseBonus() * endlessVictories,
-                        { sourceDomain: 'summoning', note: `${endlessVictories} endless victories` },
-                    ),
-                ],
-            },
-            {
-                id: 'summoning.allEssence.additive',
-                label: 'Shared Additive Bonuses',
-                kind: 'addPercent',
-                percentMode: 'factor',
-                reductionOrder: 'right',
-                contributors: [
-                    percentContributor('summoning.allEssence.alchemyBubble', 'Alchemy Bubble: All Essence', alchemyAllEssence, { sourceDomain: 'alchemy' }),
-                    percentContributor('summoning.allEssence.meal', 'Cooking Meals: All Essence', mealAllEssence, { sourceDomain: 'cooking' }),
-                    percentContributor('summoning.allEssence.totalizer', 'Worship Totalizer: Essence Gain', totalizerAllEssence, { sourceDomain: 'worship' }),
-                    percentContributor('summoning.allEssence.slab', 'The Slab: Essence Gain', slabEssenceBonus, { sourceDomain: 'slab' }),
-                ],
-            },
-            {
-                id: 'summoning.allEssence.achievements',
-                label: 'Achievements',
-                kind: 'addPercent',
-                percentMode: 'factor',
-                contributors: [
-                    percentContributor('summoning.allEssence.ach372', achievements[372].data.name, ach372, { sourceDomain: 'achievements' }),
-                    percentContributor('summoning.allEssence.ach374', achievements[374].data.name, ach374, { sourceDomain: 'achievements' }),
-                ],
-            },
-            {
-                id: 'summoning.allEssence.votes',
-                label: 'Ballot Bonus',
-                kind: 'addPercent',
-                percentMode: 'factor',
-                contributors: [
-                    percentContributor('summoning.allEssence.voteBonus', 'Ballot: Essence Gain', votes.getCurrentBonus(28), { sourceDomain: 'votes' }),
-                ],
-            },
-        ],
-    });
-
-    const whiteStatueBonus = players.reduce((highest, player) => Math.max(
-        highest,
-        statues.find(record => record.playerID === player.playerID)!.statues.find(statue => statue.index === 27)!.getBonus(player),
-    ), 0);
-    const whiteVialBonus = alchemy.getVialBonusForKey("6WhiteEss");
-    const whiteArcadeBonus = arcade.bonuses.find(bonus => bonus.index === 34)!.getBonus();
-    const whiteVaultBonus = vault.getBonusForId(83);
-    const vaultEssenceBonus = vault.getBonusForId(87);
-    const earlyStampBonus = getStampBonusForKey(stamps, "123Ess");
-    const lateStampBonus = getStampBonusForKey(stamps, "456Ess");
-    const whiteStampBonus = getStampBonusForKey(stamps, "WhiteEss");
-
-    for (const essence of summoning.summonEssences) {
-        const prefix = `summoning.essence.${SummonEssenceColor[essence.color].toLowerCase()}`;
-        let alchemyInfo = { label: 'Alchemy Bubble', value: 0 };
-        let colorContributors: BreakdownContributor[] = [
-            percentContributor(`${prefix}.vault87`, 'Upgrade Vault: Essence Gain', vaultEssenceBonus, { sourceDomain: 'upgradeVault' }),
-        ];
-        let stampInfo = { label: 'Essence Stamp', value: 0 };
-        switch (essence.color) {
-            case SummonEssenceColor.White:
-                colorContributors = [
-                    percentContributor(`${prefix}.whiteVial`, 'Alchemy Vial: White Essence', whiteVialBonus, { sourceDomain: 'alchemy' }),
-                    percentContributor(`${prefix}.whiteStatue`, statues[0].statues[27].displayName, whiteStatueBonus, { sourceDomain: 'statues' }),
-                    percentContributor(`${prefix}.whiteArcade`, 'Arcade: White Essence', whiteArcadeBonus, { sourceDomain: 'arcade' }),
-                    percentContributor(`${prefix}.whiteVault`, 'Upgrade Vault: White Essence', whiteVaultBonus, { sourceDomain: 'upgradeVault' }),
-                ];
-                stampInfo = { label: 'White Essence Stamp', value: whiteStampBonus };
-                break;
-            case SummonEssenceColor.Green:
-                alchemyInfo = { label: 'Alchemy Bubble: Green Essence', value: alchemy.getAllCharacterBubbleBonusForKey("A7AllCharz", players) };
-                colorContributors = [
-                    percentContributor(`${prefix}.earlyStamp`, 'Early Essence Stamp', earlyStampBonus, { sourceDomain: 'stamps' }),
-                    percentContributor(`${prefix}.vault87`, 'Upgrade Vault: Essence Gain', vaultEssenceBonus, { sourceDomain: 'upgradeVault' }),
-                ];
-                break;
-            case SummonEssenceColor.Yellow:
-                alchemyInfo = { label: 'Alchemy Bubble: Yellow Essence', value: alchemy.getBubbleBonusForKey("Y7") };
-                colorContributors = [
-                    percentContributor(`${prefix}.earlyStamp`, 'Early Essence Stamp', earlyStampBonus, { sourceDomain: 'stamps' }),
-                    percentContributor(`${prefix}.vault87`, 'Upgrade Vault: Essence Gain', vaultEssenceBonus, { sourceDomain: 'upgradeVault' }),
-                ];
-                break;
-            case SummonEssenceColor.Blue:
-                colorContributors = [
-                    percentContributor(`${prefix}.earlyStamp`, 'Early Essence Stamp', earlyStampBonus, { sourceDomain: 'stamps' }),
-                    percentContributor(`${prefix}.vault87`, 'Upgrade Vault: Essence Gain', vaultEssenceBonus, { sourceDomain: 'upgradeVault' }),
-                ];
-                break;
-            case SummonEssenceColor.Purple:
-                alchemyInfo = { label: 'Alchemy Bubble: Purple Essence', value: alchemy.getAllCharacterBubbleBonusForKey("M8AllCharz", players) };
-                colorContributors = [
-                    percentContributor(`${prefix}.lateStamp`, 'Late Essence Stamp', lateStampBonus, { sourceDomain: 'stamps' }),
-                    percentContributor(`${prefix}.vault87`, 'Upgrade Vault: Essence Gain', vaultEssenceBonus, { sourceDomain: 'upgradeVault' }),
-                ];
-                break;
-            case SummonEssenceColor.Red:
-                alchemyInfo = { label: 'Alchemy Bubble: Red Essence', value: alchemy.getAllCharacterBubbleBonusForKey("W9AllCharz", players) };
-                colorContributors = [
-                    percentContributor(`${prefix}.lateStamp`, 'Late Essence Stamp', lateStampBonus, { sourceDomain: 'stamps' }),
-                    percentContributor(`${prefix}.vault87`, 'Upgrade Vault: Essence Gain', vaultEssenceBonus, { sourceDomain: 'upgradeVault' }),
-                ];
-                break;
-            case SummonEssenceColor.Cyan:
-                colorContributors = [
-                    percentContributor(`${prefix}.lateStamp`, 'Late Essence Stamp', lateStampBonus, { sourceDomain: 'stamps' }),
-                    percentContributor(`${prefix}.vault87`, 'Upgrade Vault: Essence Gain', vaultEssenceBonus, { sourceDomain: 'upgradeVault' }),
-                ];
-                break;
-        }
-        essence.updateGeneration(summoning, summoning.allEssenceMultiplierBreakdown, alchemyInfo, colorContributors, stampInfo);
-    }
-};
+export const summoningUpgradesStep = defineStep({
+    id: "summoning.upgrades",
+    owner: "summoning",
+    requires: [
+        "summoning.core",
+        "players.final",
+        "tesseract.parsed",
+        "menagerie.prepared",
+        "spelunking.parsed",
+        "jellyOperator.core",
+        "sushi.core",
+        "hole.core",
+        "eventShop.parsed",
+        "gems.parsed",
+        "sneaking.parsed",
+        "rift.parsed",
+        "alchemy.tomeBubbles",
+        "cooking.core",
+        "worship.totalizer",
+        "slab.core",
+        "lab.network",
+        "achievements.parsed",
+        "votes.core",
+        "statues.core",
+        "arcade.bonuses",
+        "upgradeVault.parsed",
+        "stamps.settled",
+    ],
+    run: (summoning, deps) => {
+        summoning.updateUpgradesAndEssences({
+            players: deps.get("players.final"),
+            tesseract: deps.get("tesseract.parsed"),
+            menagerie: deps.get("menagerie.prepared"),
+            spelunking: deps.get("spelunking.parsed"),
+            jellyOperator: deps.get("jellyOperator.core"),
+            sushi: deps.get("sushi.core"),
+            hole: deps.get("hole.core"),
+            eventShop: deps.get("eventShop.parsed"),
+            gems: deps.get("gems.parsed"),
+            sneaking: deps.get("sneaking.parsed"),
+            rift: deps.get("rift.parsed"),
+            alchemy: deps.get("alchemy.tomeBubbles"),
+            cooking: deps.get("cooking.core"),
+            worship: deps.get("worship.totalizer"),
+            slab: deps.get("slab.core"),
+            lab: deps.get("lab.network"),
+            achievements: deps.get("achievements.parsed"),
+            votes: deps.get("votes.core"),
+            statues: deps.get("statues.core"),
+            arcade: deps.get("arcade.bonuses"),
+            upgradeVault: deps.get("upgradeVault.parsed"),
+            stamps: deps.get("stamps.settled"),
+        });
+        return summoning;
+    },
+});

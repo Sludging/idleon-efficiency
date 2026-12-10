@@ -1,7 +1,8 @@
 import { letterToNumber, nFormatter } from "../../utility";
 import { SkillsIndex } from "../SkillsIndex";
-import { Alchemy, AlchemyConst, CauldronIndex } from "../world-2/alchemy/alchemy";
+import { AlchemyConst, CauldronIndex } from "../world-2/alchemy/alchemy";
 import { Domain, RawData } from "../base/domain";
+import { defineStep } from "../base/pipeline";
 import {
     baseContributor,
     compositeContributor,
@@ -28,41 +29,27 @@ import { NinjaItemModel } from '../model/ninjaItemModel';
 import { NinjaWeaponModel } from '../model/ninjaWeaponModel';
 import { NinjaTrinketModel } from '../model/ninjaTrinketModel';
 import { BaseNinjaItemModel } from "../model/baseNinjaItemModel";
-import type { Rift, SkillMastery } from "../world-4/rift";
-import type { Cooking } from "../world-4/cooking";
-import type { Lab } from "../world-4/lab";
-import type { GemStore } from "../gemPurchases";
-import type { Guild } from "../guild";
-import type { KillRoy } from "../world-2/killroy";
-import type { Sigils } from "../world-2/alchemy/sigils";
-import type { Arcade } from "../world-2/arcade";
-import type { Slab } from "../world-5/slab";
+import type { SkillMastery } from "../world-4/rift";
 import { getStampBonusForKey, type Stamp } from "../world-1/stamps";
-import type { TaskBoard } from "../tasks";
-import type { Skilling } from "../skilling";
-import type { Summoning } from "./summoning";
 import { CropScientistBonusText } from "./farming";
-import { TotalizerBonus, type Worship } from "../world-3/worship";
-import type { Meritocraty } from "../world-7/meritocraty";
-import { Account } from "../account";
-import { Achievement } from "../achievements";
-import { Card } from "../cards";
-import { Companion, getCompanionActiveBonus } from "../companions";
-import { Compass } from "../compass";
+import { TotalizerBonus } from "../world-3/worship";
+import { getCompanionActiveBonus } from "../companions";
 import { Player } from "../player";
-import { PlayerStatues } from "../world-1/statues";
-import { Votes } from "../world-2/votes";
-import { Hole } from "../world-5/hole/hole";
-import { Emperor } from "./emperor";
-import { Farming } from "./farming";
-import { JellyOperator } from "../world-7/jellyOperator";
-import { LegendTalents } from "../world-7/legendTalents";
-import { SushiStation } from "../world-7/sushi";
-import { StarSigns } from "../starsigns";
+
+declare module "../pipeline/capabilities" {
+    interface DomainRegistry {
+        sneaking: Sneaking;
+    }
+    interface CapabilityMap {
+        "sneaking.progression": Sneaking;
+        "sneaking.core": Sneaking;
+        "sneaking.gemstones": Sneaking;
+        "sneaking.ninjas": Sneaking;
+        "sneaking.omnijade": Sneaking;
+        "sneaking.rates": Sneaking;
+    }
+}
 import { Talent } from "../talents";
-import type { Gaming } from "../world-5/gaming";
-import type { UpgradeVault } from "../upgradeVault";
-import type { Equinox } from "../world-3/equinox";
 
 export enum SneakingActivity {
     Sneaking = "Sneaking",
@@ -1452,165 +1439,243 @@ export class Sneaking extends Domain {
     }
 }
 
-export const updateSneakingProgression = (data: Map<string, unknown>) => {
-    const sneaking = data.get("sneaking") as Sneaking;
-    sneaking.updateProgression();
-}
+export const sneakingProgressionStep = defineStep({
+    id: "sneaking.progression",
+    owner: "sneaking",
+    requires: [],
+    run: sneaking => {
+        sneaking.updateProgression();
+        return sneaking;
+    },
+});
 
-export const updateSneaking = (data: Map<string, any>) => {
-    const alchemy = data.get("alchemy") as Alchemy;
-    const sneaking = data.get("sneaking") as Sneaking;
-    const rift = data.get("rift") as Rift;
-
-    // The highest mastery display uses completed runs, not the selected difficulty.
-    rift.updateHighestSneakMastery(sneaking.completedMasteries);
-
-    const currencyConduitUpgrade = sneaking.sneakingUpgrades.find(upgrade => upgrade.index == 8);
-    if (currencyConduitUpgrade) {
-        currencyConduitUpgrade.bubbleDiscount = alchemy.getBonusForBubble(CauldronIndex.Kazam, AlchemyConst.LoCostMoJade);
-    }
-}
-
-export const updateSneakingGemstones = (data: Map<string, unknown>): void => {
-    const sneaking = data.get("sneaking") as Sneaking;
-    const players = data.get("players") as Player[];
-    let talentEffect = 1;
-    for (const player of players) {
-        talentEffect = Math.max(talentEffect, Talent.getAccountTalentBonus(players, 432, player.finalTalentInputs));
-    }
-    sneaking.updateGemstones(talentEffect);
-}
-
-export const updateSneakingNinjas = (data: Map<string, unknown>): void => {
-    const sneaking = data.get("sneaking") as Sneaking;
-    const players = data.get("players") as Player[];
-    const account = data.get("account") as Account;
-    const alchemy = data.get("alchemy") as Alchemy;
-    const cards = data.get("cards") as Card[];
-    const achievements = data.get("achievements") as Achievement[];
-    const companions = data.get("companions") as Companion[];
-    const compass = data.get("compass") as Compass;
-    const emperor = data.get("emperor") as Emperor;
-    const farming = data.get("farming") as Farming;
-    const hole = data.get("hole") as Hole;
-    const jellyOperator = data.get("jellyOperator") as JellyOperator;
-    const legendTalents = data.get("legendTalents") as LegendTalents;
-    const starSigns = data.get("starsigns") as StarSigns;
-    const statues = data.get("statues") as PlayerStatues[];
-    const sushi = data.get("sushi") as SushiStation;
-    const votes = data.get("votes") as Votes;
-
-    let statueBonus = 0;
-    const infiniteStarBonus = players.length > 0
-        ? starSigns.infinityStarSigns.reduce((sum, sign) => sum + sign.getBonus("Ninja Twin Stealth"), 0)
-        : 0;
-    let starSignBonus = infiniteStarBonus;
-    for (const player of players) {
-        const playerStatues = statues.find(record => record.playerID == player.playerID)!;
-        statueBonus = Math.max(statueBonus, playerStatues.statues.find(statue => statue.index == 26)!.getBonus());
-        if (infiniteStarBonus == 0) {
-            // Without an Infinite Star, project only the strongest actual aligned sign.
-            const equippedStarBonus = player.starSigns.reduce((sum, sign) => sum + sign.getBonus("Ninja Twin Stealth"), 0);
-            starSignBonus = Math.max(starSignBonus, equippedStarBonus);
+export const sneakingCoreStep = defineStep({
+    id: "sneaking.core",
+    owner: "sneaking",
+    requires: ["sneaking.progression", "alchemy.tomeBubbles"],
+    run: (sneaking, deps) => {
+        const alchemy = deps.get("alchemy.tomeBubbles");
+        const currencyConduitUpgrade = sneaking.sneakingUpgrades.find(upgrade => upgrade.index == 8);
+        if (currencyConduitUpgrade) {
+            currencyConduitUpgrade.bubbleDiscount = alchemy.getBonusForBubble(CauldronIndex.Kazam, AlchemyConst.LoCostMoJade);
         }
-    }
+        return sneaking;
+    },
+});
 
-    const landRankBonus = farming.landrankDatabase.getUpgradeBonusByIndex(4);
-    const wayOfStealth = sneaking.sneakingUpgrades.find(upgrade => upgrade.index == 13)!;
-    const { goldBeadsBonus, goldScrollBonus, goldStarBonus } = sneaking.preparePermanentCharmBonuses(legendTalents.getBonusFromIndex(6));
-    sneaking.sneakingUpgrades.find(upgrade => upgrade.index == 11)!.updateGoldStarBonus(goldStarBonus);
-    // Shared sign and statue inputs project actual account snapshots, not an inferred active character.
-    const inputs: SneakingStealthInputs = {
-        farmingMultiplier: 1 + landRankBonus * farming.farmingLevel / 100,
-        compassBonus: compass.getUpgradeBonus(45),
-        gambitBonus: hole.gambit.getBonus(11),
-        goldBeadsBonus,
-        alchemyAndStarSignBonus: alchemy.getBubbleBonusForKey("A10AllCharz") + starSignBonus,
-        statueBonus,
-        cardBonus: 4 * cards.find(card => card.id == "Crystal5")!.getLevels(),
-        achievementBonus: 5 * Number(achievements.find(achievement => achievement.index == 368)!.completed),
-        aquamarineBonus: sneaking.gemstones.find(gemstone => gemstone.gemstoneIndex == 0)!.getBonus(),
-        ballotBonus: votes.getCurrentBonus(25),
-        lampBonus: hole.lamp.getBonus(false, 2, 1),
-        wellMultiplier: Math.max(1, hole.getSchematicBonus(54)),
-        wayOfStealthBonus: wayOfStealth.getBonus(),
-        funeralFlowerBonus: sneaking.sneakingUpgrades.find(upgrade => upgrade.index == 21)!.getBonus(),
-        fractalStealthUnlocked: account.isFractalStealthUnlocked(),
-        emperorBonus: emperor.getEffectiveBonus(0),
-        sushiBonus: sushi.getBonusFromIndex(32),
-        jellyBonus: jellyOperator.getObstructionBonus(16),
-        sneakierStealthBonus: sneaking.sneakingUpgrades.find(upgrade => upgrade.index == 23)!.getBonus(),
-        companionBonus: getCompanionActiveBonus(companions, 163),
-    };
-    sneaking.updateNinjas(inputs, goldScrollBonus);
-}
-
-export const updateSneakingOmnijade = (data: Map<string, unknown>): void => {
-    const sneaking = data.get("sneaking") as Sneaking;
-    const companions = data.get("companions") as Companion[];
-    const gaming = data.get("gaming") as Gaming;
-    const upgradeVault = data.get("upgradeVault") as UpgradeVault;
-    const equinox = data.get("equinox") as Equinox;
-
-    sneaking.omnijade.update(
-        sneaking.sneakingUpgrades.find(upgrade => upgrade.index == 31)!.getBonus(),
-        getCompanionActiveBonus(companions, 173),
-    );
-    // Gold Star was prepared with the ninja inputs; the remaining providers are now settled.
-    sneaking.sneakingUpgrades.find(upgrade => upgrade.index == 11)!.updateCharmCollector(
-        sneaking.gemstones.find(gemstone => gemstone.gemstoneIndex == 7)!.getBonus(),
-        gaming.getPaletteBonus(30),
-        upgradeVault.getBonusForId(88),
-        equinox.getChallengeBonus(53),
-    );
-}
-
-export const updateSneakingRates = (data: Map<string, unknown>): void => {
-    const sneaking = data.get("sneaking") as Sneaking;
-    const players = data.get("players") as Player[];
-    const achievements = data.get("achievements") as Achievement[];
-    const alchemy = data.get("alchemy") as Alchemy;
-    const arcade = data.get("arcade") as Arcade;
-    const cards = data.get("cards") as Card[];
-    const companions = data.get("companions") as Companion[];
-    const compass = data.get("compass") as Compass;
-    const cooking = data.get("cooking") as Cooking;
-    const farming = data.get("farming") as Farming;
-    const gemStore = data.get("gems") as GemStore;
-    const guild = data.get("guild") as Guild;
-    const hole = data.get("hole") as Hole;
-    const killroy = data.get("killroy") as KillRoy;
-    const lab = data.get("lab") as Lab;
-    const legendTalents = data.get("legendTalents") as LegendTalents;
-    const meritocraty = data.get("meritocraty") as Meritocraty;
-    const rift = data.get("rift") as Rift;
-    const sigils = data.get("sigils") as Sigils;
-    const skilling = data.get("skilling") as Skilling;
-    const slab = data.get("slab") as Slab;
-    const stamps = data.get("stamps") as Stamp[][];
-    const starSigns = data.get("starsigns") as StarSigns;
-    const summoning = data.get("summoning") as Summoning;
-    const taskBoard = data.get("taskboard") as TaskBoard;
-    const upgradeVault = data.get("upgradeVault") as UpgradeVault;
-    const votes = data.get("votes") as Votes;
-    const worship = data.get("worship") as Worship;
-
-    const skillMastery = rift.bonuses.find(bonus => bonus.name == "Skill Mastery") as SkillMastery;
-    const { goldCoinBonus, goldEyeBonus, goldEnvelopeBonus } = sneaking.preparePermanentCharmBonuses(legendTalents.getBonusFromIndex(6));
-
-    const resolveAccountStarSign = (bonusText: string): number => {
-        const infiniteBonus = players.length > 0
-            ? starSigns.infinityStarSigns.reduce((sum, sign) => sum + sign.getBonus(bonusText), 0)
-            : 0;
-        if (infiniteBonus !== 0) {
-            return infiniteBonus;
-        }
-        let maxEquipped = 0;
+export const sneakingGemstonesStep = defineStep({
+    id: "sneaking.gemstones",
+    owner: "sneaking",
+    requires: ["players.talentContexts"],
+    run: (sneaking, deps) => {
+        const players = deps.get("players.talentContexts");
+        let talentEffect = 1;
         for (const player of players) {
-            maxEquipped = Math.max(maxEquipped, player.starSigns.reduce((sum, sign) => sum + sign.getBonus(bonusText), 0));
+            talentEffect = Math.max(talentEffect, Talent.getAccountTalentBonus(players as Player[], 432, player.finalTalentInputs));
         }
-        return maxEquipped;
-    };
+        sneaking.updateGemstones(talentEffect);
+        return sneaking;
+    },
+});
+
+export const sneakingNinjasStep = defineStep({
+    id: "sneaking.ninjas",
+    owner: "sneaking",
+    requires: [
+        "sneaking.progression",
+        "sneaking.gemstones",
+        "players.starSignMeritocracy",
+        "account.core",
+        "alchemy.tomeBubbles",
+        "cards.core",
+        "achievements.parsed",
+        "companions.parsed",
+        "compass.parsed",
+        "emperor.core",
+        "farming.landRanks",
+        "hole.core",
+        "jellyOperator.core",
+        "legendTalents.core",
+        "starsigns.labChip",
+        "statues.core",
+        "sushi.core",
+        "votes.core",
+    ],
+    run: (sneaking, deps) => {
+        const players = deps.get("players.starSignMeritocracy");
+        const account = deps.get("account.core");
+        const alchemy = deps.get("alchemy.tomeBubbles");
+        const cards = deps.get("cards.core");
+        const achievements = deps.get("achievements.parsed");
+        const companions = deps.get("companions.parsed");
+        const compass = deps.get("compass.parsed");
+        const emperor = deps.get("emperor.core");
+        const farming = deps.get("farming.landRanks");
+        const hole = deps.get("hole.core");
+        const jellyOperator = deps.get("jellyOperator.core");
+        const legendTalents = deps.get("legendTalents.core");
+        const starSigns = deps.get("starsigns.labChip");
+        const statues = deps.get("statues.core");
+        const sushi = deps.get("sushi.core");
+        const votes = deps.get("votes.core");
+
+        let statueBonus = 0;
+        const infiniteStarBonus = players.length > 0
+            ? starSigns.infinityStarSigns.reduce((sum, sign) => sum + sign.getBonus("Ninja Twin Stealth"), 0)
+            : 0;
+        let starSignBonus = infiniteStarBonus;
+        for (const player of players) {
+            const playerStatues = statues.find(record => record.playerID == player.playerID)!;
+            statueBonus = Math.max(statueBonus, playerStatues.statues.find(statue => statue.index == 26)!.getBonus());
+            if (infiniteStarBonus == 0) {
+                // Without an Infinite Star, project only the strongest actual aligned sign.
+                const equippedStarBonus = player.starSigns.reduce((sum, sign) => sum + sign.getBonus("Ninja Twin Stealth"), 0);
+                starSignBonus = Math.max(starSignBonus, equippedStarBonus);
+            }
+        }
+
+        const landRankBonus = farming.landrankDatabase.getUpgradeBonusByIndex(4);
+        const wayOfStealth = sneaking.sneakingUpgrades.find(upgrade => upgrade.index == 13)!;
+        const { goldBeadsBonus, goldScrollBonus, goldStarBonus } = sneaking.preparePermanentCharmBonuses(legendTalents.getBonusFromIndex(6));
+        sneaking.sneakingUpgrades.find(upgrade => upgrade.index == 11)!.updateGoldStarBonus(goldStarBonus);
+        // Shared sign and statue inputs project actual account snapshots, not an inferred active character.
+        const inputs: SneakingStealthInputs = {
+            farmingMultiplier: 1 + landRankBonus * farming.farmingLevel / 100,
+            compassBonus: compass.getUpgradeBonus(45),
+            gambitBonus: hole.gambit.getBonus(11),
+            goldBeadsBonus,
+            alchemyAndStarSignBonus: alchemy.getBubbleBonusForKey("A10AllCharz") + starSignBonus,
+            statueBonus,
+            cardBonus: 4 * cards.find(card => card.id == "Crystal5")!.getLevels(),
+            achievementBonus: 5 * Number(achievements.find(achievement => achievement.index == 368)!.completed),
+            aquamarineBonus: sneaking.gemstones.find(gemstone => gemstone.gemstoneIndex == 0)!.getBonus(),
+            ballotBonus: votes.getCurrentBonus(25),
+            lampBonus: hole.lamp.getBonus(false, 2, 1),
+            wellMultiplier: Math.max(1, hole.getSchematicBonus(54)),
+            wayOfStealthBonus: wayOfStealth.getBonus(),
+            funeralFlowerBonus: sneaking.sneakingUpgrades.find(upgrade => upgrade.index == 21)!.getBonus(),
+            fractalStealthUnlocked: account.isFractalStealthUnlocked(),
+            emperorBonus: emperor.getEffectiveBonus(0),
+            sushiBonus: sushi.getBonusFromIndex(32),
+            jellyBonus: jellyOperator.getObstructionBonus(16),
+            sneakierStealthBonus: sneaking.sneakingUpgrades.find(upgrade => upgrade.index == 23)!.getBonus(),
+            companionBonus: getCompanionActiveBonus(companions, 163),
+        };
+        sneaking.updateNinjas(inputs, goldScrollBonus);
+        return sneaking;
+    },
+});
+
+export const sneakingOmnijadeStep = defineStep({
+    id: "sneaking.omnijade",
+    owner: "sneaking",
+    requires: [
+        "sneaking.ninjas",
+        "companions.parsed",
+        "gaming.core",
+        "upgradeVault.parsed",
+        "equinox.core",
+    ],
+    run: (sneaking, deps) => {
+        const companions = deps.get("companions.parsed");
+        const gaming = deps.get("gaming.core");
+        const upgradeVault = deps.get("upgradeVault.parsed");
+        const equinox = deps.get("equinox.core");
+
+        sneaking.omnijade.update(
+            sneaking.sneakingUpgrades.find(upgrade => upgrade.index == 31)!.getBonus(),
+            getCompanionActiveBonus(companions, 173),
+        );
+        // Gold Star was prepared with the ninja inputs; the remaining providers are now settled.
+        sneaking.sneakingUpgrades.find(upgrade => upgrade.index == 11)!.updateCharmCollector(
+            sneaking.gemstones.find(gemstone => gemstone.gemstoneIndex == 7)!.getBonus(),
+            gaming.getPaletteBonus(30),
+            upgradeVault.getBonusForId(88),
+            equinox.getChallengeBonus(53),
+        );
+        return sneaking;
+    },
+});
+
+export const sneakingRatesStep = defineStep({
+    id: "sneaking.rates",
+    owner: "sneaking",
+    requires: [
+        "sneaking.core",
+        "sneaking.ninjas",
+        "players.starSignMeritocracy",
+        "achievements.parsed",
+        "alchemy.tomeBubbles",
+        "arcade.bonuses",
+        "cards.core",
+        "companions.parsed",
+        "compass.parsed",
+        "cooking.core",
+        "farming.core",
+        "gems.parsed",
+        "guild.parsed",
+        "hole.core",
+        "killroy.core",
+        "lab.network",
+        "legendTalents.core",
+        "meritocraty.core",
+        "rift.parsed",
+        "sigils.core",
+        "skilling.allSkillExperienceMultiplier",
+        "slab.core",
+        "stamps.settled",
+        "starsigns.labChip",
+        "summoning.core",
+        "taskboard.parsed",
+        "upgradeVault.parsed",
+        "votes.core",
+        "worship.totalizer",
+    ],
+    run: (sneaking, deps) => {
+        const players = deps.get("players.starSignMeritocracy");
+        const achievements = deps.get("achievements.parsed");
+        const alchemy = deps.get("alchemy.tomeBubbles");
+        const arcade = deps.get("arcade.bonuses");
+        const cards = deps.get("cards.core");
+        const companions = deps.get("companions.parsed");
+        const compass = deps.get("compass.parsed");
+        const cooking = deps.get("cooking.core");
+        const farming = deps.get("farming.core");
+        const gemStore = deps.get("gems.parsed");
+        const guild = deps.get("guild.parsed");
+        const hole = deps.get("hole.core");
+        const killroy = deps.get("killroy.core");
+        const lab = deps.get("lab.network");
+        const legendTalents = deps.get("legendTalents.core");
+        const meritocraty = deps.get("meritocraty.core");
+        const rift = deps.get("rift.parsed");
+        const sigils = deps.get("sigils.core");
+        const skilling = deps.get("skilling.allSkillExperienceMultiplier");
+        const slab = deps.get("slab.core");
+        const stamps = deps.get("stamps.settled");
+        const starSigns = deps.get("starsigns.labChip");
+        const summoning = deps.get("summoning.core");
+        const taskBoard = deps.get("taskboard.parsed");
+        const upgradeVault = deps.get("upgradeVault.parsed");
+        const votes = deps.get("votes.core");
+        const worship = deps.get("worship.totalizer");
+
+        const skillMastery = rift.bonuses.find(bonus => bonus.name == "Skill Mastery") as SkillMastery;
+        const { goldCoinBonus, goldEyeBonus, goldEnvelopeBonus } = sneaking.preparePermanentCharmBonuses(legendTalents.getBonusFromIndex(6));
+
+        const resolveAccountStarSign = (bonusText: string): number => {
+            const infiniteBonus = players.length > 0
+                ? starSigns.infinityStarSigns.reduce((sum, sign) => sum + sign.getBonus(bonusText), 0)
+                : 0;
+            if (infiniteBonus !== 0) {
+                return infiniteBonus;
+            }
+            let maxEquipped = 0;
+            for (const player of players) {
+                maxEquipped = Math.max(maxEquipped, player.starSigns.reduce((sum, sign) => sum + sign.getBonus(bonusText), 0));
+            }
+            return maxEquipped;
+        };
 
         const pristine13 = sneaking.pristineCharms.find(charm => charm.data.itemId == 13)!;
         const pristine7 = sneaking.pristineCharms.find(charm => charm.data.itemId == 7)!;
@@ -1629,12 +1694,12 @@ export const updateSneakingRates = (data: Map<string, unknown>): void => {
             mealJadeBonus: cooking.getMealBonusForKey("zJade"),
             cardW6b4Bonus: 4 * cards.find(card => card.id == "w6b4")!.getLevels(),
             slab4Bonus: slab.getJadeCoinsBonus(lab.bonuses[15].getBonus(), emporium17Unlocked),
-            stampJadeBonus: getStampBonusForKey(stamps, "JadeCoin"),
+            stampJadeBonus: getStampBonusForKey(stamps as Stamp[][], "JadeCoin"),
             cropSc2Bonus: farming.cropScientist.getBonus(CropScientistBonusText.JadeCoinGain),
             summoningWin1Bonus: summoning.summonBonuses.find(bonus => bonus.index == 1)!.getBonus(),
             msa7Bonus: worship.totalizer.getBonus(TotalizerBonus.JadeCoin),
             sigil23Bonus: sigils.sigils[23].getBonus() * (1 + meritocraty.getCurrentBonus(21) / 100),
-            arcade35Bonus: arcade.bonuses[35].getBonus(),
+            arcade35Bonus: arcade.getBonus(35),
             vault81Bonus: upgradeVault.getBonusForId(81),
             starSign75Bonus: resolveAccountStarSign("Jade Gain (Multiplicative!)"),
             w6Merit3Bonus: taskBoard.merits.find(merit => merit.index == 43)!.getBonus(),
@@ -1653,15 +1718,15 @@ export const updateSneakingRates = (data: Map<string, unknown>): void => {
         let talent431PrimaryBonus = 0;
         let talent431SecondaryBonus = 1;
         for (const recipient of players) {
-            talent431PrimaryBonus = Math.max(talent431PrimaryBonus, Talent.getAccountTalentBonus(players, 431, recipient.finalTalentInputs, false));
-            talent431SecondaryBonus = Math.max(talent431SecondaryBonus, Talent.getAccountTalentBonus(players, 431, recipient.finalTalentInputs, true));
+            talent431PrimaryBonus = Math.max(talent431PrimaryBonus, Talent.getAccountTalentBonus(players as Player[], 431, recipient.finalTalentInputs, false));
+            talent431SecondaryBonus = Math.max(talent431SecondaryBonus, Talent.getAccountTalentBonus(players as Player[], 431, recipient.finalTalentInputs, true));
         }
 
         const expInputs: SneakingExpInputs = {
             allSkillXpMulti: skilling.getAllSkillExperienceMultiplier(),
             nl2Bonus: sneaking.sneakingUpgrades.find(upgrade => upgrade.index == 2)!.getBonus(),
             nl19Bonus: sneaking.sneakingUpgrades.find(upgrade => upgrade.index == 19)!.getBonus(),
-            arcade52Bonus: arcade.bonuses[52].getBonus(),
+            arcade52Bonus: arcade.getBonus(52),
             goldEyeBonus,
             compass49Bonus: compass.getUpgradeBonus(49),
             gemstone4Bonus: sneaking.gemstones.find(gemstone => gemstone.gemstoneIndex == 4)!.getBonus(),
@@ -1671,7 +1736,7 @@ export const updateSneakingRates = (data: Map<string, unknown>): void => {
             pristine7Bonus: pristine7.unlocked ? pristine7.data.x1 : 0,
             cardW6a4Bonus: 3 * cards.find(card => card.id == "w6a4")!.getLevels(),
             mainframe16Bonus: lab.bonuses[16].getBonus(),
-            stampExpBonus: getStampBonusForKey(stamps, "SneakExp"),
+            stampExpBonus: getStampBonusForKey(stamps as Stamp[][], "SneakExp"),
             starSign74Bonus: resolveAccountStarSign("Sneaking EXP"),
             guild14Bonus: guild.guildBonuses[14].getBonus(),
             talent431PrimaryBonus,
@@ -1683,15 +1748,17 @@ export const updateSneakingRates = (data: Map<string, unknown>): void => {
             talent431SecondaryBonus,
         };
 
-    for (const ninja of sneaking.players) {
-        const floor = sneaking.floors[ninja.floor];
-        const isSoloOnFloor = sneaking.players.filter(other => other.floor === ninja.floor).length === 1;
-        ninja.updateRates(
-            floor?.jadePerAction ?? 0,
-            floor?.xpPerAction ?? 0,
-            isSoloOnFloor,
-            jadeInputs,
-            expInputs,
-        );
-    }
-}
+        for (const ninja of sneaking.players) {
+            const floor = sneaking.floors[ninja.floor];
+            const isSoloOnFloor = sneaking.players.filter(other => other.floor === ninja.floor).length === 1;
+            ninja.updateRates(
+                floor?.jadePerAction ?? 0,
+                floor?.xpPerAction ?? 0,
+                isSoloOnFloor,
+                jadeInputs,
+                expInputs,
+            );
+        }
+        return sneaking;
+    },
+});

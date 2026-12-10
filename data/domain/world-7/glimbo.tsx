@@ -1,15 +1,24 @@
 import { Domain, RawData } from "../base/domain";
+import { defineStep } from "../base/pipeline";
 import { GlimboTradeBase, initGlimboTradeRepo } from "../data/GlimboTradeRepo";
 import type { GlimboTradeModel } from "../model/glimboTradeModel";
 import { Item } from "../items";
 import { UpgradeVault, VaultUpgBonus } from "../upgradeVault";
 import { EventShop } from "../eventShop";
 import { getCompanionActiveBonus, Companion } from "../companions";
-import { ResearchGrid } from "./research";
+import type { ResearchCoreOutput } from "./research";
 import { StaticRepositories } from "../repositories";
 import { ImageData } from "../imageData";
 import { Storage } from "../storage";
-import type { SushiStation } from "./sushi";
+
+declare module "../pipeline/capabilities" {
+    interface DomainRegistry {
+        glimbo: Glimbo;
+    }
+    interface CapabilityMap {
+        "glimbo.core": Glimbo;
+    }
+}
 
 export const greenstackThreshold = 10_000_000;
 
@@ -76,8 +85,9 @@ export class Glimbo extends Domain {
     tradeCounts: number[] = [];
     trades: GlimboTrade[] = [];
     bundleUpgradeCount: number = 0;
+    enhancedMaximumIncrease: number = 1;
     private dropRateMultiplier: number = 1;
-    private storage: Storage | null = null;
+    private storage: Readonly<Storage> | null = null;
 
     getRawKeys(): RawData[] {
         return [
@@ -140,16 +150,17 @@ export class Glimbo extends Domain {
     }
 
     update(
-        upgradeVault: UpgradeVault,
-        research: ResearchGrid,
-        eventShop: EventShop,
-        companions: Companion[],
-        storage: Storage,
+        upgradeVault: Readonly<UpgradeVault>,
+        research: Readonly<ResearchCoreOutput>,
+        eventShop: Readonly<EventShop>,
+        companions: readonly Companion[],
+        storage: Readonly<Storage>,
     ): void {
         this.storage = storage;
         this.dropRateMultiplier = 1 + research.bonuses[168].getBonusMode2() / 100;
         const bundleMaximumBonus = Math.max(0, Math.min(10, 10 * this.bundleUpgradeCount));
         const enhancedMaximumIncrease = 1 + research.bonuses[169].getLevel() + Number(eventShop.isBonusOwned(40));
+        this.enhancedMaximumIncrease = enhancedMaximumIncrease;
         const companionCostBonus = getCompanionActiveBonus(companions, 57);
         const couponCostMultiplier = Math.max(0.1, 1 - 25 * Number(eventShop.isBonusOwned(38)) / 100);
 
@@ -167,24 +178,24 @@ export class Glimbo extends Domain {
     }
 }
 
-export const updateGlimbo = (data: Map<string, any>): void => {
-    const glimbo = data.get("glimbo") as Glimbo;
-    const upgradeVault = data.get("upgradeVault") as UpgradeVault;
-    const research = data.get("research") as ResearchGrid;
-    const eventShop = data.get("eventShop") as EventShop;
-    // Vault prices use parsed discount inputs and effective caps before raw-base trade previews.
-    upgradeVault.updateMaximumLevels(
-        eventShop,
-        research,
-        glimbo,
-        data.get("companions") as Companion[],
-        data.get("sushi") as SushiStation,
-    );
-    glimbo.update(
-        upgradeVault,
-        research,
-        eventShop,
-        data.get("companions") as Companion[],
-        data.get("storage") as Storage,
-    );
-};
+export const glimboCoreStep = defineStep({
+    id: "glimbo.core",
+    owner: "glimbo",
+    requires: [
+        "upgradeVault.parsed",
+        "research.core",
+        "eventShop.parsed",
+        "companions.parsed",
+        "storage.core",
+    ],
+    run: (glimbo, deps) => {
+        glimbo.update(
+            deps.get("upgradeVault.parsed"),
+            deps.get("research.core"),
+            deps.get("eventShop.parsed"),
+            deps.get("companions.parsed"),
+            deps.get("storage.core"),
+        );
+        return glimbo;
+    },
+});

@@ -17,14 +17,15 @@ import { Sailing } from "../world-5/sailing/sailing";
 import { Sigils } from "../world-2/alchemy/sigils";
 import { Stamp } from "../world-1/stamps";
 import { Domain, RawData } from "../base/domain";
+import { defineStep } from "../base/pipeline";
 import { Item } from "../items";
 import { Equinox, FoodLust } from "../world-3/equinox";
 import { CropScientistBonusText, Farming } from "../world-6/farming";
 import { Summoning } from "../world-6/summoning";
-import { Arcade } from "../world-2/arcade";
+import type { Arcade, ArcadeBonusesOutput } from "../world-2/arcade";
 import { Sneaking } from "../world-6/sneaking";
-import { Button } from "../world-7/button";
-import type { JellyOperator } from "../world-7/jellyOperator";
+import type { Button, ButtonCoreOutput } from "../world-7/button";
+import type { JellyOperator, JellyOperatorCoreOutput } from "../world-7/jellyOperator";
 import { EventShop } from "../eventShop";
 import { StarSigns } from "../starsigns";
 import { IslandExpeditions } from '../world-2/islandExpedition';
@@ -42,21 +43,17 @@ import {
     type StatBreakdown,
 } from "../base/statBreakdown";
 import type { Rift } from "./rift";
-import type { Menagerie } from "../menagerie";
+import type { Menagerie, MenageriePreparedOutput } from "../menagerie";
 import { CookingMasteryUpgradeBase, initCookingMasteryRepo } from "../data/CookingMasteryRepo";
 import { CookingMasteryUpgradeModel } from "../model/cookingMasteryUpgradeModel";
 import { SkillsIndex } from "../SkillsIndex";
 import type { Gaming } from "../world-5/gaming";
-import type { ResearchGrid } from "../world-7/research";
+import type { ResearchCoreOutput, ResearchGrid } from "../world-7/research";
 import type { SaltLick } from "../world-3/construction/saltLick";
 import type { Spelunking } from "../world-7/spelunking";
 import type { Grimoire } from "../grimoire";
 import type { Clamworks } from "../world-7/clamworks";
 import { initCookingMetadataRepo } from "../data/CookingMetadataRepo";
-import type { RoyalArmory } from "../world-6/royalArmory/royalArmory";
-import type { Meritocraty } from "../world-7/meritocraty";
-import type { LegendTalents } from "../world-7/legendTalents";
-import type { SushiStation } from "../world-7/sushi";
 import { Talent } from "../talents";
 
 const cookingMetadata = initCookingMetadataRepo()[0].data;
@@ -1360,43 +1357,53 @@ const populateDiscovery = (cooking: Cooking) => {
     }
 }
 
-export const updateCooking = (data: Map<string, any>) => {
-    const cooking = data.get("cooking") as Cooking;
-    const account = data.get("account") as Account;
-    const gemStore = data.get("gems") as GemStore;
-    const alchemy = data.get("alchemy") as Alchemy;
-    const stamps = data.get("stamps") as Stamp[][];
-    const mainframe = data.get("lab") as Lab;
-    const cards = data.get("cards") as Card[];
-    const breeding = data.get("breeding") as Breeding;
-    const achievements = data.get("achievements") as Achievement[];
-    const sigils = data.get("sigils") as Sigils;
-    const players = data.get("players") as Player[];
-    const sailing = data.get("sailing") as Sailing;
-    const collider = data.get("collider") as AtomCollider;
-    const worship = data.get("worship") as Worship;
-    const equinox = data.get("equinox") as Equinox;
-    const farming = data.get("farming") as Farming;
-    const summoning = data.get("summoning") as Summoning;
-    const arcade = data.get("arcade") as Arcade;
-    const sneaking = data.get("sneaking") as Sneaking;
-    const starSigns = data.get("starsigns") as StarSigns;
-    const islandExpeditions = data.get("islandExpeditions") as IslandExpeditions;
-    const upgradeVault = data.get("upgradeVault") as UpgradeVault;
-    const hole = data.get("hole") as Hole;
-    const votes = data.get("votes") as Votes;
-    const equipmentSets = data.get("equipmentSets") as EquipmentSets;
-    const companions = data.get("companions") as Companion[];
-    const button = data.get("button") as Button;
-    const jellyOperator = data.get("jellyOperator") as JellyOperator;
-    const eventShop = data.get("eventShop") as EventShop;
-    const menagerie = data.get("menagerie") as Menagerie;
-    const gaming = data.get("gaming") as Gaming;
-    const research = data.get("research") as ResearchGrid;
-    const saltLick = data.get("saltLick") as SaltLick;
-    const spelunking = data.get("spelunking") as Spelunking;
-    const grimoire = data.get("grimoire") as Grimoire;
-    const clamworks = data.get("clamworks") as Clamworks;
+interface CookingCoreInputs {
+    readonly account: Readonly<Account>;
+    readonly gemStore: Readonly<GemStore>;
+    readonly alchemy: Readonly<Alchemy>;
+    readonly stamps: readonly (readonly Stamp[])[];
+    readonly mainframe: Readonly<Lab>;
+    readonly cards: readonly Card[];
+    readonly breeding: Readonly<Breeding>;
+    readonly achievements: readonly Achievement[];
+    readonly sigils: Readonly<Sigils>;
+    readonly players: readonly Player[];
+    readonly sailing: Readonly<Sailing>;
+    readonly collider: Readonly<AtomCollider>;
+    readonly worship: Readonly<Worship>;
+    readonly equinox: Readonly<Equinox>;
+    readonly farming: Readonly<Farming>;
+    readonly summoning: Readonly<Summoning>;
+    readonly arcade: Pick<ArcadeBonusesOutput, "getBonus">;
+    readonly sneaking: Readonly<Sneaking>;
+    readonly starSigns: Readonly<StarSigns>;
+    readonly islandExpeditions: Readonly<IslandExpeditions>;
+    readonly upgradeVault: Readonly<UpgradeVault>;
+    readonly hole: Readonly<Hole>;
+    readonly votes: Readonly<Votes>;
+    readonly equipmentSets: Readonly<EquipmentSets>;
+    readonly companions: readonly Companion[];
+    readonly button: Pick<ButtonCoreOutput, "getBonusForIndex">;
+    readonly jellyOperator: Pick<JellyOperatorCoreOutput, "getObstructionBonus">;
+    readonly eventShop: Readonly<EventShop>;
+    readonly menagerie: Pick<MenageriePreparedOutput, "unlocks" | "getBonusValue" | "getBonusMultiplier">;
+    readonly gaming: Readonly<Gaming>;
+    readonly research: Pick<ResearchCoreOutput, "getBonusForId">;
+    readonly saltLick: Readonly<SaltLick>;
+    readonly spelunking: Readonly<Spelunking>;
+    readonly grimoire: Readonly<Grimoire>;
+    readonly clamworks: Readonly<Clamworks>;
+    readonly rift: Readonly<Rift>;
+}
+
+const applyCookingCore = (cooking: Cooking, inputs: CookingCoreInputs): Cooking => {
+    const {
+        account, gemStore, alchemy, stamps, mainframe, cards, breeding, achievements,
+        sigils, players, sailing, collider, worship, equinox, farming, summoning, arcade,
+        sneaking, starSigns, islandExpeditions, upgradeVault, hole, votes, equipmentSets,
+        companions, button, jellyOperator, eventShop, menagerie, gaming, research,
+        saltLick, spelunking, grimoire, clamworks, rift,
+    } = inputs;
     const companion162Bonus = getCompanionActiveBonus(companions, 162);
 
     const bestLadleSkillLevel = Math.max(...players.flatMap(player => (player.talents.find(talent => talent.skillIndex == 148)?.maxLevel ?? 0)));
@@ -1413,12 +1420,17 @@ export const updateCooking = (data: Map<string, any>) => {
     const foodLust = (equinox.upgrades[9] as FoodLust);
     const ribbonCloudBonus = equinox.getChallengeBonus(73);
     const ribbonJellyBonus = jellyOperator.getObstructionBonus(60);
+    const mealWinnerBonus = summoning.getSummoningWinnerBonusFromIndex(26);
+    const mealShinyBonus = breeding.shinyBonuses.find(bonus => bonus.data.index == 20)?.getBonus() ?? 0;
+    const emperorSetBonus = equipmentSets.getSetBonus("EMPEROR_SET", true);
     cooking.meals.forEach(meal => {
         meal.mainframeBonus = jewelMealBonus;
+        meal.shinyBonus = mealShinyBonus;
         meal.companion162Bonus = companion162Bonus;
+        meal.winnerBonus = mealWinnerBonus;
         meal.reducedCostToUpgrade = voidPlateAchiev;
         meal.foodLustDiscount = foodLust.getBonus();
-        meal.armorSetBonus = equipmentSets.getSetBonus("EMPEROR_SET", true);
+        meal.armorSetBonus = emperorSetBonus;
         meal.ribbonCloudBonus = ribbonCloudBonus;
         meal.ribbonJellyBonus = ribbonJellyBonus;
 
@@ -1438,7 +1450,7 @@ export const updateCooking = (data: Map<string, any>) => {
         totalCookingLevels: players.reduce((total, player) => total + (player.skills.get(SkillsIndex.Cooking)?.level ?? 0), 0),
         divorceCakeLevel: cooking.meals[73].level,
         totalRibbonRanks: cooking.ribbons.totalRanks,
-        unlocked: cooking.isCookingMasteryUnlocked(data.get("rift") as Rift, companions),
+        unlocked: cooking.isCookingMasteryUnlocked(rift as Rift, companions as Companion[]),
         eventShopPointsOwned: eventShop.isBonusOwned(54),
         purpleJellyBonus: jellyOperator.getObstructionBonus(13),
         yellowJellyBonus: jellyOperator.getObstructionBonus(5),
@@ -1449,7 +1461,7 @@ export const updateCooking = (data: Map<string, any>) => {
         companionBonus: getCompanionActiveBonus(companions, 87),
         fountainBonus: hole.getFountainBonus(2, 17),
         vialBonus: alchemy.getVialBonusForKey("7cookmastery"),
-        arcadeBonus: arcade.bonuses[69].getBonus(),
+        arcadeBonus: arcade.getBonus(69),
         saltLickBonus: saltLick.getBonus(10),
     });
 
@@ -1474,7 +1486,7 @@ export const updateCooking = (data: Map<string, any>) => {
     const worshipBonus = worship.totalizer.getBonus(TotalizerBonus.Cooking);
     const starsign58 = Math.max(...players.map(player => player.starSigns.find(sign => sign.name == "Gordonius Major")?.getBonus("Cooking SPD (Multiplicative!)") ?? 0), 0);
     const cropScientistBonus = farming.cropScientist.getBonus(CropScientistBonusText.CookingSpeed);
-    const arcadeBonus = arcade.bonuses[28].getBonus();
+    const arcadeBonus = arcade.getBonus(28);
     const summonBonus = summoning.summonBonuses.find(bonus => bonus.data.bonusId == 16);
     const winnerBonus = summonBonus?.getBonus() ?? 0;
     const eventShopDoughRollerBonus = eventShop.isBonusOwned(53) ? 1 : 0;
@@ -1583,7 +1595,7 @@ export const updateCooking = (data: Map<string, any>) => {
         30 + artifactMaxMealLevel + jadeUpgradeMaxMealLevel
         + 30 * Number(spelunking.tunnels[5].loreCompleted)
         + Math.min(20, grimoire.upgrades[26].getBonus(grimoire.upgrades))
-        + 10 * Number(menagerie.getUnlocks()[20].owned)
+        + 10 * Number(menagerie.unlocks[20].owned)
     );
     cooking.meals.forEach(meal => {
         meal.maxLevel = maximumMealLevel;
@@ -1706,42 +1718,237 @@ export const updateCooking = (data: Map<string, any>) => {
     return cooking;
 }
 
-export const updateCookingRibbons = (data: Map<string, any>): void => {
-    const cooking = data.get("cooking") as Cooking;
-    const account = data.get("account") as Account;
-    const players = data.get("players") as Player[];
-    const companions = data.get("companions") as Companion[];
-    const eventShop = data.get("eventShop") as EventShop;
-    const grimoire = data.get("grimoire") as Grimoire;
-    const meritocraty = data.get("meritocraty") as Meritocraty;
-    const legendTalents = data.get("legendTalents") as LegendTalents;
-    const gaming = data.get("gaming") as Gaming;
-    const sushi = data.get("sushi") as SushiStation;
-    const royalArmory = data.get("royalArmory") as RoyalArmory;
+export const updateCooking = (data: Map<string, any>) => applyCookingCore(data.get("cooking") as Cooking, {
+    account: data.get("account") as Account,
+    gemStore: data.get("gems") as GemStore,
+    alchemy: data.get("alchemy") as Alchemy,
+    stamps: data.get("stamps") as Stamp[][],
+    mainframe: data.get("lab") as Lab,
+    cards: data.get("cards") as Card[],
+    breeding: data.get("breeding") as Breeding,
+    achievements: data.get("achievements") as Achievement[],
+    sigils: data.get("sigils") as Sigils,
+    players: data.get("players") as Player[],
+    sailing: data.get("sailing") as Sailing,
+    collider: data.get("collider") as AtomCollider,
+    worship: data.get("worship") as Worship,
+    equinox: data.get("equinox") as Equinox,
+    farming: data.get("farming") as Farming,
+    summoning: data.get("summoning") as Summoning,
+    arcade: (() => {
+        const arcade = data.get("arcade") as Arcade;
+        return { getBonus: (index: number) => arcade.bonuses[index]?.getBonus() ?? 0 };
+    })(),
+    sneaking: data.get("sneaking") as Sneaking,
+    starSigns: data.get("starsigns") as StarSigns,
+    islandExpeditions: data.get("islandExpeditions") as IslandExpeditions,
+    upgradeVault: data.get("upgradeVault") as UpgradeVault,
+    hole: data.get("hole") as Hole,
+    votes: data.get("votes") as Votes,
+    equipmentSets: data.get("equipmentSets") as EquipmentSets,
+    companions: data.get("companions") as Companion[],
+    button: data.get("button") as Button,
+    jellyOperator: data.get("jellyOperator") as JellyOperator,
+    eventShop: data.get("eventShop") as EventShop,
+    menagerie: (() => {
+        const menagerie = data.get("menagerie") as Menagerie;
+        return {
+            unlocks: menagerie.getUnlocks(),
+            getBonusValue: (index: number) => menagerie.getBonusValue(index),
+            getBonusMultiplier: (index: number) => menagerie.getBonusMultiplier(index),
+        };
+    })(),
+    gaming: data.get("gaming") as Gaming,
+    research: data.get("research") as ResearchGrid,
+    saltLick: data.get("saltLick") as SaltLick,
+    spelunking: data.get("spelunking") as Spelunking,
+    grimoire: data.get("grimoire") as Grimoire,
+    clamworks: data.get("clamworks") as Clamworks,
+    rift: data.get("rift") as Rift,
+});
 
-    // Daily ribbon estimates use the highest Ribbon Winning bonus available across characters.
-    let ribbonWinningTalentBonus = 0;
-    for (const player of players) {
-        ribbonWinningTalentBonus = Math.max(ribbonWinningTalentBonus,
-            Talent.getAccountTalentBonus(players, 204, player.finalTalentInputs));
+declare module "../pipeline/capabilities" {
+    interface DomainRegistry {
+        cooking: Cooking;
     }
 
-    cooking.ribbons.updateDaily({
-        grimoireShelfBonus: grimoire.getUpgradeBonus(4),
-        grimoireRankBonus: grimoire.getUpgradeBonus(5),
-        deathBringerBundleOwned: account.bundles.getOwnership("bun_v") === "owned",
-        boaringBundleOwned: account.bundles.getOwnership("ban_f") === "owned",
-        anniversaryBundleOwned: account.bundles.getOwnership("ban_a") === "owned",
-        eventShopDailyOwned: eventShop.isBonusOwned(13),
-        eventShopRankOwned: eventShop.isBonusOwned(51),
-        meritocracyBonus: meritocraty.getCurrentBonus(11),
-        legendTalentBonus: legendTalents.getBonusFromIndex(13),
-        ribbonWinningTalentBonus,
-        paletteBonus: gaming.getPaletteBonus(33),
-        sushiBonus: sushi.getBonusFromIndex(14),
-        smokyBonus: cooking.mastery.upgrades[3].getContextualBonus(),
-        armoryBonus: royalArmory.getUpgradeBonus(82),
-        companionBonus: getCompanionActiveBonus(companions, 169),
-        companionLevelTwo: isCompanionLevelTwo(companions, 169),
-    });
-};
+    interface CapabilityMap {
+        "cooking.mealBonuses": Cooking;
+        "cooking.core": Cooking;
+        "cooking.ribbons": Cooking;
+    }
+}
+
+// Prepares non-Lab meal multipliers (Summoning, Shiny Pets, Companion, Armor Set, Ribbons) before Lab solves line width.
+export const cookingMealBonusesStep = defineStep({
+    id: "cooking.mealBonuses",
+    owner: "cooking",
+    requires: [
+        "summoning.core",
+        "breeding.shinies",
+        "companions.parsed",
+        "equipmentSets.parsed",
+        "equinox.parsed",
+        "jellyOperator.core",
+    ],
+    run: (cooking, deps) => {
+        const mealWinnerBonus = deps.get("summoning.core").getSummoningWinnerBonusFromIndex(26);
+        const mealShinyBonus = deps.get("breeding.shinies").shinyBonuses.find(bonus => bonus.data.index == 20)?.getBonus() ?? 0;
+        const companion162Bonus = getCompanionActiveBonus(deps.get("companions.parsed"), 162);
+        const armorSetBonus = deps.get("equipmentSets.parsed").getSetBonus("EMPEROR_SET", true);
+        const ribbonCloudBonus = deps.get("equinox.parsed").getChallengeBonus(73);
+        const ribbonJellyBonus = deps.get("jellyOperator.core").getObstructionBonus(60);
+
+        cooking.meals.forEach(meal => {
+            meal.winnerBonus = mealWinnerBonus;
+            meal.shinyBonus = mealShinyBonus;
+            meal.companion162Bonus = companion162Bonus;
+            meal.armorSetBonus = armorSetBonus;
+            meal.ribbonCloudBonus = ribbonCloudBonus;
+            meal.ribbonJellyBonus = ribbonJellyBonus;
+        });
+        return cooking;
+    },
+});
+
+export const cookingCoreStep = defineStep({
+    id: "cooking.core",
+    owner: "cooking",
+    requires: [
+        "cooking.mealBonuses",
+        "account.parsed",
+        "gems.parsed",
+        "alchemy.tomeBubbles",
+        "stamps.settled",
+        "lab.network",
+        "cards.core",
+        "breeding.shinies",
+        "achievements.parsed",
+        "sigils.core",
+        "players.talentContexts",
+        "players.labChips",
+        "sailing.artifactSlabBoost",
+        "collider.core",
+        "worship.totalizer",
+        "equinox.parsed",
+        "farming.core",
+        "summoning.core",
+        "arcade.bonuses",
+        "sneaking.parsed",
+        "starsigns.labChip",
+        "islandExpeditions.core",
+        "upgradeVault.core",
+        "hole.core",
+        "votes.core",
+        "equipmentSets.parsed",
+        "companions.parsed",
+        "button.core",
+        "jellyOperator.core",
+        "eventShop.parsed",
+        "menagerie.prepared",
+        "gaming.core",
+        "research.core",
+        "saltLick.parsed",
+        "spelunking.parsed",
+        "grimoire.parsed",
+        "clamworks.core",
+        "rift.parsed",
+    ],
+    run: (cooking, deps) => applyCookingCore(cooking, {
+        account: deps.get("account.parsed"),
+        gemStore: deps.get("gems.parsed"),
+        alchemy: deps.get("alchemy.tomeBubbles"),
+        stamps: deps.get("stamps.settled"),
+        mainframe: deps.get("lab.network"),
+        cards: deps.get("cards.core"),
+        breeding: deps.get("breeding.shinies"),
+        achievements: deps.get("achievements.parsed"),
+        sigils: deps.get("sigils.core"),
+        players: deps.get("players.talentContexts"),
+        sailing: deps.get("sailing.artifactSlabBoost"),
+        collider: deps.get("collider.core"),
+        worship: deps.get("worship.totalizer"),
+        equinox: deps.get("equinox.parsed"),
+        farming: deps.get("farming.core"),
+        summoning: deps.get("summoning.core"),
+        arcade: deps.get("arcade.bonuses"),
+        sneaking: deps.get("sneaking.parsed"),
+        starSigns: deps.get("starsigns.labChip"),
+        islandExpeditions: deps.get("islandExpeditions.core"),
+        upgradeVault: deps.get("upgradeVault.core"),
+        hole: deps.get("hole.core"),
+        votes: deps.get("votes.core"),
+        equipmentSets: deps.get("equipmentSets.parsed"),
+        companions: deps.get("companions.parsed"),
+        button: deps.get("button.core"),
+        jellyOperator: deps.get("jellyOperator.core"),
+        eventShop: deps.get("eventShop.parsed"),
+        menagerie: deps.get("menagerie.prepared"),
+        gaming: deps.get("gaming.core"),
+        research: deps.get("research.core"),
+        saltLick: deps.get("saltLick.parsed"),
+        spelunking: deps.get("spelunking.parsed"),
+        grimoire: deps.get("grimoire.parsed"),
+        clamworks: deps.get("clamworks.core"),
+        rift: deps.get("rift.parsed"),
+    }),
+});
+
+export const cookingRibbonsStep = defineStep({
+    id: "cooking.ribbons",
+    owner: "cooking",
+    requires: [
+        "cooking.core",
+        "account.parsed",
+        "players.final",
+        "companions.parsed",
+        "eventShop.parsed",
+        "grimoire.parsed",
+        "meritocraty.core",
+        "legendTalents.core",
+        "gaming.core",
+        "sushi.core",
+        "royalArmory.parsed",
+    ],
+    run: (cooking, deps) => {
+        const account = deps.get("account.parsed");
+        const players = deps.get("players.final");
+        const companions = deps.get("companions.parsed");
+        const eventShop = deps.get("eventShop.parsed");
+        const grimoire = deps.get("grimoire.parsed");
+        const meritocraty = deps.get("meritocraty.core");
+        const legendTalents = deps.get("legendTalents.core");
+        const gaming = deps.get("gaming.core");
+        const sushi = deps.get("sushi.core");
+        const royalArmory = deps.get("royalArmory.parsed");
+
+        // Daily ribbon estimates use the highest Ribbon Winning bonus available across characters.
+        let ribbonWinningTalentBonus = 0;
+        for (const player of players) {
+            ribbonWinningTalentBonus = Math.max(
+                ribbonWinningTalentBonus,
+                Talent.getAccountTalentBonus(players as Player[], 204, player.finalTalentInputs),
+            );
+        }
+
+        cooking.ribbons.updateDaily({
+            grimoireShelfBonus: grimoire.getUpgradeBonus(4),
+            grimoireRankBonus: grimoire.getUpgradeBonus(5),
+            deathBringerBundleOwned: account.bundles.getOwnership("bun_v") === "owned",
+            boaringBundleOwned: account.bundles.getOwnership("ban_f") === "owned",
+            anniversaryBundleOwned: account.bundles.getOwnership("ban_a") === "owned",
+            eventShopDailyOwned: eventShop.isBonusOwned(13),
+            eventShopRankOwned: eventShop.isBonusOwned(51),
+            meritocracyBonus: meritocraty.getCurrentBonus(11),
+            legendTalentBonus: legendTalents.getBonusFromIndex(13),
+            ribbonWinningTalentBonus,
+            paletteBonus: gaming.getPaletteBonus(33),
+            sushiBonus: sushi.getBonusFromIndex(14),
+            smokyBonus: cooking.mastery.upgrades[3].getContextualBonus(),
+            armoryBonus: royalArmory.getUpgradeBonus(82),
+            companionBonus: getCompanionActiveBonus(companions, 169),
+            companionLevelTwo: isCompanionLevelTwo(companions, 169),
+        });
+        return cooking;
+    },
+});

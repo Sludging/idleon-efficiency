@@ -1,7 +1,7 @@
 import { nFormatter } from "../utility";
 import { lavaLog } from "../utility";
-import { Arcade } from "./world-2/arcade";
 import { Domain, RawData } from "./base/domain";
+import { defineStep } from "./base/pipeline";
 import { 
     EfficiencyUpgrade, 
     EfficiencyDomain, 
@@ -16,19 +16,6 @@ import { Item } from "./items";
 import { CompassUpgradeModel } from "./model/compassUpgradeModel";
 import { Player } from "./player";
 import { EquipmentBonus } from "./equipment-effects";
-import { Sneaking } from "./world-6/sneaking";
-import { Emperor } from "./world-6/emperor";
-import { Lab } from "./world-4/lab";
-import type { AtomCollider } from "./world-3/construction/atomCollider";
-import type { EquipmentSets } from "./misc/equipmentSets";
-import type { EventShop } from "./eventShop";
-import type { Gaming } from "./world-5/gaming";
-import type { Farming } from "./world-6/farming";
-import type { Spelunking } from "./world-7/spelunking";
-import type { LegendTalents } from "./world-7/legendTalents";
-import type { SushiStation } from "./world-7/sushi";
-import type { JellyOperator } from "./world-7/jellyOperator";
-import type { MasterClasses } from "./masterClasses";
 
 const compassCostPaths = ["Elemental", "Fighter", "Survival", "Nomadic", "Abomination"] as const;
 
@@ -1341,110 +1328,134 @@ export class Compass extends Domain implements EfficiencyDomain {
     }
 }
 
-export const updateCompassUpgradeCosts = (accountData: Map<string, unknown>): void => {
-    const compass = accountData.get("compass") as Compass;
-    const masterClasses = accountData.get("masterClasses") as MasterClasses;
-
-    compass.updateUpgradeCosts(
-        masterClasses.getFirstThreeUpgradeCostMultiplier(),
-        masterClasses.getUpgradeCostMultiplier(),
-    );
-};
-
-export const updateCompassExaltedStampBonus = (accountData: Map<string, any>): void => {
-    const compass = accountData.get("compass") as Compass;
-    const collider = accountData.get("collider") as AtomCollider;
-    const sneaking = accountData.get("sneaking") as Sneaking;
-    const equipmentSets = accountData.get("equipmentSets") as EquipmentSets;
-    const eventShop = accountData.get("eventShop") as EventShop;
-    const gaming = accountData.get("gaming") as Gaming;
-    const farming = accountData.get("farming") as Farming;
-    const spelunking = accountData.get("spelunking") as Spelunking;
-    const legendTalents = accountData.get("legendTalents") as LegendTalents;
-    const sushi = accountData.get("sushi") as SushiStation;
-    const jelly = accountData.get("jellyOperator") as JellyOperator;
-    const pristineCharm = sneaking.pristineCharms.find(charm => charm.data.itemId === 20)!;
-
-    compass.prepareStampDoublers(eventShop.isBonusOwned(18));
-
-    compass.prepareExaltedStampBonus({
-        atomBonus: collider.atoms[12].getBonus(),
-        pristineCharmBonus: pristineCharm.unlocked ? pristineCharm.data.x1 : 0,
-        compassUpgradeBonus: compass.getUpgradeBonus(76),
-        emperorSetBonus: equipmentSets.getSetBonus("EMPEROR_SET", true),
-        eventShopOwned: eventShop.isBonusOwned(18),
-        paletteBonus: gaming.getPaletteBonus(23),
-        exoticMarketBonus: farming.getExoticMarketBonusValue(49),
-        stampFragments: spelunking.exaltedStampFragments,
-        legendTalentBonus: legendTalents.getBonusFromIndex(36),
-        sushiBonus: sushi.getBonusFromIndex(17),
-        jellyBonus: jelly.getObstructionBonus(50),
-    });
-};
-
-/**
- * Update function for compass efficiency calculations
- * This should be called in post-processing after players data is available
- */
-export const updateCompassDamageEfficiency = (accountData: Map<string, any>) => {
-    const compass = accountData.get("compass") as Compass;
-    const players = accountData.get("players") as Player[];
-    const sneaking = accountData.get("sneaking") as Sneaking;
-    const arcade = accountData.get("arcade") as Arcade;
-    const emperor = accountData.get("emperor") as Emperor;
-    const lab = accountData.get("lab") as Lab;
-
-    // Keep a prepared count so upgrade simulations use the same mastery progression.
-    compass.completedMasteries = sneaking.completedMasteries;
-
-    try {
-
-        // Find Wind Walker player
-        const windWalker = players.slice().sort((player1, player2) => player1.level > player2.level ? -1 : 1).find((player: any) => player.classId === 29);
-        if (windWalker) {
-            compass.bestWindWalker = windWalker;
-
-            // Set ETC bonuses from Wind Walker equipment
-            compass.etcBonus85 = windWalker.gear.getBonus(EquipmentBonus.DustMulti);
-            compass.etcBonus79 = windWalker.gear.getBonus(EquipmentBonus.ExtraDust);
-        }
-
-        // Set pristine bonus 19 from sneaking
-        compass.pristineBonus19 = 0;
-        const charm19 = sneaking.pristineCharms.find((charm: any) => charm.index === 19);
-        if (charm19?.unlocked) {
-            compass.pristineBonus19 = charm19.getBonus();
-        }
-
-        // Set talent 421 from Wind Walker
-        compass.talent421 = 0;
-        if (windWalker?.talents) {
-            const talent = windWalker.talents.find((t: any) => t.skillIndex === 421);
-            compass.talent421 = talent?.getBonus() || 0;
-        }
-
-        // Set arcade bonus 47
-        compass.arcadeBonus47 = 0;
-        if (arcade.bonuses.length > 47) {
-            compass.arcadeBonus47 = arcade.bonuses[47]?.getBonus() || 0;
-        }
-
-        // Set emperor bonus 4 from emperor domain (Windwalker Extra Dust)
-        compass.emperorBonus4 = emperor.getEffectiveBonus(4);
-
-        // Set mainframe bonus 122 from lab domain (Jewel 22)
-        compass.mainframeBonus122 = 0;
-        if (lab.jewels[22]) {
-            compass.mainframeBonus122 = lab.jewels[22].getBonus();
-        }
-
-        compass.prepareCurrentStats();
-    } catch (error) {
-        console.error("Failed to calculate compass efficiency:", error);
+declare module "./pipeline/capabilities" {
+    interface DomainRegistry {
+        compass: Compass;
     }
 
-    return compass;
-} 
+    interface CapabilityMap {
+        "compass.upgradeCosts": Compass;
+        "compass.exaltedStampBonus": Compass;
+        "compass.efficiency": Compass;
+    }
+}
+
+export const compassUpgradeCostsStep = defineStep({
+    id: "compass.upgradeCosts",
+    owner: "compass",
+    requires: ["masterClasses.core"],
+    run: (compass, deps) => {
+        const masterClasses = deps.get("masterClasses.core");
+        compass.updateUpgradeCosts(
+            masterClasses.getFirstThreeUpgradeCostMultiplier(),
+            masterClasses.getUpgradeCostMultiplier(),
+        );
+        return compass;
+    },
+});
+
+export const compassExaltedStampBonusStep = defineStep({
+    id: "compass.exaltedStampBonus",
+    owner: "compass",
+    requires: [
+        "compass.upgradeCosts",
+        "collider.core",
+        "sneaking.parsed",
+        "equipmentSets.parsed",
+        "eventShop.parsed",
+        "gaming.core",
+        "farming.parsed",
+        "spelunking.parsed",
+        "legendTalents.core",
+        "sushi.parsed",
+        "jellyOperator.core",
+    ],
+    run: (compass, deps) => {
+        const collider = deps.get("collider.core");
+        const sneaking = deps.get("sneaking.parsed");
+        const equipmentSets = deps.get("equipmentSets.parsed");
+        const eventShop = deps.get("eventShop.parsed");
+        const gaming = deps.get("gaming.core");
+        const farming = deps.get("farming.parsed");
+        const spelunking = deps.get("spelunking.parsed");
+        const legendTalents = deps.get("legendTalents.core");
+        const sushi = deps.get("sushi.parsed");
+        const jelly = deps.get("jellyOperator.core");
+        const pristineCharm = sneaking.pristineCharms.find(charm => charm.data.itemId === 20)!;
+
+        compass.prepareStampDoublers(eventShop.isBonusOwned(18));
+
+        compass.prepareExaltedStampBonus({
+            atomBonus: collider.atoms[12].getBonus(),
+            pristineCharmBonus: pristineCharm.unlocked ? pristineCharm.data.x1 : 0,
+            compassUpgradeBonus: compass.getUpgradeBonus(76),
+            emperorSetBonus: equipmentSets.getSetBonus("EMPEROR_SET", true),
+            eventShopOwned: eventShop.isBonusOwned(18),
+            paletteBonus: gaming.getPaletteBonus(23),
+            exoticMarketBonus: farming.getExoticMarketBonusValue(49),
+            stampFragments: spelunking.exaltedStampFragments,
+            legendTalentBonus: legendTalents.getBonusFromIndex(36),
+            sushiBonus: sushi.getBonusFromIndex(17),
+            jellyBonus: jelly.getObstructionBonus(50),
+        });
+        return compass;
+    },
+});
+
+export const compassEfficiencyStep = defineStep({
+    id: "compass.efficiency",
+    owner: "compass",
+    requires: ["compass.exaltedStampBonus", "players.final", "sneaking.core", "arcade.rates", "emperor.core", "lab.network"],
+    run: (compass, deps) => {
+        const players = deps.get("players.final");
+        const sneaking = deps.get("sneaking.core");
+        const arcade = deps.get("arcade.rates");
+        const emperor = deps.get("emperor.core");
+        const lab = deps.get("lab.network");
+
+        // Keep a prepared count so upgrade simulations use the same mastery progression.
+        compass.completedMasteries = sneaking.completedMasteries;
+
+        try {
+            const windWalker = players.slice().sort((player1, player2) => player1.level > player2.level ? -1 : 1).find(player => player.classId === 29);
+            if (windWalker) {
+                compass.bestWindWalker = windWalker;
+                compass.etcBonus85 = windWalker.gear.getBonus(EquipmentBonus.DustMulti);
+                compass.etcBonus79 = windWalker.gear.getBonus(EquipmentBonus.ExtraDust);
+            }
+
+            compass.pristineBonus19 = 0;
+            const charm19 = sneaking.pristineCharms.find(charm => charm.index === 19);
+            if (charm19?.unlocked) {
+                compass.pristineBonus19 = charm19.getBonus();
+            }
+
+            compass.talent421 = 0;
+            if (windWalker?.talents) {
+                const talent = windWalker.talents.find(t => t.skillIndex === 421);
+                compass.talent421 = talent?.getBonus() || 0;
+            }
+
+            compass.arcadeBonus47 = 0;
+            if (arcade.bonuses.length > 47) {
+                compass.arcadeBonus47 = arcade.bonuses[47]?.getBonus() || 0;
+            }
+
+            compass.emperorBonus4 = emperor.getEffectiveBonus(4);
+
+            compass.mainframeBonus122 = 0;
+            if (lab.jewels[22]) {
+                compass.mainframeBonus122 = lab.jewels[22].getBonus();
+            }
+
+            compass.prepareCurrentStats();
+        } catch (error) {
+            console.error("Failed to calculate compass efficiency:", error);
+        }
+
+        return compass;
+    },
+});
 
 
 const CompassIconz: Record<number, string> = {

@@ -7,6 +7,7 @@ import { Item } from "../items";
 import type { SushiModel } from "../model/sushiModel";
 import { Domain } from "../base/domain";
 import type { RawData } from "../base/domain";
+import { defineStep } from "../base/pipeline";
 import {
     baseContributor,
     createStatBreakdown,
@@ -15,8 +16,26 @@ import {
     percentContributor,
     type StatBreakdown,
 } from "../base/statBreakdown";
+import type { EventShop } from "../eventShop";
+import type { MenageriePreparedOutput } from "../menagerie";
+import type { ArcadeBonusesOutput } from "../world-2/arcade";
+import type { AtomCollider } from "../world-3/construction/atomCollider";
+import type { Gaming } from "../world-5/gaming";
 import type { Sailing } from "../world-5/sailing/sailing";
+import type { ButtonCoreOutput } from "./button";
+import type { JellyOperatorCoreOutput } from "./jellyOperator";
+import type { MineheadCoreOutput } from "./minehead";
+import type { ResearchCoreOutput } from "./research";
 import { SushiUpgrade } from "./sushiUpgrade";
+
+declare module "../pipeline/capabilities" {
+    interface DomainRegistry {
+        sushi: SushiStation;
+    }
+    interface CapabilityMap {
+        "sushi.core": SushiStation;
+    }
+}
 
 const KNOWLEDGE_CATEGORY_IDS: Record<string, number> = {
     "+{% more Bucks generated": 0,
@@ -310,20 +329,26 @@ export class SushiStation extends Domain {
         }
     }
 
-    prepareCalculationInputs(data: Map<string, any>): void {
-        const research = data.get("research");
-        const jelly = data.get("jellyOperator");
-        const arcade = data.get("arcade");
-        const button = data.get("button");
-        const minehead = data.get("minehead");
-        const gaming = data.get("gaming");
-        const collider = data.get("collider");
-        const sailing = data.get("sailing") as Sailing;
-        const eventShop = data.get("eventShop");
+    prepareCalculationInputs(inputs: {
+        menagerie: Readonly<MenageriePreparedOutput>;
+        research: Readonly<ResearchCoreOutput>;
+        jelly: Readonly<JellyOperatorCoreOutput>;
+        arcade: Readonly<ArcadeBonusesOutput>;
+        button: Readonly<ButtonCoreOutput>;
+        minehead: Readonly<MineheadCoreOutput>;
+        gaming: Readonly<Gaming>;
+        collider: Readonly<AtomCollider>;
+        sailing: Readonly<Sailing>;
+        eventShop: Readonly<EventShop>;
+    }): void {
+        const { menagerie, research, jelly, arcade, button, minehead, gaming, collider, sailing, eventShop } = inputs;
+        this.prepareMenagerieDoublerSelections(menagerie);
+        this.sushiDoublersOwned = menagerie.resourceBalances.sushiDoublersOwned;
+        this.sushiDoublersRemaining = menagerie.resourceBalances.sushiDoublers;
         this.research188 = research.getBonusForId(188);
         this.research189 = research.getBonusForId(189);
         this.jellyObstruction18 = jelly.obstructions[18].getBonus();
-        this.arcade67 = arcade.bonuses[67].getBonus();
+        this.arcade67 = arcade.getBonus(67);
         this.eventShop45 = Number(eventShop.isBonusOwned(45));
         this.fullKitchenSimmerOwned = Number(eventShop.isBonusOwned(66));
         this.button2 = button.getBonusForIndex(2);
@@ -814,15 +839,35 @@ export class SushiStation extends Domain {
     }
 }
 
-export const updateSushiStation = (data: Map<string, any>): SushiStation => {
-    const station = data.get("sushi") as SushiStation;
-    const menagerie = data.get("menagerie") as {
-        getResourceBalances(): { sushiDoublersOwned: number; sushiDoublers: number };
-    };
-    const resources = menagerie.getResourceBalances();
-    station.sushiDoublersOwned = resources.sushiDoublersOwned;
-    station.sushiDoublersRemaining = resources.sushiDoublers;
-    station.prepareCalculationInputs(data);
-    return station;
-};
+export const sushiCoreStep = defineStep({
+    id: "sushi.core",
+    owner: "sushi",
+    requires: [
+        "menagerie.prepared",
+        "research.core",
+        "jellyOperator.core",
+        "arcade.bonuses",
+        "button.core",
+        "minehead.core",
+        "gaming.core",
+        "collider.core",
+        "sailing.artifacts",
+        "eventShop.parsed",
+    ],
+    run: (station, deps) => {
+        station.prepareCalculationInputs({
+            menagerie: deps.get("menagerie.prepared"),
+            research: deps.get("research.core"),
+            jelly: deps.get("jellyOperator.core"),
+            arcade: deps.get("arcade.bonuses"),
+            button: deps.get("button.core"),
+            minehead: deps.get("minehead.core"),
+            gaming: deps.get("gaming.core"),
+            collider: deps.get("collider.core"),
+            sailing: deps.get("sailing.artifacts"),
+            eventShop: deps.get("eventShop.parsed"),
+        });
+        return station;
+    },
+});
 

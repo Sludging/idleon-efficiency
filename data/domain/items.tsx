@@ -191,9 +191,6 @@ export class Item {
     itemStats: ItemStat[] = [];
     count: number = 0;
 
-    // Slab related
-    obtained: boolean = false;
-
     constructor(public data: ItemModel) {
         this.internalName = data.item.internalName;
         this.displayName = data.item.displayName;

@@ -4,30 +4,16 @@ import type { GamingUpgradeBase } from "../../data/GamingUpgradeRepo";
 import type { GamingSpeciesModel } from "../../model/gamingSpeciesModel";
 import type { GamingUpgradeModel } from "../../model/gamingUpgradeModel";
 import type { ImageData } from "../../imageData";
-import type { Gaming } from "../gaming";
+import type { Gaming, GamingDisplayInputs } from "../gaming";
 import type { PaletteColor } from "./palette";
 import type { BogLogImport, HighScoreImport, KitsuneImport, KingRatImport, ShellImport, ShovelImport, SnailImport, SquirrelImport } from "./imports";
 import type { Alchemy } from "../../world-2/alchemy/alchemy";
 import type { Votes } from "../../world-2/votes";
-import type { Cooking } from "../../world-4/cooking";
-import { SkillMastery, type Rift } from "../../world-4/rift";
-import type { Sailing } from "../sailing/sailing";
-import type { Divinity } from "../divinity";
-import type { Hole } from "../hole/hole";
-import { CropScientistBonusText, type Farming } from "../../world-6/farming";
-import type { Sneaking } from "../../world-6/sneaking";
-import type { Summoning } from "../../world-6/summoning";
-import type { Emperor } from "../../world-6/emperor";
-import type { ResearchGrid } from "../../world-7/research";
-import type { SushiStation } from "../../world-7/sushi";
-import type { Meritocraty } from "../../world-7/meritocraty";
-import type { UpgradeVault } from "../../upgradeVault";
-import type { GemStore } from "../../gemPurchases";
-import type { Card } from "../../cards";
+import { SkillMastery } from "../../world-4/rift";
+import { CropScientistBonusText } from "../../world-6/farming";
+import { getCompanionActiveBonus } from "../../companions";
+import { TotalizerBonus } from "../../world-3/worship";
 import type { Player } from "../../player";
-import type { Achievement } from "../../achievements";
-import { getCompanionActiveBonus, type Companion } from "../../companions";
-import { TotalizerBonus, type Worship } from "../../world-3/worship";
 import { SkillsIndex } from "../../SkillsIndex";
 import { Talent } from "../../talents";
 import {
@@ -64,8 +50,7 @@ export class Plant {
             : typeof saved[6] === "string" && saved[6].includes("h"));
     }
 
-    update(data: Map<string, any>): void {
-        const gaming = data.get("gaming") as Gaming;
+    update(gaming: Gaming): void {
         const rat = gaming.getImport(8) as KingRatImport;
 
         this.unlocked = this.speciesId === 1 || (this.speciesId < 10
@@ -129,14 +114,13 @@ export class FertilizerUpgrade {
         this.effect = {};
     }
 
-    update(data: Map<string, any>): void {
-        const gaming = data.get("gaming") as Gaming;
-        const servervars = data.get("servervars") as Record<string, number>;
+    update(gaming: Gaming, serverVars: Readonly<Record<string, unknown>>): void {
         const level = this.level;
+        const fertCostExpA = Number(serverVars.GamingFertCostExpA ?? 0);
 
         if (this.index === 0) {
             this.costBits = (1 + 3 * level + Math.pow(level, 2)) * Math.pow(
-                Math.min(1.25, Math.max(1.13, 1 + (servervars.GamingFertCostExpA ?? 0) / 1000))
+                Math.min(1.25, Math.max(1.13, 1 + fertCostExpA / 1000))
                 + Math.max(0, Math.min(0.15, 0.18 * (level - 50) / (level + 100))), level);
             this.effect = { harvestBits: this.getHarvestBits() };
         } else if (this.index === 1) {
@@ -227,11 +211,8 @@ export class Garden {
         });
     }
 
-    prepare(data: Map<string, any>): void {
-        const gaming = data.get("gaming") as Gaming;
-        const farming = data.get("farming") as Farming;
-        const sneaking = data.get("sneaking") as Sneaking;
-        const gems = data.get("gems") as GemStore;
+    prepare(gaming: Gaming, inputs: GamingDisplayInputs): void {
+        const { farming, sneaking, gems } = inputs;
         const capacityUpgrade = gaming.fertilizer.find(upgrade => upgrade.index === 2)!;
         const purchased = (id: number): number => gaming.isSuperbitPurchased(id) ? 1 : 0;
 
@@ -264,9 +245,8 @@ export class Garden {
         });
     }
 
-    update(data: Map<string, any>): void {
-        const gaming = data.get("gaming") as Gaming;
-        const divinity = data.get("divinity") as Divinity;
+    update(gaming: Gaming, inputs: GamingDisplayInputs): void {
+        const { divinity } = inputs;
         const squirrel = gaming.getImport(2) as SquirrelImport;
         const kitsune = gaming.getImport(4) as KitsuneImport;
         const valueUpgrade = gaming.fertilizer.find(upgrade => upgrade.index === 0)!;
@@ -323,30 +303,31 @@ export class Garden {
         this.growthCycleSeconds = (5000 * (1 + 99 * paletteMode)) / this.growthSpeedMultiplierBreakdown.value;
 
         // Imports and Logbook must be updated before these factors are read.
-        this.nonPlantBitsMultiplierBreakdown = this.buildNonPlantBitsMultiplierBreakdown(data);
+        this.nonPlantBitsMultiplierBreakdown = this.buildNonPlantBitsMultiplierBreakdown(gaming, inputs);
         this.nonPlantBitsMultiplier = this.nonPlantBitsMultiplierBreakdown.value;
         this.harvestBits = valueUpgrade.getHarvestBits() * this.nonPlantBitsMultiplier * kitsune.rewardMultiplier;
     }
 
-    private buildNonPlantBitsMultiplierBreakdown(data: Map<string, any>): StatBreakdown {
-        const gaming = data.get("gaming") as Gaming;
-        const research = data.get("research") as ResearchGrid;
-        const sushi = data.get("sushi") as SushiStation;
-        const sailing = data.get("sailing") as Sailing;
-        const companions = data.get("companions") as Companion[];
-        const alchemy = data.get("alchemy") as Alchemy;
-        const hole = data.get("hole") as Hole;
-        const rift = data.get("rift") as Rift;
-        const worship = data.get("worship") as Worship;
-        const cards = data.get("cards") as Card[];
-        const cooking = data.get("cooking") as Cooking;
-        const players = data.get("players") as Player[];
-        const achievements = data.get("achievements") as Achievement[];
-        const summoning = data.get("summoning") as Summoning;
-        const emperor = data.get("emperor") as Emperor;
-        const meritocraty = data.get("meritocraty") as Meritocraty;
-        const farming = data.get("farming") as Farming;
-        const vault = data.get("upgradeVault") as UpgradeVault;
+    private buildNonPlantBitsMultiplierBreakdown(gaming: Gaming, inputs: GamingDisplayInputs): StatBreakdown {
+        const {
+            research,
+            sushi,
+            sailing,
+            companions,
+            alchemy,
+            hole,
+            rift,
+            worship,
+            cards,
+            cooking,
+            players,
+            achievements,
+            summoning,
+            emperor,
+            meritocraty,
+            farming,
+            upgradeVault: vault,
+        } = inputs;
 
         const skillMastery = rift.bonuses.find(bonus => bonus instanceof SkillMastery) as SkillMastery;
         const squirrel = gaming.getImport(2) as SquirrelImport;
@@ -359,7 +340,7 @@ export class Garden {
 
         this.bitsTalent = 0;
         for (const recipient of players) {
-            this.bitsTalent = Math.max(this.bitsTalent, Talent.getAccountTalentBonus(players, 177, recipient.finalTalentInputs));
+            this.bitsTalent = Math.max(this.bitsTalent, Talent.getAccountTalentBonus(players as Player[], 177, recipient.finalTalentInputs));
         }
         const card = cards.find(card => card.id === "w7b2")!;
         // Skill Mastery supplies the complete Bits percentage.
@@ -458,10 +439,7 @@ export class MutationProgress {
         this.pityDna = Number(options[342]) || 0;
     }
 
-    update(data: Map<string, any>): void {
-        const gaming = data.get("gaming") as Gaming;
-        const votes = data.get("votes") as Votes;
-
+    update(gaming: Gaming, votes: Readonly<Votes>): void {
         this.canAttempt = this.dna > 0.5 && this.discoveredCount < this.maximumDiscoveries;
         this.nextPlant = gaming.plants.find(plant => plant.speciesId === this.discoveredCount + 2 && plant.speciesId < 10) ?? null;
 
@@ -493,10 +471,7 @@ export class Logbook {
         });
     }
 
-    update(data: Map<string, any>): void {
-        const gaming = data.get("gaming") as Gaming;
-        const alchemy = data.get("alchemy") as Alchemy;
-
+    update(gaming: Gaming, alchemy: Readonly<Alchemy>): void {
         // Garden prepares its maximum stage before Logbook; Garden Bits use this bonus next.
         this.totalRecordedStages = this.entries.reduce((total, entry) => {
             entry.maximumStage = gaming.garden.maximumStage;

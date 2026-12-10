@@ -1,4 +1,5 @@
 import { Domain, RawData } from "../base/domain";
+import { defineStep } from "../base/pipeline";
 import { SkillsIndex } from "../SkillsIndex";
 import { Item } from "../items";
 import { Player } from "../player";
@@ -10,14 +11,81 @@ import { initGamingSpeciesRepo } from "../data/GamingSpeciesRepo";
 import { initGamingSuperbitsRepo } from "../data/GamingSuperbitsRepo";
 import { initGamingUpgradeRepo } from "../data/GamingUpgradeRepo";
 import { initRandoList2Repo } from "../data/RandoList2Repo";
-
 import { GamingMetadataModel } from "../model/gamingMetadataModel";
-import { AtomCollider } from "../world-3/construction/atomCollider";
-import { Construction } from "../world-3/construction/construction";
-import { Equinox } from "../world-3/equinox";
+import type { Achievement } from "../achievements";
+import type { Card } from "../cards";
+import type { Companion } from "../companions";
+import type { GemStore } from "../gemPurchases";
+import type { MenageriePreparedOutput } from "../menagerie";
+import type { UpgradeVault } from "../upgradeVault";
+import type { Bribe } from "../world-1/bribes";
+import type { Alchemy } from "../world-2/alchemy/alchemy";
+import type { ArcadeBonusesOutput } from "../world-2/arcade";
+import type { IslandExpeditions } from "../world-2/islandExpedition";
+import type { Votes } from "../world-2/votes";
+import type { AtomCollider } from "../world-3/construction/atomCollider";
+import type { Equinox } from "../world-3/equinox";
+import type { Worship } from "../world-3/worship";
+import type { Cooking } from "../world-4/cooking";
+import type { Rift } from "../world-4/rift";
+import type { Tome } from "../world-4/tome";
+import type { Divinity } from "./divinity";
+import type { Hole } from "./hole/hole";
+import type { Sailing } from "./sailing/sailing";
+import type { Emperor } from "../world-6/emperor";
+import type { Farming } from "../world-6/farming";
+import type { Sneaking } from "../world-6/sneaking";
+import type { Summoning } from "../world-6/summoning";
+import type { JellyOperatorCoreOutput } from "../world-7/jellyOperator";
+import type { LegendTalents } from "../world-7/legendTalents";
+import type { Meritocraty } from "../world-7/meritocraty";
+import type { ResearchCoreOutput } from "../world-7/research";
+import type { SushiStation } from "../world-7/sushi";
 import { FertilizerUpgrade, Garden, Logbook, MutationProgress, Plant } from "./gaming/garden";
 import { Import } from "./gaming/imports";
 import { PaletteColor, PaletteProgress, Superbit, SuperbitBoard } from "./gaming/palette";
+
+declare module "../pipeline/capabilities" {
+    interface DomainRegistry {
+        gaming: Gaming;
+    }
+    interface CapabilityMap {
+        "gaming.core": Gaming;
+        "gaming.display": Gaming;
+    }
+}
+
+export interface GamingDisplayInputs {
+    readonly islandExpeditions: Readonly<IslandExpeditions>;
+    readonly bribes: readonly Bribe[];
+    readonly arcade: Readonly<ArcadeBonusesOutput>;
+    readonly votes: Readonly<Votes>;
+    readonly equinox: Readonly<Equinox>;
+    readonly hole: Readonly<Hole>;
+    readonly collider: Readonly<AtomCollider>;
+    readonly research: Readonly<ResearchCoreOutput>;
+    readonly sushi: Readonly<SushiStation>;
+    readonly jellyOperator: Readonly<JellyOperatorCoreOutput>;
+    readonly farming: Readonly<Farming>;
+    readonly sneaking: Readonly<Sneaking>;
+    readonly gems: Readonly<GemStore>;
+    readonly alchemy: Readonly<Alchemy>;
+    readonly divinity: Readonly<Divinity>;
+    readonly sailing: Readonly<Sailing>;
+    readonly companions: readonly Companion[];
+    readonly rift: Readonly<Rift>;
+    readonly worship: Readonly<Worship>;
+    readonly cards: readonly Card[];
+    readonly cooking: Readonly<Cooking>;
+    readonly players: readonly Player[];
+    readonly achievements: readonly Achievement[];
+    readonly summoning: Readonly<Summoning>;
+    readonly emperor: Readonly<Emperor>;
+    readonly meritocraty: Readonly<Meritocraty>;
+    readonly upgradeVault: Readonly<UpgradeVault>;
+    readonly tome: Readonly<Tome>;
+    readonly serverVars: Readonly<Record<string, unknown>>;
+}
 
 const cglunkoBonusCoefficient = Number(initRandoList2Repo()[13].data.elements[14]);
 
@@ -115,57 +183,116 @@ export class Gaming extends Domain {
         gaming.garden.parse(data);
         gaming.logbook.parse(data);
     }
+    updateCore(
+        players: readonly Player[],
+        legendTalents: Readonly<LegendTalents>,
+        menagerie: Readonly<MenageriePreparedOutput>,
+    ): void {
+        this.level = players.reduce(
+            (highestLevel, player) => Math.max(highestLevel, player.skills.get(SkillsIndex.Gaming)?.level ?? 0),
+            0,
+        );
+        this.palette.updateBonuses(this, legendTalents, menagerie);
+    }
+
+    updateDisplay(inputs: GamingDisplayInputs): void {
+        this.imports.forEach(importItem => importItem.update(this, inputs));
+
+        this.plants.forEach(plant => plant.update(this));
+        this.mutations.update(this, inputs.votes);
+
+        // Logbook entries need the maximum stage; harvest then consumes the Logbook multiplier.
+        this.garden.prepare(this, inputs);
+        this.logbook.update(this, inputs.alchemy);
+        this.garden.update(this, inputs);
+
+        this.fertilizer.forEach(upgrade => upgrade.update(this, inputs.serverVars));
+
+        this.palette.update(this, inputs);
+        this.superbitBoards.forEach(board => board.update(this, inputs.research));
+    }
 }
 
-// Earned Palette bonuses are account inputs, independent of later equipped-color Luck.
-export const updateGaming = (data: Map<string, any>): Gaming => {
-    const gaming = data.get("gaming") as Gaming;
-    gaming.palette.updateBonuses(data);
-    return gaming;
-};
+export const gamingCoreStep = defineStep({
+    id: "gaming.core",
+    owner: "gaming",
+    requires: ["players.parsed", "legendTalents.core", "menagerie.prepared"],
+    run: (gaming, deps) => {
+        gaming.updateCore(
+            deps.get("players.parsed"),
+            deps.get("legendTalents.core"),
+            deps.get("menagerie.prepared"),
+        );
+        return gaming;
+    },
+});
 
-// Replace every contribution, including when a subsequent save no longer owns the Superbit.
-export const updateSuperbitImpacts = (data: Map<string, any>): void => {
-    const gaming = data.get("gaming") as Gaming;
-    const players = data.get("players") as Player[];
-    gaming.level = players.reduce(
-        (highestLevel, player) => Math.max(highestLevel, player.skills.get(SkillsIndex.Gaming)?.level ?? 0), 0);
-    const construction = data.get("construction") as Construction;
-    construction.library.gamingCheckoutBoost = gaming.isSuperbitPurchased(12) ? gaming.level : 0;
-
-    const atomCollider = data.get("collider") as AtomCollider;
-    const atomDiscount = gaming.isSuperbitPurchased(21) ? 10 : 0;
-    const atomMaxLevelBoost = gaming.isSuperbitPurchased(23) ? 10 : 0;
-    atomCollider.atoms.forEach(atom => {
-        atom.superbit21Discount = atomDiscount;
-        atom.superbit23MaxLevelBoost = atomMaxLevelBoost;
-    });
-
-    const equinox = data.get("equinox") as Equinox;
-    const equinoxMaxLevelBoost = gaming.isSuperbitPurchased(35) ? 10 : 0;
-    equinox.upgrades.forEach(upgrade => {
-        upgrade.bonusLevelFromSuperBit35 = equinoxMaxLevelBoost;
-    });
-};
-
-// Only costs, garden rates, import mechanics and Palette chances wait for settled inputs.
-export const updateGamingDisplay = (data: Map<string, any>): Gaming => {
-    const gaming = data.get("gaming") as Gaming;
-
-    gaming.imports.forEach(importItem => importItem.update(data));
-
-    gaming.plants.forEach(plant => plant.update(data));
-    gaming.mutations.update(data);
-
-    // Logbook entries need the maximum stage; harvest then consumes the Logbook multiplier.
-    gaming.garden.prepare(data);
-    gaming.logbook.update(data);
-    gaming.garden.update(data);
-
-    gaming.fertilizer.forEach(upgrade => upgrade.update(data));
-
-    gaming.palette.update(data);
-    gaming.superbitBoards.forEach(board => board.update(data));
-
-    return gaming;
-};
+export const gamingDisplayStep = defineStep({
+    id: "gaming.display",
+    owner: "gaming",
+    requires: [
+        "gaming.core",
+        "islandExpeditions.core",
+        "bribes.parsed",
+        "arcade.bonuses",
+        "votes.core",
+        "equinox.core",
+        "hole.core",
+        "collider.core",
+        "research.core",
+        "sushi.core",
+        "jellyOperator.core",
+        "farming.core",
+        "sneaking.parsed",
+        "gems.parsed",
+        "alchemy.tomeBubbles",
+        "divinity.blessings",
+        "sailing.core",
+        "companions.parsed",
+        "rift.parsed",
+        "worship.totalizer",
+        "cards.core",
+        "cooking.core",
+        "players.final",
+        "achievements.parsed",
+        "summoning.core",
+        "emperor.core",
+        "meritocraty.core",
+        "upgradeVault.parsed",
+        "tome.bonuses",
+    ],
+    run: (gaming, deps, context) => {
+        gaming.updateDisplay({
+            islandExpeditions: deps.get("islandExpeditions.core"),
+            bribes: deps.get("bribes.parsed"),
+            arcade: deps.get("arcade.bonuses"),
+            votes: deps.get("votes.core"),
+            equinox: deps.get("equinox.core"),
+            hole: deps.get("hole.core"),
+            collider: deps.get("collider.core"),
+            research: deps.get("research.core"),
+            sushi: deps.get("sushi.core"),
+            jellyOperator: deps.get("jellyOperator.core"),
+            farming: deps.get("farming.core"),
+            sneaking: deps.get("sneaking.parsed"),
+            gems: deps.get("gems.parsed"),
+            alchemy: deps.get("alchemy.tomeBubbles"),
+            divinity: deps.get("divinity.blessings"),
+            sailing: deps.get("sailing.core"),
+            companions: deps.get("companions.parsed"),
+            rift: deps.get("rift.parsed"),
+            worship: deps.get("worship.totalizer"),
+            cards: deps.get("cards.core"),
+            cooking: deps.get("cooking.core"),
+            players: deps.get("players.final"),
+            achievements: deps.get("achievements.parsed"),
+            summoning: deps.get("summoning.core"),
+            emperor: deps.get("emperor.core"),
+            meritocraty: deps.get("meritocraty.core"),
+            upgradeVault: deps.get("upgradeVault.parsed"),
+            tome: deps.get("tome.bonuses"),
+            serverVars: context.serverVars,
+        });
+        return gaming;
+    },
+});

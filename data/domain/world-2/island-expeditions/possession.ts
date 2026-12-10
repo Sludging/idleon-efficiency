@@ -223,7 +223,7 @@ export function getIslandRewardPossession(
 
     // Generic book Slab registration cannot prove registration of a particular talent book.
     const slabRegistered = !isBook && inputs.slab.obtainableItems.some(
-        item => item.internalName === reward.itemId && item.obtained,
+        item => item.internalName === reward.itemId && inputs.slab.isItemObtained(item.internalName),
     ) ? true : undefined;
 
     return {

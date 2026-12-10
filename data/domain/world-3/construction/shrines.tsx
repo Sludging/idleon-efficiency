@@ -1,11 +1,9 @@
 import { round } from '../../../utility';
 import { Domain, RawData } from '../../base/domain';
-import { Card } from '../../cards';
+import { defineStep } from '../../base/pipeline';
 import { initShrineRepo, ShrineBase } from '../../data/ShrineRepo';
 import { ImageData } from '../../imageData';
 import { Item } from '../../items';
-import { Lab } from '../../world-4/lab';
-import { Sailing } from '../../world-5/sailing/sailing';
 
 export const ShrineConstants = {
     DmgShrine: 0,
@@ -116,21 +114,35 @@ export class Shrines extends Domain {
 
 // shrine math: https://discord.com/channels/912156088873418792/912156088873418795/1068153373817327646
 
-export const updateShrines = (data: Map<string, any>) => {
-    const shrines = data.get("shrines") as Shrine[];
-    const lab = data.get("lab") as Lab;
-    const sailing = data.get("sailing") as Sailing;
-    const cards = data.get("cards") as Card[];
+declare module '../../pipeline/capabilities' {
+    interface DomainRegistry {
+        shrines: Shrine[];
+    }
 
-    // Source 1.22: Chaotic Chizoar adds five percentage points per native card level, without bonus amplification.
-    const cchizBonus = 5 * cards.find((card) => card.id == "Boss3B")!.getLevels();
-    const worldTour = lab.bonuses.find(bonus => bonus.name == "Shrine World Tour")?.active ?? false;
-    const artifactAcquired = sailing.artifacts[0].getBonus() >= 1;
-    shrines.forEach(shrine => {
-        shrine.worldTour = worldTour
-        shrine.artifactAcquired = artifactAcquired;
-        shrine.cchizBonus = cchizBonus;
-    });
-
-    return shrines;
+    interface CapabilityMap {
+        "shrines.core": Shrine[];
+    }
 }
+
+export const shrinesCoreStep = defineStep({
+    id: "shrines.core",
+    owner: "shrines",
+    requires: ["lab.network", "sailing.artifacts", "cards.core"],
+    run: (shrines, deps) => {
+        const lab = deps.get("lab.network");
+        const sailing = deps.get("sailing.artifacts");
+        const cards = deps.get("cards.core");
+
+        // Source 1.22: Chaotic Chizoar adds five percentage points per native card level, without bonus amplification.
+        const cchizBonus = 5 * cards.find((card) => card.id == "Boss3B")!.getLevels();
+        const worldTour = lab.bonuses.find(bonus => bonus.name == "Shrine World Tour")?.active ?? false;
+        const artifactAcquired = sailing.artifacts[0].getBonus() >= 1;
+        shrines.forEach(shrine => {
+            shrine.worldTour = worldTour;
+            shrine.artifactAcquired = artifactAcquired;
+            shrine.cchizBonus = cchizBonus;
+        });
+
+        return shrines;
+    },
+});

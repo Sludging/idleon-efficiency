@@ -292,16 +292,6 @@ export class WillOfTheEldestTalent extends Talent {
     }
 }
 
-export const updateAttributeTalents = (accountData: Map<string, any>): void => {
-    const players = accountData.get("players") as Player[];
-    WillOfTheEldestTalent.prepareAttributeBonuses(players);
-}
-
-export const updatePowerTalents = (accountData: Map<string, any>): void => {
-    const players = accountData.get("players") as Player[];
-    BeginnerBestClassTalent.preparePowerBonuses(players);
-}
-
 export class BloodMarrowTalent extends Talent {
     totalMeals: number = 0;
 
@@ -384,8 +374,7 @@ export const getRightHandOfActionBonus = (players: readonly Player[], recipient:
     return talent.getRecipientBonus(source, recipient, skill);
 }
 
-export const updateRightHandOfActionBonuses = (accountData: Map<string, any>): void => {
-    const players = accountData.get("players") as Player[];
+export const updateRightHandOfActionBonuses = (players: readonly Player[]): void => {
     let enhancementBonus = 0;
     for (const player of players) {
         enhancementBonus = Math.max(enhancementBonus, player.getTalentBonus(49));

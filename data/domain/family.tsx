@@ -1,5 +1,6 @@
 import { lavaFunc, round } from "../utility";
 import { Domain, RawData } from "./base/domain";
+import { defineStep } from "./base/pipeline";
 import { Item } from "./items";
 import { Player } from "./player";
 import { ClassIndex, Talent } from "./talents";
@@ -257,9 +258,22 @@ export class Family extends Domain {
     }
 }
 
-export const calculateFamily = (data: Map<string, any>) => {
-    const family = data.get("family") as Family;
-    const players = data.get("players") as Player[];
-    family.calculate(players);
-    return family;
+declare module "./pipeline/capabilities" {
+    interface DomainRegistry {
+        family: Family;
+    }
+
+    interface CapabilityMap {
+        "family.core": Family;
+    }
 }
+
+export const familyCoreStep = defineStep({
+    id: "family.core",
+    owner: "family",
+    requires: ["players.talentLevelPreES"],
+    run: (family, deps) => {
+        family.calculate(deps.get("players.talentLevelPreES") as Player[]);
+        return family;
+    },
+});

@@ -68,7 +68,9 @@ function Slab() {
             return [];
         }
 
-        return slabInfo.obtainableItems.filter(item => !item.obtained).filter(item => !customHandCraftedListOfUnobtainableItems.includes(item.internalName));
+        return slabInfo.obtainableItems
+            .filter(item => !slabInfo.isItemObtained(item.internalName))
+            .filter(item => !customHandCraftedListOfUnobtainableItems.includes(item.internalName));
     }, [slabInfo, data, lastUpdated]);
 
     const obtainedItems = useMemo(() => {
@@ -76,7 +78,7 @@ function Slab() {
             return [];
         }
 
-        return slabInfo.obtainableItems.filter(item => item.obtained);
+        return slabInfo.obtainableItems.filter(item => slabInfo.isItemObtained(item.internalName));
     }, [slabInfo, data, lastUpdated]);
 
     if (!hydrated || !slabInfo) {
@@ -132,7 +134,7 @@ function Slab() {
                 <Grid columns={{ size: "36px" }} gap="small">
                     {
                         !onlyMissing && !onlyLooted && slabInfo.obtainableItems.map((item, index) => (
-                            <Box key={index} style={{ opacity: item.obtained ? 1 : 0.5 }}>
+                            <Box key={index} style={{ opacity: slabInfo.isItemObtained(item.internalName) ? 1 : 0.5 }}>
                                 <IconImage data={item.getImageData()} scale={item.getImageData().width > 36 ? 0.5 : 1} />
                             </Box>
                         ))

@@ -1,4 +1,5 @@
 import { Domain, RawData } from "../../base/domain";
+import { defineStep } from "../../base/pipeline";
 import { CosmoUpgradeBase, initCosmoUpgradeRepo } from "../../data/CosmoUpgradeRepo";
 import { initLampWishRepo, LampWishBase } from "../../data/LampWishRepo";
 import { Item } from "../../items";
@@ -30,7 +31,7 @@ import { Well } from "./well";
 import { Fountain } from "./fountain";
 import { lavaLog } from "../../../utility";
 import { TaskBoard } from "../../tasks";
-import { Tome } from "../../world-4/tome";
+import type { TomeScoreOutput } from "../../world-4/tome";
 import { Farming } from "../../world-6/farming";
 import { Slab } from "../slab";
 import { Deathnote } from "../../world-3/construction/deathnote";
@@ -52,20 +53,11 @@ import { ZenithMarket } from "../../world-7/zenithShop";
 import { Player } from "../../player";
 import { PlayerStatues } from "../../world-1/statues";
 import { Storage } from "../../storage";
-import { Companion, getCompanionActiveBonus } from "../../companions";
-import { Compass } from "../../compass";
-import { Grimoire } from "../../grimoire";
-import { UpgradeVault } from "../../upgradeVault";
-import { Arcade } from "../../world-2/arcade";
+import { getCompanionActiveBonus } from "../../companions";
+import type { ArcadeBonusesOutput } from "../../world-2/arcade";
 import { Sneaking } from "../../world-6/sneaking";
-import { Summoning } from "../../world-6/summoning";
-import { Emperor } from "../../world-6/emperor";
-import { EventShop } from "../../eventShop";
-import { GemStore } from "../../gemPurchases";
-import { Card } from "../../cards";
 import { Gaming } from "../gaming";
 import { Stamp, getStampBonusForKey } from "../../world-1/stamps";
-import { SushiStation } from "../../world-7/sushi";
 import { HoleCurrencyBase, initHoleCurrencyRepo } from "../../data/HoleCurrencyRepo";
 import { HoleCurrencyModel } from "../../model/holeCurrencyModel";
 import { initGodInfoRepo } from "../../data/GodInfoRepo";
@@ -73,6 +65,19 @@ import type { Divinity } from "../divinity";
 import type { ImageData } from "../../imageData";
 import { SkillsIndex } from "../../SkillsIndex";
 import { Skilling, type SkillingSkill } from "../../skilling";
+
+declare module "../../pipeline/capabilities" {
+ interface DomainRegistry {
+  hole: Hole;
+ }
+ interface CapabilityMap {
+  "hole.upgradeEffects": Hole;
+  "hole.core": Hole;
+  "hole.well": Hole;
+  "hole.characterCapabilities": Hole;
+  "hole.presentation": Hole;
+ }
+}
 
 export interface HoleUpgradeEffect {
  key: string;
@@ -2550,244 +2555,339 @@ export class Hole extends Domain {
   hole.jar.parse(holeData, (data.get("Jars") as number[][] | undefined) ?? null);
   hole.jar.unlocked = hole.cavernsOwned >= 11;
  }
+ updateCore(inputs: {
+  slab: Readonly<Slab>;
+  taskboard: Readonly<TaskBoard>;
+  tomeScore: Readonly<TomeScoreOutput>;
+  farming: Readonly<Farming>;
+  deathnote: Readonly<Deathnote>;
+  tesseract: Readonly<Tesseract>;
+  legendTalents: Readonly<LegendTalents>;
+  zenithMarket: Readonly<ZenithMarket>;
+  gaming: Readonly<Gaming>;
+  arcade: Readonly<ArcadeBonusesOutput>;
+  players: readonly Player[];
+  divinity: Readonly<Divinity>;
+  meritocraty: Readonly<Meritocraty>;
+ }): void {
+  const {
+   slab,
+   taskboard,
+   tomeScore,
+   farming,
+   deathnote,
+   tesseract,
+   legendTalents,
+   zenithMarket,
+   gaming,
+   arcade,
+   players,
+   divinity,
+   meritocraty,
+  } = inputs;
+
+  // Tome quantities are numeric prepared inputs, not display-formatted strings.
+  const studyLevels = this.savedStudyLevelsForMeasurements.reduce((sum, level) => sum + level, 0);
+  const lengthmeister = this.majiks.villageUpgradesByIndex[12];
+  const fountainDiscountPercent = this.fountain.getBonus(2, 14);
+  this.measurements.forEach(measurement => measurement.prepare({
+   minau: this.villagers[VillagerIndex.Minau], lengthmeister, fountainDiscountPercent,
+   crops: farming.registeredCropCount, accountLevel: tomeScore.totalAccountLevel,
+   tomeScore: tomeScore.highestScore, skillLevel: tomeScore.totalSkillLevel,
+   deathnotePoints: deathnote.getTotalWorldRank(),
+   highestDamage: Number(taskboard.tasks[36].count),
+   slabItems: slab.rawObtainedCount,
+   studyLevels,
+  }));
+
+  // Update jar bonuses from legendary talents.
+  const legendTalentBonus = 1 + legendTalents.getBonusFromIndex(29) / 100;
+  this.jar.jarBonuses.forEach(bonus => {
+   bonus.legendTalentBonus = legendTalentBonus;
+  });
+  const jarCavernLog = lavaLog(this.jar.holdings[10]);
+  const jarExplorer = this.villagers[VillagerIndex.Polonai];
+  const jarMeasurementBonus = this.measurements[12].effectiveBenefit;
+  const jarCollectibleBonus = [1, 15, 24].reduce(
+   (sum, index) => sum + this.jar.jarBonuses[index].getBonus(), jarMeasurementBonus);
+  const jarProducerCount = 1 + Number(this.getSchematicBonus(63) > 0) + Number(this.getSchematicBonus(66) > 0);
+  this.jar.prepare({
+   collectibleBonus: jarCollectibleBonus,
+   cavernCount: Math.min(this.studies.length, jarExplorer.level),
+   producerCount: jarProducerCount,
+   productionUpgrade67: this.getSchematicBonus(67, 30),
+   productionUpgrade74: this.getSchematicBonus(74, 5),
+   productionUpgrade72: this.getSchematicBonus(72, 10),
+   cavernLog: jarCavernLog,
+  });
+
+  // Update the lamp bonuses from zenith market.
+  this.lamp.zenithMarketBonus = zenithMarket.getBonusForId(2);
+
+  // Update the gambit multiplier.
+  const measurementGambitBonus = this.measurements[13].effectiveBenefit;
+  const wisdomMonumentBonus = this.getMonumentBonus("Wisdom", 7);
+  const gambitBreakdown = createStatBreakdown({
+   id: "hole.gambit.pointsMultiplier",
+   name: "Gambit Points Multiplier",
+   format: "multiplier",
+   suffix: "x",
+   pools: [
+    {
+     id: "gambit.base",
+     label: "Base",
+     kind: "base",
+     contributors: [baseContributor("gambit.base1", "Base", 1, { maxed: true })],
+    },
+    {
+     id: "gambit.additive",
+     label: "Additive Bonuses",
+     kind: "addPercent",
+     percentMode: "direct",
+     contributors: [
+      percentContributor("gambit.measurement13", "Hole Measurement — Gambit Points", measurementGambitBonus, { sourceDomain: "hole" }),
+      percentContributor("gambit.study13", "Hole Study — Gambit Study", this.getStudyBolaiaBonuses(13), { sourceDomain: "hole" }),
+      compositeContributor(
+       "gambit.tesseractWisdom",
+       "Tesseract & Wisdom Monument",
+       "addPercent",
+       [
+        percentContributor("gambit.tesseract47", "Tesseract — Gambit Points", tesseract.getUpgradeBonus(47), { sourceDomain: "tesseract" }),
+        percentContributor("gambit.wisdom7", "Hole — Wisdom Monument", wisdomMonumentBonus, { sourceDomain: "hole" }),
+       ],
+       sumContributors,
+       { transparent: true },
+      ),
+      percentContributor("gambit.schematic78", `Hole Schematic — ${this.schematics[78].data.name}`, this.schematics[78].getBonus(10), { sourceDomain: "hole" }),
+      compositeContributor(
+       "gambit.jars",
+       "Jar Collectibles",
+       "addPercent",
+       [
+        percentContributor("gambit.jar23", `Hole Jar Collectible — ${this.jar.jarBonuses[23].data.name}`, this.jar.jarBonuses[23].getBonus(), { sourceDomain: "hole" }),
+        percentContributor("gambit.jar30", `Hole Jar Collectible — ${this.jar.jarBonuses[30].data.name}`, this.jar.jarBonuses[30].getBonus(), { sourceDomain: "hole" }),
+       ],
+       sumContributors,
+       { transparent: true },
+      ),
+     ],
+    },
+   ],
+  });
+  this.gambit.prepare(gambitBreakdown);
+  this.bell.prepare(this, players as Player[], gaming.bits, divinity.atomsBalance);
+  const explorer = this.villagers[VillagerIndex.Polonai];
+  const cavernCount = Math.min(this.studies.length, explorer.level);
+  this.lamp.prepare(this, cavernCount);
+  this.harp.prepare(this);
+  this.fountain.prepare({
+   arcadeBonus68: arcade.getBonus(68),
+   bUpgrade94Level1: this.getSchematicBonus(94, 1),
+   bUpgrade95Level10: this.getSchematicBonus(95, 10),
+   bUpgrade97Level3: this.getSchematicBonus(97, 3),
+   coveUpgrade14: this.cove.upgrades[14].getBonus(),
+   cosmoBonusQuantity4: this.majiks.HoleUpgrades[4].getBonus(),
+   lampBonus99: this.lamp.getBonus(true),
+   measurementBonus16: this.measurements[16].effectiveBenefit,
+   bellBonus6: this.bell.bonuses[6].getBonus(),
+   studyBonus15: this.getStudyBolaiaBonuses(15),
+   ownedCaverns: cavernCount,
+   currencyValueExponent: this.fountain.currencyValueExponent,
+   duckCount: this.fountain.duckCount,
+  });
+  this.resourceCavrens.prepare(this.getResourceRequirementReduction());
+  this.grotto.prepare({
+   lootieBonusPercent: this.getSchematicBonus(46),
+   expieBonusPercent: this.getSchematicBonus(47),
+   opieBonusPercent: this.getSchematicBonus(48),
+  });
+  this.dawgDen.prepare(this);
+  this.temple.prepare(this);
+  this.monuments.prepare(this, legendTalents.getBonusFromIndex(27), meritocraty.getCurrentBonus(7), gaming.isSuperbitPurchased(31));
+ }
 }
 
-export const updateHole = (data: Map<string, any>) => {
- const hole = data.get("hole") as Hole;
- const slab = data.get("slab") as Slab;
- const taskboard = data.get("taskboard") as TaskBoard;
- const tome = data.get("tome") as Tome;
- const farming = data.get("farming") as Farming;
- const deathnote = data.get("deathnote") as Deathnote;
- const tesseract = data.get("tesseract") as Tesseract;
- const legendTalents = data.get("legendTalents") as LegendTalents;
- const zenithMarket = data.get("zenithMarket") as ZenithMarket;
- const gaming = data.get("gaming") as Gaming;
- const arcade = data.get("arcade") as Arcade;
- const players = data.get("players") as Player[];
- const divinity = data.get("divinity") as Divinity;
+export const holeUpgradeEffectsStep = defineStep({
+ id: "hole.upgradeEffects",
+ owner: "hole",
+ requires: [],
+ run: hole => {
+  hole.prepareSharedStudyEffects();
+  hole.prepareSharedUpgradeEffects();
+  hole.monuments.prepareBonuses(hole);
+  return hole;
+ },
+});
 
- // Tome quantities are numeric prepared inputs, not display-formatted strings.
- const studyLevels = hole.savedStudyLevelsForMeasurements.reduce((sum, level) => sum + level, 0);
- const lengthmeister = hole.majiks.villageUpgradesByIndex[12];
- const fountainDiscountPercent = hole.fountain.getBonus(2, 14);
- hole.measurements.forEach(measurement => measurement.prepare({
-  minau: hole.villagers[VillagerIndex.Minau], lengthmeister, fountainDiscountPercent,
-  crops: farming.registeredCropCount, accountLevel: tome.totalAccountLevel,
-  tomeScore: tome.getHighestScore(), skillLevel: tome.totalSkillLevel,
-  deathnotePoints: deathnote.getTotalWorldRank(),
-  highestDamage: Number(taskboard.tasks[36].count),
-  slabItems: slab.rawObtainedCount,
-  studyLevels,
- }));
+export const holeCoreStep = defineStep({
+ id: "hole.core",
+ owner: "hole",
+ requires: [
+  "hole.upgradeEffects",
+  "slab.parsed",
+  "taskboard.parsed",
+  "tome.score",
+  "farming.parsed",
+  "deathnote.core",
+  "tesseract.parsed",
+  "legendTalents.core",
+  "zenithMarket.parsed",
+  "gaming.parsed",
+  "arcade.bonuses",
+  "players.parsed",
+  "divinity.parsed",
+  "meritocraty.core",
+ ],
+ run: (hole, deps) => {
+  hole.updateCore({
+   slab: deps.get("slab.parsed"),
+   taskboard: deps.get("taskboard.parsed"),
+   tomeScore: deps.get("tome.score"),
+   farming: deps.get("farming.parsed"),
+   deathnote: deps.get("deathnote.core"),
+   tesseract: deps.get("tesseract.parsed"),
+   legendTalents: deps.get("legendTalents.core"),
+   zenithMarket: deps.get("zenithMarket.parsed"),
+   gaming: deps.get("gaming.parsed"),
+   arcade: deps.get("arcade.bonuses"),
+   players: deps.get("players.parsed"),
+   divinity: deps.get("divinity.parsed"),
+   meritocraty: deps.get("meritocraty.core"),
+  });
+  return hole;
+ },
+});
 
- // Update jar bonuses from legendary talents
- const legendTalentBonus = 1 + legendTalents.getBonusFromIndex(29) / 100;
- hole.jar.jarBonuses.forEach(bonus => {
-  bonus.legendTalentBonus = legendTalentBonus;
- });
- const jarCavernLog = lavaLog(hole.jar.holdings[10]);
- const jarExplorer = hole.villagers[VillagerIndex.Polonai];
- const jarMeasurementBonus = hole.measurements[12].effectiveBenefit;
- const jarCollectibleBonus = [1, 15, 24].reduce(
-  (sum, index) => sum + hole.jar.jarBonuses[index].getBonus(), jarMeasurementBonus);
- const jarProducerCount = 1 + Number(hole.getSchematicBonus(63) > 0) + Number(hole.getSchematicBonus(66) > 0);
- hole.jar.prepare({
-  collectibleBonus: jarCollectibleBonus,
-  cavernCount: Math.min(hole.studies.length, jarExplorer.level),
-  producerCount: jarProducerCount,
-  productionUpgrade67: hole.getSchematicBonus(67, 30),
-  productionUpgrade74: hole.getSchematicBonus(74, 5),
-  productionUpgrade72: hole.getSchematicBonus(72, 10),
-  cavernLog: jarCavernLog,
- });
+export const holeWellStep = defineStep({
+ id: "hole.well",
+ owner: "hole",
+ requires: ["hole.core", "stamps.settled", "gaming.parsed"],
+ run: (hole, deps) => {
+  const stamps = deps.get("stamps.settled");
+  const gaming = deps.get("gaming.parsed");
+  const stampBonus = getStampBonusForKey(stamps as Stamp[][], "CavernRes");
+  hole.well.prepare(hole, hole.savedGemShopBucketPurchase, stampBonus, gaming.getCglunkoBonus());
+  return hole;
+ },
+});
 
- // Update the lamp bonuses from zenith market
- hole.lamp.zenithMarketBonus = zenithMarket.getBonusForId(2);
+export const holeCharacterCapabilitiesStep = defineStep({
+ id: "hole.characterCapabilities",
+ owner: "hole",
+ requires: ["hole.core", "players.final", "skilling.skillEfficiencies"],
+ run: (hole, deps) => {
+  const players = deps.get("players.final");
+  const skilling = deps.get("skilling.skillEfficiencies");
+  const resourceCavrens = hole.resourceCavrens;
 
- // Update the gambit multiplier
- const measurementGambitBonus = hole.measurements[13].effectiveBenefit;
- const wisdomMonumentBonus = hole.getMonumentBonus("Wisdom", 7);
- const gambitBreakdown = createStatBreakdown({
-  id: "hole.gambit.pointsMultiplier",
-  name: "Gambit Points Multiplier",
-  format: "multiplier",
-  suffix: "x",
-  pools: [
-   {
-    id: "gambit.base",
-    label: "Base",
-    kind: "base",
-    contributors: [baseContributor("gambit.base1", "Base", 1, { maxed: true })],
-   },
-   {
-    id: "gambit.additive",
-    label: "Additive Bonuses",
-    kind: "addPercent",
-    percentMode: "direct",
-    contributors: [
-     percentContributor("gambit.measurement13", "Hole Measurement — Gambit Points", measurementGambitBonus, { sourceDomain: "hole" }),
-     percentContributor("gambit.study13", "Hole Study — Gambit Study", hole.getStudyBolaiaBonuses(13), { sourceDomain: "hole" }),
-     compositeContributor(
-      "gambit.tesseractWisdom",
-      "Tesseract & Wisdom Monument",
-      "addPercent",
-      [
-       percentContributor("gambit.tesseract47", "Tesseract — Gambit Points", tesseract.getUpgradeBonus(47), { sourceDomain: "tesseract" }),
-       percentContributor("gambit.wisdom7", "Hole — Wisdom Monument", wisdomMonumentBonus, { sourceDomain: "hole" }),
-      ],
-      sumContributors,
-      { transparent: true },
-     ),
-     percentContributor("gambit.schematic78", `Hole Schematic — ${hole.schematics[78].data.name}`, hole.schematics[78].getBonus(10), { sourceDomain: "hole" }),
-     compositeContributor(
-      "gambit.jars",
-      "Jar Collectibles",
-      "addPercent",
-      [
-       percentContributor("gambit.jar23", `Hole Jar Collectible — ${hole.jar.jarBonuses[23].data.name}`, hole.jar.jarBonuses[23].getBonus(), { sourceDomain: "hole" }),
-       percentContributor("gambit.jar30", `Hole Jar Collectible — ${hole.jar.jarBonuses[30].data.name}`, hole.jar.jarBonuses[30].getBonus(), { sourceDomain: "hole" }),
-      ],
-      sumContributors,
-      { transparent: true },
-     ),
-    ],
-   },
-  ],
- });
- hole.gambit.prepare(gambitBreakdown);
- hole.bell.prepare(hole, players, gaming.bits, divinity.atomsBalance);
- const explorer = hole.villagers[VillagerIndex.Polonai];
- const cavernCount = Math.min(hole.studies.length, explorer.level);
- hole.lamp.prepare(hole, cavernCount);
- hole.harp.prepare(hole);
- hole.fountain.prepare({
-  arcadeBonus68: arcade.bonuses[68].getBonus(),
-  bUpgrade94Level1: hole.getSchematicBonus(94, 1),
-  bUpgrade95Level10: hole.getSchematicBonus(95, 10),
-  bUpgrade97Level3: hole.getSchematicBonus(97, 3),
-  coveUpgrade14: hole.cove.upgrades[14].getBonus(),
-  cosmoBonusQuantity4: hole.majiks.HoleUpgrades[4].getBonus(),
-  lampBonus99: hole.lamp.getBonus(true),
-  measurementBonus16: hole.measurements[16].effectiveBenefit,
-  bellBonus6: hole.bell.bonuses[6].getBonus(),
-  studyBonus15: hole.getStudyBolaiaBonuses(15),
-  ownedCaverns: cavernCount,
-  currencyValueExponent: hole.fountain.currencyValueExponent,
-  duckCount: hole.fountain.duckCount,
- });
- hole.resourceCavrens.prepare(hole.getResourceRequirementReduction());
- hole.grotto.prepare({
-  lootieBonusPercent: hole.getSchematicBonus(46),
-  expieBonusPercent: hole.getSchematicBonus(47),
-  opieBonusPercent: hole.getSchematicBonus(48),
- });
- hole.dawgDen.prepare(hole);
- hole.temple.prepare(hole);
- hole.monuments.prepare(hole, legendTalents.getBonusFromIndex(27),
-  (data.get("meritocraty") as Meritocraty).getCurrentBonus(7), gaming.isSuperbitPurchased(31));
-}
+  Object.values(resourceCavrens.cavrens).forEach(cavern => {
+   cavern.prepareCharacterCapabilities(players as Player[], skilling as Skilling);
+  });
+  hole.cove.accountEffects = hole.cove.prepareAccountEffects({
+   campUpgrade100Bonus: hole.getSchematicBonus(100, 25),
+   campUpgrade101Bonus: hole.getSchematicBonus(101, 10),
+   campUpgrade103Bonus: hole.getSchematicBonus(103, 10),
+   campUpgrade105Bonus: hole.getSchematicBonus(105, 10),
+   gameLog: lavaLog,
+  });
+  return hole;
+ },
+});
 
-export const updateHoleWell = (data: Map<string, any>): void => {
- const hole = data.get("hole") as Hole;
- const stamps = data.get("stamps") as Stamp[][];
- const gaming = data.get("gaming") as Gaming;
- const stampBonus = getStampBonusForKey(stamps, "CavernRes");
- hole.well.prepare(hole, hole.savedGemShopBucketPurchase, stampBonus, gaming.getCglunkoBonus());
-};
+export const holePresentationStep = defineStep({
+ id: "hole.presentation",
+ owner: "hole",
+ requires: [
+  "hole.core",
+  "hole.well",
+  "hole.characterCapabilities",
+  "stamps.settled",
+  "players.final",
+  "statues.core",
+  "storage.core",
+  "compass.parsed",
+  "grimoire.parsed",
+  "tesseract.parsed",
+  "emperor.core",
+  "sushi.core",
+  "gems.parsed",
+  "companions.parsed",
+  "legendTalents.core",
+  "sneaking.parsed",
+  "arcade.bonuses",
+  "farming.parsed",
+  "summoning.core",
+  "upgradeVault.parsed",
+  "eventShop.parsed",
+  "tome.bonuses",
+  "cards.core",
+  "gaming.parsed",
+  "divinity.blessings",
+ ],
+ run: (hole, deps) => {
+  const stamps = deps.get("stamps.settled");
+  const players = deps.get("players.final");
+  const statues = deps.get("statues.core");
+  const storage = deps.get("storage.core");
+  const compass = deps.get("compass.parsed");
+  const grimoire = deps.get("grimoire.parsed");
+  const tesseract = deps.get("tesseract.parsed");
+  const emperor = deps.get("emperor.core");
+  const sushi = deps.get("sushi.core");
+  const gems = deps.get("gems.parsed");
+  const companions = deps.get("companions.parsed");
+  const legendTalents = deps.get("legendTalents.core");
+  const sneaking = deps.get("sneaking.parsed");
+  const arcade = deps.get("arcade.bonuses");
+  const farming = deps.get("farming.parsed");
+  const summoning = deps.get("summoning.core");
+  const vault = deps.get("upgradeVault.parsed");
+  const eventShop = deps.get("eventShop.parsed");
+  const tome = deps.get("tome.bonuses");
+  const cards = deps.get("cards.core");
+  const gaming = deps.get("gaming.parsed");
+  const divinity = deps.get("divinity.blessings");
 
-
-export const updateHoleStudyEffects = (data: Map<string, any>): void => {
- const hole = data.get("hole") as Hole;
- hole.prepareSharedStudyEffects();
-};
-
-export const updateHoleUpgradeEffects = (data: Map<string, any>): void => {
- const hole = data.get("hole") as Hole;
- hole.prepareSharedUpgradeEffects();
- hole.monuments.prepareBonuses(hole);
-};
-
-export const updateHolePresentation = (data: Map<string, any>): void => {
- const hole = data.get("hole") as Hole;
- const stampGroups = data.get("stamps") as Stamp[][];
- hole.jar.prepareRupieValue({
-  schematicBonus62: hole.getSchematicBonus(62, 1),
-  schematicBonus65: hole.getSchematicBonus(65, 2),
-  schematicBonus68: hole.getSchematicBonus(68, 4),
-  earlyExplorerExpUpgrade: hole.earlyExplorerExpUpgrade,
-  lampBonus99: hole.lamp.getBonus(true),
-  wisdomMonumentBonus: hole.getMonumentBonus("Wisdom", 1),
-  measurementBonus10: hole.measurements[10].effectiveBenefit,
-  measurementBonus14: hole.measurements[14].effectiveBenefit,
-  evertreeMultiplier: hole.schematics[80].getIntrinsicBonus()!,
-  stampBonus: getStampBonusForKey(stampGroups, "CavernRes"),
-  coveUpgrade14Bonus: hole.cove.upgrades[14].getBonus(),
- });
- const players = data.get("players") as Player[];
- const statues = data.get("statues") as PlayerStatues[];
- const storage = data.get("storage") as Storage;
- const compass = data.get("compass") as Compass;
- const grimoire = data.get("grimoire") as Grimoire;
- const tesseract = data.get("tesseract") as Tesseract;
- const emperor = data.get("emperor") as Emperor;
- const sushi = data.get("sushi") as SushiStation;
- const gems = data.get("gems") as GemStore;
- const companions = data.get("companions") as Companion[];
- const legendTalents = data.get("legendTalents") as LegendTalents;
- const sneaking = data.get("sneaking") as Sneaking;
- const arcade = data.get("arcade") as Arcade;
- const farming = data.get("farming") as Farming;
- const summoning = data.get("summoning") as Summoning;
- const vault = data.get("upgradeVault") as UpgradeVault;
- const eventShop = data.get("eventShop") as EventShop;
- const tome = data.get("tome") as Tome;
- const cards = data.get("cards") as Card[];
- const gaming = data.get("gaming") as Gaming;
- const stamps = data.get("stamps") as Stamp[][];
- const companionBonus = getCompanionActiveBonus(companions, 13);
- const pristineCharm = sneaking.pristineCharms[sneaking.pristineCharms.findIndex(charm => charm.data.itemId === 21)];
- const externalSourceOpals = {
-  "gem-shop": gems.purchases.find(purchase => purchase.no === 5)?.pucrhased ?? null,
-  grimoire: grimoire.getUpgradeBonus(11),
-  companion: 25 * companionBonus,
-  compass: compass.getUpgradeBonus(52),
-  emperor: emperor.getEffectiveBonus(3),
-  schematic: hole.getSchematicBonus(102, 1),
-  arcane: tesseract.getUpgradeBonus(25),
-  sushi: sushi.getBonusFromIndex(56),
- };
- hole.prepareOpalLedger(externalSourceOpals, createExternalOpalSources(externalSourceOpals));
- hole.prepareLanternSummary(storage, players);
- hole.prepareStudyProgress(gaming.isSuperbitPurchased(43), getStampBonusForKey(stamps, "VillageStudy"));
- hole.prepareVillagerGrowth(players, statues, {
-  compassPercent: compass.getUpgradeBonus(59),
-  legendPercent: legendTalents.getBonusFromIndex(12),
-  pristinePercent: pristineCharm.unlocked ? (pristineCharm.getBonus() - 1) * 100 : 0,
-  companionBonus, eventShopOwned: eventShop.isBonusOwned(6), lorePercent: tome.getEpilogueBonus(1),
-  exoticPercent: farming.getExoticMarketBonusValue(51), arcadePercent: arcade.bonuses[38].getBonus(),
-  grimoirePercent: grimoire.getUpgradeBonus(29), arcanePercent: tesseract.getUpgradeBonus(32),
-  gloomieCardLevel: cards[cards.findIndex(card => card.id === "caveB")].getLevels(),
-  summoningPercent: summoning.getSummoningWinnerBonusFromIndex(21), vaultPercent: vault.getBonusForId(73),
- });
- hole.prepareUpgradeInspection(players, data.get("divinity") as Divinity);
- hole.prepareInspection();
-};
-
-export const updateHoleCharacterCapabilities = (data: Map<string, any>): void => {
- const hole = data.get("hole") as Hole;
- const players = data.get("players") as Player[];
- const skilling = data.get("skilling") as Skilling;
- const resourceCavrens = hole.resourceCavrens;
-
- Object.values(resourceCavrens.cavrens).forEach(cavern => {
-  cavern.prepareCharacterCapabilities(players, skilling);
- });
- hole.cove.accountEffects = hole.cove.prepareAccountEffects({
-  campUpgrade100Bonus: hole.getSchematicBonus(100, 25),
-  campUpgrade101Bonus: hole.getSchematicBonus(101, 10),
-  campUpgrade103Bonus: hole.getSchematicBonus(103, 10),
-  campUpgrade105Bonus: hole.getSchematicBonus(105, 10),
-  gameLog: lavaLog,
- });
-};
+  hole.jar.prepareRupieValue({
+   schematicBonus62: hole.getSchematicBonus(62, 1),
+   schematicBonus65: hole.getSchematicBonus(65, 2),
+   schematicBonus68: hole.getSchematicBonus(68, 4),
+   earlyExplorerExpUpgrade: hole.earlyExplorerExpUpgrade,
+   lampBonus99: hole.lamp.getBonus(true),
+   wisdomMonumentBonus: hole.getMonumentBonus("Wisdom", 1),
+   measurementBonus10: hole.measurements[10].effectiveBenefit,
+   measurementBonus14: hole.measurements[14].effectiveBenefit,
+   evertreeMultiplier: hole.schematics[80].getIntrinsicBonus()!,
+   stampBonus: getStampBonusForKey(stamps as Stamp[][], "CavernRes"),
+   coveUpgrade14Bonus: hole.cove.upgrades[14].getBonus(),
+  });
+  const companionBonus = getCompanionActiveBonus(companions, 13);
+  const pristineCharm = sneaking.pristineCharms[sneaking.pristineCharms.findIndex(charm => charm.data.itemId === 21)];
+  const externalSourceOpals = {
+   "gem-shop": gems.purchases.find(purchase => purchase.no === 5)?.pucrhased ?? null,
+   grimoire: grimoire.getUpgradeBonus(11),
+   companion: 25 * companionBonus,
+   compass: compass.getUpgradeBonus(52),
+   emperor: emperor.getEffectiveBonus(3),
+   schematic: hole.getSchematicBonus(102, 1),
+   arcane: tesseract.getUpgradeBonus(25),
+   sushi: sushi.getBonusFromIndex(56),
+  };
+  hole.prepareOpalLedger(externalSourceOpals, createExternalOpalSources(externalSourceOpals));
+  hole.prepareLanternSummary(storage as Storage, players as Player[]);
+  hole.prepareStudyProgress(gaming.isSuperbitPurchased(43), getStampBonusForKey(stamps as Stamp[][], "VillageStudy"));
+  hole.prepareVillagerGrowth(players as Player[], statues as PlayerStatues[], {
+   compassPercent: compass.getUpgradeBonus(59),
+   legendPercent: legendTalents.getBonusFromIndex(12),
+   pristinePercent: pristineCharm.unlocked ? (pristineCharm.getBonus() - 1) * 100 : 0,
+   companionBonus, eventShopOwned: eventShop.isBonusOwned(6), lorePercent: tome.getEpilogueBonus(1),
+   exoticPercent: farming.getExoticMarketBonusValue(51), arcadePercent: arcade.getBonus(38),
+   grimoirePercent: grimoire.getUpgradeBonus(29), arcanePercent: tesseract.getUpgradeBonus(32),
+   gloomieCardLevel: cards[cards.findIndex(card => card.id === "caveB")].getLevels(),
+   summoningPercent: summoning.getSummoningWinnerBonusFromIndex(21), vaultPercent: vault.getBonusForId(73),
+  });
+  hole.prepareUpgradeInspection(players as Player[], divinity as Divinity);
+  hole.prepareInspection();
+  return hole;
+ },
+});

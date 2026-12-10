@@ -1,33 +1,24 @@
 import { range } from "../../../utility";
 import { Achievement } from "../../achievements";
-import { Alchemy } from "../../world-2/alchemy/alchemy";
 import { AtomCollider, CarbonAtom } from "./atomCollider";
 import { getCompanionActiveBonus } from "../../companions";
 import type { Companion } from "../../companions";
 import { Domain, RawData } from "../../base/domain";
+import { createDomainDataMap, defineStep } from "../../base/pipeline";
 import { Building } from "./buildings";
 import type { BuildingCompletionTimes } from "./buildings";
 import { Cooking } from "../../world-4/cooking";
 import { initBuildingRepo } from "../../data/BuildingRepo";
 import { ImageData } from "../../imageData";
 import { Item } from "../../items";
-import { ConstructionMastery, Rift } from "../../world-4/rift";
-import { Stamp } from "../../world-1/stamps";
-import { Storage } from "../../storage";
-import { DancingCoral } from "../../world-7/dancingCoral";
+import { ConstructionMastery } from "../../world-4/rift";
 import { Menagerie } from "../../menagerie";
 import { Player } from "../../player";
 import { CogBoard, getRoyalOutpostCogBuildSpeedMultiplier } from "./cog";
 import type { RoyalArmory } from "../../world-6/royalArmory/royalArmory";
-import { SushiStation } from "../../world-7/sushi";
-import type { Hole } from "../../world-5/hole/hole";
 import type { ResearchGrid } from "../../world-7/research";
 import type { Card } from "../../cards";
 import type { GemStore } from "../../gemPurchases";
-import type { LegendTalents } from "../../world-7/legendTalents";
-import type { Lab } from "../../world-4/lab";
-import type { Minehead } from "../../world-7/minehead";
-import type { EventShop } from "../../eventShop";
 import { initLibraryMetadataRepo } from "../../data/LibraryMetadataRepo";
 import { initRandoListRepo } from "../../data/RandoListRepo";
 import { initTalentTreeRepo } from "../../data/TalentTreeRepo";
@@ -51,6 +42,18 @@ const hiddenLibraryClasses = new Set(randoLists[67].data.elements);
 const libraryTalentPages = initTalentTreeRepo();
 
 
+export interface LibraryBookLevelInputs {
+    readonly sailing: Readonly<Sailing>;
+    readonly summoning: Readonly<Summoning>;
+    readonly collider: Readonly<AtomCollider>;
+    readonly achievements: readonly Achievement[];
+    readonly saltLick: Readonly<SaltLick>;
+    readonly taskboard: Readonly<TaskBoard>;
+    readonly cooking: Readonly<Cooking>;
+    readonly breeding: Readonly<Breeding>;
+    readonly sigils: Readonly<Sigils>;
+}
+
 export class Library {
     currentBooks: number = 0;
     libCheckoutSpeed: number = 0;
@@ -62,16 +65,8 @@ export class Library {
         this.vipMembership = 0;
     }
 
-    prepareBookLevels(data: Map<string, any>, players: readonly Player[]): void {
-        const sailing = data.get("sailing") as Sailing;
-        const summoning = data.get("summoning") as Summoning;
-        const collider = data.get("collider") as AtomCollider;
-        const achievements = data.get("achievements") as Achievement[];
-        const saltLick = data.get("saltLick") as SaltLick;
-        const taskboard = data.get("taskboard") as TaskBoard;
-        const cooking = data.get("cooking") as Cooking;
-        const breeding = data.get("breeding") as Breeding;
-        const sigils = data.get("sigils") as Sigils;
+    updateBookLevelLimits(inputs: LibraryBookLevelInputs): void {
+        const { sailing, summoning, collider, achievements, saltLick, taskboard, cooking, breeding, sigils } = inputs;
 
         this.maximumBookLevel = Math.round(
             libraryMetadata.baseMaximumLevel
@@ -87,32 +82,34 @@ export class Library {
             + libraryMetadata.arenaMembershipBonuses.reduce((sum, bonus) =>
                 sum + (breeding.hasBonus(bonus.arenaBonusIndex) ? bonus.membershipIncrease : 0), 0)
             + sigils.sigils[15].getBonus();
+    }
 
-        for (const player of players) {
-            const beginnerPageCount = player.classId === ClassIndex.Voidwalker ? 4
-                : player.classId === ClassIndex.Maestro ? 3 : 2;
-            const pageNames = ["Beginner", "Journeyman", "Maestro", "Voidwalker"].slice(0, beginnerPageCount);
-            const currentClass = ClassIndex[player.classId].toUpperCase();
-            for (const page of ClassTalentMap[player.classId]) {
-                const className = page.toUpperCase().replace(/ /g, "_");
-                if (!hiddenLibraryClasses.has(className) || className === currentClass) {
-                    pageNames.push(page);
-                }
-            }
-            const eligibleSkills = new Set(
-                libraryTalentPages.filter(page => pageNames.includes(page.id))
-                    .flatMap(page => Object.values(page.data.talents).map(talent => talent.skillIndex))
-            );
-            for (const vip of libraryMetadata.vipTalents) {
-                if (this.vipMembership >= vip.requiredMembership) {
-                    eligibleSkills.add(vip.skillIndex);
-                }
-            }
-            for (const talent of player.talents) {
-                talent.libraryMaxLevel = !libraryBlacklist.has(talent.skillIndex) && eligibleSkills.has(talent.skillIndex)
-                    ? this.maximumBookLevel : undefined;
+    getEligibleTalentSkills(classId: ClassIndex): Set<number> {
+        const beginnerPageCount = classId === ClassIndex.Voidwalker ? 4
+            : classId === ClassIndex.Maestro ? 3 : 2;
+        const pageNames = ["Beginner", "Journeyman", "Maestro", "Voidwalker"].slice(0, beginnerPageCount);
+        const currentClass = ClassIndex[classId].toUpperCase();
+        for (const page of ClassTalentMap[classId]) {
+            const className = page.toUpperCase().replace(/ /g, "_");
+            if (!hiddenLibraryClasses.has(className) || className === currentClass) {
+                pageNames.push(page);
             }
         }
+        const eligibleSkills = new Set(
+            libraryTalentPages.filter(page => pageNames.includes(page.id))
+                .flatMap(page => Object.values(page.data.talents).map(talent => talent.skillIndex))
+        );
+        for (const vip of libraryMetadata.vipTalents) {
+            if (this.vipMembership >= vip.requiredMembership) {
+                eligibleSkills.add(vip.skillIndex);
+            }
+        }
+        return eligibleSkills;
+    }
+
+    getTalentLibraryMaxLevel(eligibleSkills: ReadonlySet<number>, skillIndex: number): number | undefined {
+        return !libraryBlacklist.has(skillIndex) && eligibleSkills.has(skillIndex)
+            ? this.maximumBookLevel : undefined;
     }
 
     getBookCheckoutSummary(talents: readonly Talent[]): { requiredCheckouts: number; vipTalentsToBook: number } {
@@ -194,7 +191,6 @@ export class Construction extends Domain {
     trimmedSlotContributions: TrimmedSlotContributions = {
         minehead: 0, lab: 0, atom: 0, legendTalent: 0, gambit: 0, eventShop: 0,
     };
-    totalBuildSpeed: number = 0;
     private buildingTimingByPlayer = new Map<number, ConstructionBuildingTiming>();
     bestBuildingTiming: ConstructionBuildingTiming | null = null;
     buildingTimingComparison: ConstructionBuildingTiming[] = [];
@@ -307,125 +303,149 @@ export class Construction extends Domain {
     }
 }
 
-export const updateLibraryBookLevels = (data: Map<string, any>): Library => {
-    const library = (data.get("construction") as Construction).library;
-    library.prepareBookLevels(data, data.get("players") as Player[]);
-    return library;
+declare module "../../pipeline/capabilities" {
+    interface DomainRegistry {
+        construction: Construction;
+    }
+
+    interface CapabilityMap {
+        "construction.core": Construction;
+        "construction.buildingTiming": Construction;
+        "construction.libraryBookLevels": Construction;
+    }
 }
 
-export const updateConstruction = (data: Map<string, any>) => {
-    const construction = data.get("construction") as Construction;
-    const alchemy = data.get("alchemy") as Alchemy;
-    const stamps = data.get("stamps") as Stamp[][];
-    const achievements = data.get("achievements") as Achievement[];
-    const cooking = data.get("cooking") as Cooking;
-    const timeAway = JSON.parse((data.get("rawData") as { [k: string]: any })["TimeAway"]);
-    const collider = data.get("collider") as AtomCollider;
-    const rift = data.get("rift") as Rift;
-    const storage = data.get("storage") as Storage;
-    const dancingCoral = data.get("dancingCoral") as DancingCoral;
-    const menagerie = data.get("menagerie") as Menagerie;
-    const sushi = data.get("sushi") as SushiStation;
-    const hole = data.get("hole") as Hole;
-    const costCruncher = construction?.buildings.find(building => building.index == 5) as Building;
+export const constructionCoreStep = defineStep({
+    id: "construction.core",
+    owner: "construction",
+    requires: [
+        "alchemy.tomeBubbles",
+        "stamps.settled",
+        "achievements.parsed",
+        "cooking.core",
+        "collider.core",
+        "rift.parsed",
+        "storage.core",
+        "dancingCoral.parsed",
+        "menagerie.prepared",
+        "sushi.core",
+        "hole.core",
+        "gaming.core",
+    ],
+    run: (construction, deps, context) => {
+        const alchemy = deps.get("alchemy.tomeBubbles");
+        const stamps = deps.get("stamps.settled");
+        const achievements = deps.get("achievements.parsed");
+        const cooking = deps.get("cooking.core");
+        const timeAway = context.timeAway;
+        const collider = deps.get("collider.core");
+        const rift = deps.get("rift.parsed");
+        const storage = deps.get("storage.core");
+        const dancingCoral = deps.get("dancingCoral.parsed");
+        const menagerie = deps.get("menagerie.prepared");
+        const sushi = deps.get("sushi.core");
+        const hole = deps.get("hole.core");
+        const gaming = deps.get("gaming.core");
+        const costCruncher = construction.buildings.find(building => building.index == 5) as Building;
 
-    // Figure out max building levels
-    const constMastery = rift.bonuses.find(bonus => bonus.name == "Construct Mastery") as ConstructionMastery;
-    construction.buildings.forEach(building => {
-        building.maxLvl = building.baseMaxLvl;
-        switch (building.index) {
-            // Library
-            case 1:
-                building.maxLvl += constMastery.getBonusByIndex(3);
-                break;
-            // Drone
-            case 6:
-                building.maxLvl += constMastery.getBonusByIndex(1);
-                break;
-            // Wizard Towers
-            case 9:
-            case 10:
-            case 11:
-            case 12:
-            case 13:
-            case 14:
-            case 15:
-            case 16:
-            case 17:
-                const carbonAtom = collider.atoms[5] as CarbonAtom
-                building.maxLvl += Math.round(constMastery.getBonusByIndex(6) + carbonAtom.getExtraLevels() + 100 * hole.gambit.getBonus(9));
-                break;
-            // Shrines
-            case 18:
-            case 19:
-            case 20:
-            case 21:
-            case 22:
-            case 23:
-            case 24:
-            case 25:
-            case 26:
-                building.maxLvl = Math.round(
-                    building.baseMaxLvl
-                    + constMastery.getBonusByIndex(5)
-                    + (dancingCoral.isDancingCoralPurchased(building.index - 18) ? 100 : 0)
-                    + sushi.getBonusFromIndex(58)
-                    + menagerie.getBonusValue(5),
-                );
-                break;
-        }
-
-        building.maxed = building.level >= building.maxLvl;
-        // If we aren't already max level, check if our current build xp is higher then required.
-        if (!building.maxed) {
-            building.finishedUpgrade = building.currentXP >= building.getBuildCost();
-        }
-
-        building.buildPercentage = Math.min(Math.round((building.currentXP * 100) / building.getBuildCost()), 100);
-
-        building.upgradable = building.getLevelCosts(building.level, costCruncher).filter((costData, _) => {
-            const amountInStorage = storage?.amountInStorage(costData.item) ?? 0;
-            if (amountInStorage >= costData.quantity) {
-                return true;
+        // Figure out max building levels
+        const constMastery = rift.bonuses.find(bonus => bonus.name == "Construct Mastery") as ConstructionMastery;
+        construction.buildings.forEach(building => {
+            building.maxLvl = building.baseMaxLvl;
+            switch (building.index) {
+                // Library
+                case 1:
+                    building.maxLvl += constMastery.getBonusByIndex(3);
+                    break;
+                // Drone
+                case 6:
+                    building.maxLvl += constMastery.getBonusByIndex(1);
+                    break;
+                // Wizard Towers
+                case 9:
+                case 10:
+                case 11:
+                case 12:
+                case 13:
+                case 14:
+                case 15:
+                case 16:
+                case 17: {
+                    const carbonAtom = collider.atoms[5] as CarbonAtom;
+                    building.maxLvl += Math.round(constMastery.getBonusByIndex(6) + carbonAtom.getExtraLevels() + 100 * hole.gambit.getBonus(9));
+                    break;
+                }
+                // Shrines
+                case 18:
+                case 19:
+                case 20:
+                case 21:
+                case 22:
+                case 23:
+                case 24:
+                case 25:
+                case 26:
+                    building.maxLvl = Math.round(
+                        building.baseMaxLvl
+                        + constMastery.getBonusByIndex(5)
+                        + (dancingCoral.isDancingCoralPurchased(building.index - 18) ? 100 : 0)
+                        + sushi.getBonusFromIndex(58)
+                        + menagerie.getBonusValue(5),
+                    );
+                    break;
             }
-        }).length == 2 && (building.buildPercentage === 100 || building.nextLevelUnlocked);
-    })
 
+            building.maxed = building.level >= building.maxLvl;
+            // If we aren't already max level, check if our current build xp is higher then required.
+            if (!building.maxed) {
+                building.finishedUpgrade = building.currentXP >= building.getBuildCost();
+            }
 
-    // Lib checkout speed
-    const mealBonus = cooking.getMealBonusForKey("Lib");
-    const alchemyBonus = alchemy.getBubbleBonusForKey("booksSpeed");
-    const vialBonus = alchemy.getVialBonusForKey("TalBookSpd");
-    const colliderBonus = collider.atoms[7].getBonus();
-    const stampBonus = stamps.flatMap(tab => tab).filter(stamp => stamp.data.effect == "BookSpd").reduce((sum, stamp) => sum += stamp.getBonus(), 0);
+            building.buildPercentage = Math.min(Math.round((building.currentXP * 100) / building.getBuildCost()), 100);
 
-    construction.library.libCheckoutSpeed = 4 *
-        (3600 / (
-            (1 + mealBonus / 100) *
-            (1 + colliderBonus / 100) *
-            (1 + (5 * construction.buildings[1].level + alchemyBonus + vialBonus + (
-                stampBonus + Math.min(30, Math.max(0, 30 * (achievements[145].completed ? 1 : 0))))
-                + construction.library.gamingCheckoutBoost) / 100)));
+            building.upgradable = building.getLevelCosts(building.level, costCruncher).filter((costData, _) => {
+                const amountInStorage = storage.amountInStorage(costData.item);
+                if (amountInStorage >= costData.quantity) {
+                    return true;
+                }
+            }).length == 2 && (building.buildPercentage === 100 || building.nextLevelUnlocked);
+        });
 
-    // Figure out how long since library was checked.
-    let timeSinceCheck = timeAway["BookLib"];
-    const time = new Date()
-    const gapFromLastSave = (time.getTime() / 1000) - timeAway['GlobalTime'];
-    // If more than 5 mintues from last time save was updated, try and add that
-    if (gapFromLastSave > 60 * 5) {
-        timeSinceCheck += gapFromLastSave;
-    }
-    // Fake checkouts if been AFK for a long time.
-    while (timeSinceCheck > construction.library.getTimeTillNextCheckout()) {
-        timeSinceCheck -= construction.library.getTimeTillNextCheckout();
-        construction.library.currentBooks += 1;
-    }
-    construction.library.secondsToNextCheckout = construction.library.getTimeTillNextCheckout() - timeSinceCheck;
-    construction.library.secondsToMaxCheckout = construction.library.getTimeTillMaxCheckout() - timeSinceCheck;
-    construction.library.calculatedAtMs = time.getTime();
+        // Lib checkout speed
+        construction.library.gamingCheckoutBoost = gaming.isSuperbitPurchased(12) ? gaming.level : 0;
+        const mealBonus = cooking.getMealBonusForKey("Lib");
+        const alchemyBonus = alchemy.getBubbleBonusForKey("booksSpeed");
+        const vialBonus = alchemy.getVialBonusForKey("TalBookSpd");
+        const colliderBonus = collider.atoms[7].getBonus();
+        const stampBonus = stamps.flatMap(tab => tab).filter(stamp => stamp.data.effect == "BookSpd").reduce((sum, stamp) => sum += stamp.getBonus(), 0);
 
-    return construction;
-}
+        construction.library.libCheckoutSpeed = 4 *
+            (3600 / (
+                (1 + mealBonus / 100) *
+                (1 + colliderBonus / 100) *
+                (1 + (5 * construction.buildings[1].level + alchemyBonus + vialBonus + (
+                    stampBonus + Math.min(30, Math.max(0, 30 * (achievements[145].completed ? 1 : 0))))
+                    + construction.library.gamingCheckoutBoost) / 100)));
+
+        // Figure out how long since library was checked.
+        let timeSinceCheck = timeAway["BookLib"];
+        const gapFromLastSave = (context.nowMs / 1000) - timeAway["GlobalTime"];
+        // If more than 5 mintues from last time save was updated, try and add that
+        if (gapFromLastSave > 60 * 5) {
+            timeSinceCheck += gapFromLastSave;
+        }
+        // Fake checkouts if been AFK for a long time.
+        while (timeSinceCheck > construction.library.getTimeTillNextCheckout()) {
+            timeSinceCheck -= construction.library.getTimeTillNextCheckout();
+            construction.library.currentBooks += 1;
+        }
+        construction.library.secondsToNextCheckout = construction.library.getTimeTillNextCheckout() - timeSinceCheck;
+        construction.library.secondsToMaxCheckout = construction.library.getTimeTillMaxCheckout() - timeSinceCheck;
+        construction.library.calculatedAtMs = context.nowMs;
+
+        return construction;
+    },
+});
 export interface CogBuildRateResult {
     rate: number;
     characterName: string;
@@ -466,37 +486,148 @@ export const getBestCogBuildRate = (data: Map<string, any>): CogBuildRateResult 
     })).reduce((best, current) => current.rate > best.rate ? current : best);
 }
 
-export const updateConstructionBuildingTiming = (data: Map<string, any>): Construction => {
-    const construction = data.get("construction") as Construction;
-    const players = data.get("players") as Player[];
-    const collider = data.get("collider") as AtomCollider;
-    const legendTalents = data.get("legendTalents") as LegendTalents;
-    const minehead = data.get("minehead") as Minehead;
-    const lab = data.get("lab") as Lab;
-    const hole = data.get("hole") as Hole;
-    const eventShop = data.get("eventShop") as EventShop;
-    const contributions = {
-        minehead: Math.min(1, minehead.getBonusFromIndex(18)),
-        lab: Math.ceil(lab.jewels[3].getBonus() / 5),
-        atom: Math.min(collider.atoms[6].level, 1),
-        legendTalent: Math.min(1, legendTalents.getBonusFromIndex(33)),
-        gambit: hole.gambit.getBonus(9),
-        eventShop: Number(eventShop.isBonusOwned(14)),
-    };
-    construction.trimmedSlotContributions = contributions;
-    construction.trimmedSlotCount = Math.round(Math.min(8, Object.values(contributions).reduce((sum, value) => sum + value, 0)));
-    construction.buildings.forEach(building => {
-        building.currentlyTrimmed = construction.buildingSlots.slice(0, construction.trimmedSlotCount).includes(building.index);
-    });
-    const trimmedMultiplier = (3 + collider.atoms[6].getBonus() / 100) *
-        (1 + legendTalents.getBonusFromIndex(33) / 100);
+export const constructionBuildingTimingStep = defineStep({
+    id: "construction.buildingTiming",
+    owner: "construction",
+    requires: [
+        "construction.core",
+        "players.final",
+        "collider.core",
+        "legendTalents.core",
+        "minehead.core",
+        "lab.network",
+        "hole.core",
+        "eventShop.parsed",
+        "companions.parsed",
+        "royalArmory.early",
+        "menagerie.parsed",
+        "stamps.settled",
+        "guild.parsed",
+        "achievements.parsed",
+        "rift.parsed",
+        "alchemy.tomeBubbles",
+        "arcade.rates",
+        "votes.core",
+        "bubba.core",
+        "storage.core",
+        "deathnote.core",
+        "upgradeVault.parsed",
+        "summoning.core",
+        "gaming.core",
+    ],
+    run: (construction, deps) => {
+        const players = deps.get("players.final") as Player[];
+        const collider = deps.get("collider.core");
+        const legendTalents = deps.get("legendTalents.core");
+        const minehead = deps.get("minehead.core");
+        const lab = deps.get("lab.network");
+        const hole = deps.get("hole.core");
+        const eventShop = deps.get("eventShop.parsed");
+        const companions = deps.get("companions.parsed");
+        const royalArmory = deps.get("royalArmory.early");
+        const menagerie = deps.get("menagerie.parsed");
 
-    construction.prepareBuildingTiming(players.map(player => ({
-        player,
-        normalBuildSpeed: getCogBuildRateForContext(data, player),
-    })), trimmedMultiplier);
-    return construction;
-}
+        const contributions = {
+            minehead: Math.min(1, minehead.getBonusFromIndex(18)),
+            lab: Math.ceil(lab.jewels[3].getBonus() / 5),
+            atom: Math.min(collider.atoms[6].level, 1),
+            legendTalent: Math.min(1, legendTalents.getBonusFromIndex(33)),
+            gambit: hole.gambit.getBonus(9),
+            eventShop: Number(eventShop.isBonusOwned(14)),
+        };
+        construction.trimmedSlotContributions = contributions;
+        construction.trimmedSlotCount = Math.round(Math.min(8, Object.values(contributions).reduce((sum, value) => sum + value, 0)));
+        construction.buildings.forEach(building => {
+            building.currentlyTrimmed = construction.buildingSlots.slice(0, construction.trimmedSlotCount).includes(building.index);
+        });
+        const trimmedMultiplier = (3 + collider.atoms[6].getBonus() / 100) *
+            (1 + legendTalents.getBonusFromIndex(33) / 100);
+
+        const extraBuildSpeedMultiplier =
+            (1 + construction.cogBoard.getSmallCogBuildSpeedBonus() / 100) *
+            (1 + getCompanionActiveBonus(companions, 157) / 100) *
+            (1 + menagerie.yellowJellyfish.upgrades[0].effect / 100) *
+            Math.max(1, getRoyalOutpostCogBuildSpeedMultiplier(
+                royalArmory.selectedOutpostBonusIndex,
+                royalArmory.builtOutpostCount,
+            ));
+
+        type CogBuildRateDomainKeys =
+            | "stamps"
+            | "guild"
+            | "achievements"
+            | "rift"
+            | "alchemy"
+            | "arcade"
+            | "votes"
+            | "bubba"
+            | "collider"
+            | "storage"
+            | "deathnote"
+            | "upgradeVault"
+            | "summoning"
+            | "gaming";
+
+        const buildRateData = createDomainDataMap<CogBuildRateDomainKeys>({
+            stamps: deps.get("stamps.settled"),
+            guild: deps.get("guild.parsed"),
+            achievements: deps.get("achievements.parsed"),
+            rift: deps.get("rift.parsed"),
+            alchemy: deps.get("alchemy.tomeBubbles"),
+            arcade: deps.get("arcade.rates"),
+            votes: deps.get("votes.core"),
+            bubba: deps.get("bubba.core"),
+            collider,
+            storage: deps.get("storage.core"),
+            deathnote: deps.get("deathnote.core"),
+            upgradeVault: deps.get("upgradeVault.parsed"),
+            summoning: deps.get("summoning.core"),
+            gaming: deps.get("gaming.core"),
+        });
+
+        construction.prepareBuildingTiming(players.map(player => ({
+            player,
+            normalBuildSpeed: construction.cogBoard.getBuildRateForContext(
+                players,
+                extraBuildSpeedMultiplier,
+                buildRateData,
+                player,
+            ),
+        })), trimmedMultiplier);
+        return construction;
+    },
+});
+
+export const constructionLibraryBookLevelsStep = defineStep({
+    id: "construction.libraryBookLevels",
+    owner: "construction",
+    requires: [
+        "construction.core",
+        "sailing.core",
+        "summoning.core",
+        "collider.core",
+        "achievements.parsed",
+        "saltLick.parsed",
+        "taskboard.parsed",
+        "cooking.core",
+        "breeding.shinies",
+        "sigils.core",
+    ],
+    run: (construction, deps) => {
+        construction.library.updateBookLevelLimits({
+            sailing: deps.get("sailing.core"),
+            summoning: deps.get("summoning.core"),
+            collider: deps.get("collider.core"),
+            achievements: deps.get("achievements.parsed"),
+            saltLick: deps.get("saltLick.parsed"),
+            taskboard: deps.get("taskboard.parsed"),
+            cooking: deps.get("cooking.core"),
+            breeding: deps.get("breeding.shinies"),
+            sigils: deps.get("sigils.core"),
+        });
+        return construction;
+    },
+});
 
 export const getCogFlaggyRateForContext = (data: Map<string, any>, contextPlayer: Player): number => {
     const construction = data.get("construction") as Construction;

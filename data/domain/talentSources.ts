@@ -1,3 +1,4 @@
+import { defineStep } from "./base/pipeline";
 import type { Companion } from "./companions";
 import type { Grimoire } from "./grimoire";
 import type { EquipmentSets } from "./misc/equipmentSets";
@@ -27,21 +28,37 @@ export interface TalentSourceGroups {
     ordinaryLevels: TalentBonusSource[];
 }
 
+export interface TalentSourceInputs {
+    readonly companions: readonly Companion[];
+    readonly divinity: Readonly<Divinity>;
+    readonly equinox: Readonly<Equinox>;
+    readonly sneaking: Readonly<Sneaking>;
+    readonly grimoire: Readonly<Grimoire>;
+    readonly equipmentSets: Readonly<EquipmentSets>;
+    readonly tesseract: Readonly<Tesseract>;
+    readonly gaming: Readonly<Gaming>;
+    readonly legendTalents: Readonly<LegendTalents>;
+    readonly zenithMarket: Readonly<ZenithMarket>;
+    readonly spelunking: Readonly<Spelunking>;
+}
+
 // Round each source contribution before rounding the combined extra talent levels down.
 // These rows describe source contributions before a talent's shared-level cap.
-export const getTalentSourceGroups = (data: Map<string, any>, player: Player): TalentSourceGroups => {
+export const getTalentSourceGroupsFromInputs = (sources: TalentSourceInputs, player: Player): TalentSourceGroups => {
     const inputs = player.currentTalentInputs;
-    const companions = data.get("companions") as Companion[];
-    const divinity = data.get("divinity") as Divinity;
-    const equinox = data.get("equinox") as Equinox;
-    const sneaking = data.get("sneaking") as Sneaking;
-    const grimoire = data.get("grimoire") as Grimoire;
-    const equipmentSets = data.get("equipmentSets") as EquipmentSets;
-    const tesseract = data.get("tesseract") as Tesseract;
-    const gaming = data.get("gaming") as Gaming;
-    const legendTalents = data.get("legendTalents") as LegendTalents;
-    const zenithMarket = data.get("zenithMarket") as ZenithMarket;
-    const spelunking = data.get("spelunking") as Spelunking;
+    const {
+        companions,
+        divinity,
+        equinox,
+        sneaking,
+        grimoire,
+        equipmentSets,
+        tesseract,
+        gaming,
+        legendTalents,
+        zenithMarket,
+        spelunking,
+    } = sources;
 
     const classPoints = player.getSuperTalentPointsFromClassLevel();
     const lunarheimCompleted = spelunking.tunnels[LUNARHEIM_TUNNEL_INDEX].loreCompleted;
@@ -173,6 +190,21 @@ export const getTalentSourceGroups = (data: Map<string, any>, player: Player): T
     };
 };
 
+export const getTalentSourceGroups = (data: Map<string, any>, player: Player): TalentSourceGroups =>
+    getTalentSourceGroupsFromInputs({
+        companions: data.get("companions") as Companion[],
+        divinity: data.get("divinity") as Divinity,
+        equinox: data.get("equinox") as Equinox,
+        sneaking: data.get("sneaking") as Sneaking,
+        grimoire: data.get("grimoire") as Grimoire,
+        equipmentSets: data.get("equipmentSets") as EquipmentSets,
+        tesseract: data.get("tesseract") as Tesseract,
+        gaming: data.get("gaming") as Gaming,
+        legendTalents: data.get("legendTalents") as LegendTalents,
+        zenithMarket: data.get("zenithMarket") as ZenithMarket,
+        spelunking: data.get("spelunking") as Spelunking,
+    }, player);
+
 export const updatePlayerTalentPresentation = (accountData: Map<string, any>): Player[] => {
     const players = accountData.get("players") as Player[];
     const library = (accountData.get("construction") as Construction).library;
@@ -181,3 +213,43 @@ export const updatePlayerTalentPresentation = (accountData: Map<string, any>): P
     }
     return players;
 };
+
+export const playersTalentPresentationStep = defineStep({
+    id: "players.talentPresentation",
+    owner: "players",
+    requires: [
+        "players.libraryBookLevels",
+        "construction.libraryBookLevels",
+        "companions.parsed",
+        "divinity.blessings",
+        "equinox.core",
+        "sneaking.core",
+        "grimoire.core",
+        "equipmentSets.core",
+        "tesseract.core",
+        "gaming.core",
+        "legendTalents.core",
+        "zenithMarket.parsed",
+        "spelunking.parsed",
+    ],
+    run: (players, deps) => {
+        const construction = deps.get("construction.libraryBookLevels");
+        const sources: TalentSourceInputs = {
+            companions: deps.get("companions.parsed"),
+            divinity: deps.get("divinity.blessings"),
+            equinox: deps.get("equinox.core"),
+            sneaking: deps.get("sneaking.core"),
+            grimoire: deps.get("grimoire.core"),
+            equipmentSets: deps.get("equipmentSets.core"),
+            tesseract: deps.get("tesseract.core"),
+            gaming: deps.get("gaming.core"),
+            legendTalents: deps.get("legendTalents.core"),
+            zenithMarket: deps.get("zenithMarket.parsed"),
+            spelunking: deps.get("spelunking.parsed"),
+        };
+        for (const player of players) {
+            player.prepareTalentPresentation(getTalentSourceGroupsFromInputs(sources, player), construction.library);
+        }
+        return players;
+    },
+});

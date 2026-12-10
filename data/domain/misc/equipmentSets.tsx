@@ -1,5 +1,6 @@
 import { nFormatter } from "../../utility";
 import { Domain, RawData } from "../base/domain";
+import { defineStep } from "../base/pipeline";
 import { EquipmentSetsBase, initEquipmentSetsRepo } from "../data/EquipmentSetsRepo";
 import { ImageData } from "../imageData";
 import { Item } from "../items";
@@ -169,11 +170,26 @@ export class EquipmentSets extends Domain {
     }
 }
 
-export const updateEquipmentSetAvailability = (data: Map<string, any>): void => {
-    const equipmentSets = data.get("equipmentSets") as EquipmentSets;
-    const storage = data.get("storage") as Storage;
-    const players = data.get("players") as Player[];
-    for (const set of equipmentSets.equipmentSets) {
-        set.prepareAvailability(storage, players);
+declare module "../pipeline/capabilities" {
+    interface DomainRegistry {
+        equipmentSets: EquipmentSets;
     }
-};
+
+    interface CapabilityMap {
+        "equipmentSets.core": EquipmentSets;
+    }
+}
+
+export const equipmentSetsCoreStep = defineStep({
+    id: "equipmentSets.core",
+    owner: "equipmentSets",
+    requires: ["storage.core", "players.parsed"],
+    run: (equipmentSets, deps) => {
+        const storage = deps.get("storage.core") as Storage;
+        const players = deps.get("players.parsed") as Player[];
+        for (const set of equipmentSets.equipmentSets) {
+            set.prepareAvailability(storage, players);
+        }
+        return equipmentSets;
+    },
+});

@@ -1,5 +1,6 @@
 import { Domain } from '../base/domain';
 import type { RawData } from '../base/domain';
+import { defineStep } from '../base/pipeline';
 import { getCompanionActiveBonus } from '../companions';
 import type { Companion } from '../companions';
 import type { ItemProperty } from '../equipment-effects';
@@ -209,7 +210,26 @@ export class CapeVine extends Domain {
     }
 }
 
-export const updateCapeVine = (data: Map<string, unknown>): void => {
-    const capeVine = data.get('capeVine') as CapeVine;
-    capeVine.updateContributions(data);
-};
+declare module '../pipeline/capabilities' {
+    interface DomainRegistry {
+        capeVine: CapeVine;
+    }
+
+    interface CapabilityMap {
+        "capeVine.core": CapeVine;
+    }
+}
+
+export const capeVineCoreStep = defineStep({
+    id: "capeVine.core",
+    owner: "capeVine",
+    requires: ["companions.parsed", "hatRack.core", "players.parsed"],
+    run: (capeVine, deps) => {
+        capeVine.updateContributions(new Map<string, unknown>([
+            ["companions", deps.get("companions.parsed")],
+            ["hatRack", deps.get("hatRack.core")],
+            ["players", deps.get("players.parsed")],
+        ]));
+        return capeVine;
+    },
+});

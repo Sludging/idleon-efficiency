@@ -264,7 +264,7 @@ export class PlayerHealth {
         return this.miscHPPercent;
     }
 
-    updateNormalMP(player: Player, alchemy: Alchemy, stamps: Stamp[][]): void {
+    updateNormalMP(player: Player, alchemy: Readonly<Alchemy>, stamps: readonly (readonly Stamp[])[]): void {
         const cards = player.cardInfo!.equippedCards;
         this.baseMPFromCards = Card.GetTotalBonusForId(cards, 3);
         // Missing BaseMP bubbles contribute zero through the existing Alchemy lookup.
@@ -383,16 +383,19 @@ export class PlayerHealth {
     }
 }
 
-export const updatePlayerHealth = (accountData: Map<string, any>): void => {
-    const players = accountData.get('players') as Player[];
-    const alchemy = accountData.get('alchemy') as Alchemy;
-    const stamps = accountData.get('stamps') as Stamp[][];
-    const family = accountData.get('family') as Family;
-    const statues = accountData.get('statues') as PlayerStatues[];
-    const shrines = accountData.get('shrines') as Shrine[];
-    const quests = accountData.get('quests') as Quests;
-    const storage = accountData.get('storage') as Storage;
-    const goldenFood = accountData.get('goldenFood') as GoldenFood;
+export interface PlayerHealthSources {
+    readonly alchemy: Readonly<Alchemy>;
+    readonly stamps: readonly (readonly Stamp[])[];
+    readonly family: Readonly<Family>;
+    readonly statues: readonly PlayerStatues[];
+    readonly shrines: readonly Shrine[];
+    readonly quests: Readonly<Quests>;
+    readonly storage: Readonly<Storage>;
+    readonly goldenFood: Readonly<GoldenFood>;
+}
+
+export const updatePlayerHealth = (players: readonly Player[], sources: PlayerHealthSources): void => {
+    const { alchemy, stamps, family, statues, shrines, quests, storage, goldenFood } = sources;
     const boostFoodStamp = getStampBonusForKey(stamps, 'BFood');
     for (const player of players) {
         player.health.updateNormalMP(player, alchemy, stamps);

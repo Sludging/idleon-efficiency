@@ -1,15 +1,25 @@
 import { Domain, RawData } from "../base/domain";
+import { defineStep } from "../base/pipeline";
 import { initMeritocratyBonusRepo, MeritocratyBonusBase } from "../data/MeritocratyBonusRepo";
 import { Item } from "../items";
 import { VoteBonusModel } from "../model/voteBonusModel";
 import { Clamworks } from "./clamworks";
 import { Companion, getCompanionActiveBonus } from "../companions";
-import { Arcade } from "../world-2/arcade";
+import type { ArcadeBonusesOutput } from "../world-2/arcade";
 import { EventShop } from "../eventShop";
 import { LegendTalents } from "./legendTalents";
 import { SushiStation } from "./sushi";
-import { JellyOperator } from "./jellyOperator";
+import type { JellyOperatorCoreOutput } from "./jellyOperator";
 import { BallotRotation } from "../ballotRotation";
+
+declare module "../pipeline/capabilities" {
+    interface DomainRegistry {
+        meritocraty: Meritocraty;
+    }
+    interface CapabilityMap {
+        "meritocraty.core": Meritocraty;
+    }
+}
 
 export class Meritocraty extends Domain {
     private rotation!: BallotRotation;
@@ -142,45 +152,55 @@ export class Meritocraty extends Domain {
                         + (this.arcadeBonus
                             + (this.eventShopBonus + (this.sushiBonus + this.jellyBonus)))))) / 100);
     }
+
+    updateBonusInputs(inputs: {
+        clamworks: Readonly<Clamworks>;
+        companions: readonly Companion[];
+        arcade: Readonly<ArcadeBonusesOutput>;
+        eventShop: Readonly<EventShop>;
+        legendTalents: Readonly<LegendTalents>;
+        sushi: Readonly<SushiStation>;
+        jelly: Readonly<JellyOperatorCoreOutput>;
+    }): void {
+        const { clamworks, companions, arcade, eventShop, legendTalents, sushi, jelly } = inputs;
+
+        this.clamWorkBonus = clamworks.isBonusUnlocked(3) ? 5 : 0;
+        this.companionBonus = getCompanionActiveBonus(companions, 39);
+        this.companionBonus161 = getCompanionActiveBonus(companions, 161);
+        this.legendTalentBonus = legendTalents.getBonusFromIndex(24);
+        this.arcadeBonus = arcade.getBonus(59);
+        this.eventShopBonus = eventShop.isBonusOwned(23) ? 20 : 0;
+        // Masago Temaki's unlock bonus applies once 52 unique Sushi are unlocked.
+        this.sushiBonus = sushi.getUniqueSushi() > 51 ? sushi.getBonusFromIndex(51) : 0;
+        this.jellyBonus = jelly.obstructions.find(obstruction => obstruction.index == 33)?.getBonus() ?? 0;
+    }
 }
 
-export const updateMeritocratyBonus = (data: Map<string, any>) => {
-    const meritocraty = data.get("meritocraty") as Meritocraty;
-    const clamworks = data.get("clamworks") as Clamworks;
-    const companions = data.get("companions") as Companion[];
-    const arcade = data.get("arcade") as Arcade;
-    const eventShop = data.get("eventShop") as EventShop;
-    const legendTalents = data.get("legendTalents") as LegendTalents;
-    const sushi = data.get("sushi") as SushiStation;
-    const jelly = data.get("jellyOperator") as JellyOperator;
-
-    const clamworksBonus3 = clamworks.isBonusUnlocked(3) ? 5 : 0;
-    const companionBonus39 = getCompanionActiveBonus(companions, 39);
-    const companionBonus161 = getCompanionActiveBonus(companions, 161);
-    const legendTalentsBonus24 = legendTalents.getBonusFromIndex(24);
-    const arcadeBonus59 = arcade.bonuses.find(bonus => bonus.index == 59)?.getBonus() || 0;
-    const eventShopBonus23 = eventShop.isBonusOwned(23) ? 20 : 0;
-    // Masago Temaki's unlock bonus applies once 52 unique Sushi are unlocked.
-    const sushiBonus51 = sushi.getUniqueSushi() > 51 ? sushi.getBonusFromIndex(51) : 0;
-    const jellyBonus33 = jelly.obstructions.find(obstruction => obstruction.index == 33)?.getBonus() ?? 0;
-
-    meritocraty.clamWorkBonus = clamworksBonus3;
-    meritocraty.companionBonus = companionBonus39;
-    meritocraty.companionBonus161 = companionBonus161;
-    meritocraty.legendTalentBonus = legendTalentsBonus24;
-    meritocraty.arcadeBonus = arcadeBonus59;
-    meritocraty.eventShopBonus = eventShopBonus23;
-    meritocraty.sushiBonus = sushiBonus51;
-    meritocraty.jellyBonus = jellyBonus33;
-
-    return meritocraty;
-}
-
-// Reprepare the canonical producer after its dependencies settle, before Gaming.
-// The ordinary registration remains available for existing earlier consumers.
-export const updateMeritocratyLate = (data: Map<string, any>): Meritocraty => {
-    return updateMeritocratyBonus(data);
-}
+export const meritocratyCoreStep = defineStep({
+    id: "meritocraty.core",
+    owner: "meritocraty",
+    requires: [
+        "clamworks.core",
+        "companions.parsed",
+        "arcade.bonuses",
+        "eventShop.parsed",
+        "legendTalents.core",
+        "sushi.parsed",
+        "jellyOperator.core",
+    ],
+    run: (meritocraty, deps) => {
+        meritocraty.updateBonusInputs({
+            clamworks: deps.get("clamworks.core"),
+            companions: deps.get("companions.parsed"),
+            arcade: deps.get("arcade.bonuses"),
+            eventShop: deps.get("eventShop.parsed"),
+            legendTalents: deps.get("legendTalents.core"),
+            sushi: deps.get("sushi.parsed"),
+            jelly: deps.get("jellyOperator.core"),
+        });
+        return meritocraty;
+    },
+});
 
 export class MeritocratyBonus {
     constructor(public index: number, public data: VoteBonusModel) {}

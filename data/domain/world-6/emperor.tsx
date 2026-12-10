@@ -1,12 +1,22 @@
 import { Domain, RawData } from "../base/domain";
+import { defineStep } from "../base/pipeline";
 import { EmperorBonusBase, initEmperorBonusRepo } from "../data/EmperorBonusRepo";
 import { Item } from "../items";
 import { EmperorBonusModel } from "../model/emperorBonusModel";
-import { Sneaking } from "./sneaking";
-import { Tesseract } from "../tesseract";
-import { Arcade } from "../world-2/arcade";
-import { JellyOperator } from "../world-7/jellyOperator";
+import type { Sneaking } from "./sneaking";
+import type { Tesseract } from "../tesseract";
+import type { ArcadeBonusesOutput } from "../world-2/arcade";
+import type { JellyOperatorCoreOutput } from "../world-7/jellyOperator";
 import { commaNotation } from "../../utility";
+
+declare module "../pipeline/capabilities" {
+    interface DomainRegistry {
+        emperor: Emperor;
+    }
+    interface CapabilityMap {
+        "emperor.core": Emperor;
+    }
+}
 
 export class EmperorBonus {
     level: number = 0;
@@ -182,31 +192,33 @@ export class Emperor extends Domain {
             }
         }
     }
+    public updateCore(
+        tesseract: Readonly<Tesseract>,
+        arcade: Readonly<ArcadeBonusesOutput>,
+        jellyOperator: Readonly<JellyOperatorCoreOutput>,
+        sneaking: Readonly<Sneaking>,
+    ): void {
+        this.arcaneBonus48 = tesseract.upgrades[48].getBonus(tesseract.upgrades);
+        this.arcadeBonus51 = arcade.getBonus(51);
+        this.jellyBonus28 = jellyOperator.getObstructionBonus(28);
+
+        const ninjaBonus = Number(sneaking.jadeUpgrades.some(upgrade => upgrade.index === 39 && upgrade.purchased));
+        this.updateMaxAttempts(ninjaBonus, this.attemptsContribution);
+        this.dailyEmperorTries = this.calculateDailyTries();
+    }
 }
 
-/**
- * Update Emperor max attempts with the Ninja Emporium bonus.
- */
-export const updateEmperorMaxAttempts = (accountData: Map<string, any>) => {
-    const emperor = accountData.get("emperor") as Emperor;
-    const sneaking = accountData.get("sneaking") as Sneaking;
-    const ninjaBonus = Number(sneaking.jadeUpgrades.some(upgrade => upgrade.index === 39 && upgrade.purchased));
-
-    emperor.updateMaxAttempts(ninjaBonus, emperor.attemptsContribution);
-    emperor.dailyEmperorTries = emperor.calculateDailyTries();
-};
-
-/**
- * Update Emperor bonuses with Arcane, Arcade, and Jelly multipliers.
- */
-export const updateEmperorBonuses = (accountData: Map<string, any>) => {
-    const emperor = accountData.get("emperor") as Emperor;
-    const tesseract = accountData.get("tesseract") as Tesseract;
-    const arcade = accountData.get("arcade") as Arcade;
-    const jellyOperator = accountData.get("jellyOperator") as JellyOperator;
-
-
-    emperor.arcaneBonus48 = tesseract.upgrades[48].getBonus(tesseract.upgrades);
-    emperor.arcadeBonus51 = arcade.bonuses[51].getBonus();
-    emperor.jellyBonus28 = jellyOperator.getObstructionBonus(28);
-};
+export const emperorCoreStep = defineStep({
+    id: "emperor.core",
+    owner: "emperor",
+    requires: ["tesseract.parsed", "arcade.bonuses", "jellyOperator.core", "sneaking.parsed"],
+    run: (emperor, deps) => {
+        emperor.updateCore(
+            deps.get("tesseract.parsed"),
+            deps.get("arcade.bonuses"),
+            deps.get("jellyOperator.core"),
+            deps.get("sneaking.parsed"),
+        );
+        return emperor;
+    },
+});

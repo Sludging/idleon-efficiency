@@ -1,18 +1,13 @@
 import { letterToNumber } from "../../../utility";
 import type { ImageData } from "../../imageData";
-import type { Gaming } from "../gaming";
+import type { Gaming, GamingDisplayInputs } from "../gaming";
 import type { GamingSuperbitBase } from "../../data/GamingSuperbitsRepo";
 import type { GamingPaletteBase } from "../../data/GamingPaletteRepo";
 import type { GamingSuperbitModel } from "../../model/gamingSuperbitModel";
 import type { GamingPaletteModel } from "../../model/gamingPaletteModel";
 import type { LegendTalents } from "../../world-7/legendTalents";
-import type { ResearchGrid } from "../../world-7/research";
-import type { SushiStation } from "../../world-7/sushi";
-import type { Meritocraty } from "../../world-7/meritocraty";
-import type { Tome } from "../../world-4/tome";
-import type { Farming } from "../../world-6/farming";
-import type { Sneaking } from "../../world-6/sneaking";
-import type { Arcade } from "../../world-2/arcade";
+import type { ResearchCoreOutput } from "../../world-7/research";
+import type { MenageriePreparedOutput } from "../../menagerie";
 import type { KingRatImport, SnailImport, SquirrelImport } from "./imports";
 import {
     baseContributor,
@@ -59,8 +54,7 @@ export class Superbit {
         }
     }
 
-    update(data: Map<string, any>): void {
-        const gaming = data.get("gaming") as Gaming;
+    update(gaming: Gaming): void {
         const board = gaming.superbitBoards[Math.floor(this.superbitId / 24)];
 
         this.costBits = this.costBase * Math.pow(10, this.costExponent);
@@ -105,17 +99,14 @@ export class SuperbitBoard {
         });
     }
 
-    update(data: Map<string, any>): void {
-        const gaming = data.get("gaming") as Gaming;
-        const research = data.get("research") as ResearchGrid;
-
+    update(gaming: Gaming, research: Readonly<ResearchCoreOutput>): void {
         this.accessible = this.index === 0 ||
             (gaming.palette.duperBitsUnlocked && (this.index === 1 || research.getBonusForId(87) >= 1));
 
         this.requirements.forEach(requirement => {
             requirement.superbit.prerequisitesMet = requirement.isRoot ||
                 requirement.qualifyingNeighborSuperbitIds.some(id => gaming.isSuperbitPurchased(id));
-            requirement.superbit.update(data);
+            requirement.superbit.update(gaming);
         });
     }
 }
@@ -177,9 +168,7 @@ export class PaletteColor {
         this.equipped = this.equippedSlot !== null;
     }
 
-    updateBonuses(data: Map<string, any>): void {
-        const gaming = data.get("gaming") as Gaming;
-        const legendTalents = data.get("legendTalents") as LegendTalents;
+    updateBonuses(gaming: Gaming, legendTalents: Readonly<LegendTalents>): void {
         this.legendMultiplier = 1 + legendTalents.getBonusFromIndex(10) / 100;
         this.blackStarMultiplier = Math.max(1, 1 + this.blackStarState + Math.floor(this.blackStarState / 2));
         this.loreMultiplier = gaming.palette.loreBonusUnlocked ? 1.5 : 1;
@@ -192,9 +181,7 @@ export class PaletteColor {
         this.bonus = this.getBonusAtLevel(this.level);
     }
 
-    update(data: Map<string, any>): void {
-        const gaming = data.get("gaming") as Gaming;
-
+    update(gaming: Gaming): void {
         this.stageLuckMultipliers = gaming.palette.stageLuckMultipliers;
         this.unlockProbability = Math.min(1, gaming.palette.bonusLuck * (1 / this.unlockChanceBase));
         this.levelUpProbability = Math.min(
@@ -279,12 +266,12 @@ export class PaletteProgress {
         gaming.paletteColors.forEach(color => color.parse(data));
     }
 
-    updateBonuses(data: Map<string, any>): void {
-        const gaming = data.get("gaming") as Gaming;
-        const legendTalents = data.get("legendTalents") as LegendTalents;
-        const menagerie = data.get("menagerie") as { getResourceBalances(): { blackStarsAvailable: number } };
-
-        this.blackStarsAvailable = menagerie.getResourceBalances().blackStarsAvailable;
+    updateBonuses(
+        gaming: Gaming,
+        legendTalents: Readonly<LegendTalents>,
+        menagerie: Readonly<MenageriePreparedOutput>,
+    ): void {
+        this.blackStarsAvailable = menagerie.resourceBalances.blackStarsAvailable;
 
         // The total-level bonus is an aggregate, not another color record.
         this.totalLevels = gaming.paletteColors.reduce((total, color) => total + color.level, 0);
@@ -293,18 +280,11 @@ export class PaletteProgress {
         const loreMultiplier = this.loreBonusUnlocked ? 1.5 : 1;
         this.bonusMultiplier = legendMultiplier * loreMultiplier;
 
-        gaming.paletteColors.forEach(color => color.updateBonuses(data));
+        gaming.paletteColors.forEach(color => color.updateBonuses(gaming, legendTalents));
     }
 
-    update(data: Map<string, any>): void {
-        const gaming = data.get("gaming") as Gaming;
-        const research = data.get("research") as ResearchGrid;
-        const sushi = data.get("sushi") as SushiStation;
-        const meritocraty = data.get("meritocraty") as Meritocraty;
-        const tome = data.get("tome") as Tome;
-        const farming = data.get("farming") as Farming;
-        const sneaking = data.get("sneaking") as Sneaking;
-        const arcade = data.get("arcade") as Arcade;
+    update(gaming: Gaming, inputs: GamingDisplayInputs): void {
+        const { research, sushi, meritocraty, tome, farming, sneaking, arcade } = inputs;
         const snail = gaming.getImport(7) as SnailImport;
         const kingRat = gaming.getImport(8) as KingRatImport;
         const squirrel = gaming.getImport(2) as SquirrelImport;
@@ -327,7 +307,7 @@ export class PaletteProgress {
             "Arcade & Research",
             "addPercent",
             [
-                percentContributor("palette.luck.arcade58", "Arcade — Palette Luck", arcade.bonuses.find(bonus => bonus.index === 58)!.getBonus(), { sourceDomain: "arcade" }),
+                percentContributor("palette.luck.arcade58", "Arcade — Palette Luck", arcade.getBonus(58), { sourceDomain: "arcade" }),
                 percentContributor("palette.luck.research107", "Research Grid — Palette Luck", research.getBonusForId(107, 2), { sourceDomain: "research" }),
             ],
             sumContributors,
@@ -438,7 +418,7 @@ export class PaletteProgress {
             stage: row.plantStage + 1,
             multiplier: row.multiplier,
         }));
-        gaming.paletteColors.forEach(color => color.update(data));
+        gaming.paletteColors.forEach(color => color.update(gaming));
     }
 }
 

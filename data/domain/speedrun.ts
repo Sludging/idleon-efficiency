@@ -1,4 +1,5 @@
 import { Domain, RawData } from './base/domain';
+import { defineStep } from './base/pipeline';
 import { initCardRepo } from './data/CardRepo';
 import { initDreamChallengeRepo } from './data/DreamChallengeRepo';
 import { initMapMetadataRepo } from './data/MapMetadataRepo';
@@ -327,12 +328,26 @@ export interface SpeedrunPageView {
     readonly runners: readonly SpeedrunRunner[];
 }
 
-export const updateSpeedrunBonuses = (data: Map<string, any>): Speedrun => {
-    const speedrun = data.get('speedrun') as Speedrun;
-    speedrun.updateEquinoxStatus(data.get('equinox') as Equinox);
-    speedrun.updateAccountBonus(data.get('players') as Player[]);
-    return speedrun;
-};
+declare module './pipeline/capabilities' {
+    interface DomainRegistry {
+        speedrun: Speedrun;
+    }
+
+    interface CapabilityMap {
+        "speedrun.core": Speedrun;
+    }
+}
+
+export const speedrunCoreStep = defineStep({
+    id: "speedrun.core",
+    owner: "speedrun",
+    requires: ["equinox.parsed", "players.talentContexts"],
+    run: (speedrun, deps) => {
+        speedrun.updateEquinoxStatus(deps.get("equinox.parsed") as Equinox);
+        speedrun.updateAccountBonus(deps.get("players.talentContexts") as Player[]);
+        return speedrun;
+    },
+});
 
 export const getSpeedrunPageView = createLazyView<SpeedrunPageView>((snapshot: AccountSnapshot) => {
     const data = snapshot.getData();

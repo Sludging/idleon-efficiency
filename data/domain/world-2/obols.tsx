@@ -1,5 +1,6 @@
 import { range } from "../../utility";
 import { Domain, RawData } from "../base/domain";
+import { defineStep } from "../base/pipeline";
 import { Item, ItemStat, StoneProps } from "../items";
 import { EquipmentBonus, getEquipmentEffect, getItemEquipmentEffect } from "../equipment-effects";
 import type { EquipmentProperty, PrimaryAttribute } from "../equipment-effects";
@@ -301,4 +302,45 @@ export class ObolsData extends Domain {
         });
     }
 }
+
+declare module "../pipeline/capabilities" {
+    interface DomainRegistry {
+        obols: ObolsData;
+    }
+
+    interface CapabilityMap {
+        "obols.combinedStats": ObolsData;
+        "obols.properties": ObolsData;
+    }
+}
+
+export const obolsCombinedStatsStep = defineStep({
+    id: "obols.combinedStats",
+    owner: "obols",
+    requires: ["players.parsed"],
+    run: (obols, deps) => {
+        obols.updateCombinedStats(deps.get("players.parsed"));
+        return obols;
+    },
+});
+
+export const obolsPropertiesStep = defineStep({
+    id: "obols.properties",
+    owner: "obols",
+    requires: ["obols.combinedStats", "players.talentContexts", "gaming.core", "menagerie.prepared"],
+    run: (obols, deps) => {
+        const players = deps.get("players.talentContexts");
+        const superbitBonus = Number(deps.get("gaming.core").isSuperbitPurchased(2));
+        const miscMultiplier = deps.get("menagerie.prepared").silverJellyfishMiscMultiplier;
+        for (const player of players) {
+            obols.getStats(player.playerID).updateProperties({
+                STR: { talentPercent: player.getTalentBonus(111), superbitBonus },
+                AGI: { talentPercent: player.getTalentBonus(291), superbitBonus },
+                WIS: { talentPercent: player.getTalentBonus(486), superbitBonus },
+                LUK: { talentPercent: player.getTalentBonus(36), superbitBonus },
+            }, miscMultiplier);
+        }
+        return obols;
+    },
+});
 

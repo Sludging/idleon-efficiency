@@ -1,5 +1,6 @@
 import { Domain } from '../base/domain';
 import type { RawData } from '../base/domain';
+import { defineStep } from '../base/pipeline';
 import type { Card } from '../cards';
 import { getCompanionActiveBonus, isCompanionLevelTwo } from '../companions';
 import type { Companion } from '../companions';
@@ -13,7 +14,7 @@ import type { KillRoy } from '../world-2/killroy';
 import type { Sailing } from '../world-5/sailing/sailing';
 import type { Sneaking } from '../world-6/sneaking';
 import type { Clamworks } from './clamworks';
-import type { CoralReef } from './coralReef';
+import type { CoralReefMaximumLevelsOutput } from './coralReef';
 import type { LegendTalents } from './legendTalents';
 import type { Spelunking } from './spelunking';
 import type { SushiStation } from './sushi';
@@ -100,6 +101,24 @@ export class GalleryNametag {
         // Keep every deposited copy; only the first five improve its effect.
         return this.count >= 1 ? nametagStackFactors[Math.min(4, Math.round(this.count - 1))] : 0;
     }
+}
+
+export interface GalleryContributionInputs {
+    readonly companions: readonly Companion[];
+    readonly clamworks: Readonly<Clamworks>;
+    readonly killroy: Readonly<KillRoy>;
+    readonly gems: Readonly<GemStore>;
+    readonly sailing: Readonly<Sailing>;
+    readonly legendTalents: Readonly<LegendTalents>;
+    readonly eventShop: Readonly<EventShop>;
+    readonly coralReef: Readonly<CoralReefMaximumLevelsOutput>;
+    readonly alchemy: Readonly<Alchemy>;
+    readonly cards: readonly Card[];
+    readonly sushi: Readonly<SushiStation>;
+    readonly account: Readonly<Account>;
+    readonly sneaking: Readonly<Sneaking>;
+    readonly spelunking: Readonly<Spelunking>;
+    readonly storage: Readonly<Storage>;
 }
 
 export class Gallery extends Domain {
@@ -345,32 +364,44 @@ export class Gallery extends Domain {
     }
 
 
-    updateContributions(data: Map<string, any>): void {
-        const companions = data.get('companions') as Companion[];
-        const clamworks = data.get('clamworks') as Clamworks;
-        const killroy = (data.get('killroy') as KillRoy).podiumsOwnedLv2;
-        const gemsPurchase = (data.get('gems') as GemStore).purchases.find(purchase => purchase.no === 40);
+    updateContributions(inputs: GalleryContributionInputs): void {
+        const {
+            companions,
+            clamworks,
+            gems: gemStore,
+            sailing,
+            legendTalents: legend,
+            eventShop,
+            coralReef,
+            alchemy: alchemyDomain,
+            cards,
+            sushi: sushiDomain,
+            account,
+            sneaking,
+            spelunking,
+            storage,
+        } = inputs;
+        const killroy = inputs.killroy.podiumsOwnedLv2;
+        const gemsPurchase = gemStore.purchases.find(purchase => purchase.no === 40);
         const gems = gemsPurchase?.pucrhased ?? 0;
-        const sailingArtifact = (data.get('sailing') as Sailing).artifacts.find(artifact => artifact.index === 33);
+        const sailingArtifact = sailing.artifacts.find(artifact => artifact.index === 33);
         const artifact = sailingArtifact?.status ?? 0;
-        const legend = data.get('legendTalents') as LegendTalents;
         const legendTalent9 = legend.talents.find(talent => talent.index === 9);
-        const eventShop = data.get('eventShop') as EventShop;
         const eventBonus26 = eventShop.bonuses.find(bonus => bonus.index === 26);
         const eventBonus29 = eventShop.bonuses.find(bonus => bonus.index === 29);
-        const coralReefUpgrade = (data.get('coralReef') as CoralReef).upgrades.find(upgrade => upgrade.index === 4);
+        const coralReefUpgrade = coralReef.upgrades.find(upgrade => upgrade.index === 4);
         const coralLevel = coralReefUpgrade?.level ?? 0;
-        const alchemy = (data.get('alchemy') as Alchemy).getBubbleBonusForKey('Y13');
-        const card = (data.get('cards') as Card[]).find(card => card.id === 'w7a11');
-        const sushi = (data.get('sushi') as SushiStation).getBonusFromIndex(54);
+        const alchemy = alchemyDomain.getBubbleBonusForKey('Y13');
+        const card = cards.find(card => card.id === 'w7a11');
+        const sushi = sushiDomain.getBonusFromIndex(54);
         // Gallery consumes card level, which includes the owned zero-star level.
         const cardLevel = card && card.count > 0 ? card.getLevels() : 0;
         const companion28 = companions.find(companion => companion.id === 28);
         const companion42 = companions.find(companion => companion.id === 42);
-        const bundleM = (data.get('account') as Account).hasBundleM;
-        const jadeUpgrade = (data.get('sneaking') as Sneaking).jadeUpgrades.find(upgrade => upgrade.index === 42);
+        const bundleM = account.hasBundleM;
+        const jadeUpgrade = sneaking.jadeUpgrades.find(upgrade => upgrade.index === 42);
         const jadePodium = jadeUpgrade?.purchased ?? false;
-        const tunnelLore = (data.get('spelunking') as Spelunking).tunnels[5].loreCompleted;
+        const tunnelLore = spelunking.tunnels[5].loreCompleted;
         const nextGemContribution = (divisor: number): number | undefined => {
             if (!gemsPurchase) return undefined;
             const nextPurchaseCount = divisor * (Math.floor(gems / divisor) + 1);
@@ -482,7 +513,6 @@ export class Gallery extends Domain {
             // Lower-grade thresholds include higher grades; select the highest first.
             podium.tier = grade4 > podium.index ? 4 : grade3 > podium.index ? 3 : grade2 > podium.index ? 2 : 1;
         }
-        const storage = data.get('storage') as Storage;
         const bagCounts = new Map<string, number>();
         const galleryItemNames = new Set([
             ...this.trophies.map(trophy => trophy.internalName),
@@ -549,6 +579,54 @@ export class Gallery extends Domain {
 const nametagStackFactors = [1, 1.6, 2, 2.3, 2.5];
 const podiumTierMultipliers = [1, 1.5, 2, 2.5];
 
-export const updateGallery = (data: Map<string, any>): void => {
-    (data.get('gallery') as Gallery).updateContributions(data);
-};
+declare module '../pipeline/capabilities' {
+    interface DomainRegistry {
+        gallery: Gallery;
+    }
+
+    interface CapabilityMap {
+        "gallery.core": Gallery;
+    }
+}
+
+export const galleryCoreStep = defineStep({
+    id: "gallery.core",
+    owner: "gallery",
+    requires: [
+        "companions.parsed",
+        "clamworks.core",
+        "killroy.core",
+        "gems.parsed",
+        "sailing.artifacts",
+        "legendTalents.core",
+        "eventShop.parsed",
+        "coralReef.maximumLevels",
+        "alchemy.tomeBubbles",
+        "cards.core",
+        "sushi.core",
+        "account.parsed",
+        "sneaking.parsed",
+        "spelunking.parsed",
+        "storage.core",
+    ],
+    run: (gallery, deps) => {
+        gallery.updateContributions({
+            companions: deps.get("companions.parsed"),
+            clamworks: deps.get("clamworks.core"),
+            killroy: deps.get("killroy.core"),
+            gems: deps.get("gems.parsed"),
+            sailing: deps.get("sailing.artifacts"),
+            legendTalents: deps.get("legendTalents.core"),
+            eventShop: deps.get("eventShop.parsed"),
+            coralReef: deps.get("coralReef.maximumLevels"),
+            alchemy: deps.get("alchemy.tomeBubbles"),
+            cards: deps.get("cards.core"),
+            sushi: deps.get("sushi.core"),
+            account: deps.get("account.parsed"),
+            sneaking: deps.get("sneaking.parsed"),
+            spelunking: deps.get("spelunking.parsed"),
+            storage: deps.get("storage.core"),
+        });
+        return gallery;
+    },
+});

@@ -272,17 +272,17 @@ export class LiquidCauldron {
     }
 }
 
-export function updateAlchemyLiquids(data: Map<string, any>): Alchemy {
-    const alchemy = data.get("alchemy") as Alchemy;
-    const players = data.get("players") as Player[];
-    const gems = data.get("gems") as GemStore;
-    const saltLick = data.get("saltLick") as SaltLick;
-    const cooking = data.get("cooking") as Cooking;
-    const lab = data.get("lab") as Lab;
-    const rift = data.get("rift") as Rift;
-    const stamps = data.get("stamps") as Stamp[][];
-    const arcade = data.get("arcade") as Arcade;
-
+export function prepareAlchemyLiquids(
+    alchemy: Alchemy,
+    players: readonly Player[],
+    gems: Readonly<GemStore>,
+    saltLick: Readonly<SaltLick>,
+    cooking: Readonly<Cooking>,
+    lab: Readonly<Lab>,
+    rift: Readonly<Rift>,
+    stamps: readonly (readonly Stamp[])[],
+    arcade: Readonly<Arcade>,
+): Alchemy {
     const bleachCount = gems.purchases.find(purchase => purchase.no === 106)!.pucrhased;
     const saltLickBonus = saltLick.getBonus(5);
     const skillMastery = rift.bonuses.find(bonus => bonus.name === SkillMastery.displayName) as SkillMastery;
@@ -302,7 +302,7 @@ export function updateAlchemyLiquids(data: Map<string, any>): Alchemy {
     for (const liquid of alchemy.liquids) {
         const liquidIndex = liquid.liquidIndex;
         const requiredLevel = liquidIndex === 0 ? 0 : liquidIndex === 1 ? 20 : liquidIndex === 2 ? 35 : 80;
-        liquid.prepare(players, {
+        liquid.prepare(players as Player[], {
             unlocked: highestAlchemyLevel >= requiredLevel,
             bleached: bleachCount > liquidIndex,
             saltLickBonus,

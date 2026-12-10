@@ -1,4 +1,5 @@
 import { Domain, RawData } from "../base/domain";
+import { defineStep } from "../base/pipeline";
 import {
     baseContributor,
     createStatBreakdown,
@@ -8,18 +9,10 @@ import {
     type StatBreakdown,
 } from "../base/statBreakdown";
 import { ImageData } from "../imageData";
-import { Companion, getCompanionActiveBonus } from "../companions";
+import { getCompanionActiveBonus } from "../companions";
 import { initPoppyUpgradeRepo, PoppyUpgradeBase } from "../data/PoppyUpgradeRepo";
 import { Item } from "../items";
 import { ClickerUpgradeModel } from "../model/clickerUpgradeModel";
-import { UpgradeVault } from "../upgradeVault";
-import { Hole } from "../world-5/hole/hole";
-import { LegendTalents } from "../world-7/legendTalents";
-import { Meritocraty } from "../world-7/meritocraty";
-import { Menagerie } from "../menagerie";
-import { EventShop } from "../eventShop";
-import type { Breeding } from "../world-4/breeding";
-import { JellyOperator } from "../world-7/jellyOperator";
 
 const FisherooBonuses = [
     "{x bluefin fish caught",
@@ -375,47 +368,55 @@ export class Poppy extends Domain {
     }
 }
 
-export const updatePoppyGlobalBonus = (data: Map<string, any>) => {
-    const poppy = data.get("poppy") as Poppy;
-    const companions = data.get("companions") as Companion[];
-    const legendTalents = data.get("legendTalents") as LegendTalents;
-    const menagerie = data.get("menagerie") as Menagerie;
-    const eventShop = data.get("eventShop") as EventShop;
+declare module "../pipeline/capabilities" {
+    interface DomainRegistry {
+        poppy: Poppy;
+    }
 
-    poppy.companionBonus51 = getCompanionActiveBonus(companions, 51);
-    poppy.legendTalent26 = legendTalents.getBonusFromIndex(26);
-    poppy.menagerieCostReduction = 1 / (1 + menagerie.getBonusValue(18) / 100);
-    poppy.eventShopBonus52 = Number(eventShop.isBonusOwned(52));
-
-    return poppy;
+    interface CapabilityMap {
+        "poppy.core": Poppy;
+        "poppy.fishPerCatch": Poppy;
+        "poppy.fishRate": Poppy;
+    }
 }
 
-export const updatePoppyFishRate = (data: Map<string, any>) => {
-    const poppy = data.get("poppy") as Poppy;
-    const upgradeVault = data.get("upgradeVault") as UpgradeVault;
-    const meritocraty = data.get("meritocraty") as Meritocraty;
-    const hole = data.get("hole") as Hole;
+export const poppyCoreStep = defineStep({
+    id: "poppy.core",
+    owner: "poppy",
+    requires: ["companions.parsed", "legendTalents.core", "menagerie.prepared", "eventShop.parsed"],
+    run: (poppy, deps) => {
+        poppy.companionBonus51 = getCompanionActiveBonus(deps.get("companions.parsed"), 51);
+        poppy.legendTalent26 = deps.get("legendTalents.core").getBonusFromIndex(26);
+        poppy.menagerieCostReduction = 1 / (1 + deps.get("menagerie.prepared").getBonusValue(18) / 100);
+        poppy.eventShopBonus52 = Number(deps.get("eventShop.parsed").isBonusOwned(52));
+        return poppy;
+    },
+});
 
-    poppy.vaultUpgrade21 = upgradeVault.getBonusForId(21);
-    poppy.meritoBonus12 = meritocraty.getCurrentBonus(12);
-    poppy.gambitBonus8 = hole.gambit.getBonus(8);
+export const poppyFishPerCatchStep = defineStep({
+    id: "poppy.fishPerCatch",
+    owner: "poppy",
+    requires: ["poppy.core", "upgradeVault.core", "meritocraty.core", "hole.core", "breeding.parsed", "jellyOperator.core"],
+    run: (poppy, deps) => {
+        const hole = deps.get("hole.core");
+        poppy.vaultUpgrade45 = deps.get("upgradeVault.core").getBonusForId(45);
+        poppy.petArenaCrucBonus7 = deps.get("breeding.parsed").getCrucibleBonus(7);
+        poppy.gambitBonus8 = hole.gambit.getBonus(8);
+        poppy.jellyBonus20 = deps.get("jellyOperator.core").getObstructionBonus(20);
+        poppy.fountainWater1Upgrade18 = hole.getFountainBonus(1, 18);
+        poppy.meritoBonus12 = deps.get("meritocraty.core").getCurrentBonus(12);
+        return poppy;
+    },
+});
 
-    return poppy;
-}
-export const updatePoppyFishPerCatch = (data: Map<string, any>) => {
-    const poppy = data.get("poppy") as Poppy;
-    const upgradeVault = data.get("upgradeVault") as UpgradeVault;
-    const meritocraty = data.get("meritocraty") as Meritocraty;
-    const hole = data.get("hole") as Hole;
-    const breeding = data.get("breeding") as Breeding;
-    const jellyOperator = data.get("jellyOperator") as JellyOperator;
-
-    poppy.vaultUpgrade45 = upgradeVault.getBonusForId(45);
-    poppy.petArenaCrucBonus7 = breeding.getCrucibleBonus(7);
-    poppy.gambitBonus8 = hole.gambit.getBonus(8);
-    poppy.jellyBonus20 = jellyOperator.getObstructionBonus(20);
-    poppy.fountainWater1Upgrade18 = hole.getFountainBonus(1, 18);
-    poppy.meritoBonus12 = meritocraty.getCurrentBonus(12);
-
-    return poppy;
-}
+export const poppyFishRateStep = defineStep({
+    id: "poppy.fishRate",
+    owner: "poppy",
+    requires: ["poppy.fishPerCatch", "upgradeVault.core", "meritocraty.core", "hole.core"],
+    run: (poppy, deps) => {
+        poppy.vaultUpgrade21 = deps.get("upgradeVault.core").getBonusForId(21);
+        poppy.meritoBonus12 = deps.get("meritocraty.core").getCurrentBonus(12);
+        poppy.gambitBonus8 = deps.get("hole.core").gambit.getBonus(8);
+        return poppy;
+    },
+});

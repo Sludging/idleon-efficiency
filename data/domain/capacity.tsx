@@ -100,6 +100,7 @@
 
 import { range } from "../utility";
 import { Domain, RawData } from "./base/domain";
+import { defineStep } from "./base/pipeline";
 import {
     baseContributor,
     createStatBreakdown,
@@ -109,20 +110,13 @@ import {
     type ContributionPool,
     type StatBreakdown,
 } from "./base/statBreakdown";
-import { Bribe, BribeStatus } from "./world-1/bribes";
-import { GemStore } from "./gemPurchases";
-import { Guild } from "./guild";
+import { BribeStatus } from "./world-1/bribes";
 import { ImageData } from "./imageData";
 import { Item } from "./items";
 import { Player } from "./player";
-import { Prayer } from "./world-3/prayers";
-import { Shrine, ShrineConstants } from "./world-3/construction/shrines";
+import { ShrineConstants } from "./world-3/construction/shrines";
 import { SkillsIndex } from "./SkillsIndex";
-import { Stamp } from "./world-1/stamps";
-import { Storage } from "./storage";
-import { UpgradeVault } from "./upgradeVault";
-import { Companion, getCompanionActiveBonus, isCompanionLevelTwo } from "./companions";
-import type { Account } from "./account";
+import { getCompanionActiveBonus, isCompanionLevelTwo } from "./companions";
 
 
 export const playerInventoryBagMapping = [
@@ -702,99 +696,118 @@ export class Capacity extends Domain {
     }
 }
 
-export function updateCapacity(data: Map<string, any>) {
-    const capacity = data.get("capacity") as Capacity;
-    const guild = data.get("guild") as Guild;
-    const shrines = data.get("shrines") as Shrine[];
-    const bribes = data.get("bribes") as Bribe[];
-    const players = data.get("players") as Player[];
-    const stamps = (data.get("stamps") as Stamp[][]).flatMap(tab => tab);
-    const prayers = data.get("prayers") as Prayer[];
-    const gemStore = data.get("gems") as GemStore;
-    const upgradeVault = data.get("upgradeVault") as UpgradeVault;
-    const companions = data.get("companions") as Companion[];
-    const account = data.get("account") as Account;
+declare module "./pipeline/capabilities" {
+    interface DomainRegistry {
+        capacity: Capacity;
+    }
 
-    // Inventory slots
-    const storage = data.get("storage") as Storage;
-
-    const guildCarryBonus = guild.guildBonuses[2].getBonus();
-    const bribeCapBonus = bribes.find(bribe => bribe.name == "Bottomless Bags")?.status == BribeStatus.Purchased ? 5 : 0;
-    const zergPrayer = prayers[4];
-    const ruckSackPrayer = prayers[12];
-    const gemCapacityBonus = gemStore.purchases[58].pucrhased;
-    const companionCarryBonus = getCompanionActiveBonus(companions, 18);
-    const companionPrayerBonus = 30 * isCompanionLevelTwo(companions, 2);
-    const bundleCapacityBonus = 1000 * (
-        Number(account.bundles.getOwnership("bon_w") === "owned")
-        + Number(account.bundles.getOwnership("bon_x") === "owned")
-        + Number(account.bundles.getOwnership("bon_y") === "owned")
-    );
-    const baseCapacityBonus = upgradeVault.getBonusForId(11) + bundleCapacityBonus;
-
-    // Reset highest-capacity tracking so repeated updateCapacity calls stay idempotent.
-    capacity.maxCapacityByType = {
-        "bCraft": { maxCapacity: 0, inventorySlots: 0 },
-        "Foods": { maxCapacity: 0, inventorySlots: 0 },
-        "Mining": { maxCapacity: 0, inventorySlots: 0 },
-        "Chopping": { maxCapacity: 0, inventorySlots: 0 },
-        "Fishing": { maxCapacity: 0, inventorySlots: 0 },
-        "Bugs": { maxCapacity: 0, inventorySlots: 0 },
-        "Critters": { maxCapacity: 0, inventorySlots: 0 },
-        "Souls": { maxCapacity: 0, inventorySlots: 0 },
-    };
-
-    players.forEach(player => {
-        // All Cap Math
-        const currentPlayerInfo = capacity.players[player.playerID];
-
-        if (currentPlayerInfo) {
-            const allCapStampBonus = stamps.find(stamp => stamp.raw_name == CapacityConst.AllCarryStamp)?.getBonusForPlayer(player) ?? 0;
-            const telekineticStorageBonus = player.getTalentBonus(CapacityConst.TelekineticStorageSkillIndex);
-            const extraBagsTalentBonus = player.getTalentBonus(CapacityConst.ExtraBagsSkillIndex);
-            const starSignExtraCap = player.starSigns.reduce((sum, sign) => sum += sign.getBonus("Carry Cap"), 0);
-
-            const carryCapShrineBonus = shrines[ShrineConstants.CarryShrine].getBonus(player.currentMapId);
-            const zergPrayerBonus = player.activePrayers.includes(4) ? zergPrayer.getCurse() : 0;
-            const ruckSackPrayerBonus = ruckSackPrayer.getBonusForPlayer(player);
-
-            currentPlayerInfo.setAllCapsBonus(guildCarryBonus, telekineticStorageBonus, carryCapShrineBonus, zergPrayerBonus, ruckSackPrayerBonus, bribeCapBonus, companionCarryBonus, companionPrayerBonus);
-
-            // Set max inventory slots.
-            currentPlayerInfo.totalInventorySlots = storage.playerStorage[player.playerID].filter((item) => item.internalName != "LockedInvSpace").length;
-
-            // Update individual bag carry caps.
-            Object.keys(CarryInfo).forEach(carryType => {
-                const playerBag = currentPlayerInfo.bags.find(bag => bag.name == carryType);
-                // This shouldn't happen but, handling it to be safe and to make TS happy.
-                if (!playerBag) {
-                    return;
-                }
-                let stampBonus = 0;
-                if (playerBag.stampName) {
-                    stampBonus = stamps.find(stamp => stamp.raw_name == playerBag.stampName)?.getBonusForPlayer(player) ?? 0;
-                }
-
-                playerBag.setCapacity({
-                    allCapBonuses: currentPlayerInfo.allCapBonus,
-                    stampMatCapBonus: stampBonus,
-                    gemsCapacityBought: gemCapacityBonus,
-                    stampAllCapBonus: allCapStampBonus,
-                    extraBagsLevel: extraBagsTalentBonus,
-                    starSignExtraCap: starSignExtraCap,
-                    baseCapacityBonus: baseCapacityBonus
-                })
-
-                // Keep track of highest carry cap player per type.
-                if (playerBag.maxCarry > capacity.maxCapacityByType[carryType].maxCapacity) {
-                    capacity.maxCapacityByType[carryType].maxCapacity = playerBag.maxCarry;
-                    capacity.maxCapacityByType[carryType].player = player;
-                    capacity.maxCapacityByType[carryType].inventorySlots = currentPlayerInfo.totalInventorySlots;
-                    capacity.maxCapacityByType[carryType].bag = playerBag;
-                }
-            })
-        }
-    })
-
-    return capacity;
+    interface CapabilityMap {
+        "capacity.core": Capacity;
+    }
 }
+
+export const capacityCoreStep = defineStep({
+    id: "capacity.core",
+    owner: "capacity",
+    requires: [
+        "guild.parsed",
+        "shrines.core",
+        "bribes.parsed",
+        "players.equipmentUniqueEffects",
+        "stamps.settled",
+        "prayers.core",
+        "gems.parsed",
+        "upgradeVault.core",
+        "companions.parsed",
+        "account.parsed",
+        "storage.core",
+    ],
+    run: (capacity, deps) => {
+        const guild = deps.get("guild.parsed");
+        const shrines = deps.get("shrines.core");
+        const bribes = deps.get("bribes.parsed");
+        const players = deps.get("players.equipmentUniqueEffects");
+        const stamps = deps.get("stamps.settled").flatMap(tab => tab);
+        const prayers = deps.get("prayers.core");
+        const gemStore = deps.get("gems.parsed");
+        const upgradeVault = deps.get("upgradeVault.core");
+        const companions = deps.get("companions.parsed");
+        const account = deps.get("account.parsed");
+        const storage = deps.get("storage.core");
+
+        const guildCarryBonus = guild.guildBonuses[2].getBonus();
+        const bribeCapBonus = bribes.find(bribe => bribe.name == "Bottomless Bags")?.status == BribeStatus.Purchased ? 5 : 0;
+        const zergPrayer = prayers[4];
+        const ruckSackPrayer = prayers[12];
+        const gemCapacityBonus = gemStore.purchases[58].pucrhased;
+        const companionCarryBonus = getCompanionActiveBonus(companions, 18);
+        const companionPrayerBonus = 30 * isCompanionLevelTwo(companions, 2);
+        const bundleCapacityBonus = 1000 * (
+            Number(account.bundles.getOwnership("bon_w") === "owned")
+            + Number(account.bundles.getOwnership("bon_x") === "owned")
+            + Number(account.bundles.getOwnership("bon_y") === "owned")
+        );
+        const baseCapacityBonus = upgradeVault.getBonusForId(11) + bundleCapacityBonus;
+
+        // Reset highest-capacity tracking so repeated runs stay idempotent.
+        capacity.maxCapacityByType = {
+            "bCraft": { maxCapacity: 0, inventorySlots: 0 },
+            "Foods": { maxCapacity: 0, inventorySlots: 0 },
+            "Mining": { maxCapacity: 0, inventorySlots: 0 },
+            "Chopping": { maxCapacity: 0, inventorySlots: 0 },
+            "Fishing": { maxCapacity: 0, inventorySlots: 0 },
+            "Bugs": { maxCapacity: 0, inventorySlots: 0 },
+            "Critters": { maxCapacity: 0, inventorySlots: 0 },
+            "Souls": { maxCapacity: 0, inventorySlots: 0 },
+        };
+
+        players.forEach(player => {
+            const currentPlayerInfo = capacity.players[player.playerID];
+
+            if (currentPlayerInfo) {
+                const allCapStampBonus = stamps.find(stamp => stamp.raw_name == CapacityConst.AllCarryStamp)?.getBonusForPlayer(player) ?? 0;
+                const telekineticStorageBonus = player.getTalentBonus(CapacityConst.TelekineticStorageSkillIndex);
+                const extraBagsTalentBonus = player.getTalentBonus(CapacityConst.ExtraBagsSkillIndex);
+                const starSignExtraCap = player.starSigns.reduce((sum, sign) => sum += sign.getBonus("Carry Cap"), 0);
+
+                const carryCapShrineBonus = shrines[ShrineConstants.CarryShrine].getBonus(player.currentMapId);
+                const zergPrayerBonus = player.activePrayers.includes(4) ? zergPrayer.getCurse() : 0;
+                const ruckSackPrayerBonus = ruckSackPrayer.getBonusForPlayer(player);
+
+                currentPlayerInfo.setAllCapsBonus(guildCarryBonus, telekineticStorageBonus, carryCapShrineBonus, zergPrayerBonus, ruckSackPrayerBonus, bribeCapBonus, companionCarryBonus, companionPrayerBonus);
+
+                currentPlayerInfo.totalInventorySlots = storage.playerStorage[player.playerID].filter((item) => item.internalName != "LockedInvSpace").length;
+
+                Object.keys(CarryInfo).forEach(carryType => {
+                    const playerBag = currentPlayerInfo.bags.find(bag => bag.name == carryType);
+                    if (!playerBag) {
+                        return;
+                    }
+                    let stampBonus = 0;
+                    if (playerBag.stampName) {
+                        stampBonus = stamps.find(stamp => stamp.raw_name == playerBag.stampName)?.getBonusForPlayer(player) ?? 0;
+                    }
+
+                    playerBag.setCapacity({
+                        allCapBonuses: currentPlayerInfo.allCapBonus,
+                        stampMatCapBonus: stampBonus,
+                        gemsCapacityBought: gemCapacityBonus,
+                        stampAllCapBonus: allCapStampBonus,
+                        extraBagsLevel: extraBagsTalentBonus,
+                        starSignExtraCap: starSignExtraCap,
+                        baseCapacityBonus: baseCapacityBonus
+                    });
+
+                    if (playerBag.maxCarry > capacity.maxCapacityByType[carryType].maxCapacity) {
+                        capacity.maxCapacityByType[carryType].maxCapacity = playerBag.maxCarry;
+                        capacity.maxCapacityByType[carryType].player = player;
+                        capacity.maxCapacityByType[carryType].inventorySlots = currentPlayerInfo.totalInventorySlots;
+                        capacity.maxCapacityByType[carryType].bag = playerBag;
+                    }
+                });
+            }
+        });
+
+        return capacity;
+    },
+});

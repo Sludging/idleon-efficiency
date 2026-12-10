@@ -3,9 +3,20 @@ import { deathNoteMobOrder } from "../world-3/construction/deathnote";
 import { range } from "../../utility";
 import { SkillsIndex } from "../SkillsIndex";
 import { Domain, RawData } from "../base/domain";
+import { defineStep } from "../base/pipeline";
 import { initBuildingRepo } from "../data/BuildingRepo";
 import { ImageData } from "../imageData";
 import { Item } from "../items";
+
+declare module "../pipeline/capabilities" {
+ interface DomainRegistry {
+  rift: Rift;
+ }
+ interface CapabilityMap {
+  "rift.sneakMastery": Rift;
+  "rift.infiniteStars": Rift;
+ }
+}
 
 
 const skillMasteryBonusIndex = {
@@ -497,6 +508,29 @@ export class Rift extends Domain {
   sneakMastery.highestMastery = completedMasteries;
  }
 }
+
+export const riftSneakMasteryStep = defineStep({
+ id: "rift.sneakMastery",
+ owner: "rift",
+ requires: ["sneaking.parsed"],
+ run: (rift, deps) => {
+  // The highest mastery display uses completed runs, not the selected difficulty.
+  rift.updateHighestSneakMastery(deps.get("sneaking.parsed").completedMasteries);
+  return rift;
+ },
+});
+
+export const riftInfiniteStarsStep = defineStep({
+ id: "rift.infiniteStars",
+ owner: "rift",
+ requires: ["breeding.shinies"],
+ run: (rift, deps) => {
+  const breeding = deps.get("breeding.shinies");
+  const infiniteBonus = rift.bonuses.find(bonus => bonus.name == "Infinite Stars") as InfiniteStarsBonus;
+  infiniteBonus.shinyBonus = breeding.shinyBonuses.find(bonus => bonus.data.index == 3)?.getBonus() ?? 0;
+  return rift;
+ },
+});
 
 // Need this in sneaking
 //   "{}%_Stealth_@_for_all_Ninjas {}%_Jade_@_Gain {}%_Damage_@_to_Doors +}%_Gold_@_Charm_Bonus {}%_Sneak_@_EXP_Gain {}%_Bonuses_@_from_Gemstones Hi Hi".split(

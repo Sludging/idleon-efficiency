@@ -8,7 +8,6 @@ import {
     sumContributors,
     type StatBreakdown,
 } from '../../base/statBreakdown';
-import { Cooking } from '../../world-4/cooking';
 import { CauldronBase, initBubbleRepo } from '../../data/BubbleRepo';
 import { ImageData } from '../../imageData';
 import { Item } from '../../items';
@@ -23,7 +22,6 @@ import { ClassIndex } from '../../talents';
 import { SkillsIndex } from '../../SkillsIndex';
 import { Sailing } from '../../world-5/sailing/sailing';
 import { TaskBoard } from '../../tasks';
-import { Rift } from '../../world-4/rift';
 import { Domain, RawData } from '../../base/domain';
 import { defineStep } from '../../base/pipeline';
 
@@ -32,35 +30,27 @@ declare module '../../pipeline/capabilities' {
         alchemy: Alchemy;
     }
     interface CapabilityMap {
+        "alchemy.core": Alchemy;
         "alchemy.tomeBubbles": Alchemy;
+        "alchemy.dailyBubbleProgression": Alchemy;
+        "alchemy.final": Alchemy;
     }
 }
 import { MapInfo } from '../../maps';
-import { Slab } from '../../world-5/slab';
 import { JadeComponentModel } from '../../model/jadeComponentModel';
 import { CropComponentModel } from '../../model/cropComponentModel';
 import { SummonComponentModel } from '../../model/summonComponentModel';
 import { SailTreasureComponentModel } from '../../model/sailTreasureComponentModel';
-import { UpgradeVault } from '../../upgradeVault';
-import { Tesseract } from '../../tesseract';
-import { Arcade } from '../arcade';
-import { LegendTalents } from '../../world-7/legendTalents';
-import { Sigils } from './sigils';
-import type { Farming } from '../../world-6/farming';
-import { getCompanionActiveBonus, type Companion } from '../../companions';
-import type { SushiStation } from '../../world-7/sushi';
+import { getCompanionActiveBonus } from '../../companions';
 import { Gaming } from '../../world-5/gaming';
-import type { JellyOperator } from '../../world-7/jellyOperator';
 import { Talent } from '../../talents';
 import type { Account } from '../../account';
 import type { EventShop } from '../../eventShop';
 import type { Divinity } from '../../world-5/divinity';
 import type { Hole } from '../../world-5/hole/hole';
 import type { ZenithMarket } from '../../world-7/zenithShop';
-import { LiquidCauldron } from './liquidCauldron';
-import type { Meritocraty } from '../../world-7/meritocraty';
-import { getStampBonusForKey, type Stamp } from '../../world-1/stamps';
-import type { Guild } from '../../guild';
+import { LiquidCauldron, prepareAlchemyLiquids } from './liquidCauldron';
+import { getStampBonusForKey } from '../../world-1/stamps';
 
 export enum CauldronIndex {
     Power = 0,
@@ -1643,17 +1633,6 @@ const convertToItemClass = (alchemy: Alchemy, allItems: Item[]) => {
 }
 
 
-export function updateAlchemySlabBubbles(data: Map<string, any>) {
-    const alchemy = data.get("alchemy") as Alchemy;
-    const slab = data.get("slab") as Slab;
-
-    alchemy.cauldrons.flatMap(cauldron => cauldron.bubbles.filter(bubble => ["W2", "W4", "A2", "A4", "M2", "M4"].includes(bubble.data.bonusKey))).forEach(bubble => {
-        (bubble as ImpactedBySlabBubble).lootyCount = slab.rawObtainedCount;
-    })
-
-    return alchemy;
-}
-
 export const alchemyTomeBubblesStep = defineStep({
     id: "alchemy.tomeBubbles",
     owner: "alchemy",
@@ -1667,29 +1646,55 @@ export const alchemyTomeBubblesStep = defineStep({
     },
 });
 
-export function updateAlchemy(data: Map<string, any>) {
-    const alchemy = data.get("alchemy") as Alchemy;
-    const lab = data.get("lab") as Lab;
-    const cooking = data.get("cooking") as Cooking;
-    const players = data.get("players") as Player[];
-    const rift = data.get("rift") as Rift;
-    const vault = data.get("upgradeVault") as UpgradeVault;
-    const tesseract = data.get("tesseract") as Tesseract;
-    const arcade = data.get("arcade") as Arcade;
-    const slab = data.get("slab") as Slab;
-    const legendTalents = data.get("legendTalents") as LegendTalents;
-    const sigils = data.get("sigils") as Sigils;
-    const farming = data.get("farming") as Farming;
-    const companions = data.get("companions") as Companion[];
-    const sushi = data.get("sushi") as SushiStation;
-    const jellyOperator = data.get("jellyOperator") as JellyOperator;
-    const gaming = data.get("gaming") as Gaming
+export const alchemyCoreStep = defineStep({
+    id: "alchemy.core",
+    owner: "alchemy",
+    requires: [
+        "slab.core",
+        "lab.network",
+        "cooking.parsed",
+        "players.deathnote",
+        "rift.parsed",
+        "upgradeVault.parsed",
+        "tesseract.core",
+        "arcade.bonuses",
+        "legendTalents.core",
+        "sigils.core",
+        "farming.parsed",
+        "companions.parsed",
+        "sushi.parsed",
+        "jellyOperator.core",
+        "gaming.core",
+        "meritocraty.core",
+    ],
+    run: (alchemy, deps) => {
+        const slab = deps.get("slab.core");
+        alchemy.cauldrons
+            .flatMap(cauldron => cauldron.bubbles.filter(bubble => ["W2", "W4", "A2", "A4", "M2", "M4"].includes(bubble.data.bonusKey)))
+            .forEach(bubble => {
+                (bubble as ImpactedBySlabBubble).lootyCount = slab.rawObtainedCount;
+            });
 
-    const vaultBonus42 = vault.getBonusForId(42);
-    const labBonusActive = lab.bonuses.find(bonus => bonus.name == "My 1st Chemistry Set")?.active ?? false;
-    const riftVialMasteryActive = rift.bonuses.find(bonus => bonus.name == "Vial Mastery")?.active ?? false;
-    const maxVials = alchemy.vials.reduce((sum, vial) => sum += vial.level == 13 ? 1 : 0, 0);
-    const meritocracy = data.get("meritocraty") as Meritocraty;
+        const lab = deps.get("lab.network");
+        const cooking = deps.get("cooking.parsed");
+        const players = deps.get("players.deathnote");
+        const rift = deps.get("rift.parsed");
+        const vault = deps.get("upgradeVault.parsed");
+        const tesseract = deps.get("tesseract.core");
+        const arcade = deps.get("arcade.bonuses");
+        const legendTalents = deps.get("legendTalents.core");
+        const sigils = deps.get("sigils.core");
+        const farming = deps.get("farming.parsed");
+        const companions = deps.get("companions.parsed");
+        const sushi = deps.get("sushi.parsed");
+        const jellyOperator = deps.get("jellyOperator.core");
+        const gaming = deps.get("gaming.core");
+
+        const vaultBonus42 = vault.getBonusForId(42);
+        const labBonusActive = lab.bonuses.find(bonus => bonus.name == "My 1st Chemistry Set")?.active ?? false;
+        const riftVialMasteryActive = rift.bonuses.find(bonus => bonus.name == "Vial Mastery")?.active ?? false;
+        const maxVials = alchemy.vials.reduce((sum, vial) => sum += vial.level == 13 ? 1 : 0, 0);
+        const meritocracy = deps.get("meritocraty.core");
     const meritocracyBonus = meritocracy.getCurrentBonus(20);
     const labMultiplier = labBonusActive ? 2 : 1;
     const masteryMaxedVials = riftVialMasteryActive ? maxVials : 0;
@@ -1800,13 +1805,13 @@ export function updateAlchemy(data: Map<string, any>) {
     }
 
     // Update prismatic multiplier
-    const world6Trophy = slab.obtainableItems.find(item => item.internalName == "Trophy23");
+    const world6TrophyObtained = slab.isItemObtained("Trophy23");
     const arcaneBonus45 = tesseract.getUpgradeBonus(45);
     const arcadeBonus54 = arcade.bonuses[54].getBonus();
     const sushiBonus23 = sushi.getBonusFromIndex(23);
     const jellyBonus36 = jellyOperator.getObstructionBonus(36);
     const world6TrophyReward = 10;
-    const world6TrophyBonus = world6Trophy?.obtained ? world6TrophyReward : 0;
+    const world6TrophyBonus = world6TrophyObtained ? world6TrophyReward : 0;
     const paletteBonus28 = gaming.getPaletteBonus(28);
     const legendBonus36 = legendTalents.getBonusFromIndex(36);
     const purpleSigilsBonus = sigils.sigils.reduce((sum, sigil) => sum += (sigil.boostLevel >= 3 ? 1 : 0), 0);
@@ -1839,7 +1844,7 @@ export function updateAlchemy(data: Map<string, any>) {
         arcadePercent: { active: arcade.bonuses[54].level > 0, potentialValue: arcade.bonuses[54].getBonus(false, 1), basis: "levelOne" },
         sushiPercent: { active: sushi23.unlocked, potentialValue: sushi23.getBaseBonus(), basis: "whenUnlocked" },
         jellyOperatorPercent: { active: jellyObstruction36.completed, potentialValue: jellyOperator.getObstructionBonus(36, true), basis: "value" },
-        world6TrophyPercent: { active: world6Trophy?.obtained ?? false, potentialValue: world6TrophyReward, basis: "whenUnlocked" },
+        world6TrophyPercent: { active: world6TrophyObtained, potentialValue: world6TrophyReward, basis: "whenUnlocked" },
         palettePercent: { active: paletteColor28.unlocked, potentialValue: paletteColor28.getBonusAtLevel(1), basis: "whenUnlocked" },
         purpleSigilsPercent: { active: purpleSigilsBonus > 0, potentialValue: purpleSigilReward, basis: "perEtherealSigil" },
         exoticMarketPercent: { active: exoticMarketUpgrade48.level > 0, potentialValue: exoticMarketUpgrade48.getBonus(1), basis: "levelOne" },
@@ -1877,7 +1882,7 @@ export function updateAlchemy(data: Map<string, any>) {
         [
             percentContributor("alchemy.prisma.w6Trophy", "Slab — World 6 Trophy", sources.world6TrophyPercent, {
                 sourceDomain: "slab",
-                potentialValue: !(world6Trophy?.obtained ?? false) ? world6TrophyReward : undefined,
+                potentialValue: !world6TrophyObtained ? world6TrophyReward : undefined,
                 note: "+10% when obtained",
             }),
             percentContributor("alchemy.prisma.palette28", `Gaming Palette — ${paletteColor28.name}`, sources.palettePercent, {
@@ -1977,32 +1982,79 @@ export function updateAlchemy(data: Map<string, any>) {
         if (bubble.prismatic) {
             bubble.prismaticMultiplier = prismaBonus;
         }
-    })
-}
-
-export function updateAlchemyDailyBubbleProgression(data: Map<string, any>): void {
-    const alchemy = data.get("alchemy") as Alchemy;
-    alchemy.prepareDailyBubbleProgression(
-        data.get("players") as Player[],
-        data.get("lab") as Lab,
-        data.get("sailing") as Sailing,
-        data.get("taskboard") as TaskBoard,
-        data.get("gaming") as Gaming,
-        data.get("account") as Account,
-        data.get("eventShop") as EventShop,
-        data.get("divinity") as Divinity,
-        data.get("hole") as Hole,
-        data.get("zenithMarket") as ZenithMarket,
-    );
-}
-
-export function updateAlchemyBrewing(data: Map<string, any>): Alchemy {
-    const alchemy = data.get("alchemy") as Alchemy;
-    const players = data.get("players") as Player[];
-    const stamps = data.get("stamps") as Stamp[][];
-    const guild = data.get("guild") as Guild;
-    const companions = data.get("companions") as Companion[];
-    alchemy.prepareBrewing(players, getStampBonusForKey(stamps, "AlchSpd"),
-        guild.guildBonuses[5].getBonus(), getCompanionActiveBonus(companions, 46));
+    });
     return alchemy;
-}
+    },
+});
+
+export const alchemyDailyBubbleProgressionStep = defineStep({
+    id: "alchemy.dailyBubbleProgression",
+    owner: "alchemy",
+    requires: [
+        "alchemy.tomeBubbles",
+        "players.final",
+        "lab.network",
+        "sailing.artifactSlabBoost",
+        "taskboard.parsed",
+        "gaming.core",
+        "account.parsed",
+        "eventShop.parsed",
+        "divinity.blessings",
+        "hole.core",
+        "zenithMarket.parsed",
+    ],
+    run: (alchemy, deps) => {
+        alchemy.prepareDailyBubbleProgression(
+            deps.get("players.final") as Player[],
+            deps.get("lab.network") as Lab,
+            deps.get("sailing.artifactSlabBoost") as Sailing,
+            deps.get("taskboard.parsed") as TaskBoard,
+            deps.get("gaming.core") as Gaming,
+            deps.get("account.parsed") as Account,
+            deps.get("eventShop.parsed") as EventShop,
+            deps.get("divinity.blessings") as Divinity,
+            deps.get("hole.core") as Hole,
+            deps.get("zenithMarket.parsed") as ZenithMarket,
+        );
+        return alchemy;
+    },
+});
+
+export const alchemyFinalStep = defineStep({
+    id: "alchemy.final",
+    owner: "alchemy",
+    requires: [
+        "alchemy.dailyBubbleProgression",
+        "players.starSignMeritocracy",
+        "stamps.settled",
+        "guild.parsed",
+        "companions.parsed",
+        "gems.parsed",
+        "saltLick.parsed",
+        "cooking.core",
+        "lab.network",
+        "rift.parsed",
+        "arcade.rates",
+    ],
+    run: (alchemy, deps) => {
+        const players = deps.get("players.starSignMeritocracy");
+        const stamps = deps.get("stamps.settled");
+        alchemy.prepareBrewing(
+            players as Player[],
+            getStampBonusForKey(stamps, "AlchSpd"),
+            deps.get("guild.parsed").guildBonuses[5].getBonus(),
+            getCompanionActiveBonus(deps.get("companions.parsed"), 46),
+        );
+        return prepareAlchemyLiquids(
+            alchemy,
+            players,
+            deps.get("gems.parsed"),
+            deps.get("saltLick.parsed"),
+            deps.get("cooking.core"),
+            deps.get("lab.network"),
+            deps.get("rift.parsed"),
+            stamps,
+            deps.get("arcade.rates"),
+        );
+    },
+});

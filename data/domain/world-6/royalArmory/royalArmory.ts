@@ -10,6 +10,8 @@ export interface RoyalArmoryEarlyOutput {
     readonly builtOutpostCount: number;
     readonly totalResourceGrade: number;
     readonly allTalentCapBonus: number;
+    readonly mineheadCurrencyOutpostMultiplier: number;
+    readonly statues: readonly RoyalStatue[];
 }
 
 declare module "../../pipeline/capabilities" {
@@ -30,7 +32,7 @@ import type { Item } from "../../items";
 import type { Player } from "../../player";
 import { ClassIndex, Talent } from "../../talents";
 import type { BigFish } from "../../world-7/bigFish";
-import type { JellyOperator } from "../../world-7/jellyOperator";
+import type { JellyOperatorCoreOutput } from "../../world-7/jellyOperator";
 import type { Spelunking } from "../../world-7/spelunking";
 import { lavaLog } from "../../../utility";
 import type { Alchemy } from "../../world-2/alchemy/alchemy";
@@ -331,7 +333,7 @@ export class RoyalArmory extends Domain {
         return (10 + this.getUpgradeBonus(35)) * (1 + this.getUpgradeBonus(36) / 100);
     }
 
-    updateExtraClearKills(players: readonly Player[], bigFish: Readonly<BigFish>, jellyOperator: Readonly<JellyOperator>): void {
+    updateExtraClearKills(players: readonly Player[], bigFish: Readonly<BigFish>, jellyOperator: Readonly<JellyOperatorCoreOutput>): void {
         const maxTalent231 = players.reduce((maximum, player) => Math.max(maximum, player.getTalentBonus(231)), 0);
         this.extraClearKills =
             Math.max(1, maxTalent231) *
@@ -502,7 +504,7 @@ export class RoyalArmory extends Domain {
         return supports;
     }
 
-    updateOutpostUnusedPoints(jellyOperator: Readonly<JellyOperator>): void {
+    updateOutpostUnusedPoints(jellyOperator: Readonly<JellyOperatorCoreOutput>): void {
         // Worlds 7 and 8 share Jelly 61; the Armory point upgrade remains world-specific.
         const jellyByWorld = [3, 15, 32, 43, 48, 52, 61, 61];
         const tradingUpgradeBonus = this.getUpgradeBonus(71);
@@ -523,11 +525,13 @@ export class RoyalArmory extends Domain {
             builtOutpostCount: this.builtOutpostCount,
             totalResourceGrade: this.totalResourceGrade,
             allTalentCapBonus: this.getUpgradeBonus(55),
+            mineheadCurrencyOutpostMultiplier: this.getMineheadCurrencyOutpostMultiplier(),
+            statues: this.statues,
         };
     }
 
     updateEarlyState(
-        jellyOperator: Readonly<JellyOperator>,
+        jellyOperator: Readonly<JellyOperatorCoreOutput>,
         sushi: Readonly<SushiStation>,
         zenithMarket: Readonly<ZenithMarket>,
         spelunking: Readonly<Spelunking>,
@@ -567,7 +571,7 @@ export class RoyalArmory extends Domain {
         arcadeCollectionBonus: number,
         storage: Readonly<Storage>,
         bigFish: Readonly<BigFish>,
-        jellyOperator: Readonly<JellyOperator>,
+        jellyOperator: Readonly<JellyOperatorCoreOutput>,
         companions: readonly Companion[],
         masterClasses: Readonly<MasterClasses>,
     ): void {
@@ -616,8 +620,7 @@ export const royalArmoryFinalStep = defineStep({
         "royalArmory.early",
         "masterClasses.core",
         "players.final",
-        "alchemy.core",
-        "alchemy.settled",
+        "alchemy.tomeBubbles",
         "arcade.bonuses",
         "storage.core",
         "bigFish.core",
@@ -627,7 +630,7 @@ export const royalArmoryFinalStep = defineStep({
     run: (armory, deps) => {
         armory.updateFinalState(
             deps.get("players.final"),
-            deps.get("alchemy.settled"),
+            deps.get("alchemy.tomeBubbles"),
             deps.get("arcade.bonuses").getBonus(70),
             deps.get("storage.core"),
             deps.get("bigFish.core"),

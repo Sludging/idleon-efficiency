@@ -1,4 +1,5 @@
 import { Domain, RawData } from "../base/domain";
+import { defineStep } from "../base/pipeline";
 import {
     baseContributor,
     createStatBreakdown,
@@ -6,18 +7,10 @@ import {
     percentContributor,
     type StatBreakdown,
 } from "../base/statBreakdown";
-import { Companion, getCompanionActiveBonus } from "../companions";
-import { Equinox } from "../world-3/equinox";
+import { getCompanionActiveBonus } from "../companions";
 import { Item } from "../items";
-import { Hole } from "../world-5/hole/hole";
-import { Summoning } from "../world-6/summoning";
-import { LegendTalents } from "../world-7/legendTalents";
-import { EventShop } from "../eventShop";
 import { initVoteBonusRepo, VoteBonusBase } from "../data/VoteBonusRepo";
 import { VoteBonusModel } from "../model/voteBonusModel";
-import { Meritocraty } from "../world-7/meritocraty";
-import { Gaming } from "../world-5/gaming";
-import { SushiStation } from "../world-7/sushi";
 import { BallotRotation } from "../ballotRotation";
 
 export class Votes extends Domain {
@@ -163,50 +156,72 @@ export class Votes extends Domain {
     }
 }
 
-export const updateVotesBonus = (data: Map<string, any>) => {
-    const equinox = data.get("equinox") as Equinox;
-    const votes = data.get("votes") as Votes;
-    const companions = data.get("companions") as Companion[];
-    const hole = data.get("hole") as Hole;
-    const summoning = data.get("summoning") as Summoning;
-    const legendTalents = data.get("legendTalents") as LegendTalents;
-    const eventShop = data.get("eventShop") as EventShop;
-    const meritocraty = data.get("meritocraty") as Meritocraty;
-    const gaming = data.get("gaming") as Gaming;
-    const sushi = data.get("sushi") as SushiStation;
+declare module "../pipeline/capabilities" {
+    interface DomainRegistry {
+        votes: Votes;
+    }
 
-    const multiFromCompanion161 = getCompanionActiveBonus(companions, 161);
-    const multiFromCompanion41 = getCompanionActiveBonus(companions, 41);
-    const multiFromDream13 = equinox.upgrades[11].getBonus();
-    const multiFromHoleCosmo = hole.majiks.IdleonUpgrades.find(upgrade => upgrade.index == 24)!.getBonus();
-    const multiFromSUmmoningWinningBonus22 = summoning.summonBonuses.find(bonus => bonus.index == 22)!.getBonus();
-    const multiFromEventShop7 = eventShop.isBonusOwned(7) ? 17 : 0;
-    const multiFromEventShop16 = eventShop.isBonusOwned(16) ? 13 : 0;
-    const multiFromGamingPalette32 = gaming.getPaletteBonus(32);
-    const multiFromLegendTalents22 = legendTalents.getBonusFromIndex(22);
-    const multiFromCompanion19 = getCompanionActiveBonus(companions, 19);
-    // Masago's unlock bonus applies only after 51 unique Sushi are unlocked.
-    const multiFromSushi50 = sushi.getUniqueSushi() > 50 ? sushi.getBonusFromIndex(50) : 0;
-    votes.bonusSources.crystalCuttlefish = multiFromCompanion41;
-    votes.bonusSources.equinox = multiFromDream13;
-    votes.bonusSources.cosmo = multiFromHoleCosmo;
-    votes.bonusSources.summoning = multiFromSUmmoningWinningBonus22;
-    votes.bonusSources.eventShop7 = multiFromEventShop7;
-    votes.bonusSources.eventShop16 = multiFromEventShop16;
-    votes.bonusSources.mashedPotato = multiFromCompanion19;
-    votes.bonusSources.palette = multiFromGamingPalette32;
-    votes.bonusSources.legendTalent = multiFromLegendTalents22;
-    votes.bonusSources.sushi = multiFromSushi50;
-    votes.multiFromCompanion161 = multiFromCompanion161;
-    votes.multiFromBonuses = multiFromCompanion41 + multiFromDream13 + multiFromHoleCosmo + multiFromSUmmoningWinningBonus22 + multiFromEventShop7 + multiFromEventShop16
-        + multiFromCompanion19 + multiFromGamingPalette32 + multiFromLegendTalents22 + multiFromSushi50;
-
-
-    const multiFromMeritocraty9 = meritocraty.getCurrentBonus(9);
-    votes.multiFromMeritocraty = multiFromMeritocraty9;
-
-    return votes;
+    interface CapabilityMap {
+        "votes.core": Votes;
+    }
 }
+
+export const votesCoreStep = defineStep({
+    id: "votes.core",
+    owner: "votes",
+    requires: [
+        "equinox.parsed",
+        "companions.parsed",
+        "hole.core",
+        "summoning.core",
+        "legendTalents.core",
+        "eventShop.parsed",
+        "meritocraty.core",
+        "gaming.core",
+        "sushi.core",
+    ],
+    run: (votes, deps) => {
+        const equinox = deps.get("equinox.parsed");
+        const companions = deps.get("companions.parsed");
+        const hole = deps.get("hole.core");
+        const summoning = deps.get("summoning.core");
+        const legendTalents = deps.get("legendTalents.core");
+        const eventShop = deps.get("eventShop.parsed");
+        const meritocraty = deps.get("meritocraty.core");
+        const gaming = deps.get("gaming.core");
+        const sushi = deps.get("sushi.core");
+
+        const multiFromCompanion161 = getCompanionActiveBonus(companions, 161);
+        const multiFromCompanion41 = getCompanionActiveBonus(companions, 41);
+        const multiFromDream13 = equinox.upgrades[11].getBonus();
+        const multiFromHoleCosmo = hole.majiks.IdleonUpgrades.find(upgrade => upgrade.index == 24)!.getBonus();
+        const multiFromSUmmoningWinningBonus22 = summoning.summonBonuses.find(bonus => bonus.index == 22)!.getBonus();
+        const multiFromEventShop7 = eventShop.isBonusOwned(7) ? 17 : 0;
+        const multiFromEventShop16 = eventShop.isBonusOwned(16) ? 13 : 0;
+        const multiFromGamingPalette32 = gaming.getPaletteBonus(32);
+        const multiFromLegendTalents22 = legendTalents.getBonusFromIndex(22);
+        const multiFromCompanion19 = getCompanionActiveBonus(companions, 19);
+        // Masago's unlock bonus applies only after 51 unique Sushi are unlocked.
+        const multiFromSushi50 = sushi.getUniqueSushi() > 50 ? sushi.getBonusFromIndex(50) : 0;
+        votes.bonusSources.crystalCuttlefish = multiFromCompanion41;
+        votes.bonusSources.equinox = multiFromDream13;
+        votes.bonusSources.cosmo = multiFromHoleCosmo;
+        votes.bonusSources.summoning = multiFromSUmmoningWinningBonus22;
+        votes.bonusSources.eventShop7 = multiFromEventShop7;
+        votes.bonusSources.eventShop16 = multiFromEventShop16;
+        votes.bonusSources.mashedPotato = multiFromCompanion19;
+        votes.bonusSources.palette = multiFromGamingPalette32;
+        votes.bonusSources.legendTalent = multiFromLegendTalents22;
+        votes.bonusSources.sushi = multiFromSushi50;
+        votes.multiFromCompanion161 = multiFromCompanion161;
+        votes.multiFromBonuses = multiFromCompanion41 + multiFromDream13 + multiFromHoleCosmo + multiFromSUmmoningWinningBonus22 + multiFromEventShop7 + multiFromEventShop16
+            + multiFromCompanion19 + multiFromGamingPalette32 + multiFromLegendTalents22 + multiFromSushi50;
+
+        votes.multiFromMeritocraty = meritocraty.getCurrentBonus(9);
+
+        return votes;
+    },
+});
 
 export class VoteBonus {
     constructor(public index: number, public data: VoteBonusModel) {}

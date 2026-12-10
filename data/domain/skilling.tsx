@@ -1,6 +1,7 @@
 import { Card } from "./cards";
 import { Companion, getCompanionActiveBonus } from "./companions";
 import { Domain, RawData } from "./base/domain";
+import { defineStep } from "./base/pipeline";
 import { Family } from "./family";
 import { Item } from "./items";
 import { Player } from "./player";
@@ -41,8 +42,6 @@ import { getStatCards } from "./player-stats";
 import type { SkillStatsDNSkill } from "./player-stats";
 import { lavaLog } from "../utility";
 import type { Sneaking } from "./world-6/sneaking";
-import { Meritocraty } from "./world-7/meritocraty";
-import { LegendTalents } from "./world-7/legendTalents";
 import { Arcade } from "./world-2/arcade";
 import { Orion } from "./world-1/orion";
 import {
@@ -76,6 +75,61 @@ const getStarSignEfficiency = (player: Player, bonusText: string): number =>
     player.starSigns.reduce((total, sign) => total + sign.getBonus(bonusText), 0);
 
 
+
+export interface AllEfficienciesInputs {
+    readonly players: readonly Player[];
+    readonly family: Readonly<Family>;
+    readonly alchemy: Readonly<Alchemy>;
+    readonly sailing: Readonly<Sailing>;
+    readonly quests: Readonly<Quests>;
+    readonly cooking: Readonly<Cooking>;
+    readonly tome: Readonly<Tome>;
+    readonly gaming: Readonly<Gaming>;
+    readonly cards: readonly Card[];
+    readonly friends: Readonly<Friends>;
+    readonly rift: Readonly<Rift>;
+    readonly hole: Readonly<Hole>;
+    readonly hoops: Readonly<Hoops>;
+    readonly islandExpeditions: Readonly<IslandExpeditions>;
+    readonly companions: readonly Companion[];
+    readonly summoning: Readonly<Summoning>;
+    readonly guild: Readonly<Guild>;
+    readonly prayers: readonly Prayer[];
+}
+
+export interface SkillEfficienciesInputs {
+    readonly players: readonly Player[];
+    readonly stamps: readonly (readonly Stamp[])[];
+    readonly breeding: Readonly<Breeding>;
+    readonly divinity: Readonly<Divinity>;
+    readonly alchemy: Readonly<Alchemy>;
+    readonly hole: Readonly<Hole>;
+    readonly rift: Readonly<Rift>;
+    readonly votes: Readonly<Votes>;
+    readonly equipmentSets: Readonly<EquipmentSets>;
+    readonly goldenFood: Readonly<GoldenFood>;
+    readonly collider: Readonly<AtomCollider>;
+    readonly storage: Readonly<Storage>;
+    readonly statues: readonly PlayerStatues[];
+    readonly achievements: readonly Achievement[];
+    readonly bribes: readonly Bribe[];
+    readonly lab: Readonly<Lab>;
+    readonly sneaking: Readonly<Sneaking>;
+    readonly poppy: Readonly<Poppy>;
+}
+
+export interface AllSkillExperienceBonusesInputs {
+    readonly players: readonly Player[];
+    readonly cards: readonly Card[];
+    readonly arcade: Readonly<Arcade>;
+    readonly lab: Readonly<Lab>;
+    readonly achievements: readonly Achievement[];
+    readonly companions: readonly Companion[];
+    readonly orion: Readonly<Orion>;
+    readonly hole: Readonly<Hole>;
+    readonly equipmentSets: Readonly<EquipmentSets>;
+    readonly friends: Readonly<Friends>;
+}
 
 export class Skilling extends Domain {
     private allEfficiencies = new Map<number, number>();
@@ -135,17 +189,19 @@ export class Skilling extends Domain {
         return this.allSkillExperienceMultiplier;
     }
 
-    updateAllSkillExperienceBonuses(data: Map<string, unknown>): void {
-        const players = data.get("players") as Player[];
-        const cards = data.get("cards") as Card[];
-        const arcade = data.get("arcade") as Arcade;
-        const lab = data.get("lab") as Lab;
-        const achievements = data.get("achievements") as Achievement[];
-        const companions = data.get("companions") as Companion[];
-        const orion = data.get("orion") as Orion;
-        const hole = data.get("hole") as Hole;
-        const equipmentSets = data.get("equipmentSets") as EquipmentSets;
-        const friends = data.get("friends") as Friends;
+    updateAllSkillExperienceBonuses(inputs: AllSkillExperienceBonusesInputs): void {
+        const {
+            players,
+            cards,
+            arcade,
+            lab,
+            achievements,
+            companions,
+            orion,
+            hole,
+            equipmentSets,
+            friends,
+        } = inputs;
 
         const springCardBonus = 2 * (cards.find(card => card.id === "springEvent2")?.getLevels() ?? 0);
         const accountBonus = springCardBonus + arcade.bonuses[18].getBonus()
@@ -210,27 +266,31 @@ export class Skilling extends Domain {
         return this.allBaseSkillEfficiencyBreakdowns.get(player.playerID)!;
     }
 
-    updateSkillEfficiencies(data: Map<string, any>): void {
-        const players = data.get("players") as Player[];
-        const stamps = data.get("stamps") as Stamp[][];
-        const breeding = data.get("breeding") as Breeding;
-        const divinity = data.get("divinity") as Divinity;
-        const alchemy = data.get("alchemy") as Alchemy;
-        const hole = data.get("hole") as Hole;
-        const skillMastery = (data.get("rift") as Rift).bonuses.find(bonus => bonus.name === "Skill Mastery") as SkillMastery;
-        const votes = data.get("votes") as Votes;
-        const equipmentSets = data.get("equipmentSets") as EquipmentSets;
-        const goldenFood = data.get("goldenFood") as GoldenFood;
-        const atomCollider = data.get("collider") as AtomCollider;
-        const storage = data.get("storage") as Storage;
-        const statues = data.get("statues") as PlayerStatues[];
-        const achievements = data.get("achievements") as Achievement[];
-        const bribes = data.get("bribes") as Bribe[];
-        const lab = data.get("lab") as Lab;
-        const sneaking = data.get("sneaking") as Sneaking;
+    updateSkillEfficiencies(inputs: SkillEfficienciesInputs): void {
+        const {
+            players,
+            stamps,
+            breeding,
+            divinity,
+            alchemy,
+            hole,
+            rift,
+            votes,
+            equipmentSets,
+            goldenFood,
+            collider: atomCollider,
+            storage,
+            statues,
+            achievements,
+            bribes,
+            lab,
+            sneaking,
+            poppy,
+        } = inputs;
+        const skillMastery = rift.bonuses.find(bonus => bonus.name === "Skill Mastery") as SkillMastery;
 
         const atomEfficiency = atomCollider.atoms.find(atom => atom.index === 1)!.getBonus();
-        const fishingRooBonus = (data.get("poppy") as Poppy).getGlobalBonus(0);
+        const fishingRooBonus = poppy.getGlobalBonus(0);
         const fishingBribe = bribes.find(bribe => bribe.bribeIndex === 29)!.getBonus();
 
         const BASE_GROUP = { id: "base", label: "Base Efficiency" } as const;
@@ -841,25 +901,28 @@ export class Skilling extends Domain {
         return this.allEfficienciesBreakdowns.get(player.playerID)!;
     }
 
-    updateAllEfficiencies(data: Map<string, any>): void {
-        const players = data.get("players") as Player[];
-        const family = data.get("family") as Family;
-        const alchemy = data.get("alchemy") as Alchemy;
-        const sailing = data.get("sailing") as Sailing;
-        const quests = data.get("quests") as Quests;
-        const cooking = data.get("cooking") as Cooking;
-        const tome = data.get("tome") as Tome;
-        const gaming = data.get("gaming") as Gaming;
-        const cards = data.get("cards") as Card[];
-        const friends = data.get("friends") as Friends;
-        const skillMastery = (data.get("rift") as Rift).bonuses.find(bonus => bonus.name === "Skill Mastery") as SkillMastery;
-        const hole = data.get("hole") as Hole;
-        const hoops = data.get("hoops") as Hoops;
-        const islandExpeditions = data.get("islandExpeditions") as IslandExpeditions;
-        const companions = data.get("companions") as Companion[];
-        const summoning = data.get("summoning") as Summoning;
-        const guild = data.get("guild") as Guild;
-        const prayers = data.get("prayers") as Prayer[];
+    updateAllEfficiencies(inputs: AllEfficienciesInputs): void {
+        const {
+            players,
+            family,
+            alchemy,
+            sailing,
+            quests,
+            cooking,
+            tome,
+            gaming,
+            cards,
+            friends,
+            rift,
+            hole,
+            hoops,
+            islandExpeditions,
+            companions,
+            summoning,
+            guild,
+            prayers,
+        } = inputs;
+        const skillMastery = rift.bonuses.find(bonus => bonus.name === "Skill Mastery") as SkillMastery;
 
         const vialSkillEfficiency = alchemy.getVialBonusForKey("6SkillEff");
         const artifactBonus = sailing.artifacts[15].getBonus();
@@ -1141,21 +1204,159 @@ export class Skilling extends Domain {
     }
 }
 
-export const updateAllEfficiencies = (data: Map<string, any>): void => {
-    (data.get("skilling") as Skilling).updateAllEfficiencies(data);
-};
-export const updateSkillEfficiencies = (data: Map<string, any>): void => {
-    (data.get("skilling") as Skilling).updateSkillEfficiencies(data);
-};
-export const updateAllSkillExperienceMultiplier = (data: Map<string, unknown>): void => {
-    const skilling = data.get("skilling") as Skilling;
-    const meritocraty = data.get("meritocraty") as Meritocraty;
-    const legendTalents = data.get("legendTalents") as LegendTalents;
-    const companions = data.get("companions") as Companion[];
+declare module "./pipeline/capabilities" {
+    interface DomainRegistry {
+        skilling: Skilling;
+    }
 
-    skilling.updateAllSkillExperienceMultiplier(
-        meritocraty.getCurrentBonus(10),
-        legendTalents.getBonusFromIndex(20),
-        getCompanionActiveBonus(companions, 32),
-    );
-};
+    interface CapabilityMap {
+        "skilling.allEfficiencies": Skilling;
+        "skilling.skillEfficiencies": Skilling;
+        "skilling.allSkillExperienceMultiplier": Skilling;
+        "skilling.allSkillExperienceBonuses": Skilling;
+    }
+}
+
+export const skillingAllEfficienciesStep = defineStep({
+    id: "skilling.allEfficiencies",
+    owner: "skilling",
+    requires: [
+        "players.final",
+        "family.core",
+        "alchemy.tomeBubbles",
+        "sailing.artifactSlabBoost",
+        "quests.parsed",
+        "cooking.core",
+        "tome.bonuses",
+        "gaming.core",
+        "cards.core",
+        "friends.core",
+        "rift.infiniteStars",
+        "hole.core",
+        "hoops.parsed",
+        "islandExpeditions.core",
+        "companions.parsed",
+        "summoning.core",
+        "guild.parsed",
+        "prayers.core",
+    ],
+    run: (skilling, deps) => {
+        skilling.updateAllEfficiencies({
+            players: deps.get("players.final"),
+            family: deps.get("family.core"),
+            alchemy: deps.get("alchemy.tomeBubbles"),
+            sailing: deps.get("sailing.artifactSlabBoost"),
+            quests: deps.get("quests.parsed"),
+            cooking: deps.get("cooking.core"),
+            tome: deps.get("tome.bonuses"),
+            gaming: deps.get("gaming.core"),
+            cards: deps.get("cards.core"),
+            friends: deps.get("friends.core"),
+            rift: deps.get("rift.infiniteStars"),
+            hole: deps.get("hole.core"),
+            hoops: deps.get("hoops.parsed"),
+            islandExpeditions: deps.get("islandExpeditions.core"),
+            companions: deps.get("companions.parsed"),
+            summoning: deps.get("summoning.core"),
+            guild: deps.get("guild.parsed"),
+            prayers: deps.get("prayers.core"),
+        });
+        return skilling;
+    },
+});
+
+export const skillingSkillEfficienciesStep = defineStep({
+    id: "skilling.skillEfficiencies",
+    owner: "skilling",
+    requires: [
+        "skilling.allEfficiencies",
+        "players.skillStatsDN",
+        "stamps.settled",
+        "breeding.shinies",
+        "divinity.blessings",
+        "alchemy.tomeBubbles",
+        "hole.core",
+        "rift.infiniteStars",
+        "votes.core",
+        "equipmentSets.core",
+        "goldenFood.core",
+        "collider.core",
+        "storage.core",
+        "statues.core",
+        "achievements.parsed",
+        "bribes.parsed",
+        "lab.network",
+        "sneaking.core",
+        "poppy.fishPerCatch",
+    ],
+    run: (skilling, deps) => {
+        skilling.updateSkillEfficiencies({
+            players: deps.get("players.skillStatsDN"),
+            stamps: deps.get("stamps.settled"),
+            breeding: deps.get("breeding.shinies"),
+            divinity: deps.get("divinity.blessings"),
+            alchemy: deps.get("alchemy.tomeBubbles"),
+            hole: deps.get("hole.core"),
+            rift: deps.get("rift.infiniteStars"),
+            votes: deps.get("votes.core"),
+            equipmentSets: deps.get("equipmentSets.core"),
+            goldenFood: deps.get("goldenFood.core"),
+            collider: deps.get("collider.core"),
+            storage: deps.get("storage.core"),
+            statues: deps.get("statues.core"),
+            achievements: deps.get("achievements.parsed"),
+            bribes: deps.get("bribes.parsed"),
+            lab: deps.get("lab.network"),
+            sneaking: deps.get("sneaking.core"),
+            poppy: deps.get("poppy.fishPerCatch"),
+        });
+        return skilling;
+    },
+});
+
+export const skillingAllSkillExperienceMultiplierStep = defineStep({
+    id: "skilling.allSkillExperienceMultiplier",
+    owner: "skilling",
+    requires: ["meritocraty.core", "legendTalents.core", "companions.parsed"],
+    run: (skilling, deps) => {
+        skilling.updateAllSkillExperienceMultiplier(
+            deps.get("meritocraty.core").getCurrentBonus(10),
+            deps.get("legendTalents.core").getBonusFromIndex(20),
+            getCompanionActiveBonus(deps.get("companions.parsed"), 32),
+        );
+        return skilling;
+    },
+});
+
+export const skillingAllSkillExperienceBonusesStep = defineStep({
+    id: "skilling.allSkillExperienceBonuses",
+    owner: "skilling",
+    requires: [
+        "skilling.allSkillExperienceMultiplier",
+        "players.starSignMeritocracy",
+        "cards.core",
+        "arcade.rates",
+        "lab.network",
+        "achievements.parsed",
+        "companions.parsed",
+        "orion.core",
+        "hole.core",
+        "equipmentSets.core",
+        "friends.core",
+    ],
+    run: (skilling, deps) => {
+        skilling.updateAllSkillExperienceBonuses({
+            players: deps.get("players.starSignMeritocracy"),
+            cards: deps.get("cards.core"),
+            arcade: deps.get("arcade.rates"),
+            lab: deps.get("lab.network"),
+            achievements: deps.get("achievements.parsed"),
+            companions: deps.get("companions.parsed"),
+            orion: deps.get("orion.core"),
+            hole: deps.get("hole.core"),
+            equipmentSets: deps.get("equipmentSets.core"),
+            friends: deps.get("friends.core"),
+        });
+        return skilling;
+    },
+});

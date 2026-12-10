@@ -1,4 +1,3 @@
-import type { Cloudsave } from "../cloudsave";
 import type {
     AllCapabilities,
     CapabilityId,
@@ -19,7 +18,9 @@ export interface StepContext {
     readonly optionListAccount: readonly (string | number)[];
     readonly serverVars: Readonly<Record<string, unknown>>;
     readonly timeAway: Readonly<Record<string, number>>;
+    readonly rawData: Readonly<Record<string, unknown>>;
     readonly nowMs: number;
+    readonly lastUpdatedMs: number;
     readonly charCount: number;
     readonly playerNames: readonly string[];
 }
@@ -35,7 +36,6 @@ export interface CalculationStep<
     TOwner extends DomainKey = DomainKey,
     TRequires extends readonly CapabilityId[] = readonly CapabilityId[],
 > {
-    readonly kind: "step";
     readonly id: TId;
     readonly owner: TOwner;
     readonly requires: TRequires;
@@ -47,48 +47,20 @@ export interface CalculationStep<
     readonly fallback?: (owner: DomainRegistry[TOwner]) => AllCapabilities[TId];
 }
 
-export interface LegacyRunHelpers {
-    refreshCapability(id: CapabilityId, value: unknown): void;
-    runSteps(steps: readonly CalculationStep<any, any, any>[]): void;
-}
-
-export interface LegacyStepEntry {
-    readonly key: string;
-    readonly run: (doc: Cloudsave, accountData: Map<string, any>, helpers: LegacyRunHelpers) => unknown;
-}
-
-export type LegacyPublishers = Partial<{
-    [K in CapabilityId]: (accountData: Map<string, any>) => AllCapabilities[K];
-}>;
-
-/** Temporary wrapper running an ordered slice of unmigrated steps until Phase 3 cleanup. */
-export interface LegacyBlockStep<
-    TId extends CapabilityId = CapabilityId,
-    TRequires extends readonly CapabilityId[] = readonly CapabilityId[],
-> {
-    readonly kind: "legacy";
-    readonly id: TId;
-    readonly requires: TRequires;
-    readonly phaseLabel: string;
-    readonly persistResult: boolean;
-    readonly entries: readonly LegacyStepEntry[];
-    readonly publishes?: LegacyPublishers;
-}
-
-export type PipelineNode = CalculationStep<any, any, any> | LegacyBlockStep<any, any>;
-
 export interface CompilePipelineOptions {
-    readonly compareReady?: (left: PipelineNode, right: PipelineNode) => number;
+    readonly compareReady?: (
+        left: CalculationStep<any, any, any>,
+        right: CalculationStep<any, any, any>,
+    ) => number;
 }
 
 export interface CompiledPipeline {
-    readonly orderedNodes: readonly PipelineNode[];
+    readonly orderedSteps: readonly CalculationStep<any, any, any>[];
     readonly initialCapabilities: ReadonlySet<string>;
     readonly stepRequiresById: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
 export interface ExecutePipelineOptions {
-    readonly cloudsave?: Cloudsave;
     readonly failOnStepError?: boolean;
     readonly onStepError?: (stepKey: string, error: unknown) => void;
     /** Enables the test-time read/write contract Proxy. Defaults to true only in test mode. */
@@ -105,60 +77,141 @@ export const defineStep = <
     const TId extends CapabilityId,
     const TOwner extends DomainKey,
     const TRequires extends readonly CapabilityId[],
->(config: {
-    readonly id: TId;
-    readonly owner: TOwner;
-    readonly requires: TRequires;
-    readonly run: (
-        owner: DomainRegistry[TOwner],
-        deps: StepDependencies<TRequires>,
-        context: StepContext,
-    ) => AllCapabilities[TId];
-    readonly fallback?: (owner: DomainRegistry[TOwner]) => AllCapabilities[TId];
-}): CalculationStep<TId, TOwner, TRequires> => ({ kind: "step", ...config });
+>(config: CalculationStep<TId, TOwner, TRequires>): CalculationStep<TId, TOwner, TRequires> => config;
 
-/** Wraps an unmigrated slice of post-processing steps so it coexists with declared steps. */
-export const defineLegacyBlock = <
-    const TId extends CapabilityId,
-    const TRequires extends readonly CapabilityId[],
->(config: {
-    readonly id: TId;
-    readonly requires: TRequires;
-    readonly phaseLabel: string;
-    readonly persistResult: boolean;
-    readonly entries: readonly LegacyStepEntry[];
-    readonly publishes?: LegacyPublishers;
-}): LegacyBlockStep<TId, TRequires> => ({ kind: "legacy", ...config });
+/** Any settled capability value owned by `K` (either full domain or a staged view). */
+export type DomainCapabilityValue<K extends DomainKey> =
+    | Readonly<DomainRegistry[K]>
+    | Readonly<AllCapabilities[Extract<CapabilityId, `${K}.${string}`>]>;
+
+/** Typed record mapping selected domain keys to their settled domain or stage capability types. */
+export type DomainDataRecord<K extends DomainKey = DomainKey> = {
+    readonly [P in K]: DomainCapabilityValue<P>;
+};
+
+/**
+ * Builds a domain-keyed Map for large legacy multi-domain sinks while type-checking
+ * every domain key against DomainRegistry and every value against its declared type.
+ */
+export const createDomainDataMap = <K extends DomainKey>(
+    domains: DomainDataRecord<K>,
+    extras?: Readonly<Record<string, unknown>>,
+): Map<string, any> => {
+    const map = new Map<string, any>();
+    for (const [key, value] of Object.entries(domains)) {
+        map.set(key, value);
+    }
+    if (extras) {
+        for (const [key, value] of Object.entries(extras)) {
+            map.set(key, value);
+        }
+    }
+    return map;
+};
 
 const isObject = (value: unknown): value is object =>
     value !== null && typeof value === "object";
 
-const unwrapProxy = <T>(value: T): T => {
+const unwrapDirectProxy = (value: object): object => {
+    const raw = (value as Record<PropertyKey, unknown>)[RAW_TARGET]
+        ?? (value as Record<PropertyKey, unknown>)[OWNER_TARGET];
+    return (raw !== undefined ? raw : value) as object;
+};
+
+const unwrapProxy = <T>(value: T, cache?: WeakMap<object, unknown>): T => {
     if (!isObject(value)) {
         return value;
     }
-    const raw = (value as Record<PropertyKey, unknown>)[RAW_TARGET]
-        ?? (value as Record<PropertyKey, unknown>)[OWNER_TARGET];
-    if (raw !== undefined) {
+    const raw = unwrapDirectProxy(value);
+    if (raw !== value) {
         return raw as T;
     }
+    if (cache?.has(value)) {
+        return cache.get(value) as T;
+    }
     if (Array.isArray(value)) {
+        const seen = cache ?? new WeakMap<object, unknown>();
         let changed = false;
         const next = value.map(item => {
-            const unwrapped = unwrapProxy(item);
+            const unwrapped = unwrapProxy(item, seen);
             if (unwrapped !== item) {
                 changed = true;
             }
             return unwrapped;
         });
-        return (changed ? next : value) as T;
+        const result = (changed ? next : value) as T;
+        seen.set(value, result);
+        return result;
+    }
+    if (value instanceof Map) {
+        const seen = cache ?? new WeakMap<object, unknown>();
+        let changed = false;
+        const entries: [unknown, unknown][] = [];
+        for (const [k, v] of value.entries()) {
+            const uk = unwrapProxy(k, seen);
+            const uv = unwrapProxy(v, seen);
+            if (uk !== k || uv !== v) {
+                changed = true;
+            }
+            entries.push([uk, uv]);
+        }
+        const result = (changed ? new Map(entries) : value) as T;
+        seen.set(value, result);
+        return result;
+    }
+    if (value instanceof Set) {
+        const seen = cache ?? new WeakMap<object, unknown>();
+        const next = new Set<unknown>();
+        seen.set(value, next);
+        let changed = false;
+        for (const item of value.values()) {
+            const unwrapped = unwrapProxy(item, seen);
+            if (unwrapped !== item) {
+                changed = true;
+            }
+            next.add(unwrapped);
+        }
+        if (!changed) {
+            seen.set(value, value);
+            return value;
+        }
+        return next as T;
+    }
+    if (Object.getPrototypeOf(value) === Object.prototype) {
+        const seen = cache ?? new WeakMap<object, unknown>();
+        let changed = false;
+        const next: Record<string, unknown> = {};
+        for (const [key, entry] of Object.entries(value)) {
+            const unwrapped = unwrapProxy(entry, seen);
+            if (unwrapped !== entry) {
+                changed = true;
+            }
+            next[key] = unwrapped;
+        }
+        const result = (changed ? next : value) as T;
+        seen.set(value, result);
+        return result;
     }
     return value;
 };
 
+const wrapIterator = <T, U>(
+    iterator: IterableIterator<T>,
+    transform: (item: T) => U,
+): IterableIterator<U> => ({
+    next(): IteratorResult<U> {
+        const result = iterator.next();
+        return result.done ? { done: true, value: undefined } : { done: false, value: transform(result.value) };
+    },
+    [Symbol.iterator]() {
+        return this;
+    },
+});
+
 /**
- * Lightweight recursive read-only Proxy used in test mode to catch accidental writes
- * to foreign domains. Bypassed completely in production for zero overhead.
+ * Lightweight recursive read-only Proxy used in test mode as a diagnostic guard to catch
+ * accidental writes to foreign domains. It is not airtight against arrow-bound `this` closures,
+ * and is bypassed completely in production for zero overhead.
  */
 const createReadOnlyProxy = <T>(rootValue: T, stepId: string, depId: string): T => {
     const cache = new WeakMap<object, object>();
@@ -167,7 +220,7 @@ const createReadOnlyProxy = <T>(rootValue: T, stepId: string, depId: string): T 
         if (!isObject(value)) {
             return value;
         }
-        const raw = unwrapProxy(value) as object;
+        const raw = unwrapDirectProxy(value);
         const cached = cache.get(raw);
         if (cached) {
             return cached;
@@ -186,18 +239,51 @@ const createReadOnlyProxy = <T>(rootValue: T, stepId: string, depId: string): T 
                     if (MAP_MUTATORS.has(prop)) {
                         return () => rejectWrite(`Map.${String(prop)}()`);
                     }
-                    const member = Reflect.get(target, prop, target);
-                    if (typeof member !== "function") {
-                        return member;
+                    if (prop === "values") {
+                        return () => wrapIterator(target.values(), value => wrap(value));
                     }
-                    return (...args: unknown[]) => {
-                        const result = member.apply(target, args);
-                        return prop === "get" ? wrap(result) : result;
-                    };
+                    if (prop === "keys") {
+                        return () => wrapIterator(target.keys(), key => wrap(key));
+                    }
+                    if (prop === "entries" || prop === Symbol.iterator) {
+                        return () => wrapIterator(target.entries(), ([key, value]) => [wrap(key), wrap(value)]);
+                    }
+                    if (prop === "forEach") {
+                        return (callback: (value: unknown, key: unknown, map: unknown) => void, thisArg?: unknown) => {
+                            target.forEach((value, key) => {
+                                callback.call(thisArg, wrap(value), wrap(key), proxy);
+                            });
+                        };
+                    }
+                    if (prop === "get") {
+                        return (key: unknown) => wrap(target.get(isObject(key) ? unwrapDirectProxy(key) : key));
+                    }
+                    if (prop === "has") {
+                        return (key: unknown) => target.has(isObject(key) ? unwrapDirectProxy(key) : key);
+                    }
+                    const member = Reflect.get(target, prop, target);
+                    return typeof member === "function" ? member.bind(target) : member;
                 }
                 if (target instanceof Set) {
                     if (SET_MUTATORS.has(prop)) {
                         return () => rejectWrite(`Set.${String(prop)}()`);
+                    }
+                    if (prop === "has") {
+                        return (value: unknown) => target.has(isObject(value) ? unwrapDirectProxy(value) : value);
+                    }
+                    if (prop === "values" || prop === "keys" || prop === Symbol.iterator) {
+                        return () => wrapIterator(target.values(), value => wrap(value));
+                    }
+                    if (prop === "entries") {
+                        return () => wrapIterator(target.entries(), ([first, second]) => [wrap(first), wrap(second)]);
+                    }
+                    if (prop === "forEach") {
+                        return (callback: (value: unknown, value2: unknown, set: unknown) => void, thisArg?: unknown) => {
+                            target.forEach(value => {
+                                const wrapped = wrap(value);
+                                callback.call(thisArg, wrapped, wrapped, proxy);
+                            });
+                        };
                     }
                     const member = Reflect.get(target, prop, target);
                     return typeof member === "function" ? member.bind(target) : member;
@@ -253,9 +339,27 @@ const createOwnerUnwrapProxy = <T extends object>(rootOwner: T): T => {
                 if (prop === OWNER_TARGET) {
                     return target;
                 }
-                if (target instanceof Map || target instanceof Set || target instanceof Date) {
+                if (target instanceof Map) {
+                    if (prop === "set") {
+                        return (key: unknown, val: unknown) => target.set(unwrapProxy(key), unwrapProxy(val));
+                    }
                     const member = Reflect.get(target, prop, target);
                     return typeof member === "function" ? member.bind(target) : member;
+                }
+                if (target instanceof Set) {
+                    if (prop === "add") {
+                        return (val: unknown) => target.add(unwrapProxy(val));
+                    }
+                    const member = Reflect.get(target, prop, target);
+                    return typeof member === "function" ? member.bind(target) : member;
+                }
+                if (target instanceof Date) {
+                    const member = Reflect.get(target, prop, target);
+                    return typeof member === "function" ? member.bind(target) : member;
+                }
+                if (Array.isArray(target) && (prop === "push" || prop === "unshift")) {
+                    const method = Reflect.get(target, prop, target) as (...items: unknown[]) => number;
+                    return (...items: unknown[]) => method.apply(target, items.map(item => unwrapProxy(item)));
                 }
                 const descriptor = Reflect.getOwnPropertyDescriptor(target, prop);
                 const result = Reflect.get(target, prop, receiver);
@@ -280,79 +384,69 @@ const createOwnerUnwrapProxy = <T extends object>(rootOwner: T): T => {
 };
 
 /**
- * Compiles pipeline nodes with Kahn's topological sort.
+ * Compiles calculation steps with Kahn's topological sort.
  * Throws immediately on duplicate capabilities, missing prerequisites, or cycles.
  */
 export const compilePipeline = (
-    nodes: readonly PipelineNode[],
+    steps: readonly CalculationStep<any, any, any>[],
     initialCapabilities: Iterable<string>,
     options: CompilePipelineOptions = {},
 ): CompiledPipeline => {
     const initialSet = new Set(initialCapabilities);
-    const capabilityToNodeIndex = new Map<string, number>();
+    const capabilityToStepIndex = new Map<string, number>();
     const stepRequiresById = new Map<string, ReadonlySet<string>>();
 
-    const registerCapability = (capabilityId: string, nodeIndex: number, ownerNodeId: string): void => {
-        if (initialSet.has(capabilityId)) {
-            throw new Error(`Pipeline step "${ownerNodeId}" redeclares initial capability "${capabilityId}".`);
+    steps.forEach((step, index) => {
+        if (initialSet.has(step.id)) {
+            throw new Error(`Pipeline step "${step.id}" redeclares initial capability "${step.id}".`);
         }
-        const existingIndex = capabilityToNodeIndex.get(capabilityId);
+        const existingIndex = capabilityToStepIndex.get(step.id);
         if (existingIndex !== undefined) {
             throw new Error(
-                `Duplicate pipeline capability "${capabilityId}" declared by "${nodes[existingIndex].id}" and "${ownerNodeId}".`,
+                `Duplicate pipeline capability "${step.id}" declared by "${steps[existingIndex].id}" and "${step.id}".`,
             );
         }
-        capabilityToNodeIndex.set(capabilityId, nodeIndex);
-    };
-
-    nodes.forEach((node, index) => {
-        registerCapability(node.id, index, node.id);
-        if (node.kind === "step") {
-            stepRequiresById.set(node.id, new Set(node.requires));
-        } else if (node.publishes) {
-            for (const publishedId of Object.keys(node.publishes)) {
-                registerCapability(publishedId, index, node.id);
-            }
-        }
+        capabilityToStepIndex.set(step.id, index);
+        stepRequiresById.set(step.id, new Set(step.requires));
     });
 
-    const dependents: number[][] = Array.from({ length: nodes.length }, () => []);
-    const inDegree: number[] = Array(nodes.length).fill(0);
+    const dependents: number[][] = Array.from({ length: steps.length }, () => []);
+    const inDegree: number[] = Array(steps.length).fill(0);
 
-    nodes.forEach((node, nodeIndex) => {
+    steps.forEach((step, stepIndex) => {
         const seenProducers = new Set<number>();
-        for (const requirement of node.requires) {
+        for (const requirement of step.requires) {
             if (initialSet.has(requirement)) {
                 continue;
             }
-            const producerIndex = capabilityToNodeIndex.get(requirement);
+            const producerIndex = capabilityToStepIndex.get(requirement);
             if (producerIndex === undefined) {
-                throw new Error(`Pipeline step "${node.id}" requires unknown capability "${requirement}".`);
+                throw new Error(`Pipeline step "${step.id}" requires unknown capability "${requirement}".`);
             }
-            if (producerIndex === nodeIndex) {
-                throw new Error(`Pipeline cycle detected: ${node.id} -> ${node.id}`);
+            if (producerIndex === stepIndex) {
+                throw new Error(`Pipeline cycle detected: ${step.id} -> ${step.id}`);
             }
             if (!seenProducers.has(producerIndex)) {
                 seenProducers.add(producerIndex);
-                dependents[producerIndex].push(nodeIndex);
-                inDegree[nodeIndex]++;
+                dependents[producerIndex].push(stepIndex);
+                inDegree[stepIndex]++;
             }
         }
     });
 
     const compareReady = options.compareReady;
     const ready: number[] = [];
-    for (let index = 0; index < nodes.length; index++) {
+    for (let index = 0; index < steps.length; index++) {
         if (inDegree[index] === 0) {
             ready.push(index);
         }
     }
 
-    const orderedNodes: PipelineNode[] = [];
+    const orderedSteps: CalculationStep<any, any, any>[] = [];
     while (ready.length > 0) {
-        ready.sort((left, right) => compareReady ? compareReady(nodes[left], nodes[right]) : left - right);
+        ready.sort((left, right) => compareReady ? compareReady(steps[left], steps[right]) : left - right);
         const currentIndex = ready.shift()!;
-        orderedNodes.push(nodes[currentIndex]);
+        orderedSteps.push(steps[currentIndex]);
 
         for (const dependentIndex of dependents[currentIndex]) {
             inDegree[dependentIndex]--;
@@ -362,19 +456,24 @@ export const compilePipeline = (
         }
     }
 
-    if (orderedNodes.length !== nodes.length) {
-        const remainingIds = nodes
+    if (orderedSteps.length !== steps.length) {
+        const remainingIds = steps
             .filter((_, index) => inDegree[index] > 0)
-            .map(node => node.id);
+            .map(step => step.id);
         throw new Error(`Pipeline cycle detected: ${remainingIds.join(", ")}`);
     }
 
-    return { orderedNodes, initialCapabilities: initialSet, stepRequiresById };
+    return { orderedSteps, initialCapabilities: initialSet, stepRequiresById };
 };
 
 /**
  * Executes a compiled pipeline against a fresh AccountSnapshot data map.
  * Uses the read-only Proxy guard in tests; runs without proxies in production.
+ * When `failOnStepError` is false, a throwing step records its id, notifies `onStepError`,
+ * and publishes `step.fallback(rawOwner)` (or `rawOwner` itself) so downstream steps can proceed.
+ * Partial mutations made to `owner` before throwing remain on `rawOwner` (with any foreign
+ * references already unwrapped in guard mode), so steps with partial-write risks should supply
+ * a `fallback` that resets or returns safe defaults.
  */
 export const executePipeline = (
     compiled: CompiledPipeline,
@@ -383,7 +482,6 @@ export const executePipeline = (
     options: ExecutePipelineOptions = {},
 ): PipelineExecutionResult => {
     const {
-        cloudsave,
         failOnStepError = process.env.NODE_ENV !== "production",
         onStepError,
         guardMode = process.env.NODE_ENV === "test",
@@ -398,17 +496,8 @@ export const executePipeline = (
 
     const failedSteps: string[] = [];
 
-    const handleFailure = (phaseLabel: string, stepKey: string, error: unknown): void => {
-        if (failOnStepError) {
-            throw error;
-        }
-        failedSteps.push(stepKey);
-        console.error(`Failed ${phaseLabel} ${stepKey}`, error);
-        onStepError?.(stepKey, error);
-    };
-
-    const runCalculationStep = (step: CalculationStep<any, any, any>): void => {
-        const declaredRequires = compiled.stepRequiresById.get(step.id) ?? new Set<string>(step.requires);
+    for (const step of compiled.orderedSteps) {
+        const declaredRequires = compiled.stepRequiresById.get(step.id)!;
         const rawOwner = accountData.get(step.owner);
 
         const deps: StepDependencies<any> = {
@@ -426,45 +515,14 @@ export const executePipeline = (
             const output = step.run(owner, deps, context);
             capabilities.set(step.id, guardMode ? unwrapProxy(output) : output);
         } catch (error) {
-            handleFailure("calculation step", step.id, error);
+            if (failOnStepError) {
+                throw error;
+            }
+            failedSteps.push(step.id);
+            console.error(`Failed calculation step ${step.id}`, error);
+            onStepError?.(step.id, error);
             capabilities.set(step.id, step.fallback ? step.fallback(rawOwner) : rawOwner);
         }
-    };
-
-    const legacyHelpers: LegacyRunHelpers = {
-        refreshCapability(id, value) {
-            capabilities.set(id, value);
-        },
-        runSteps(steps) {
-            for (const step of steps) {
-                runCalculationStep(step);
-            }
-        },
-    };
-
-    for (const node of compiled.orderedNodes) {
-        if (node.kind === "legacy") {
-            for (const entry of node.entries) {
-                try {
-                    const result = entry.run(cloudsave!, accountData, legacyHelpers);
-                    if (node.persistResult && result !== undefined) {
-                        accountData.set(entry.key, result);
-                    }
-                } catch (error) {
-                    handleFailure(node.phaseLabel, entry.key, error);
-                }
-            }
-            if (node.publishes) {
-                for (const [capabilityId, readValue] of Object.entries(node.publishes)) {
-                    if (readValue) {
-                        capabilities.set(capabilityId, readValue(accountData));
-                    }
-                }
-            }
-            continue;
-        }
-
-        runCalculationStep(node);
     }
 
     return { failedSteps, capabilities };

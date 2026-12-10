@@ -213,6 +213,56 @@ describe('Phase 0 — Snapshot Isolation, Caching, and Purity', () => {
             expect(t1.getDomain<Divinity>('divinity').gods.every(god => god.unlocked)).toBe(true);
             expect(t1.getDomain<Player[]>('players')).not.toBe(t2Players);
         });
+
+        it('produces identical player.afkFor values across builds that share a pinned nowMs', () => {
+            const baseSave = loadTestSave('latest');
+            const rawBase = baseSave.toJSON();
+            const charNames = baseSave.get('playerNames') as string[];
+            const serverVars = baseSave.get('servervars') as Record<string, any>;
+            const savePlayerTime = 1_700_000_000;
+            const pTimeAway0 = Number(rawBase['PTimeAway_0']);
+            const controlledRaw = {
+                ...rawBase,
+                TimeAway: JSON.stringify({
+                    ...baseSave.getJson<Record<string, number>>('TimeAway', {}),
+                    GlobalTime: savePlayerTime,
+                    Player: savePlayerTime,
+                }),
+            };
+            // Pin 1,000s after the save (> 5 min threshold) so gapFromLastSave is added to afkFor.
+            const pinnedNowMs = (savePlayerTime + 1000) * 1000;
+            const expectedPlayer0AfkFor = (savePlayerTime - (pTimeAway0 * 1000)) + 1000;
+
+            const buildWithPinnedClock = () => buildSnapshot(
+                Cloudsave.fromJSON({ ...controlledRaw }),
+                {
+                    charNames,
+                    companions: normalizeCompanionStates(baseSave.get('companions')),
+                    serverVars,
+                    isStatic: true,
+                    nowMs: pinnedNowMs,
+                    companionOverrides: [],
+                    failOnStepError: true,
+                },
+            );
+
+            jest.useFakeTimers();
+            try {
+                // Fake both Date.now() and new Date() to distinct wall-clock times far from pinnedNowMs.
+                jest.setSystemTime(pinnedNowMs + 600_000);
+                const first = buildWithPinnedClock();
+
+                jest.setSystemTime(pinnedNowMs + 3_600_000);
+                const second = buildWithPinnedClock();
+
+                const firstAfk = first.getDomain<Player[]>('players').map(p => p.afkFor);
+                const secondAfk = second.getDomain<Player[]>('players').map(p => p.afkFor);
+                expect(firstAfk[0]).toBe(expectedPlayer0AfkFor);
+                expect(secondAfk).toEqual(firstAfk);
+            } finally {
+                jest.useRealTimers();
+            }
+        });
     });
 
     describe('Farming constant-time projection and PlotDisplay purity', () => {

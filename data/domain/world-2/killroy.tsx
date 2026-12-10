@@ -1,11 +1,10 @@
 import { Domain, RawData } from "../base/domain";
+import { defineStep } from "../base/pipeline";
 import { initDeathNoteRepo } from "../data/DeathNoteRepo";
 import { initKillroyRunUpgradeRepo, KillroyRunUpgradeBase } from "../data/KillroyRunUpgradeRepo";
 import { initSkullShopRepo, SkullShopBase } from "../data/SkullShopRepo";
 import { Item } from "../items";
 import { Player } from "../player";
-import { Equinox } from "../world-3/equinox";
-import { Rift } from "../world-4/rift";
 import { KillroyCharacterFights, KillroySavedWeek } from "./killroyFights";
 
 export enum KillroyRunUpgradeId {
@@ -449,21 +448,33 @@ export class KillRoy extends Domain {
     }
 }
 
-export const updateKillroy = (data: Map<string, unknown>): void => {
-    const killroy = data.get("killroy") as KillRoy;
-    const rift = data.get("rift") as Rift;
-    const equinox = data.get("equinox") as Equinox;
-    const players = data.get("players") as Player[];
-    const shadesOfK = equinox.upgrades[2];
+declare module "../pipeline/capabilities" {
+    interface DomainRegistry {
+        killroy: KillRoy;
+    }
 
-    killroy.riftLevel = rift.level;
-    killroy.runUpgrades.forEach(upgrade => {
-        upgrade.completedRuns = killroy.completedRuns;
-        upgrade.shadesOfKLevel = shadesOfK.level;
-        upgrade.priorTalentPointDrops = killroy.priorTalentPointDrops;
-    });
-    killroy.shopOffers.forEach(offer => {
-        offer.prepare(killroy.riftLevel, killroy.laterShopProgression, killroy.thirdBattleUnlocked, killroy.arcadePurchases);
-    });
-    killroy.savedWeek.update(players);
-};
+    interface CapabilityMap {
+        "killroy.core": KillRoy;
+    }
+}
+
+export const killroyCoreStep = defineStep({
+    id: "killroy.core",
+    owner: "killroy",
+    requires: ["rift.parsed", "equinox.parsed", "players.parsed"],
+    run: (killroy, deps) => {
+        const shadesOfK = deps.get("equinox.parsed").upgrades[2];
+
+        killroy.riftLevel = deps.get("rift.parsed").level;
+        killroy.runUpgrades.forEach(upgrade => {
+            upgrade.completedRuns = killroy.completedRuns;
+            upgrade.shadesOfKLevel = shadesOfK.level;
+            upgrade.priorTalentPointDrops = killroy.priorTalentPointDrops;
+        });
+        killroy.shopOffers.forEach(offer => {
+            offer.prepare(killroy.riftLevel, killroy.laterShopProgression, killroy.thirdBattleUnlocked, killroy.arcadePurchases);
+        });
+        killroy.savedWeek.update(deps.get("players.parsed") as Player[]);
+        return killroy;
+    },
+});

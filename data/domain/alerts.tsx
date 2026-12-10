@@ -1,4 +1,5 @@
 import { Domain, RawData } from "./base/domain";
+import { createDomainDataMap, defineStep } from "./base/pipeline";
 import { Item } from "./items";
 import { evaluateAlerts } from "./alerts/registry";
 import type { AlertInstance, AlertType } from "./alerts/types";
@@ -52,6 +53,16 @@ export class Alerts extends Domain {
     }
 }
 
+declare module "./pipeline/capabilities" {
+    interface DomainRegistry {
+        alerts: Alerts;
+    }
+
+    interface CapabilityMap {
+        "alerts.core": Alerts;
+    }
+}
+
 export const updateAlerts = (data: Map<string, any>): Alerts => {
     const alerts = data.get("alerts") as Alerts;
     const evaluated = evaluateAlerts(data);
@@ -65,3 +76,125 @@ export const updateAlerts = (data: Map<string, any>): Alerts => {
 
     return alerts;
 };
+
+export const alertsCoreStep = defineStep({
+    id: "alerts.core",
+    owner: "alerts",
+    requires: [
+        "account.core",
+        "alchemy.final",
+        "anvil.core",
+        "arcade.rates",
+        "breeding.core",
+        "button.taskProgress",
+        "cards.core",
+        "clamworks.core",
+        "collider.core",
+        "companions.parsed",
+        "construction.buildingTiming",
+        "construction.libraryBookLevels",
+        "cooking.ribbons",
+        "divinity.rates",
+        "emperor.core",
+        "equinox.core",
+        "farming.display",
+        "forge.core",
+        "gallery.core",
+        "gaming.display",
+        "glimbo.core",
+        "hatRack.core",
+        "hole.presentation",
+        "islandExpeditions.rewardPossession",
+        "jellyOperator.presentation",
+        "legendTalents.core",
+        "menagerie.missions",
+        "meritocraty.core",
+        "minehead.currencyGain",
+        "obols.properties",
+        "players.combatBreakdowns",
+        "prayers.core",
+        "refinery.core",
+        "research.display",
+        "royalArmory.final",
+        "sailing.artifactBuildSpeed",
+        "sailing.captainExperience",
+        "sailing.speed",
+        "sigils.chargeSpeed",
+        "slab.display",
+        "sneaking.omnijade",
+        "sneaking.rates",
+        "spelunking.core",
+        "stamps.maxCarry",
+        "stampAutomaticProgression.core",
+        "statues.core",
+        "storage.greenstacks",
+        "summoning.upgrades",
+        "sushi.core",
+        "traps.core",
+        "worship.core",
+        "zenithMarket.core",
+    ],
+    run: (alerts, deps, context) => {
+        const evaluated = evaluateAlerts(createDomainDataMap({
+            account: deps.get("account.core"),
+            alchemy: deps.get("alchemy.final"),
+            anvil: deps.get("anvil.core"),
+            arcade: deps.get("arcade.rates"),
+            breeding: deps.get("breeding.core"),
+            button: deps.get("button.taskProgress"),
+            cards: deps.get("cards.core"),
+            clamworks: deps.get("clamworks.core"),
+            collider: deps.get("collider.core"),
+            companions: deps.get("companions.parsed"),
+            construction: deps.get("construction.buildingTiming"),
+            cooking: deps.get("cooking.ribbons"),
+            divinity: deps.get("divinity.rates"),
+            emperor: deps.get("emperor.core"),
+            equinox: deps.get("equinox.core"),
+            farming: deps.get("farming.display"),
+            gallery: deps.get("gallery.core"),
+            gaming: deps.get("gaming.display"),
+            glimbo: deps.get("glimbo.core"),
+            hatRack: deps.get("hatRack.core"),
+            hole: deps.get("hole.presentation"),
+            islandExpeditions: deps.get("islandExpeditions.rewardPossession"),
+            jellyOperator: deps.get("jellyOperator.presentation"),
+            legendTalents: deps.get("legendTalents.core"),
+            menagerie: deps.get("menagerie.missions"),
+            meritocraty: deps.get("meritocraty.core"),
+            minehead: deps.get("minehead.currencyGain"),
+            obols: deps.get("obols.properties"),
+            players: deps.get("players.combatBreakdowns"),
+            prayers: deps.get("prayers.core"),
+            refinery: deps.get("refinery.core"),
+            research: deps.get("research.display"),
+            royalArmory: deps.get("royalArmory.final"),
+            sailing: deps.get("sailing.speed"),
+            sigils: deps.get("sigils.chargeSpeed"),
+            slab: deps.get("slab.display"),
+            sneaking: deps.get("sneaking.rates"),
+            spelunking: deps.get("spelunking.core"),
+            stamps: deps.get("stamps.maxCarry"),
+            statues: deps.get("statues.core"),
+            storage: deps.get("storage.greenstacks"),
+            summoning: deps.get("summoning.upgrades"),
+            sushi: deps.get("sushi.core"),
+            traps: deps.get("traps.core"),
+            worship: deps.get("worship.core"),
+            zenithMarket: deps.get("zenithMarket.core"),
+        }, {
+            OptLacc: context.optionListAccount,
+            charCount: context.charCount,
+            rawData: context.rawData,
+        }));
+
+        // Replace all derived alert collections so stale characters never survive across saves.
+        alerts.allAlerts = evaluated.allAlerts;
+        alerts.generalAlerts = evaluated.generalAlerts;
+        alerts.playerAlerts = evaluated.playerAlerts;
+        alerts.wastingAlerts = evaluated.wastingAlerts;
+        alerts.readyAlerts = evaluated.readyAlerts;
+
+        return alerts;
+    },
+});
