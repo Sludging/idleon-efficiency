@@ -1,5 +1,6 @@
 import { BundleOwnership } from '../../../data/domain/bundleOwnership';
 import {
+  BUNDLE_CATALOG,
   calculateBundleTableTotals,
   getBundleRewardCategories,
   type BundleCatalogEntry,
@@ -29,8 +30,27 @@ describe('Bundle catalog ownership - CORE', () => {
     const starter = ownership.getCategorySummary('starterOffer');
 
     expect(ownership.getOwnership('bon_q')).toBe('unknown');
-    expect(bundles).toEqual({ ownedCount: 0, unownedCount: 0, unknownCount: 61, totalCount: 61 });
+    expect(bundles).toEqual({ ownedCount: 0, unownedCount: 0, unknownCount: 64, totalCount: 64 });
     expect(starter).toEqual({ ownedCount: 0, unownedCount: 0, unknownCount: 1, totalCount: 1 });
+  });
+
+  it('includes v1.25 and v1.26 bundles ban_o, ban_p, and ban_q with verified artwork and reward categories', () => {
+    const byId = new Map(BUNDLE_CATALOG.map(entry => [entry.nativeId, entry]));
+
+    const banO = byId.get('ban_o');
+    expect(banO).toBeDefined();
+    expect(banO?.artwork).toEqual({ location: 'ban_o', width: 711, height: 130 });
+    expect(getBundleRewardCategories(banO!)).toEqual(new Set(['gems', 'petCrystals', 'pets', 'bonuses', 'equipment']));
+
+    const banP = byId.get('ban_p');
+    expect(banP).toBeDefined();
+    expect(banP?.artwork).toEqual({ location: 'ban_p', width: 711, height: 130 });
+    expect(getBundleRewardCategories(banP!)).toEqual(new Set(['gems', 'petCrystals', 'equipment', 'items']));
+
+    const banQ = byId.get('ban_q');
+    expect(banQ).toBeDefined();
+    expect(banQ?.artwork).toEqual({ location: 'ban_q', width: 711, height: 130 });
+    expect(getBundleRewardCategories(banQ!)).toEqual(new Set(['gems', 'petCrystals', 'pets', 'bonuses', 'equipment', 'items']));
   });
 
 });

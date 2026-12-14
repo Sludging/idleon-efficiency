@@ -1,6 +1,14 @@
+import { commaNotation, notateNumber } from '../../utility';
 import { Domain, type RawData } from '../base/domain';
 import { defineStep } from '../base/pipeline';
+import {
+    baseContributor,
+    createStatBreakdown,
+    percentContributor,
+    type StatBreakdown,
+} from '../base/statBreakdown';
 import { getCompanionActiveBonus, type Companion } from '../companions';
+import type { ImageData } from '../imageData';
 import type { Item } from '../items';
 import type { OreMunchUpgradeModel } from '../model/oreMunchUpgradeModel';
 import type { DeepReadonly, StaticRepositories } from '../repositories';
@@ -8,6 +16,31 @@ import type { ArcadeBonusesOutput } from '../world-2/arcade';
 
 const ORE_MUNCHER_COUNT = 7;
 const UPGRADES_PER_MUNCHER = 5;
+
+const ORE_MUNCHER_METADATA: readonly { name: string; mapName: string; mapId: number }[] = [
+    { name: 'Sparkie', mapName: 'Firespark Gulch', mapId: 3 },
+    { name: 'Lunarite', mapName: 'Astronomer Passageway', mapId: 25 },
+    { name: 'Vampirium', mapName: 'Dwarven Upper Village', mapId: 33 },
+    { name: 'Evermere', mapName: 'Dwarven Lower Village', mapId: 34 },
+    { name: 'Bauble', mapName: 'Crimsondrop Cave', mapId: 35 },
+    { name: 'Topazium', mapName: 'Glistening Gallows', mapId: 44 },
+    { name: 'Behemoure', mapName: 'Blunder Mountain Core', mapId: 45 },
+];
+
+const createDefaultExpPerHourBreakdown = (): StatBreakdown => createStatBreakdown({
+    id: 'oreMunchers.expPerHour',
+    name: 'EXP per AFK hour',
+    format: 'ratePerHour',
+    suffix: '/hr',
+    pools: [
+        {
+            id: 'base',
+            label: 'Base',
+            kind: 'base',
+            contributors: [baseContributor('ore-munchers-base-exp', 'Base EXP rate', 1, { sourceDomain: 'oreMunchers' })],
+        },
+    ],
+});
 
 export class OreMunchUpgrade {
     level = 0;
@@ -20,6 +53,10 @@ export class OreMunchUpgrade {
 
     getBonus(level: number = this.level): number {
         return this.data.bonusPerLevel * level;
+    }
+
+    isPlaceholder(): boolean {
+        return this.data.bonusPerLevel === 0;
     }
 
     isUnlocked(muncherRank: number): boolean {
@@ -35,6 +72,26 @@ export class OreMuncher {
         public readonly index: number,
         public readonly upgrades: OreMunchUpgrade[],
     ) {}
+
+    get name(): string {
+        return ORE_MUNCHER_METADATA[this.index]?.name ?? `Muncher ${this.index + 1}`;
+    }
+
+    get mapName(): string {
+        return ORE_MUNCHER_METADATA[this.index]?.mapName ?? '';
+    }
+
+    get mapId(): number {
+        return ORE_MUNCHER_METADATA[this.index]?.mapId ?? -1;
+    }
+
+    getPrimaryOreImageData(): ImageData | undefined {
+        return this.upgrades[0]?.material?.getImageData();
+    }
+
+    getActiveUpgrades(): OreMunchUpgrade[] {
+        return this.upgrades.filter(upgrade => !upgrade.isPlaceholder());
+    }
 
     getExpRequired(rank: number = this.rank): number {
         return Math.pow(rank, 2) + 5 * Math.pow(1.12, rank) + 3 * rank;
@@ -57,6 +114,7 @@ export class OreMunchers extends Domain {
     munchers: OreMuncher[] = [];
     upgrades: OreMunchUpgrade[] = [];
     expPerHour = 1;
+    expPerHourBreakdown: StatBreakdown = createDefaultExpPerHourBreakdown();
 
     getRawKeys(): RawData[] {
         return [
@@ -80,6 +138,7 @@ export class OreMunchers extends Domain {
         });
 
         this.expPerHour = 1;
+        this.expPerHourBreakdown = createDefaultExpPerHourBreakdown();
         return this;
     }
 
@@ -90,6 +149,7 @@ export class OreMunchers extends Domain {
         const levelsRow = Array.isArray(research[20]) ? research[20] : [];
 
         oreMunchers.expPerHour = 1;
+        oreMunchers.expPerHourBreakdown = createDefaultExpPerHourBreakdown();
         for (const muncher of oreMunchers.munchers) {
             muncher.reset();
             muncher.rank = Number(progressRow[2 * muncher.index] ?? 0);
@@ -117,6 +177,10 @@ export class OreMunchers extends Domain {
         return Math.max(0.001, rankFactor * upgrade3Factor * upgrade5Factor);
     }
 
+    getCostReductionPercent(muncherIndex: number): number {
+        return 100 * (1 - this.getTotalCostReduction(muncherIndex));
+    }
+
     getUpgradeCost(muncherIndex: number, upgradeIndex: number, level?: number): number {
         const upgrade = this.munchers[muncherIndex]?.getUpgrade(upgradeIndex);
         if (!upgrade) {
@@ -128,17 +192,95 @@ export class OreMunchers extends Domain {
             * Math.pow(upgrade.data.costScale, targetLevel);
     }
 
+    getFormattedUpgradeDescription(muncherIndex: number, upgradeIndex: number, level?: number): string {
+        const upgrade = this.munchers[muncherIndex]?.getUpgrade(upgradeIndex);
+        if (!upgrade) {
+            return '';
+        }
+        const bonus = upgrade.getBonus(level);
+        const formattedBonus = bonus >= 1e5 ? notateNumber(bonus) : commaNotation(bonus);
+        const multiplier = (1 + bonus / 100).toFixed(2);
+        let text = upgrade.data.description
+            .replace(/\{/g, formattedBonus)
+            .replace(/\}/g, multiplier);
+
+        if (muncherIndex === 0 && upgradeIndex === 1) {
+            text = text.replace(/\$/g, this.expPerHour.toFixed(2));
+        } else if (muncherIndex === 1 && upgradeIndex === 1) {
+            text = text.replace(/\$/g, commaNotation(this.getCostReductionPerRank()));
+        }
+
+        return text;
+    }
+
+    getFirstLevelPreview(muncherIndex: number, upgradeIndex: number): string {
+        // Sizzling Sparkie Skewers and Toasted Lunarite Dumplings show account-wide totals
+        // in their live description; show the actual level 1 increase instead.
+        if (muncherIndex === 0 && upgradeIndex === 1) {
+            return '+1% EXP gain for all Ore Munchers';
+        }
+        if (muncherIndex === 1 && upgradeIndex === 1) {
+            return '+1% feed cost reduction per rank';
+        }
+        return this.getFormattedUpgradeDescription(muncherIndex, upgradeIndex, 1);
+    }
+
     updateRates(arcade: Readonly<ArcadeBonusesOutput>, companions: readonly Companion[]): void {
         const companionBonus = getCompanionActiveBonus(companions, 179);
         const arcadeBonus = arcade.bonuses.find(bonus => bonus.index === 76)?.getBonus() ?? 0;
-        const upgradeExpBonus = this.getUpgradeBonus(0, 1)
-            + this.getUpgradeBonus(2, 1)
-            + this.getUpgradeBonus(4, 1)
-            + this.getUpgradeBonus(6, 1);
+        const expUpgradeContributors = [0, 2, 4, 6].map(muncherIndex => {
+            const muncher = this.munchers[muncherIndex];
+            const upgrade = muncher?.getUpgrade(1);
+            const bonus = upgrade?.getBonus() ?? 0;
+            const upgradeName = upgrade?.data.name ?? `${muncher?.name ?? `Muncher ${muncherIndex + 1}`} EXP Upgrade`;
+            return percentContributor(`ore-munchers-exp-upgrade-${muncherIndex}`, upgradeName, bonus, {
+                sourceDomain: 'oreMunchers',
+                note: upgrade && upgrade.level > 0 ? `Lv. ${commaNotation(upgrade.level)}` : undefined,
+            });
+        });
 
-        this.expPerHour = (1 + companionBonus / 100)
-            * (1 + arcadeBonus / 100)
-            * (1 + upgradeExpBonus / 100);
+        this.expPerHourBreakdown = createStatBreakdown({
+            id: 'oreMunchers.expPerHour',
+            name: 'EXP per AFK hour',
+            format: 'ratePerHour',
+            suffix: '/hr',
+            pools: [
+                {
+                    id: 'base',
+                    label: 'Base',
+                    kind: 'base',
+                    contributors: [baseContributor('ore-munchers-base-exp', 'Base EXP rate', 1, { sourceDomain: 'oreMunchers' })],
+                },
+                {
+                    id: 'companion',
+                    label: 'Companion',
+                    kind: 'addPercent',
+                    contributors: [
+                        percentContributor('companion-ore-muncher', 'Ore Muncher Companion', companionBonus, {
+                            sourceDomain: 'companions',
+                            potentialValue: companionBonus === 0 ? 50 : undefined,
+                        }),
+                    ],
+                },
+                {
+                    id: 'arcade',
+                    label: 'Arcade',
+                    kind: 'addPercent',
+                    contributors: [
+                        percentContributor('arcade-ore-muncher-exp', 'Ore Muncher EXP', arcadeBonus, {
+                            sourceDomain: 'arcade',
+                        }),
+                    ],
+                },
+                {
+                    id: 'upgrades',
+                    label: 'Muncher Upgrades',
+                    kind: 'addPercent',
+                    contributors: expUpgradeContributors,
+                },
+            ],
+        });
+        this.expPerHour = this.expPerHourBreakdown.value;
     }
 }
 

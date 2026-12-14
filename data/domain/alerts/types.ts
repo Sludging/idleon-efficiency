@@ -76,6 +76,10 @@ export enum AlertType {
     MenagerieUnplacedResources = "Unplaced Menagerie Resources",
     ClamworksReady = "Clamworks Ready",
     RoyalArmoryReady = "Royal Armory Ready",
+    OreMunchersAffordable = "Ore Muncher Upgrades Affordable",
+    ResourceFundAffordable = "Resource Fund Entries Affordable",
+    DailyGiftsUnopened = "Unopened Daily Gifts",
+    CelestialSkullReady = "Celestial Skull Ready",
 }
 
 export type AlertSeverity = 'critical' | 'warning' | 'info';

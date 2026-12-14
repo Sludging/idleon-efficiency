@@ -6,7 +6,6 @@ import {
     Text,
     ResponsiveContext,
     CheckBox,
-    Meter,
     Table,
     TableHeader,
     TableRow,
@@ -27,7 +26,6 @@ import { INDEX_DAYS_SINCE_SAMPLE_ARTIFACT, Printer, Sample } from '../../../data
 import { Player } from '../../../data/domain/player';
 import { CircleInformation, Star, StatusWarning } from 'grommet-icons';
 import TipDisplay, { TipDirection } from '../../../components/base/TipDisplay';
-import { Deathnote } from '../../../data/domain/world-3/construction/deathnote';
 import TextAndLabel, { ComponentAndLabel } from '../../../components/base/TextAndLabel';
 import { ClassIndex, Talent } from '../../../data/domain/talents';
 import { Shrine } from '../../../data/domain/world-3/construction/shrines';
@@ -37,6 +35,7 @@ import { BuildingsDisplay } from '../../../components/world-3/construction/build
 import { SaltLickDisplay } from '../../../components/world-3/construction/saltLick';
 import { ArtifactStatus } from '../../../data/domain/world-5/sailing/artifacts';
 import { AtomColliderDisplay } from '../../../components/world-3/construction/atomCollider';
+import { DeathnoteDisplay } from '../../../components/world-3/construction/deathnoteDisplay';
 import { Sailing } from '../../../data/domain/world-5/sailing/sailing';
 import { useShallow } from 'zustand/react/shallow';
 import { useAppDataStore } from '../../../lib/providers/appDataStoreProvider';
@@ -471,103 +470,6 @@ function PrinterDisplay() {
                     </TableBody>
                 </Table>
             </ShadowBox>
-        </Box>
-    )
-
-}
-
-function DeathnoteDisplay() {
-    const { theData, lastUpdated } = useAppDataStore(useShallow(
-        (state) => ({ theData: state.data.getData(), lastUpdated: state.lastUpdated })
-    ));
-    const deathnoteData = theData.get("deathnote") as Deathnote;
-    const size = useContext(ResponsiveContext);
-
-    const deathNoteByWorld = useMemo(() => {
-        const toReturn = new Map<string, Map<string, number>>();
-        if (!deathnoteData) {
-            return toReturn;
-        }
-
-        return deathnoteData.getKillsMap();
-    }, [theData, deathnoteData, lastUpdated])
-
-    const worldTierInfo = useMemo(() => {
-        const toReturn: number[] = [];
-        if (deathNoteByWorld.size == 0) {
-            return toReturn;
-        }
-
-        [...deathNoteByWorld.entries()].forEach(([worldName, deathnoteMobs]) => {
-            const worldRankSum = [...deathnoteMobs.values()].reduce((sum, killCount) => sum += (worldName == "Minibosses" ? deathnoteData?.getDeathnoteMinibossRank(killCount) : deathnoteData?.getDeathnoteRank(killCount)) ?? 0, 0);
-            toReturn.push(worldRankSum);
-        })
-        return toReturn;
-    }, [theData, deathNoteByWorld, deathnoteData, lastUpdated])
-
-    if (!deathnoteData) {
-        return (
-            <Box align="center" pad="medium">
-                <Heading level='3'>Come back when you unlocked this!</Heading>
-            </Box>
-        )
-    }
-
-    return (
-        <Box wrap direction="row" justify="center">
-            {
-                deathNoteByWorld && [...deathNoteByWorld.entries()].map(([worldName, deathnoteMobs], index) => {
-                    return (
-                        <ShadowBox width={{ max: deathnoteData.hasMinibosses ? '180px' : '200px' }} background="dark-1" key={index} pad="medium" margin={{ right: 'small', bottom: 'medium' }}>
-                            <Box>
-                                <Text size="small">{worldName}</Text>
-                                <Text size="small">({worldTierInfo[index]}%)</Text>
-                            </Box>
-                            {
-                                [...deathnoteMobs.entries()].map(([mobName, killCount], mobIndex) => {
-                                    const deathnoteRank = ("Minibosses" == worldName ? deathnoteData.getDeathnoteMinibossRank(killCount) : deathnoteData.getDeathnoteRank(killCount));
-                                    const nextRank = ("Minibosses" == worldName ? deathnoteData.getNextMinibossRankReq(deathnoteRank) : deathnoteData.getNextRankReq(deathnoteRank));
-                                    const hasNextRank = (nextRank > 0);
-                                    return (
-                                        <Box key={mobIndex} pad={{ vertical: 'small' }} margin={{ bottom: 'xsmall' }}>
-                                            <Box direction="row" align="center" gap="small">
-                                                <Box gap="xsmall">
-                                                    <Box direction="row" gap="xsmall" align="center" margin={{ bottom: '8px' }}>
-                                                        <IconImage data={deathnoteData.getRankImageData(deathnoteRank)} />
-                                                        <Box margin={{ top: '8px' }}>
-                                                            <Text size="small">{mobName}</Text>
-                                                        </Box>
-                                                    </Box>
-                                                    <Meter
-                                                        size="small"
-                                                        thickness='8px'
-                                                        type="bar"
-                                                        round={true}
-                                                        background="grey-1"
-                                                        color="brand"
-                                                        values={[
-                                                            {
-                                                                value: killCount,
-                                                                label: 'current',
-                                                                color: 'brand'
-                                                            }
-                                                        ]}
-                                                        max={hasNextRank ? nextRank : killCount} />
-                                                    <Box direction="row" justify={hasNextRank ? "between" : "center"} align={hasNextRank ? "" : "center"}>
-                                                        <Text color='grey-2' size="xsmall">{nFormatter(killCount)}</Text>
-                                                        {hasNextRank && <Text color='grey-2' size="xsmall">{nFormatter(nextRank)}</Text>}
-                                                    </Box>
-                                                </Box>
-
-                                            </Box>
-                                        </Box>
-                                    )
-                                })
-                            }
-                        </ShadowBox>
-                    )
-                })
-            }
         </Box>
     )
 

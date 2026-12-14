@@ -147,6 +147,26 @@ export class Storage extends Domain {
         return finalCount;
     }
 
+    /**
+     * Spendable stock for features that check Storage Chest plus one character's inventory
+     * (excluding Refinery and multi-character bag sums). When no character is specified,
+     * uses the highest single-character inventory stack alongside chest stock.
+     */
+    getSpendableAmount = (itemName: string, maintainGreenstacks: boolean, playerID?: number): number => {
+        const countIn = (items: readonly Item[]) =>
+            items.reduce((sum, item) => sum + (item.internalName === itemName ? item.count : 0), 0);
+
+        const chestCount = countIn(this.chest);
+        const reservedChest = maintainGreenstacks && chestCount >= 1e7 ? 1e7 : 0;
+        const spendableChest = Math.max(0, chestCount - reservedChest);
+
+        const bagCount = playerID !== undefined
+            ? countIn(this.playerStorage[playerID] ?? [])
+            : this.playerStorage.reduce((best, bag) => Math.max(best, countIn(bag)), 0);
+
+        return spendableChest + bagCount;
+    }
+
     getRawKeys(): RawData[] {
         return [
             { key: "ChestOrder", perPlayer: false, default: [] },

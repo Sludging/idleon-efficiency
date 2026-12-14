@@ -1,4 +1,5 @@
 import type { Account } from '../account';
+import type { DailyGifts } from '../dailyGifts';
 import { EnemyInfo } from '../enemies';
 import type { ImageData } from '../imageData';
 import { Item } from '../items';
@@ -222,6 +223,27 @@ export function deriveResetLedger(
     }
 
     // --- Daily Resets ---
+
+    const dailyGifts = accountData.get('dailyGifts') as DailyGifts | undefined;
+    if (dailyGifts && progression.highestClassLevel >= 15 && referenceSeconds > 0) {
+        const calendar = dailyGifts.getCalendarState(referenceSeconds);
+        const unopenedCount = dailyGifts.unopenedGifts.length;
+        items.push({
+            id: 'reset.daily.daily-gifts',
+            name: 'Daily Gifts',
+            cadence: 'daily',
+            world: 'Account',
+            status: calendar.claimedToday ? 'done' : 'pending',
+            statusLabel: calendar.claimedToday ? 'Claimed today' : 'Gift available',
+            detail: unopenedCount > 0 ? `${unopenedCount} unopened box${unopenedCount === 1 ? '' : 'es'}` : undefined,
+            remaining: calendar.claimedToday ? 0 : 1,
+            total: 1,
+            resetAtSeconds: calendar.nextResetAtSeconds,
+            isGlobalSchedule: true,
+            icon: iconSized({ location: 'DG_GiftSmall0', width: 41, height: 32 }),
+            targetRoute: '/account/daily-gifts',
+        });
+    }
 
     const collider = accountData.get('collider') as AtomCollider | undefined;
     const boron = collider?.atoms?.[4];

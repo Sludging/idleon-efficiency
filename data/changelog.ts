@@ -13,6 +13,38 @@ export interface ChangelogEntryData {
 
 export const changelogData: ChangelogEntryData[] = [
   {
+    version: "1.6.6",
+    title: "1.26 Pages and Death Note Refresh",
+    date: "December 14, 2026",
+    changes: [
+      {
+        title: "New 1.26 Pages",
+        changes: [
+          "Ore Munchers: Added World 1 page tracking muncher ranks, EXP per AFK hour, feed cost discounts, and upgrade costs.",
+          "Resource Fund: Added World 1 page tracking Mining and Class fund bonuses, progress toward max bonuses, and affordable entries.",
+          "Daily Gifts: Added Account Wide page tracking daily claims, reset timer, weekly calendar, unopened boxes, plushies, bonuses, and gift codes.",
+          "Celestial Skulls: Added Rift tab tracking skull bonuses, current target tasks, and upcoming monsters so you can prepare Knockouts, Medallions, and Arcane Cultist clears ahead of time.",
+        ],
+      },
+      {
+        title: "Improvements",
+        changes: [
+          "Death Note: Refreshed the Construction Death Note page with world filters, monster search, and Celestial Skull progress.",
+          "Forge: Added ore capacity per slot and its bonus breakdown.",
+          "Mining EXP: Added full Mining EXP multiplier calculation across 1.26 bonuses.",
+          "Dashboard: Added alerts for affordable Ore Munchers, Resource Fund entries, unopened Daily Gifts, ready Celestial Skulls, and the Daily Gifts reset timer.",
+          "Bundles: Added Cathie's Big Day Pack, Dig Dug Pack, and Ore Muncher Pack.",
+        ],
+      },
+      {
+        title: "Bug Fixes",
+        changes: [
+          "Menagerie: Fixed missing icons for the Celestial Skulls mission and the unplaced resources alert.",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.6.5",
     title: "Idleon 1.26 Support",
     date: "December 14, 2026",

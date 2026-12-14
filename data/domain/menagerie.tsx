@@ -100,7 +100,9 @@ export class MenagerieMission {
     }
 
     getImageData(): ImageData {
-        return { location: `MenaIconY${this.index}`, width: 38, height: 38 };
+        // MenaIconY33 is an empty placeholder in the game assets; mission 33's Celestial Skull icon is at MenaIconY34.
+        const iconIndex = this.index === 33 ? 34 : this.index;
+        return { location: `MenaIconY${iconIndex}`, width: 38, height: 38 };
     }
 
     static fromBase(data: MenagerieMissionBase[]): MenagerieMission[] {
@@ -461,8 +463,12 @@ export class Menagerie extends Domain {
     totalMenagerieBonusLevels = 0;
     private deathnoteBossPoints = 0;
 
-    getShellImageData(): ImageData {
+    static getShellImageData(): ImageData {
         return { location: "MenaShell1", width: 54, height: 52 };
+    }
+
+    getShellImageData(): ImageData {
+        return Menagerie.getShellImageData();
     }
 
     getLumiImageData(): ImageData {

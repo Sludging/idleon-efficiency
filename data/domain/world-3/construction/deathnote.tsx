@@ -1,4 +1,4 @@
-import { range } from "../../../utility";
+import { nFormatter, range } from "../../../utility";
 import { Domain, RawData } from "../../base/domain";
 import { defineStep } from "../../base/pipeline";
 import { EnemyInfo } from '../../enemies';
@@ -8,6 +8,41 @@ import { MapInfo } from "../../maps";
 import { initEnemyRepo } from "../../data/EnemyRepo";
 import { AFKTypeEnum } from "../../enum/aFKTypeEnum";
 import type { StaticRepositories } from "../../repositories";
+
+export interface CelestialSkullTask {
+    readonly id: 'kills' | 'knockout' | 'medallion' | 'arcane' | 'crystalSkulls';
+    readonly label: string;
+    readonly completed: boolean;
+    readonly detail: string;
+    readonly current?: number;
+    readonly required?: number;
+}
+
+export interface CelestialSkullMobInfo {
+    readonly mobId: string;
+    readonly name: string;
+    readonly world: string;
+    readonly mapIndex: number;
+    readonly flatIndex: number;
+    readonly currentKills: number;
+    readonly imageData?: ImageData;
+}
+
+export interface CelestialSkullPrepRow {
+    readonly flatIndex: number;
+    readonly mobId: string;
+    readonly name: string;
+    readonly world: string;
+    readonly imageData?: ImageData;
+    readonly currentKills: number;
+    readonly requiredKills: number;
+    readonly killsDone: boolean;
+    readonly knockoutDone: boolean;
+    readonly medallionDone: boolean;
+    readonly arcaneDone: boolean;
+    readonly missingNonKillTasks: readonly string[];
+    readonly allPrepDone: boolean;
+}
 
 export const deathNoteMobOrder = [
     ["mushG", "mushR", "frogG", "beanG", "slimeG", "snakeG", "carrotO", "goblinG", "plank", "frogBIG", "poopSmall", "ratB", "branch", "acorn", "mushW"],
@@ -25,16 +60,64 @@ export class CelestialSkulls {
     unlocked = false;
     claimedSkulls = 0;
     crystalSkullsDropped = 0;
+    deathbringerKnockouts = 0;
     mobOrder: string[] = [];
+    knockoutOrder: string[] = [];
+    arcaneClearedMapIds: Set<number> = new Set();
+    collectedMedallions: Set<string> = new Set();
+    private mobKillsById: Map<string, number> = new Map();
+    targetMobInfo?: CelestialSkullMobInfo;
+    tasks: CelestialSkullTask[] = [];
 
     reset(): void {
         this.unlocked = false;
         this.claimedSkulls = 0;
         this.crystalSkullsDropped = 0;
+        this.deathbringerKnockouts = 0;
+        this.arcaneClearedMapIds = new Set();
+        this.collectedMedallions = new Set();
+        this.mobKillsById = new Map();
+        this.targetMobInfo = undefined;
+        this.tasks = [];
     }
 
     getTargetMobId(): string | undefined {
         return this.mobOrder[this.claimedSkulls];
+    }
+
+    getTotalMobCount(): number {
+        return this.mobOrder.length;
+    }
+
+    getMobFlatIndex(mobId: string): number {
+        return this.mobOrder.indexOf(mobId);
+    }
+
+    isMobCelestial(mobId: string): boolean {
+        if (!this.unlocked) {
+            return false;
+        }
+        const index = this.getMobFlatIndex(mobId);
+        return index >= 0 && index < this.claimedSkulls;
+    }
+
+    getClaimedMobNames(): Set<string> {
+        const names = new Set<string>();
+        if (!this.unlocked || this.claimedSkulls <= 0) {
+            return names;
+        }
+        const claimedIds = this.mobOrder.slice(0, this.claimedSkulls);
+        for (const mobId of claimedIds) {
+            const enemy = EnemyInfo.find(entry => entry.id === mobId);
+            if (enemy) {
+                names.add(enemy.details.Name);
+            }
+        }
+        return names;
+    }
+
+    isMobCurrentTarget(mobId: string): boolean {
+        return this.unlocked && this.getTargetMobId() === mobId;
     }
 
     getMaxOverkillTierBonus(): number {
@@ -62,6 +145,159 @@ export class CelestialSkulls {
             case 2:
                 return Math.max(1, 1 + (3 * (this.claimedSkulls - 39)) / 100);
         }
+    }
+
+    isReadyToClaim(): boolean {
+        return this.unlocked
+            && this.targetMobInfo !== undefined
+            && this.tasks.length === 5
+            && this.tasks.every(task => task.completed);
+    }
+
+    getUpcomingMobs(count: number = 3): CelestialSkullMobInfo[] {
+        const result: CelestialSkullMobInfo[] = [];
+        for (let offset = 1; offset <= count; offset++) {
+            const flatIndex = this.claimedSkulls + offset;
+            const mobId = this.mobOrder[flatIndex];
+            if (!mobId) {
+                break;
+            }
+            const enemy = EnemyInfo.find(entry => entry.id === mobId);
+            const map = MapInfo.find(entry => entry.data.enemy === mobId);
+            result.push({
+                mobId,
+                name: enemy?.details.Name ?? mobId,
+                world: enemy?.mapData?.world ?? '',
+                mapIndex: map?.index ?? -1,
+                flatIndex,
+                currentKills: 0,
+                imageData: enemy?.getImageData(),
+            });
+        }
+        return result;
+    }
+
+    getUpcomingPrepRows(): CelestialSkullPrepRow[] {
+        const rows: CelestialSkullPrepRow[] = [];
+        for (let flatIndex = this.claimedSkulls + 1; flatIndex < this.mobOrder.length; flatIndex++) {
+            const mobId = this.mobOrder[flatIndex];
+            const enemy = EnemyInfo.find(entry => entry.id === mobId);
+            const map = MapInfo.find(entry => entry.data.enemy === mobId);
+            const mapIndex = map?.index ?? -1;
+            const currentKills = this.mobKillsById.get(mobId) ?? 0;
+            const requiredKills = this.getKillsRequired(flatIndex);
+            const killsDone = currentKills > requiredKills;
+            const knockoutIndex = this.knockoutOrder.indexOf(mobId);
+            const knockoutDone = this.deathbringerKnockouts > knockoutIndex;
+            const medallionDone = this.collectedMedallions.has(mobId);
+            const arcaneDone = mapIndex >= 0 && this.arcaneClearedMapIds.has(mapIndex);
+
+            const missingNonKillTasks: string[] = [];
+            if (!knockoutDone) missingNonKillTasks.push('Knockout');
+            if (!medallionDone) missingNonKillTasks.push('Medallion');
+            if (!arcaneDone) missingNonKillTasks.push('Arcane Cultist Clear');
+
+            rows.push({
+                flatIndex,
+                mobId,
+                name: enemy?.details.Name ?? mobId,
+                world: enemy?.mapData?.world ?? '',
+                imageData: enemy?.getImageData(),
+                currentKills,
+                requiredKills,
+                killsDone,
+                knockoutDone,
+                medallionDone,
+                arcaneDone,
+                missingNonKillTasks,
+                allPrepDone: killsDone && missingNonKillTasks.length === 0,
+            });
+        }
+        return rows;
+    }
+
+    updateTaskProgress(mobKillCount: Map<string, number[]>, medallionsCollected: readonly unknown[]): void {
+        this.collectedMedallions = new Set(medallionsCollected.map(String));
+        this.mobKillsById = new Map();
+        mobKillCount.forEach((killsList, mobId) => {
+            this.mobKillsById.set(
+                mobId,
+                killsList.reduce((sum, kills) => sum + Math.round(kills), 0),
+            );
+        });
+        const targetMobId = this.getTargetMobId();
+        if (!targetMobId) {
+            this.targetMobInfo = undefined;
+            this.tasks = [];
+            return;
+        }
+
+        const enemy = EnemyInfo.find(entry => entry.id === targetMobId);
+        const map = MapInfo.find(entry => entry.data.enemy === targetMobId);
+        const mapIndex = map?.index ?? -1;
+        const mobName = enemy?.details.Name ?? targetMobId;
+        const currentKills = (mobKillCount.get(targetMobId) ?? []).reduce((sum, kills) => sum + Math.round(kills), 0);
+
+        this.targetMobInfo = {
+            mobId: targetMobId,
+            name: mobName,
+            world: enemy?.mapData?.world ?? '',
+            mapIndex,
+            flatIndex: this.claimedSkulls,
+            currentKills,
+            imageData: enemy?.getImageData(),
+        };
+
+        const killsRequired = this.getKillsRequired();
+        const killsDone = currentKills > killsRequired;
+
+        // Monsters outside the Deathbringer knockout list (index -1) count as complete.
+        const knockoutIndex = this.knockoutOrder.indexOf(targetMobId);
+        const knockoutDone = this.deathbringerKnockouts > knockoutIndex;
+
+        const medallionDone = this.collectedMedallions.has(targetMobId);
+
+        const arcaneDone = mapIndex >= 0 && this.arcaneClearedMapIds.has(mapIndex);
+
+        const crystalRequired = this.getCrystalSkullsRequired();
+        const crystalDone = this.crystalSkullsDropped >= crystalRequired;
+
+        this.tasks = [
+            {
+                id: 'kills',
+                label: 'Death Note Kills',
+                completed: killsDone,
+                detail: `${nFormatter(currentKills)} / ${nFormatter(killsRequired)}`,
+                current: currentKills,
+                required: killsRequired,
+            },
+            {
+                id: 'knockout',
+                label: 'Deathbringer Knockout',
+                completed: knockoutDone,
+                detail: knockoutDone ? 'Completed' : 'Not defeated yet',
+            },
+            {
+                id: 'medallion',
+                label: 'Windwalker Medallion',
+                completed: medallionDone,
+                detail: medallionDone ? 'Collected' : 'Not collected yet',
+            },
+            {
+                id: 'arcane',
+                label: 'Arcane Cultist Map Clear',
+                completed: arcaneDone,
+                detail: arcaneDone ? 'Cleared' : 'Not cleared yet',
+            },
+            {
+                id: 'crystalSkulls',
+                label: 'Crystal Skulls',
+                completed: crystalDone,
+                detail: `${this.crystalSkullsDropped} / ${crystalRequired}`,
+                current: this.crystalSkullsDropped,
+                required: crystalRequired,
+            },
+        ];
     }
 }
 
@@ -260,7 +496,8 @@ export class Deathnote extends Domain {
 
     getRawKeys(): RawData[] {
         return [
-            { key: "KLA_", perPlayer: true, default: [] }
+            { key: "KLA_", perPlayer: true, default: [] },
+            { key: "Tess", perPlayer: false, default: [] },
         ]
     }
 
@@ -275,6 +512,7 @@ export class Deathnote extends Domain {
         })
         if (repositories) {
             this.celestialSkulls.mobOrder = repositories.get("DeathNote").map(entry => entry.data.sourceId);
+            this.celestialSkulls.knockoutOrder = [...(repositories.get("RandoList")[104]?.data.elements ?? [])];
         }
 
         return this;
@@ -289,8 +527,19 @@ export class Deathnote extends Domain {
         deathNote.playerKillsLeftToAdvance.clear();
         deathNote.celestialSkulls.reset();
         const optionList = (data.get("OptLacc") ?? []) as (number | string)[];
+        deathNote.celestialSkulls.deathbringerKnockouts = Number(optionList[334] ?? 0);
         deathNote.celestialSkulls.claimedSkulls = Number(optionList[670] ?? 0);
         deathNote.celestialSkulls.crystalSkullsDropped = Number(optionList[671] ?? 0);
+        const tess = (data.get("Tess") ?? []) as unknown[][];
+        const clearedMapEntries = Array.isArray(tess[0]) ? tess[0] : [];
+        const clearedMapIds = new Set<number>();
+        for (const entry of clearedMapEntries) {
+            const match = /^(\d+)_0$/.exec(String(entry));
+            if (match) {
+                clearedMapIds.add(Number(match[1]));
+            }
+        }
+        deathNote.celestialSkulls.arcaneClearedMapIds = clearedMapIds;
 
         const enemyRepo = initEnemyRepo();
 
@@ -351,10 +600,11 @@ declare module "../../pipeline/capabilities" {
 export const deathnoteCoreStep = defineStep({
     id: "deathnote.core",
     owner: "deathnote",
-    requires: ["sneaking.parsed", "rift.parsed"],
+    requires: ["sneaking.parsed", "rift.parsed", "compass.parsed"],
     run: (deathNote, deps) => {
         const sneaking = deps.get("sneaking.parsed");
         const rift = deps.get("rift.parsed");
+        const compass = deps.get("compass.parsed");
 
         deathNote.hasMinibosses = sneaking.jadeUpgrades.find(upgrade => upgrade.index == 7)?.purchased ?? false;
         if (deathNote.hasMinibosses) {
@@ -368,6 +618,7 @@ export const deathnoteCoreStep = defineStep({
         const eclipseSkullsActive = rift.bonuses.find(bonus => bonus.name == "Eclipse Skulls")?.active ?? false;
         deathNote.hasRiftBonus = eclipseSkullsActive;
         deathNote.celestialSkulls.unlocked = rift.hasCelestialSkullsUnlocked();
+        deathNote.celestialSkulls.updateTaskProgress(deathNote.mobKillCount, compass.medallionsCollected);
         deathNote.prepareWorldRanks(eclipseSkullsActive);
 
         return deathNote;

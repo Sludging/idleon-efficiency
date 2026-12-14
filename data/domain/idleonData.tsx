@@ -196,6 +196,7 @@ import {
     skillingAllEfficienciesStep,
     skillingAllSkillExperienceBonusesStep,
     skillingAllSkillExperienceMultiplierStep,
+    skillingMiningExperienceStep,
     skillingSkillEfficienciesStep,
 } from './skilling';
 import { Menagerie, menagerieMissionsStep, menageriePreparedStep } from "./menagerie";
@@ -546,6 +547,7 @@ export const calculationPipelineSteps: readonly CalculationStep<any, any, any>[]
     storageGreenstacksStep,
     alchemyDailyBubbleProgressionStep,
     skillingAllSkillExperienceBonusesStep,
+    skillingMiningExperienceStep,
     cookingRibbonsStep,
     constructionBuildingTimingStep,
     refineryCoreStep,

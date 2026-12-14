@@ -44,4 +44,43 @@ describe('Daily Gifts Domain - Calculations', () => {
       context: `Daily Gifts plushie ${plushieIndex} level ${level} ownership`,
     });
   });
+
+  it('parses calendar claims, week rollover, double-gift countdown, and excludes the decoy code', () => {
+    expect(dailyGifts.claimedDaysTotal).toBeGreaterThanOrEqual(0);
+    expect(dailyGifts.getDaysUntilDoubleGift()).toBeGreaterThanOrEqual(1);
+    expect(dailyGifts.getDaysUntilDoubleGift()).toBeLessThanOrEqual(3);
+    expect(dailyGifts.getRedeemableCodes().every(code => code.data.code !== 'QPZRYUIOG')).toBe(true);
+
+    // Same-week snapshot vs next-week rollover (7 days later resets stale claims to unclaimed).
+    const atSaveTime = dailyGifts.getCalendarState(dailyGifts.savedGlobalTime);
+    expect(atSaveTime.weekClaims).toHaveLength(7);
+    const nextWeek = dailyGifts.getCalendarState(dailyGifts.savedGlobalTime + 7 * 86400);
+    expect(nextWeek.isCurrentWeek).toBe(false);
+    expect(nextWeek.claimedToday).toBe(false);
+    expect(nextWeek.weekClaims.every(claimed => !claimed)).toBe(true);
+  });
+
+  it('maps in-game plushie rarity labels and builds bonus breakdowns matching set totals', () => {
+    expect(dailyGifts.plushies.map(p => [p.data.name, p.rarityLabel])).toEqual([
+      ['Mushie', 'Common'],
+      ['Shroom', 'Rare'],
+      ['Coco', 'Rare'],
+      ['Mashed', 'Unique'],
+      ['Moonmoon', 'Legendary'],
+    ]);
+
+    const miningSet = dailyGifts.sets[0];
+    for (const bonusMeta of miningSet.data.bonuses) {
+      const breakdown = miningSet.getBonusBreakdown(bonusMeta.index);
+      const expected = bonusMeta.formatType === 'multi'
+        ? 1 + miningSet.getBonusTotal(bonusMeta.index) / 100
+        : miningSet.getBonusTotal(bonusMeta.index);
+      expect(breakdown.value).toBeCloseTo(expected, 6);
+      if (bonusMeta.formatType === 'pct') {
+        expect(breakdown.pools[0].kind).toBe('addPercent');
+        expect(breakdown.pools[0].percentMode).toBe('raw');
+        expect(breakdown.pools[0].contributors.every(c => c.operation === 'addPercent')).toBe(true);
+      }
+    }
+  });
 });
