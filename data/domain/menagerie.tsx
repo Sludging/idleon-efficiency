@@ -463,8 +463,12 @@ export class Menagerie extends Domain {
     totalMenagerieBonusLevels = 0;
     private deathnoteBossPoints = 0;
 
-    getShellImageData(): ImageData {
+    static getShellImageData(): ImageData {
         return { location: "MenaShell1", width: 54, height: 52 };
+    }
+
+    getShellImageData(): ImageData {
+        return Menagerie.getShellImageData();
     }
 
     getLumiImageData(): ImageData {

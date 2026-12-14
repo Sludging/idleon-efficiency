@@ -1465,7 +1465,7 @@ export const MODERN_WORLD_ALERT_RULES: readonly AlertRule[] = [
                 text: 'Assign Menagerie rewards to boost account systems.',
                 count: total,
                 breakdown,
-                icon: sizedIcon(menagerie.getShellImageData()),
+                icon: sizedIcon(Menagerie.getShellImageData()),
                 dedupeKey: 'global.menagerie.unplaced-resources',
                 targetRoute: '/world-7/menagerie',
             }];

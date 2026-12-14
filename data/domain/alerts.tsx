@@ -124,6 +124,7 @@ export const alertsCoreStep = defineStep({
         "sailing.captainExperience",
         "sailing.speed",
         "sigils.chargeSpeed",
+        "skilling.miningExperience",
         "slab.display",
         "sneaking.omnijade",
         "sneaking.rates",

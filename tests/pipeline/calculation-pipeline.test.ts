@@ -1843,10 +1843,10 @@ describe('Phase 3D — World 1-2, Characters & Alerts', () => {
         expect(summary.players[0].classExp).toBeCloseTo(17258640648985.398, 0);
         expect(summary.players[0].talentPoints0).toEqual({ tab: 'Basics', spent: 4569, totalOwned: 16887 });
 
-        expect(summary.alerts.total).toBe(72);
-        expect(summary.alerts.general).toBe(31);
+        expect(summary.alerts.total).toBe(74);
+        expect(summary.alerts.general).toBe(33);
         expect(summary.alerts.wasting).toBe(50);
-        expect(summary.alerts.ready).toBe(22);
+        expect(summary.alerts.ready).toBe(24);
 
         // Stored player references on alerts must unwrap cleanly to real Player instances.
         const playerAlert = alerts.allAlerts.find(alert => alert.player !== undefined);
