@@ -47,6 +47,7 @@ import type { JellyOperator } from "./jellyOperator";
 import type { Lab } from "../world-4/lab";
 import type { Votes } from "../world-2/votes";
 import type { Menagerie } from "../menagerie";
+import type { OreMunchers } from "../world-1/oreMunchers";
 import { getBoatArtifactFindMultiplier } from "../world-5/sailing/artifactChance";
 
 type Progress = ButtonTaskProgress;
@@ -75,7 +76,8 @@ type ArtifactFindDomainKeys =
     | "votes"
     | "gaming"
     | "spelunking"
-    | "menagerie";
+    | "menagerie"
+    | "oreMunchers";
 
 export interface ButtonTaskProgressInputs {
     readonly button: Readonly<Button>;
@@ -102,6 +104,7 @@ export interface ButtonTaskProgressInputs {
     readonly killroy: Readonly<KillRoy>;
     readonly lab: Readonly<Lab>;
     readonly menagerie: Readonly<Menagerie>;
+    readonly oreMunchers: Readonly<OreMunchers>;
     readonly orion: Readonly<Orion>;
     readonly poppy: Readonly<Poppy>;
     readonly printer: Readonly<Printer>;
@@ -187,6 +190,7 @@ const getArtifactFindData = (inputs: ButtonTaskProgressInputs): Map<string, any>
         gaming: inputs.gaming,
         spelunking: inputs.spelunking,
         menagerie: inputs.menagerie,
+        oreMunchers: inputs.oreMunchers,
     });
 
 export const getButtonTaskProgressFromInputs = (
@@ -360,6 +364,7 @@ export const getButtonTaskProgress = (data: Map<string, unknown>, taskIndex: num
         killroy: data.get("killroy") as KillRoy,
         lab: data.get("lab") as Lab,
         menagerie: data.get("menagerie") as Menagerie,
+        oreMunchers: data.get("oreMunchers") as OreMunchers,
         orion: data.get("orion") as Orion,
         poppy: data.get("poppy") as Poppy,
         printer: data.get("printer") as Printer,
@@ -407,6 +412,7 @@ export const buttonTaskProgressStep = defineStep({
         "killroy.core",
         "lab.network",
         "menagerie.missions",
+        "oreMunchers.parsed",
         "orion.featherRate",
         "poppy.fishRate",
         "printer.core",
@@ -451,6 +457,7 @@ export const buttonTaskProgressStep = defineStep({
             killroy: deps.get("killroy.core"),
             lab: deps.get("lab.network"),
             menagerie: deps.get("menagerie.missions"),
+            oreMunchers: deps.get("oreMunchers.parsed"),
             orion: deps.get("orion.featherRate"),
             poppy: deps.get("poppy.fishRate"),
             printer: deps.get("printer.core"),

@@ -1,0 +1,69 @@
+{
+  "extractions": {
+    "exp_per_hour": {
+      "expression": "idleon.callFunction(\"OreMunch\", \"EXP_perHR\", 0, 0)",
+      "result": 4.655
+    },
+    "cost_redux_per_rank": {
+      "expression": "idleon.callFunction(\"OreMunch\", \"CostReduxPerRank\", 0, 0)",
+      "result": 3
+    },
+    "total_cost_redux_0": {
+      "expression": "idleon.callFunction(\"OreMunch\", \"TotalCostRedux\", 0, 0)",
+      "result": 0.970873786407767
+    },
+    "total_cost_redux_1": {
+      "expression": "idleon.callFunction(\"OreMunch\", \"TotalCostRedux\", 1, 0)",
+      "result": 0.970873786407767
+    },
+    "exp_req_0": {
+      "expression": "idleon.callFunction(\"OreMunch\", \"ExpReq\", 0, 0)",
+      "result": 9.600000000000001
+    },
+    "exp_req_3": {
+      "expression": "idleon.callFunction(\"OreMunch\", \"ExpReq\", 3, 0)",
+      "result": 5
+    },
+    "cost_qty_0_0": {
+      "expression": "idleon.callFunction(\"OreMunch\", \"CostQTY\", 0, 0)",
+      "result": 11243.184754950777
+    },
+    "cost_qty_1_0": {
+      "expression": "idleon.callFunction(\"OreMunch\", \"CostQTY\", 1, 0)",
+      "result": 1044.7829130647738
+    },
+    "upg_bonus_0_0": {
+      "expression": "idleon.callFunction(\"OreMunch\", \"UpgBonus\", 0, 0)",
+      "result": 170
+    },
+    "upg_bonus_0_1": {
+      "expression": "idleon.callFunction(\"OreMunch\", \"UpgBonus\", 0, 1)",
+      "result": 27
+    },
+    "upg_bonus_1_0": {
+      "expression": "idleon.callFunction(\"OreMunch\", \"UpgBonus\", 1, 0)",
+      "result": 170
+    },
+    "upg_bonus_1_1": {
+      "expression": "idleon.callFunction(\"OreMunch\", \"UpgBonus\", 1, 1)",
+      "result": 2
+    },
+    "upg_bonus_2_0": {
+      "expression": "idleon.callFunction(\"OreMunch\", \"UpgBonus\", 2, 0)",
+      "result": 20
+    },
+    "upg_bonus_2_1": {
+      "expression": "idleon.callFunction(\"OreMunch\", \"UpgBonus\", 2, 1)",
+      "result": 6
+    },
+    "companion_179": {
+      "expression": "idleon.callFunction(\"Companions\", 179)",
+      "result": 250
+    },
+    "arcade_76": {
+      "expression": "idleon.callFunction(\"ArcadeBonus\", 76)",
+      "result": 0
+    }
+  },
+  "errors": {}
+}

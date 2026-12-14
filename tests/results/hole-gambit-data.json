@@ -21,11 +21,11 @@
     },
     "final_points": {
       "expression": "idleon.callFunction('Holes','GambitPts',777,0)",
-      "result": 4366109.034637156
+      "result": 4452608.034637162
     },
     "points_multiplier": {
       "expression": "idleon.callFunction('Holes','GambitPTSmulti',0,0)",
-      "result": 5.047583249097473
+      "result": 5.1475832490974724
     },
     "doublers_total": {
       "expression": "idleon.callFunction('Holes','GambitBonuses',0,0)+10*idleon.callFunction('Summoning','EventShopOwned',15,0)",
@@ -63,17 +63,17 @@
       "expression": "Array.from({length:19},(_,index)=>idleon.callFunction('Holes','GambitBonuses',index,0))",
       "result": [
         20,
-        6.640080426544538,
+        6.648600296912081,
         20,
-        166.00201066361345,
+        166.21500742280202,
         20,
-        166.00201066361345,
+        166.21500742280202,
         35,
-        66.40080426544537,
-        664.0080426544538,
+        66.4860029691208,
+        664.8600296912081,
         1,
         1,
-        166.00201066361345,
+        166.21500742280202,
         1,
         1,
         250,
@@ -110,10 +110,10 @@
     "reward_multipliers": {
       "expression": "Object.fromEntries([5,7,8,11].map(index=>[index,1+idleon.callFunction('Holes','GambitBonuses',index,0)/100]))",
       "result": {
-        "5": 2.6600201066361344,
-        "7": 1.6640080426544537,
-        "8": 7.640080426544538,
-        "11": 2.6600201066361344
+        "5": 2.66215007422802,
+        "7": 1.6648600296912082,
+        "8": 7.648600296912081,
+        "11": 2.66215007422802
       }
     },
     "next_opal_score": {

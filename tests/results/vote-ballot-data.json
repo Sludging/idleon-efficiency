@@ -3,32 +3,32 @@
     "bonus_state": {
       "expression": "(()=>{const ballot=idleon.getAttr('PixelHelperActor')[25].behaviors.getBehavior('ActorEvents_670')._GenINFO;return {currentBonusIndex:ballot[36],candidateIndices:ballot[31].slice(1,4),candidatePercents:ballot[34].slice(0,3)};})()",
       "result": {
-        "currentBonusIndex": 20,
+        "currentBonusIndex": 12,
         "candidateIndices": [
-          24,
-          27,
-          32
+          16,
+          21,
+          29
         ],
         "candidatePercents": [
-          15,
-          45,
-          40
+          20,
+          14,
+          66
         ]
       }
     },
     "meritocracy_state": {
       "expression": "(()=>{const ballot=idleon.getAttr('PixelHelperActor')[25].behaviors.getBehavior('ActorEvents_670')._GenINFO;return {currentBonusIndex:idleon.getAttr('OptionsListAccount')[453],candidateIndices:ballot[233].slice(1,4),candidatePercents:ballot[236].slice(0,3),canVote:idleon.callFunction('Summoning2','MeritocCanVote',0,0)===1,haveReachedW7:Number(idleon.getAttr('KillsLeft2Advance')[250][0])<=0};})()",
       "result": {
-        "currentBonusIndex": 26,
+        "currentBonusIndex": 9,
         "candidateIndices": [
-          1,
-          11,
-          25
+          12,
+          14,
+          23
         ],
         "candidatePercents": [
-          52,
-          20,
-          28
+          55,
+          21,
+          24
         ],
         "canVote": true,
         "haveReachedW7": true
@@ -36,7 +36,7 @@
     },
     "bonus_multiplier": {
       "expression": "idleon.callFunction('Summoning2','VotingBonuszMulti',0,0)",
-      "result": 6.55679347826087
+      "result": 40.97995923913044
     },
     "meritocracy_multiplier": {
       "expression": "idleon.callFunction('Summoning2','MeritocBonuszMulti',0,0)",
@@ -57,6 +57,7 @@
         0,
         0,
         0,
+        1024.498980978261,
         0,
         0,
         0,
@@ -65,7 +66,6 @@
         0,
         0,
         0,
-        203.26059782608698,
         0,
         0,
         0,
@@ -94,6 +94,7 @@
         0,
         0,
         0,
+        525,
         0,
         0,
         0,
@@ -111,7 +112,6 @@
         0,
         0,
         0,
-        262.5,
         0
       ]
     },
@@ -120,23 +120,23 @@
       "result": [
         {
           "index": 11,
-          "contribution": 131.1358695652174,
-          "factor": 2.3113586956521743
+          "contribution": 819.5991847826087,
+          "factor": 9.195991847826088
         },
         {
           "index": 20,
-          "contribution": 203.26059782608698,
-          "factor": 3.03260597826087
+          "contribution": 1270.3787364130435,
+          "factor": 13.703787364130434
         },
         {
           "index": 21,
-          "contribution": 524.5434782608696,
-          "factor": 6.2454347826086964
+          "contribution": 3278.396739130435,
+          "factor": 33.78396739130435
         },
         {
           "index": 23,
-          "contribution": 393.4076086956522,
-          "factor": 4.934076086956521
+          "contribution": 2458.797554347826,
+          "factor": 25.58797554347826
         }
       ]
     },
@@ -183,28 +183,28 @@
     "bonus_week": {
       "expression": "(()=>{const ballot=idleon.getAttr('PixelHelperActor')[25].behaviors.getBehavior('ActorEvents_670')._GenINFO;const options=idleon.getAttr('OptionsListAccount');const unixTimeSeconds=Number(idleon.getAttr('TimeAway').h.GlobalTime);const offsetSeconds=Number(ballot[37]);const periodSeconds=604800;const currentPeriod=Math.floor((unixTimeSeconds+offsetSeconds)/periodSeconds);const secondsUntilRotation=periodSeconds-(unixTimeSeconds+offsetSeconds-periodSeconds*currentPeriod);const selectedSlot=Number(options[308]);const savedVotePeriod=Number(options[309]);return {unixTimeSeconds,periodSeconds,offsetSeconds,selectedSlot,savedVotePeriod,currentPeriod,secondsUntilRotation,nextRotationAt:unixTimeSeconds+secondsUntilRotation,hasVotedThisWeek:Number(Number.isInteger(selectedSlot)&&selectedSlot>=1&&selectedSlot<=3&&savedVotePeriod===currentPeriod)};})()",
       "result": {
-        "unixTimeSeconds": 1793590908.107,
+        "unixTimeSeconds": 1797210296.644,
         "periodSeconds": 604800,
         "offsetSeconds": 197860,
-        "selectedSlot": 1,
-        "savedVotePeriod": 2965,
-        "currentPeriod": 2965,
-        "secondsUntilRotation": 48031.89299988747,
-        "nextRotationAt": 1793638940,
-        "hasVotedThisWeek": 1
+        "selectedSlot": 0,
+        "savedVotePeriod": 2970,
+        "currentPeriod": 2971,
+        "secondsUntilRotation": 57443.355999946594,
+        "nextRotationAt": 1797267740,
+        "hasVotedThisWeek": 0
       }
     },
     "meritocracy_week": {
       "expression": "(()=>{const ballot=idleon.getAttr('PixelHelperActor')[25].behaviors.getBehavior('ActorEvents_670')._GenINFO;const options=idleon.getAttr('OptionsListAccount');const unixTimeSeconds=Number(idleon.getAttr('TimeAway').h.GlobalTime);const offsetSeconds=Number(ballot[239]);const periodSeconds=604800;const currentPeriod=Math.floor((unixTimeSeconds+offsetSeconds)/periodSeconds);const secondsUntilRotation=periodSeconds-(unixTimeSeconds+offsetSeconds-periodSeconds*currentPeriod);const selectedSlot=Number(options[450]);const savedVotePeriod=Number(options[451]);return {unixTimeSeconds,periodSeconds,offsetSeconds,selectedSlot,savedVotePeriod,currentPeriod,secondsUntilRotation,nextRotationAt:unixTimeSeconds+secondsUntilRotation,hasVotedThisWeek:Number(Number.isInteger(selectedSlot)&&selectedSlot>=1&&selectedSlot<=3&&savedVotePeriod===currentPeriod)};})()",
       "result": {
-        "unixTimeSeconds": 1793590908.107,
+        "unixTimeSeconds": 1797210296.644,
         "periodSeconds": 604800,
         "offsetSeconds": 543460,
         "selectedSlot": 0,
-        "savedVotePeriod": 2965,
-        "currentPeriod": 2966,
-        "secondsUntilRotation": 307231.89299988747,
-        "nextRotationAt": 1793898140,
+        "savedVotePeriod": 2968,
+        "currentPeriod": 2972,
+        "secondsUntilRotation": 316643.3559999466,
+        "nextRotationAt": 1797526940,
         "hasVotedThisWeek": 0
       }
     }

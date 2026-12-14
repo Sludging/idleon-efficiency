@@ -11,6 +11,7 @@ import {
 import { Card } from './cards';
 import { getCompanionActiveBonus, type Companion } from './companions';
 import type { Compass } from './compass';
+import type { DailyGifts } from './dailyGifts';
 import { PassiveType, type Dungeons } from './dungeons';
 import { EquipmentBonus } from './equipment-effects';
 import type { EventShop } from './eventShop';
@@ -21,6 +22,7 @@ import type { EquipmentSets } from './misc/equipmentSets';
 import type { Player } from './player';
 import { getStatCards } from './player-stats';
 import { getTalentCalculationBonus } from './player-talent-calculations';
+import type { ResourceFund } from './resourceFund';
 import { getStarSignAfkBonus } from './starsigns';
 import { ClassIndex, Talent } from './talents';
 import type { TaskBoard } from './tasks';
@@ -60,6 +62,8 @@ export const AFK_ACTIVITIES: readonly AfkActivity[] = [
 ];
 
 export type PlayerAfkGainsBreakdowns = Record<AfkActivity, StatBreakdown>;
+
+const MINING_HARDMODE_MAPS = new Set<number>([3, 25, 33, 34, 35, 44, 45]);
 
 const ACTIVITY_LABELS: Readonly<Record<AfkActivity, string>> = {
     Fighting: 'Fighting AFK Gains',
@@ -409,7 +413,9 @@ const buildSkillingAfkContributors = (
     ];
 
     switch (activity) {
-        case 'Mining':
+        case 'Mining': {
+            const resourceFund = data.get('resourceFund') as ResourceFund;
+            const dailyGifts = data.get('dailyGifts') as DailyGifts;
             contributors.push(
                 percentContributor(`${idPrefix}.talent89`, 'Idle Skilling', player.getTalentBonusAtInputs(89, talentInputs), {
                     sourceDomain: 'talents',
@@ -423,8 +429,18 @@ const buildSkillingAfkContributors = (
                 percentContributor(`${idPrefix}.bubble`, 'Mining & Fishing AFK Bubble', alchemy.getBubbleBonusForKey('MinFshAFK', player), {
                     sourceDomain: 'alchemy',
                 }),
+                percentContributor(`${idPrefix}.resourceFund`, 'Resource Fund — Mining AFK', resourceFund.getBonusTotal(0, 7), {
+                    sourceDomain: 'resourceFund',
+                }),
+                percentContributor(`${idPrefix}.equipmentMining`, 'Equipment & Obols (Mining AFK)', player.gear.getBonus(EquipmentBonus.MiningAfkGain), {
+                    sourceDomain: 'equipment',
+                }),
+                percentContributor(`${idPrefix}.dailyGifts`, 'Daily Gifts — Mining AFK', dailyGifts.getBonusTotal(0, 3), {
+                    sourceDomain: 'dailyGifts',
+                }),
             );
             break;
+        }
 
         case 'Chopping':
             contributors.push(
@@ -577,6 +593,16 @@ export const buildAfkGainsBreakdown = (
             kind: 'multiply',
             contributors: multipliers,
         },
+        ...(activity === 'Mining' && MINING_HARDMODE_MAPS.has(mapId)
+            ? [{
+                id: `${idPrefix}.hardmode`,
+                label: 'Mining Expansion Hardmode Scaling',
+                kind: 'softcap' as const,
+                stages: [{ mode: 'offset' as const, threshold: 100, scale: 100, exponent: 0.2 }],
+                transformLabel: 'Mining Expansion AFK Hardmode',
+                contributors: [],
+            }]
+            : []),
         {
             id: `${idPrefix}.clamp`,
             label: 'Minimum AFK Gain',

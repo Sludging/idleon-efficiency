@@ -6,79 +6,79 @@
         {
           "playerIndex": 0,
           "name": "Sludgadin",
-          "stealth": 5.645085280913258e+46,
-          "jadeGain": 5.432755767156223e+75,
-          "sneakingExp": 3.801719924003551e+56
+          "stealth": 1.237918434274033e+46,
+          "jadeGain": 1.7668546267203088e+82,
+          "sneakingExp": 3.897282932602314e+62
         },
         {
           "playerIndex": 1,
           "name": "Sludgev2",
-          "stealth": 5.670112090574215e+46,
-          "jadeGain": 5.432755767156223e+75,
-          "sneakingExp": 3.801719924003551e+56
+          "stealth": 1.2434065978709786e+46,
+          "jadeGain": 1.7668546267203088e+82,
+          "sneakingExp": 3.897282932602314e+62
         },
         {
           "playerIndex": 2,
           "name": "Sludgev3",
-          "stealth": 5.638504565411026e+46,
-          "jadeGain": 5.432755767156223e+75,
-          "sneakingExp": 3.801719924003551e+56
+          "stealth": 1.2364753401845543e+46,
+          "jadeGain": 1.7668546267203088e+82,
+          "sneakingExp": 3.897282932602314e+62
         },
         {
           "playerIndex": 3,
           "name": "Sludgev4",
-          "stealth": 5.650668021697263e+46,
-          "jadeGain": 5.4276209943837455e+75,
-          "sneakingExp": 3.801719924003551e+56
+          "stealth": 1.239143788240766e+46,
+          "jadeGain": 1.7651862597380034e+82,
+          "sneakingExp": 3.897282932602314e+62
         },
         {
           "playerIndex": 4,
           "name": "Sludgev5",
-          "stealth": 5.651710817453974e+46,
-          "jadeGain": 5.4378905399286995e+75,
-          "sneakingExp": 3.801719924003551e+56
+          "stealth": 1.2382010370753543e+46,
+          "jadeGain": 1.7668546267203088e+82,
+          "sneakingExp": 3.897282932602314e+62
         },
         {
           "playerIndex": 5,
           "name": "Sludgev6",
-          "stealth": 4.512735756442282e+46,
-          "jadeGain": 5.4276209943837455e+75,
-          "sneakingExp": 3.801719924003551e+56
+          "stealth": 1.2603582421745988e+46,
+          "jadeGain": 1.8328079061845127e+82,
+          "sneakingExp": 3.897282932602314e+62
         },
         {
           "playerIndex": 6,
           "name": "SludgeMan",
-          "stealth": 2.5356508620885824e+38,
-          "jadeGain": 4.827022760628917e+75,
-          "sneakingExp": 3.801719924003551e+56
+          "stealth": 5.544496921535922e+37,
+          "jadeGain": 1.568374239754462e+82,
+          "sneakingExp": 3.897282932602314e+62
         },
         {
           "playerIndex": 7,
           "name": "Sludgev8",
-          "stealth": 2.5351387678230165e+38,
-          "jadeGain": 4.827022760628917e+75,
-          "sneakingExp": 3.801719924003551e+56
+          "stealth": 5.543377167560206e+37,
+          "jadeGain": 1.568374239754462e+82,
+          "sneakingExp": 3.897282932602314e+62
         },
         {
           "playerIndex": 8,
           "name": "Sludgev9",
-          "stealth": 2.5360390760277362e+38,
-          "jadeGain": 4.827022760628917e+75,
-          "sneakingExp": 3.801719924003551e+56
+          "stealth": 5.545345796696275e+37,
+          "jadeGain": 1.568374239754462e+82,
+          "sneakingExp": 3.897282932602314e+62
         },
         {
           "playerIndex": 9,
           "name": "Sludgev10",
-          "stealth": 2.5366540100419627e+38,
-          "jadeGain": 4.827022760628917e+75,
-          "sneakingExp": 3.801719924003551e+56
+          "stealth": 5.546690421804454e+37,
+          "jadeGain": 1.568374239754462e+82,
+          "sneakingExp": 3.897282932602314e+62
         },
         {
           "playerIndex": 10,
           "name": "Sludgev11",
-          "stealth": 2.219903560861539e+38,
-          "jadeGain": 3.714425499613486e+75,
-          "sneakingExp": 3.801719924003551e+56
+          "stealth": 4.8540785084696005e+37,
+          "jadeGain": 1.2068741882653056e+82,
+          "sneakingExp": 3.897282932602314e+62
         }
       ]
     },
@@ -92,11 +92,11 @@
     },
     "sneaking_upgrade_28": {
       "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 28, 0)",
-      "result": 1581
+      "result": 1584
     },
     "sneaking_upgrade_2": {
       "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 2, 0)",
-      "result": 7122
+      "result": 7170
     },
     "sneaking_upgrade_19": {
       "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 19, 0)",
@@ -108,11 +108,11 @@
     },
     "sneaking_vial_jade": {
       "expression": "Number(idleon.getDNSM(\"AlchVials\").h[\"6Jade\"] || 0)",
-      "result": 242.06
+      "result": 247.51999999999998
     },
     "sneaking_vial_exp": {
       "expression": "Number(idleon.getDNSM(\"AlchVials\").h[\"6SneakEXP\"] || 0)",
-      "result": 138.32
+      "result": 141.44
     },
     "sneaking_meal_jade": {
       "expression": "idleon.callFunction(\"MealBonus\", \"zJade\")",
@@ -120,7 +120,7 @@
     },
     "sneaking_meal_exp": {
       "expression": "idleon.callFunction(\"MealBonus\", \"zSneakExp\")",
-      "result": 4095.1204989856
+      "result": 4198.3588308928
     },
     "sneaking_stamp_jade": {
       "expression": "idleon.callFunction(\"StampBonusOfTypeX\", \"JadeCoin\")",
@@ -132,7 +132,7 @@
     },
     "sneaking_crop_scientist_2": {
       "expression": "idleon.callFunction(\"FarmingStuffs\", \"CropSCbonus\", 2, 0)",
-      "result": 6399.664870275065
+      "result": 6453.218551197869
     },
     "sneaking_summoning_win_1": {
       "expression": "idleon.callFunction(\"Summoning\", \"WinBonus\", 1, 0)",
@@ -156,7 +156,7 @@
     },
     "sneaking_vault_81": {
       "expression": "idleon.callFunction(\"Summoning\", \"VaultUpgBonus\", 81, 0)",
-      "result": 364.5
+      "result": 368.55
     },
     "sneaking_vault_82": {
       "expression": "idleon.callFunction(\"Summoning\", \"VaultUpgBonus\", 82, 0)",
@@ -172,11 +172,11 @@
     },
     "sneaking_gemstone_1": {
       "expression": "idleon.callFunction(\"Ninja\", \"GemstoneBonus\", 1, 0)",
-      "result": 45760.836279117546
+      "result": 45807.52677504899
     },
     "sneaking_gemstone_4": {
       "expression": "idleon.callFunction(\"Ninja\", \"GemstoneBonus\", 4, 0)",
-      "result": 9698.011012077182
+      "result": 9707.906044172763
     },
     "sneaking_meritocracy_6": {
       "expression": "idleon.callFunction(\"Summoning2\", \"MeritocBonusz\", 6, 0)",

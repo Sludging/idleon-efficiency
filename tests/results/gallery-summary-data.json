@@ -18,7 +18,7 @@
     },
     "bonus_multiplier": {
       "expression": "idleon.callFunction(\"Gallery\", \"GalleryBonusMulti\", 0, 0)",
-      "result": 2.114284962988388
+      "result": 2.1333655817373467
     },
     "gallery_unlocked": {
       "expression": "idleon.callFunction(\"Gallery\", \"GalleryBonusSystemON\", 0, 0)",
@@ -176,7 +176,7 @@
     },
     "combined_drop_rate": {
       "expression": "(() => { const d = idleon.engine.getGameAttribute(\"DNSM\").h; let total = 0; for (const owner of [\"GalleryTrophyBonTOT\", \"GalleryNametagBonTOT\"]) { const map = d[owner].h; if (Object.prototype.hasOwnProperty.call(map, \"%_DROP_RATE\")) { const value = map[\"%_DROP_RATE\"]; if (typeof value !== \"number\" || !Number.isFinite(value)) throw new Error(\"Invalid prepared \" + owner + \" Drop Rate\"); total += value; } } return total; })()",
-      "result": 4068.941411271153
+      "result": 4105.662062053524
     }
   },
   "errors": {}

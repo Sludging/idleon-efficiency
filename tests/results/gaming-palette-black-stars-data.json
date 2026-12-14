@@ -2,7 +2,7 @@
   "extractions": {
     "palette_bonus_0": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"PaletteBonus\",0,0)",
-      "result": 0
+      "result": 270
     },
     "palette_bonus_1": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"PaletteBonus\",1,0)",
@@ -14,7 +14,7 @@
     },
     "palette_bonus_3": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"PaletteBonus\",3,0)",
-      "result": 160
+      "result": 225
     },
     "palette_bonus_4": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"PaletteBonus\",4,0)",
@@ -46,15 +46,15 @@
     },
     "palette_bonus_11": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"PaletteBonus\",11,0)",
-      "result": 702
+      "result": 810
     },
     "palette_bonus_12": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"PaletteBonus\",12,0)",
-      "result": 207
+      "result": 258.75
     },
     "palette_bonus_13": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"PaletteBonus\",13,0)",
-      "result": 400
+      "result": 500
     },
     "palette_bonus_14": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"PaletteBonus\",14,0)",
@@ -74,7 +74,7 @@
     },
     "palette_bonus_18": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"PaletteBonus\",18,0)",
-      "result": 1188
+      "result": 1485
     },
     "palette_bonus_19": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"PaletteBonus\",19,0)",
@@ -102,7 +102,7 @@
     },
     "palette_bonus_25": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"PaletteBonus\",25,0)",
-      "result": 135
+      "result": 168.75
     },
     "palette_bonus_26": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"PaletteBonus\",26,0)",
@@ -126,7 +126,7 @@
     },
     "palette_bonus_31": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"PaletteBonus\",31,0)",
-      "result": 20.625000000000004
+      "result": 25.781250000000007
     },
     "palette_bonus_32": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"PaletteBonus\",32,0)",
@@ -150,7 +150,7 @@
     },
     "black_stars_available": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"BlackStarsLEFT\",0,0)",
-      "result": 0
+      "result": 1
     }
   },
   "errors": {}

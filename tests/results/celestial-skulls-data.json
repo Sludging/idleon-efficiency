@@ -1,0 +1,33 @@
+{
+  "extractions": {
+    "class_exp_multi": {
+      "expression": "idleon.callFunction(\"Stuff2\", \"CelestialSkullBonus\", 0, 0)",
+      "result": 1.05
+    },
+    "drop_rate_multi": {
+      "expression": "idleon.callFunction(\"Stuff2\", \"CelestialSkullBonus\", 1, 0)",
+      "result": 1
+    },
+    "research_exp_multi": {
+      "expression": "idleon.callFunction(\"Stuff2\", \"CelestialSkullBonus\", 2, 0)",
+      "result": 1
+    },
+    "kills_req": {
+      "expression": "idleon.callFunction(\"Stuff2\", \"Celestial_KillsREQ\", 0, 0)",
+      "result": 1200000000000
+    },
+    "crystal_skulls_req": {
+      "expression": "idleon.callFunction(\"Stuff2\", \"Celestial_SkullsReq\", 0, 0)",
+      "result": 2
+    },
+    "crystal_skull_drop_denom": {
+      "expression": "idleon.callFunction(\"Stuff2\", \"Celestial_SkullDR\", 0, 0)",
+      "result": 17250
+    },
+    "max_overkill_tierz": {
+      "expression": "idleon.callFunction(\"RunCodeOfTypeXforThingY\", \"MaxOverkillTierz\", 0)",
+      "result": 50
+    }
+  },
+  "errors": {}
+}

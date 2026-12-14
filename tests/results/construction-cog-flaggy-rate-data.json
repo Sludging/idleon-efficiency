@@ -2,7 +2,7 @@
   "extractions": {
     "construction_cog_flaggy_rate": {
       "expression": "idleon.callFunction(\"WorkbenchStuff\", \"FlagSpeed\", 0, 0)",
-      "result": 3531657044077290
+      "result": 5091703358858365
     }
   },
   "errors": {}

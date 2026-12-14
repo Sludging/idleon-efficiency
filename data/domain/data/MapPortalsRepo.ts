@@ -39,13 +39,13 @@ export const initMapPortalsRepo = () => {
             }),
         new MapInfoBase(3, <MapInfoModel>{
                 "id": 3,
-                "portalRequirements": [150, 10],
+                "portalRequirements": [100, 10],
                 "maxOnScreen": 34,
                 "movementDistance": 300,
-                "afkTarget": "JungleZ",
-                "afkType": undefined,
-                "x": 9999,
-                "y": 9999
+                "afkTarget": "Ore1",
+                "afkType": AFKTypeEnum.Mining,
+                "x": 381,
+                "y": 244
             }),
         new MapInfoBase(4, <MapInfoModel>{
                 "id": 4,
@@ -259,13 +259,13 @@ export const initMapPortalsRepo = () => {
             }),
         new MapInfoBase(25, <MapInfoModel>{
                 "id": 25,
-                "portalRequirements": [0],
-                "maxOnScreen": 0,
+                "portalRequirements": [200],
+                "maxOnScreen": 19,
                 "movementDistance": 300,
-                "afkTarget": "Nothing",
-                "afkType": AFKTypeEnum.Nothing,
-                "x": 9999,
-                "y": 9999
+                "afkTarget": "Ore3",
+                "afkType": AFKTypeEnum.Mining,
+                "x": 354,
+                "y": 258
             }),
         new MapInfoBase(26, <MapInfoModel>{
                 "id": 26,
@@ -339,33 +339,33 @@ export const initMapPortalsRepo = () => {
             }),
         new MapInfoBase(33, <MapInfoModel>{
                 "id": 33,
-                "portalRequirements": [0],
+                "portalRequirements": [350],
                 "maxOnScreen": 0,
                 "movementDistance": 999,
-                "afkTarget": "Z",
-                "afkType": undefined,
-                "x": 9999,
-                "y": 9999
+                "afkTarget": "Ore5",
+                "afkType": AFKTypeEnum.Mining,
+                "x": 342,
+                "y": 278
             }),
         new MapInfoBase(34, <MapInfoModel>{
                 "id": 34,
-                "portalRequirements": [0],
+                "portalRequirements": [500],
                 "maxOnScreen": 0,
                 "movementDistance": 999,
-                "afkTarget": "Z",
-                "afkType": undefined,
-                "x": 9999,
-                "y": 9999
+                "afkTarget": "Ore7",
+                "afkType": AFKTypeEnum.Mining,
+                "x": 307,
+                "y": 290
             }),
         new MapInfoBase(35, <MapInfoModel>{
                 "id": 35,
-                "portalRequirements": [0],
+                "portalRequirements": [750],
                 "maxOnScreen": 0,
                 "movementDistance": 999,
-                "afkTarget": "Z",
-                "afkType": undefined,
-                "x": 9999,
-                "y": 9999
+                "afkTarget": "Ore9",
+                "afkType": AFKTypeEnum.Mining,
+                "x": 305,
+                "y": 254
             }),
         new MapInfoBase(36, <MapInfoModel>{
                 "id": 36,
@@ -449,23 +449,23 @@ export const initMapPortalsRepo = () => {
             }),
         new MapInfoBase(44, <MapInfoModel>{
                 "id": 44,
-                "portalRequirements": [0],
+                "portalRequirements": [1000],
                 "maxOnScreen": 0,
                 "movementDistance": 999,
-                "afkTarget": "Z",
-                "afkType": undefined,
-                "x": 9999,
-                "y": 9999
+                "afkTarget": "Ore11",
+                "afkType": AFKTypeEnum.Mining,
+                "x": 264,
+                "y": 261
             }),
         new MapInfoBase(45, <MapInfoModel>{
                 "id": 45,
-                "portalRequirements": [0],
+                "portalRequirements": [1500],
                 "maxOnScreen": 0,
                 "movementDistance": 999,
-                "afkTarget": "Z",
-                "afkType": undefined,
-                "x": 9999,
-                "y": 9999
+                "afkTarget": "Ore13",
+                "afkType": AFKTypeEnum.Mining,
+                "x": 225,
+                "y": 279
             }),
         new MapInfoBase(46, <MapInfoModel>{
                 "id": 46,

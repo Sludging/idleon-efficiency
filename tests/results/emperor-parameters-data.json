@@ -18,7 +18,7 @@
     },
     "emperor_showdown": {
       "expression": "idleon.engine.getGameAttribute(\"OptionsListAccount\")[369] + 1",
-      "result": 108
+      "result": 111
     },
     "emperor_attempts_left": {
       "expression": "Math.round(1 - idleon.engine.getGameAttribute(\"OptionsListAccount\")[370])",
@@ -36,7 +36,7 @@
       "expression": "idleon.callFunction(\"Thingies\", \"Boss6HP\")",
       "result": {
         "type": "large_number",
-        "value": "3.868990635758016e+33"
+        "value": "1.3587152266580086e+34"
       }
     },
     "emperor_combined_bonus_multiplier": {
@@ -45,7 +45,7 @@
     },
     "emperor_bonus_0": {
       "expression": "idleon.callFunction(\"Thingies\", \"EmperorBon\", 0, 0, 0)",
-      "result": 841
+      "result": 881
     },
     "emperor_bonus_1": {
       "expression": "idleon.callFunction(\"Thingies\", \"EmperorBon\", 1, 0, 0)",
@@ -53,7 +53,7 @@
     },
     "emperor_bonus_2": {
       "expression": "idleon.callFunction(\"Thingies\", \"EmperorBon\", 2, 0, 0)",
-      "result": 427
+      "result": 454
     },
     "emperor_bonus_3": {
       "expression": "idleon.callFunction(\"Thingies\", \"EmperorBon\", 3, 0, 0)",
@@ -61,7 +61,7 @@
     },
     "emperor_bonus_4": {
       "expression": "idleon.callFunction(\"Thingies\", \"EmperorBon\", 4, 0, 0)",
-      "result": 106
+      "result": 113
     },
     "emperor_bonus_5": {
       "expression": "idleon.callFunction(\"Thingies\", \"EmperorBon\", 5, 0, 0)",
@@ -94,11 +94,11 @@
     "emperor_next_award_showdowns": {
       "expression": "(()=>{const kills=Number(idleon.engine.getGameAttribute(\"OptionsListAccount\")[369]);const schedule=idleon.engine.getGameAttribute(\"CustomLists\").h.EmperorBon[2];return Array.from({length:12},(_,i)=>kills+Array.from({length:48},(_,offset)=>offset).find(offset=>Number(schedule[(kills+offset)%48])===i)+1)})()",
       "result": [
-        108,
+        112,
         113,
-        109,
+        114,
         124,
-        110,
+        115,
         111,
         117,
         121,
@@ -111,11 +111,11 @@
     "emperor_next_award_effective_totals": {
       "expression": "(()=>{const base=idleon.engine.getGameAttribute(\"DNSM\").h.EmperorBon;const values=idleon.engine.getGameAttribute(\"CustomLists\").h.EmperorBon[1];const multiplier=1+(idleon.callFunction(\"ArcaneType\",\"ArcaneUpgBonus\",48,0)+idleon.callFunction(\"ArcadeBonus\",51)+idleon.callFunction(\"JellyOperation\",\"RoG_BonusQTY\",28,0))/100;return Array.from({length:12},(_,i)=>Math.floor((Number(base[i])+Number(values[i]))*multiplier))})()",
       "result": [
-        881,
+        921,
         120,
-        454,
+        480,
         8,
-        113,
+        120,
         180,
         46,
         601,

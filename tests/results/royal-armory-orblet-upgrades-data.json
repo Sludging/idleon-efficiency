@@ -14,15 +14,15 @@
     },
     "orblet_market_cost_1": {
       "expression": "idleon.callFunction(\"Thingies\", \"OrbletMarketCost\", 1, 0)",
-      "result": 83
+      "result": 88
     },
     "orblet_market_bonus_1": {
       "expression": "idleon.callFunction(\"Thingies\", \"OrbletMarketBonus\", 1, 0)",
-      "result": 180
+      "result": 185
     },
     "orblet_market_display_level_1": {
       "expression": "(() => { const idleon = window.frames[0].idleon; const asNumber = window.frames[0].__idleon_cheats__[\"com.stencyl.behavior.Script\"].asNumber; return asNumber(idleon.getAttr(\"RoyalG\")[23][1]); })()",
-      "result": 36
+      "result": 37
     },
     "orblet_market_cost_2": {
       "expression": "idleon.callFunction(\"Thingies\", \"OrbletMarketCost\", 2, 0)",
@@ -38,15 +38,15 @@
     },
     "orblet_market_cost_3": {
       "expression": "idleon.callFunction(\"Thingies\", \"OrbletMarketCost\", 3, 0)",
-      "result": 67
+      "result": 157
     },
     "orblet_market_bonus_3": {
       "expression": "idleon.callFunction(\"Thingies\", \"OrbletMarketBonus\", 3, 0)",
-      "result": 8
+      "result": 12
     },
     "orblet_market_display_level_3": {
       "expression": "(() => { const idleon = window.frames[0].idleon; const asNumber = window.frames[0].__idleon_cheats__[\"com.stencyl.behavior.Script\"].asNumber; return asNumber(idleon.getAttr(\"RoyalG\")[23][3]); })()",
-      "result": 8
+      "result": 12
     },
     "orblet_market_cost_4": {
       "expression": "idleon.callFunction(\"Thingies\", \"OrbletMarketCost\", 4, 0)",

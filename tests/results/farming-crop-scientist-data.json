@@ -2,43 +2,43 @@
   "extractions": {
     "crop_sc_0_bonus": {
       "expression": "idleon.callFunction(\"FarmingStuffs\", \"CropSCbonus\", 0, 0)",
-      "result": 15999.162175687663
+      "result": 16133.046377994673
     },
     "crop_sc_1_bonus": {
       "expression": "idleon.callFunction(\"FarmingStuffs\", \"CropSCbonus\", 1, 0)",
-      "result": 380.28605054706543
+      "result": 395.6496069891669
     },
     "crop_sc_2_bonus": {
       "expression": "idleon.callFunction(\"FarmingStuffs\", \"CropSCbonus\", 2, 0)",
-      "result": 6399.664870275065
+      "result": 6453.218551197869
     },
     "crop_sc_3_bonus": {
       "expression": "idleon.callFunction(\"FarmingStuffs\", \"CropSCbonus\", 3, 0)",
-      "result": 26152974891.797623
+      "result": 31645099619.075123
     },
     "crop_sc_4_bonus": {
       "expression": "idleon.callFunction(\"FarmingStuffs\", \"CropSCbonus\", 4, 0)",
-      "result": 11999.371631765747
+      "result": 12099.784783496005
     },
     "crop_sc_5_bonus": {
       "expression": "idleon.callFunction(\"FarmingStuffs\", \"CropSCbonus\", 5, 0)",
-      "result": 5599.706761490682
+      "result": 5646.566232298135
     },
     "crop_sc_6_bonus": {
       "expression": "idleon.callFunction(\"FarmingStuffs\", \"CropSCbonus\", 6, 0)",
-      "result": 79.99581087843832
+      "result": 80.66523188997337
     },
     "crop_sc_7_bonus": {
       "expression": "idleon.callFunction(\"FarmingStuffs\", \"CropSCbonus\", 7, 0)",
-      "result": 465.2476030168588
+      "result": 471.9418131322093
     },
     "crop_sc_8_bonus": {
       "expression": "idleon.callFunction(\"FarmingStuffs\", \"CropSCbonus\", 8, 0)",
-      "result": 652.6854862466724
+      "result": 686.1565368234249
     },
     "crop_sc_9_bonus": {
       "expression": "idleon.callFunction(\"FarmingStuffs\", \"CropSCbonus\", 9, 0)",
-      "result": 10.04131517302573
+      "result": 13.388420230700973
     },
     "crop_sc_mainframe_17_bonus": {
       "expression": "idleon.callFunction(\"MainframeBonus\", 17)",

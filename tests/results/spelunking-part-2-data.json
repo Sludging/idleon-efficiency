@@ -4,35 +4,35 @@
       "expression": "(() => { const chapters = idleon.getAttr(\"CustomLists\").h.SpelunkChapters; return chapters.map((row, chapter) => row.map((_, bonus) => idleon.allScripts.ActorEvents_579._customBlock_Spelunk(\"ChapterBonus\", chapter, bonus))); })()",
       "result": [
         [
-          3637.5,
-          243.6823104693141,
+          6625,
+          512.718600953895,
           2.0428015564202333
         ],
         [
-          4950,
-          20.095168374816982,
+          10300,
+          28.06633291614518,
           3.7203687445127303,
-          2.5
+          3.766375545851528
         ],
         [
-          9.263202725724021,
-          10.670731707317074,
+          20.098371777476256,
+          32.635467980295566,
+          30.893536121673005
+        ],
+        [
+          13.109393579072533,
+          32.292954264524106,
+          0.6002759889604415,
           0
         ],
         [
-          7.964224872231687,
-          20.833333333333336,
-          0.16144814090019569,
-          0
+          25.67030053034767,
+          0.1778242677824268,
+          0.12640449438202248
         ],
         [
-          11.974535165723525,
-          0.12640449438202248,
-          0
-        ],
-        [
-          0.935093509350935,
-          0.14910536779324055,
+          2.831264251330124,
+          0.30341518487157776,
           0
         ],
         [
@@ -48,51 +48,51 @@
     },
     "stamina_recharge_hourly": {
       "expression": "idleon.allScripts.ActorEvents_579._customBlock_Spelunk(\"StaminaRegenRate\",0,0)",
-      "result": 25.92742784899369
+      "result": 30.298675812975592
     },
     "stamina_max_player_0": {
       "expression": "idleon.allScripts.ActorEvents_579._customBlock_Spelunk(\"StaminaMax\",0,0)",
-      "result": 2250
+      "result": 2300
     },
     "stamina_max_player_1": {
       "expression": "idleon.allScripts.ActorEvents_579._customBlock_Spelunk(\"StaminaMax\",1,0)",
-      "result": 2996
+      "result": 3045
     },
     "stamina_max_player_2": {
       "expression": "idleon.allScripts.ActorEvents_579._customBlock_Spelunk(\"StaminaMax\",2,0)",
-      "result": 3463
+      "result": 3802
     },
     "stamina_max_player_3": {
       "expression": "idleon.allScripts.ActorEvents_579._customBlock_Spelunk(\"StaminaMax\",3,0)",
-      "result": 2811
+      "result": 2865
     },
     "stamina_max_player_4": {
       "expression": "idleon.allScripts.ActorEvents_579._customBlock_Spelunk(\"StaminaMax\",4,0)",
-      "result": 3380
+      "result": 3430
     },
     "stamina_max_player_5": {
       "expression": "idleon.allScripts.ActorEvents_579._customBlock_Spelunk(\"StaminaMax\",5,0)",
-      "result": 3002
+      "result": 3051
     },
     "stamina_max_player_6": {
       "expression": "idleon.allScripts.ActorEvents_579._customBlock_Spelunk(\"StaminaMax\",6,0)",
-      "result": 3558
+      "result": 3608
     },
     "stamina_max_player_7": {
       "expression": "idleon.allScripts.ActorEvents_579._customBlock_Spelunk(\"StaminaMax\",7,0)",
-      "result": 3277
+      "result": 3327
     },
     "stamina_max_player_8": {
       "expression": "idleon.allScripts.ActorEvents_579._customBlock_Spelunk(\"StaminaMax\",8,0)",
-      "result": 2999
+      "result": 3048
     },
     "stamina_max_player_9": {
       "expression": "idleon.allScripts.ActorEvents_579._customBlock_Spelunk(\"StaminaMax\",9,0)",
-      "result": 3285
+      "result": 3423
     },
     "stamina_max_player_10": {
       "expression": "idleon.allScripts.ActorEvents_579._customBlock_Spelunk(\"StaminaMax\",10,0)",
-      "result": 2711
+      "result": 2761
     },
     "artifact_35": {
       "expression": "idleon.allScripts.ActorEvents_579._customBlock_Sailing(\"ArtifactBonus\",35,0)",
@@ -104,15 +104,15 @@
     },
     "upgrade_5_raw": {
       "expression": "idleon.allScripts.ActorEvents_579._customBlock_Spelunk(\"ShopUpgBonus\",5,1)",
-      "result": 95
+      "result": 105
     },
     "upgrade_61_raw": {
       "expression": "idleon.allScripts.ActorEvents_579._customBlock_Spelunk(\"ShopUpgBonus\",61,1)",
-      "result": 0
+      "result": 1
     },
     "upgrade_61_effective": {
       "expression": "idleon.allScripts.ActorEvents_579._customBlock_Spelunk(\"ShopUpgBonus\",61,0)",
-      "result": 0
+      "result": 9
     },
     "merit_50_stamina_additive": {
       "expression": "20*idleon.getAttr(\"Tasks\")[2][6][2]",
@@ -172,11 +172,11 @@
     },
     "bubble_Y11": {
       "expression": "(()=>{const map=idleon.getAttr(\"DNSM\").h.AlchBubbles.h;return Object.prototype.hasOwnProperty.call(map,\"Y11\")?map[\"Y11\"]:0;})()",
-      "result": 19.380037197768132
+      "result": 19.380996595481275
     },
     "native_card_w7a10": {
       "expression": "idleon.callFunction(\"RunCodeOfTypeXforThingY\",\"CardLv\",\"w7a10\")",
-      "result": 1
+      "result": 5
     }
   },
   "errors": {}

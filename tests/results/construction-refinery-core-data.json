@@ -8,259 +8,259 @@
           "unlocked": true,
           "progress": 1000000,
           "autoRefine": 0,
-          "power": 5929,
+          "power": 6064,
           "cap": 1000000,
           "remainingCycles": 0,
           "meritApplies": true,
           "costs": [
             {
               "name": "Grasslands1",
-              "quantity": 646100946,
-              "perCycle": 63520
+              "quantity": 1050000000,
+              "perCycle": 65190
             },
             {
               "name": "Copper",
               "quantity": 1050000000,
-              "perCycle": 31760
+              "perCycle": 32595
             }
           ]
         },
         {
           "name": "Refinery2",
           "unlocked": true,
-          "progress": 1000000,
+          "progress": 999912,
           "autoRefine": 0,
-          "power": 2620,
+          "power": 2732,
           "cap": 1000000,
           "remainingCycles": 0,
           "meritApplies": true,
           "costs": [
             {
               "name": "Forest3",
-              "quantity": 432157964,
-              "perCycle": 24750
+              "quantity": 375252834,
+              "perCycle": 25980
             },
             {
               "name": "ForestTree",
-              "quantity": 705855055,
-              "perCycle": 12375
+              "quantity": 677402490,
+              "perCycle": 12990
             },
             {
               "name": "Refinery1",
-              "quantity": 70977136,
-              "perCycle": 1746
+              "quantity": 72977665,
+              "perCycle": 1820
             }
           ]
         },
         {
           "name": "Refinery3",
           "unlocked": true,
-          "progress": 299970,
+          "progress": 799974,
           "autoRefine": 0,
-          "power": 101,
-          "cap": 300000,
+          "power": 147,
+          "cap": 800000,
           "remainingCycles": 0,
           "meritApplies": true,
           "costs": [
             {
               "name": "DesertA1",
-              "quantity": 202839850,
-              "perCycle": 2900
+              "quantity": 89293650,
+              "perCycle": 4450
             },
             {
               "name": "Fish1",
-              "quantity": 75725790,
-              "perCycle": 1740
+              "quantity": 13440342,
+              "perCycle": 2670
             },
             {
               "name": "Bug1",
               "quantity": 1050000000,
-              "perCycle": 2320
+              "perCycle": 3560
             },
             {
               "name": "Refinery2",
-              "quantity": 56236346,
-              "perCycle": 66
+              "quantity": 59422970,
+              "perCycle": 98
             }
           ]
         },
         {
           "name": "Refinery4",
           "unlocked": true,
-          "progress": 1000000,
-          "autoRefine": 0,
-          "power": 1866,
+          "progress": 0,
+          "autoRefine": 0.01,
+          "power": 1935,
           "cap": 1000000,
-          "remainingCycles": 0,
+          "remainingCycles": 517,
           "meritApplies": true,
           "costs": [
             {
               "name": "SnowA1",
-              "quantity": 952062510,
-              "perCycle": 16740
+              "quantity": 847782500,
+              "perCycle": 17460
             },
             {
               "name": "Soul2",
-              "quantity": 853469512,
-              "perCycle": 3348
+              "quantity": 832613596,
+              "perCycle": 3492
             },
             {
               "name": "Critter3",
-              "quantity": 983822827,
-              "perCycle": 1674
+              "quantity": 973394869,
+              "perCycle": 1746
             },
             {
               "name": "Refinery3",
-              "quantity": 21452316,
-              "perCycle": 622
+              "quantity": 20767373,
+              "perCycle": 645
             }
           ]
         },
         {
           "name": "Refinery5",
           "unlocked": true,
-          "progress": 399960,
+          "progress": 899924,
           "autoRefine": 0,
-          "power": 110,
-          "cap": 400000,
+          "power": 157,
+          "cap": 900000,
           "remainingCycles": 0,
           "meritApplies": true,
           "costs": [
             {
               "name": "SnowB4",
-              "quantity": 625080129,
-              "perCycle": 1600
+              "quantity": 572480729,
+              "perCycle": 2400
             },
             {
               "name": "Fish4",
-              "quantity": 919617600,
-              "perCycle": 320
+              "quantity": 910761469,
+              "perCycle": 480
             },
             {
               "name": "Bug3",
-              "quantity": 925087740,
-              "perCycle": 320
+              "quantity": 914567860,
+              "perCycle": 480
             },
             {
               "name": "Critter4",
-              "quantity": 907871840,
-              "perCycle": 320
+              "quantity": 897351960,
+              "perCycle": 480
             },
             {
               "name": "Refinery4",
-              "quantity": 34029835,
-              "perCycle": 72
+              "quantity": 44289109,
+              "perCycle": 104
             }
           ]
         },
         {
           "name": "Refinery6",
           "unlocked": true,
-          "progress": 49973,
-          "autoRefine": 0,
-          "power": 59,
-          "cap": 50000,
-          "remainingCycles": 0,
+          "progress": 0,
+          "autoRefine": 0.01,
+          "power": 101,
+          "cap": 300000,
+          "remainingCycles": 2970,
           "meritApplies": true,
           "costs": [
             {
               "name": "SnowC4",
-              "quantity": 306995261,
-              "perCycle": 1550
+              "quantity": 248162311,
+              "perCycle": 2900
             },
             {
               "name": "VoidBar",
-              "quantity": 13215788,
-              "perCycle": 155
+              "quantity": 7332493,
+              "perCycle": 290
             },
             {
               "name": "Tree7",
-              "quantity": 1014427950,
-              "perCycle": 155
+              "quantity": 1008544655,
+              "perCycle": 290
             },
             {
               "name": "Bug6",
-              "quantity": 871420201,
-              "perCycle": 155
+              "quantity": 865536906,
+              "perCycle": 290
             },
             {
               "name": "Soul4",
-              "quantity": 1034369080,
-              "perCycle": 155
+              "quantity": 1028485785,
+              "perCycle": 290
             },
             {
               "name": "Refinery5",
-              "quantity": 28781736,
-              "perCycle": 38
+              "quantity": 25427696,
+              "perCycle": 66
             }
           ]
         },
         {
           "name": "Refinery7",
           "unlocked": true,
-          "progress": 170830,
+          "progress": 166272,
           "autoRefine": 0,
-          "power": 110,
-          "cap": 400000,
-          "remainingCycles": 2083,
+          "power": 128,
+          "cap": 600000,
+          "remainingCycles": 3389,
           "meritApplies": false,
           "costs": [
             {
               "name": "SpiB2",
-              "quantity": 1048256720,
-              "perCycle": 640
+              "quantity": 1047101760,
+              "perCycle": 760
             },
             {
               "name": "Soul7",
-              "quantity": 38632616,
-              "perCycle": 128
+              "quantity": 869387236,
+              "perCycle": 152
             },
             {
               "name": "Critter11",
-              "quantity": 178989361,
-              "perCycle": 64
+              "quantity": 1049998556,
+              "perCycle": 76
             },
             {
               "name": "Refinery6",
-              "quantity": 15086410,
-              "perCycle": 64
+              "quantity": 16668869,
+              "perCycle": 76
             }
           ]
         },
         {
           "name": "Refinery8",
           "unlocked": true,
-          "progress": 142876,
-          "autoRefine": 0,
-          "power": 92,
-          "cap": 200000,
-          "remainingCycles": 621,
+          "progress": 0,
+          "autoRefine": 0.01,
+          "power": 110,
+          "cap": 400000,
+          "remainingCycles": 3636,
           "meritApplies": false,
           "costs": [
             {
               "name": "w7A1",
-              "quantity": 10687341,
-              "perCycle": 1300
+              "quantity": 1551141,
+              "perCycle": 1600
             },
             {
               "name": "Fish12",
-              "quantity": 1038544930,
-              "perCycle": 260
+              "quantity": 1048334220,
+              "perCycle": 320
             },
             {
               "name": "Bug15",
-              "quantity": 1049962300,
-              "perCycle": 260
+              "quantity": 1050000000,
+              "perCycle": 320
             },
             {
               "name": "PrehistriumBar",
-              "quantity": 2284191,
-              "perCycle": 260
+              "quantity": 6959,
+              "perCycle": 320
             },
             {
               "name": "Refinery7",
-              "quantity": 164659,
-              "perCycle": 104
+              "quantity": 333763,
+              "perCycle": 128
             }
           ]
         },
@@ -276,7 +276,7 @@
           "costs": [
             {
               "name": "w7B10",
-              "quantity": 4312,
+              "quantity": 13149,
               "perCycle": 50
             },
             {
@@ -296,12 +296,12 @@
             },
             {
               "name": "Soul8",
-              "quantity": 7543095,
+              "quantity": 7493095,
               "perCycle": 5
             },
             {
               "name": "Refinery8",
-              "quantity": 257407,
+              "quantity": 1033947,
               "perCycle": 2
             }
           ]

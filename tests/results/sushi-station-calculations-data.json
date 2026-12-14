@@ -2,11 +2,11 @@
   "extractions": {
     "sushi_orange_fire_sum": {
       "expression": "idleon.callFunction(\"SushiStuff\",\"OrangeFireSum\",0,0)",
-      "result": 427.6567125884088
+      "result": 438.19481691286626
     },
     "sushi_fuel_per_hour": {
       "expression": "idleon.callFunction(\"SushiStuff\",\"FuelGen\",0,0)",
-      "result": 52100499612.27665
+      "result": 53154944627.65986
     },
     "sushi_fuel_capacity": {
       "expression": "idleon.callFunction(\"SushiStuff\",\"FuelCap\",0,0)",
@@ -16,7 +16,7 @@
       "expression": "idleon.callFunction(\"SushiStuff\",\"CurrencyperHR\",0,0)",
       "result": {
         "type": "large_number",
-        "value": "1.7343297632301367e+32"
+        "value": "1.918497329818857e+32"
       }
     },
     "sushi_sparks_per_hour": {
@@ -58,29 +58,29 @@
     },
     "sushi_upgrade_qty_21": {
       "expression": "idleon.callFunction(\"SushiStuff\",\"UpgradeQTY\",21,0)",
-      "result": 36
+      "result": 40
     },
     "sushi_upgrade_cost_display_29": {
       "expression": "idleon.callFunction(\"SushiStuff\",\"UpgCost\",29,0)",
       "result": {
         "type": "large_number",
-        "value": "1.2833377343226855e+34"
+        "value": "1.848006337424667e+36"
       }
     },
     "sushi_upgrade_qty_22": {
       "expression": "idleon.callFunction(\"SushiStuff\",\"UpgradeQTY\",22,0)",
-      "result": 11
+      "result": 14
     },
     "sushi_upgrade_cost_display_36": {
       "expression": "idleon.callFunction(\"SushiStuff\",\"UpgCost\",36,0)",
       "result": {
         "type": "large_number",
-        "value": "2.5738743071266878e+32"
+        "value": "3.4258267027856214e+35"
       }
     },
     "sushi_free_shaker_chance": {
       "expression": "idleon.callFunction(\"SushiStuff\",\"FreeShaker\",0,0)",
-      "result": 0.48184
+      "result": 0.52184
     },
     "sushi_knowledge_total_0": {
       "expression": "idleon.callFunction(\"SushiStuff\",\"KnowledgeBonusTOT\",0,0)",
@@ -160,7 +160,7 @@
     },
     "sushi_upgrade_qty_8": {
       "expression": "idleon.callFunction(\"SushiStuff\",\"UpgradeQTY\",8,0)",
-      "result": 10440
+      "result": 11565
     },
     "sushi_upgrade_qty_9": {
       "expression": "idleon.callFunction(\"SushiStuff\",\"UpgradeQTY\",9,0)",
@@ -216,7 +216,7 @@
     },
     "sushi_upgrade_qty_41": {
       "expression": "idleon.callFunction(\"SushiStuff\",\"UpgradeQTY\",41,0)",
-      "result": 845
+      "result": 1005
     },
     "sushi_unique_count": {
       "expression": "idleon.callFunction(\"SushiStuff\",\"UniqueSushi\",0,0)",
@@ -256,15 +256,15 @@
     },
     "sushi_fireplace_effect_0": {
       "expression": "idleon.callFunction(\"SushiStuff\",\"FireplaceEffect\",0,0)",
-      "result": 1.2324400939147229
+      "result": 1.2519851911796178
     },
     "sushi_fireplace_effect_1": {
       "expression": "idleon.callFunction(\"SushiStuff\",\"FireplaceEffect\",1,0)",
-      "result": 184.86601408720844
+      "result": 187.79777867694267
     },
     "sushi_fireplace_effect_3": {
       "expression": "idleon.callFunction(\"SushiStuff\",\"FireplaceEffect\",3,0)",
-      "result": 123.24400939147229
+      "result": 125.19851911796178
     },
     "sushi_combo_multiplier": {
       "expression": "idleon.callFunction(\"SushiStuff\",\"ComboMulti\",0,0)",
@@ -272,20 +272,15 @@
     },
     "sushi_fireplace_spark_percent": {
       "expression": "idleon.callFunction(\"SushiStuff\",\"FireplaceSparkMulti\",0,0)",
-      "result": 9.252416575384672
+      "result": 10.985035563467086
     },
     "sushi_overtuned_percent": {
       "expression": "idleon.callFunction(\"SushiStuff\",\"OvertunedMulti\",0,0)",
-      "result": 206.65067408369708
+      "result": 209.46167107187068
     },
     "sushi_next_spark_thresholds": {
       "expression": "(()=>{const container=window.frames[0].__idleon_cheats__[\"scripts.ActorEvents_124\"];const currentFactor=1+idleon.callFunction(\"SushiStuff\",\"FireplaceSparkMulti\",0,0)/100;const factorAtSparks=sparks=>1+(0.2*container._customBlock_Log2(sparks)+container._customBlock_getLOG(sparks))/100;return Array.from({length:3},(_,index)=>{const offset=index+1;const targetFactor=(Math.floor(currentFactor*100)+offset)/100;let lower=1;let upper=2;while(factorAtSparks(upper)<targetFactor){upper*=2;}for(let iteration=0;iteration<100;iteration++){const midpoint=(lower+upper)/2;if(factorAtSparks(midpoint)<targetFactor){lower=midpoint;}else{upper=midpoint;}}return {targetFactor,totalSparksRequired:upper,nativeFactorAtThreshold:factorAtSparks(upper)};});})()",
       "result": [
-        {
-          "targetFactor": 1.1,
-          "totalSparksRequired": 1019132.6583762979,
-          "nativeFactorAtThreshold": 1.1
-        },
         {
           "targetFactor": 1.11,
           "totalSparksRequired": 4064936.734827944,
@@ -295,6 +290,11 @@
           "targetFactor": 1.12,
           "totalSparksRequired": 16213503.239587594,
           "nativeFactorAtThreshold": 1.12
+        },
+        {
+          "targetFactor": 1.13,
+          "totalSparksRequired": 64669564.23892203,
+          "nativeFactorAtThreshold": 1.13
         }
       ]
     },

@@ -111,6 +111,7 @@ export const alertsCoreStep = defineStep({
         "meritocraty.core",
         "minehead.currencyGain",
         "obols.properties",
+        "oreMunchers.rates",
         "players.combatBreakdowns",
         "prayers.core",
         "refinery.core",

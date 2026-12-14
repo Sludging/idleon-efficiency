@@ -42,5 +42,11 @@ describe('The Button - current task and Copper sample progress', () => {
     });
   });
 
+  it('computes artifact find progress for Button task 38 without missing Ore Munchers', () => {
+    const progress = getButtonTaskProgress(gameData, 38);
+    expect(progress.currentValue).toBeGreaterThan(0);
+    expect(progress.characterName).toBeDefined();
+  });
+
 });
 

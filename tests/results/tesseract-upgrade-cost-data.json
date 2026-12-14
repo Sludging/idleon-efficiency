@@ -2,11 +2,11 @@
   "extractions": {
     "tesseract_upgrade_cost_0": {
       "expression": "Number(idleon.getAttr('Arcane')[0]) >= Number(idleon.getAttr('CustomLists').h.ArcaneUpg[0][4]) ? 0 : idleon.callFunction('ArcaneType', 'ArcaneUpgCost', 0, 0)",
-      "result": 1739630458832.1216
+      "result": 1513927410012.2925
     },
     "tesseract_upgrade_cost_49": {
       "expression": "Number(idleon.getAttr('Arcane')[49]) >= Number(idleon.getAttr('CustomLists').h.ArcaneUpg[49][4]) ? 0 : idleon.callFunction('ArcaneType', 'ArcaneUpgCost', 49, 0)",
-      "result": 47553827638538.984
+      "result": 41384101288566.7
     },
     "tesseract_upgrade_cost_57": {
       "expression": "Number(idleon.getAttr('Arcane')[57]) >= Number(idleon.getAttr('CustomLists').h.ArcaneUpg[57][4]) ? 0 : idleon.callFunction('ArcaneType', 'ArcaneUpgCost', 57, 0)",
@@ -22,7 +22,7 @@
     },
     "tesseract_first_three_cost_multiplier": {
       "expression": "idleon.callFunction(\"Summoning\", \"First3MC_CostRedux\", 0, 0)",
-      "result": 0.019621539741466566
+      "result": 0.017075802904252552
     }
   },
   "errors": {}

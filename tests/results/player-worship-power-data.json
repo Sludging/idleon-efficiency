@@ -6,7 +6,7 @@
     },
     "alchemy_worship_power_m7": {
       "expression": "idleon.getDNSM(\"AlchBubbles\").h.M7",
-      "result": 268.11803902903375
+      "result": 291.43265111851497
     }
   },
   "errors": {}

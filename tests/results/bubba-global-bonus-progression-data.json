@@ -8,7 +8,7 @@
       "expression": "idleon.callFunction(\"Bubbastuff\", \"UpgCost\", 3, 0)",
       "result": {
         "type": "large_number",
-        "value": "20058817404278188"
+        "value": "19427201198049900"
       }
     },
     "bonus_upgrade_3": {

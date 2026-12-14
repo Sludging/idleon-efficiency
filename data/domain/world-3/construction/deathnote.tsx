@@ -7,6 +7,7 @@ import { Item } from "../../items";
 import { MapInfo } from "../../maps";
 import { initEnemyRepo } from "../../data/EnemyRepo";
 import { AFKTypeEnum } from "../../enum/aFKTypeEnum";
+import type { StaticRepositories } from "../../repositories";
 
 export const deathNoteMobOrder = [
     ["mushG", "mushR", "frogG", "beanG", "slimeG", "snakeG", "carrotO", "goblinG", "plank", "frogBIG", "poopSmall", "ratB", "branch", "acorn", "mushW"],
@@ -20,12 +21,57 @@ export const deathNoteMobOrder = [
 
 export const deathNoteMinibossesOrder = "slimeB poopBig babayaga babaHour babaMummy mini3a mini4a mini5a mini6a fm_rat".split(" ");
 
+export class CelestialSkulls {
+    unlocked = false;
+    claimedSkulls = 0;
+    crystalSkullsDropped = 0;
+    mobOrder: string[] = [];
+
+    reset(): void {
+        this.unlocked = false;
+        this.claimedSkulls = 0;
+        this.crystalSkullsDropped = 0;
+    }
+
+    getTargetMobId(): string | undefined {
+        return this.mobOrder[this.claimedSkulls];
+    }
+
+    getMaxOverkillTierBonus(): number {
+        return this.claimedSkulls;
+    }
+
+    getKillsRequired(claimed: number = this.claimedSkulls): number {
+        return 1e12 * Math.pow(1.2, claimed);
+    }
+
+    getCrystalSkullsRequired(claimed: number = this.claimedSkulls): number {
+        return Math.round(1 + claimed + 2 * Math.floor(claimed / 10));
+    }
+
+    getCrystalSkullDropDenominator(claimed: number = this.claimedSkulls): number {
+        return (1e4 + Math.min(3e4, 5e3 * claimed)) * Math.pow(1.15, claimed);
+    }
+
+    getBonus(index: 0 | 1 | 2): number {
+        switch (index) {
+            case 0:
+                return Math.max(1, 1 + (5 * this.claimedSkulls) / 100);
+            case 1:
+                return Math.max(1, 1 + (this.claimedSkulls - 19) / 100);
+            case 2:
+                return Math.max(1, 1 + (3 * (this.claimedSkulls - 39)) / 100);
+        }
+    }
+}
+
 export class Deathnote extends Domain {
     mobKillCount: Map<string, number[]> = new Map()
     playerKillsByMap: Map<number, Map<number, number>> = new Map();
     private playerKillsLeftToAdvance: Map<number, number[][]> = new Map();
     hasRiftBonus: boolean = false;
     hasMinibosses: boolean = false;
+    celestialSkulls: CelestialSkulls = new CelestialSkulls();
     private totalWorldRank: number = 0;
 
     getDeathnoteRank = (killCount: number) => {
@@ -218,7 +264,7 @@ export class Deathnote extends Domain {
         ]
     }
 
-    init(_allItems: Item[], _charCount: number) {
+    init(_allItems: Item[], _charCount: number, repositories?: StaticRepositories) {
         deathNoteMinibossesOrder.forEach((monster) => {
             this.mobKillCount.set(monster, []);
         })
@@ -227,6 +273,9 @@ export class Deathnote extends Domain {
                 this.mobKillCount.set(monster, []);
             })
         })
+        if (repositories) {
+            this.celestialSkulls.mobOrder = repositories.get("DeathNote").map(entry => entry.data.sourceId);
+        }
 
         return this;
     }
@@ -238,6 +287,10 @@ export class Deathnote extends Domain {
         // TODO: This is very ugly, need to do better.
         deathNote.init([], 0);
         deathNote.playerKillsLeftToAdvance.clear();
+        deathNote.celestialSkulls.reset();
+        const optionList = (data.get("OptLacc") ?? []) as (number | string)[];
+        deathNote.celestialSkulls.claimedSkulls = Number(optionList[670] ?? 0);
+        deathNote.celestialSkulls.crystalSkullsDropped = Number(optionList[671] ?? 0);
 
         const enemyRepo = initEnemyRepo();
 
@@ -314,6 +367,7 @@ export const deathnoteCoreStep = defineStep({
 
         const eclipseSkullsActive = rift.bonuses.find(bonus => bonus.name == "Eclipse Skulls")?.active ?? false;
         deathNote.hasRiftBonus = eclipseSkullsActive;
+        deathNote.celestialSkulls.unlocked = rift.hasCelestialSkullsUnlocked();
         deathNote.prepareWorldRanks(eclipseSkullsActive);
 
         return deathNote;

@@ -42,9 +42,15 @@ describe('Cape Vine bonuses', () => {
     expect(capeVine.getCapeItemBonuses(depositedCapes[0])).toEqual([
       { effect: '% AWESOME', value: expect.closeTo(102, 12) },
       { effect: '% EPIC', value: expect.closeTo(102, 12) },
+      { effect: 'Weapon Power', value: expect.closeTo(51, 12) },
+      { effect: 'STR', value: 0 },
+      { effect: 'AGI', value: 0 },
+      { effect: 'WIS', value: 0 },
+      { effect: 'LUK', value: 0 },
+      { effect: 'Defence', value: expect.closeTo(11.22, 12) },
     ]);
     expect(capeVine.getProperty('STR', players[0])).toBeCloseTo(1.275, 12);
-    expect(capeVine.getProperty('Weapon_Power', players[0])).toBe(0);
+    expect(capeVine.getProperty('Weapon_Power', players[0])).toBeCloseTo(51, 12);
   });
 
   it('retains unknown saved entries in the count and slot order without inventing item definitions', () => {
@@ -60,7 +66,7 @@ describe('Cape Vine bonuses', () => {
     expect(capeVine.getProperty('STR', players[0])).toBeCloseTo(1.275, 12);
   });
 
-  it('keeps the final recognized cape as property owner when an unknown saved ID follows it', () => {
+  it('accumulates properties from all recognized capes and skips unknown saved IDs', () => {
     const deposits = ['EquipmentCape7', 'EquipmentCape2', 'UnknownCape'];
     const { capeVine, players } = makeCapeAccount({ deposits });
     const earlierCape = getCape(capeVine, 'EquipmentCape7');
@@ -76,6 +82,12 @@ describe('Cape Vine bonuses', () => {
     expect(finalCape.multiplier).toBeCloseTo(0.2575, 12);
     expect(capeVine.getCapeItemBonuses(earlierCape)).toEqual([
       { effect: '% DROP RATE', value: expect.closeTo(30.9, 12) },
+      { effect: 'Weapon Power', value: expect.closeTo(6.18, 12) },
+      { effect: 'STR', value: 0 },
+      { effect: 'AGI', value: 0 },
+      { effect: 'WIS', value: 0 },
+      { effect: 'LUK', value: 0 },
+      { effect: 'Defence', value: expect.closeTo(5.15, 12) },
     ]);
     expect(capeVine.getCapeItemBonuses(finalCape)).toEqual([
       { effect: '% TOTAL DAMAGE', value: expect.closeTo(2.575, 12) },
@@ -87,7 +99,8 @@ describe('Cape Vine bonuses', () => {
       { effect: 'Defence', value: expect.closeTo(2.575, 12) },
     ]);
     expect(capeVine.getProperty('STR', players[0])).toBeCloseTo(1.2875, 12);
-    expect(capeVine.getProperty('Defence', players[0])).toBeCloseTo(2.575, 12);
+    expect(capeVine.getProperty('Weapon_Power', players[0])).toBeCloseTo(6.18, 12);
+    expect(capeVine.getProperty('Defence', players[0])).toBeCloseTo(7.725, 12);
   });
 
   it.each([
@@ -106,7 +119,7 @@ describe('Cape Vine bonuses', () => {
     expect(capeVine.getBonus('% TOTAL DAMAGE', players[0])).toBeCloseTo(damage, 12);
   });
 
-  it('reports only actual unique effects and final-cape properties at each slot multiplier', () => {
+  it('reports unique effects and accumulated base properties at each slot multiplier', () => {
     const { capeVine } = makeCapeAccount({ deposits: ['EquipmentCape2', 'EquipmentCape5'] });
     const earlierCape = getCape(capeVine, 'EquipmentCape2');
     const finalCape = getCape(capeVine, 'EquipmentCape5');
@@ -117,6 +130,12 @@ describe('Cape Vine bonuses', () => {
     expect(undepositedCape.multiplier).toBe(0);
     expect(capeVine.getCapeItemBonuses(earlierCape)).toEqual([
       { effect: '% TOTAL DAMAGE', value: expect.closeTo(10.2, 12) },
+      { effect: 'Weapon Power', value: 0 },
+      { effect: 'STR', value: expect.closeTo(5.1, 12) },
+      { effect: 'AGI', value: expect.closeTo(5.1, 12) },
+      { effect: 'WIS', value: expect.closeTo(5.1, 12) },
+      { effect: 'LUK', value: 0 },
+      { effect: 'Defence', value: expect.closeTo(10.2, 12) },
     ]);
     expect(capeVine.getCapeItemBonuses(finalCape)).toEqual([
       { effect: '% TOTAL DAMAGE', value: expect.closeTo(2.04, 12) },
@@ -128,26 +147,31 @@ describe('Cape Vine bonuses', () => {
       { effect: 'Defence', value: 0 },
     ]);
     expect(capeVine.getCapeItemBonuses(undepositedCape)).toEqual([]);
-    expect(capeVine.getAccountBonuses().get('STR')).toBe(0);
+    expect(capeVine.getAccountBonuses().get('STR')).toBeCloseTo(5.1, 12);
     expect(capeVine.getAccountBonuses().get('% TOTAL DAMAGE')).toBeCloseTo(12.24, 12);
   });
 
   it.each([
     {
       deposits: ['EquipmentCape2', 'EquipmentCape7'],
-      strength: 0, defence: 3.295, power: 1.53, damage: 10.2, dropRate: 7.65,
+      totalStrength: 5.1, totalDefence: 11.475, totalPower: 1.53, damage: 10.2, dropRate: 7.65,
       earlierEffect: '% TOTAL DAMAGE', earlierValue: 10.2,
-      finalEffect: '% DROP RATE', finalValue: 7.65, ownDefence: 1.275,
+      earlierPower: 0, earlierStat: 5.1, earlierDefence: 10.2,
+      finalEffect: '% DROP RATE', finalValue: 7.65,
+      finalPower: 1.53, finalStat: 0, finalDefence: 1.275,
     },
     {
       deposits: ['EquipmentCape7', 'EquipmentCape2'],
-      strength: 1.275, defence: 4.57, power: 0, damage: 2.55, dropRate: 30.6,
+      totalStrength: 1.275, totalDefence: 7.65, totalPower: 6.12, damage: 2.55, dropRate: 30.6,
       earlierEffect: '% DROP RATE', earlierValue: 30.6,
-      finalEffect: '% TOTAL DAMAGE', finalValue: 2.55, ownDefence: 2.55,
+      earlierPower: 6.12, earlierStat: 0, earlierDefence: 5.1,
+      finalEffect: '% TOTAL DAMAGE', finalValue: 2.55,
+      finalPower: 0, finalStat: 1.275, finalDefence: 2.55,
     },
-  ])('overwrites properties with the last deposited cape over Hat Rack totals: $deposits', ({
-    deposits, strength, defence, power, damage, dropRate,
-    earlierEffect, earlierValue, finalEffect, finalValue, ownDefence,
+  ])('accumulates properties across deposited capes independently of Hat Rack: $deposits', ({
+    deposits, totalStrength, totalDefence, totalPower, damage, dropRate,
+    earlierEffect, earlierValue, earlierPower, earlierStat, earlierDefence,
+    finalEffect, finalValue, finalPower, finalStat, finalDefence,
   }) => {
     const { capeVine, hatRack, players } = makeCapeAccount({
       deposits, depositedHats: ['EquipmentHatsBeg1'],
@@ -160,23 +184,29 @@ describe('Cape Vine bonuses', () => {
     expect(finalCape.multiplier).toBeCloseTo(0.255, 12);
     expect(capeVine.getCapeItemBonuses(earlierCape)).toEqual([
       { effect: earlierEffect, value: expect.closeTo(earlierValue, 12) },
+      { effect: 'Weapon Power', value: expect.closeTo(earlierPower, 12) },
+      { effect: 'STR', value: expect.closeTo(earlierStat, 12) },
+      { effect: 'AGI', value: expect.closeTo(earlierStat, 12) },
+      { effect: 'WIS', value: expect.closeTo(earlierStat, 12) },
+      { effect: 'LUK', value: 0 },
+      { effect: 'Defence', value: expect.closeTo(earlierDefence, 12) },
     ]);
     expect(capeVine.getCapeItemBonuses(finalCape)).toEqual([
       { effect: finalEffect, value: expect.closeTo(finalValue, 12) },
-      { effect: 'Weapon Power', value: expect.closeTo(power, 12) },
-      { effect: 'STR', value: expect.closeTo(strength, 12) },
-      { effect: 'AGI', value: expect.closeTo(strength, 12) },
-      { effect: 'WIS', value: expect.closeTo(strength, 12) },
+      { effect: 'Weapon Power', value: expect.closeTo(finalPower, 12) },
+      { effect: 'STR', value: expect.closeTo(finalStat, 12) },
+      { effect: 'AGI', value: expect.closeTo(finalStat, 12) },
+      { effect: 'WIS', value: expect.closeTo(finalStat, 12) },
       { effect: 'LUK', value: 0 },
-      { effect: 'Defence', value: expect.closeTo(ownDefence, 12) },
+      { effect: 'Defence', value: expect.closeTo(finalDefence, 12) },
     ]);
 
     expect(hatRack.getAccountBonuses().get('Defence')).toBeCloseTo(2.02, 12);
     expect(hatRack.getAccountBonuses().get('LUK')).toBeCloseTo(10.1, 12);
-    expect(capeVine.getProperty('STR', recipient)).toBeCloseTo(strength, 12);
-    expect(capeVine.getProperty('Defence', recipient)).toBeCloseTo(defence, 12);
-    expect(capeVine.getProperty('Weapon_Power', recipient)).toBeCloseTo(power, 12);
-    expect(capeVine.getProperty('LUK', recipient)).toBeCloseTo(10.1, 12);
+    expect(capeVine.getProperty('STR', recipient)).toBeCloseTo(totalStrength, 12);
+    expect(capeVine.getProperty('Defence', recipient)).toBeCloseTo(totalDefence, 12);
+    expect(capeVine.getProperty('Weapon_Power', recipient)).toBeCloseTo(totalPower, 12);
+    expect(capeVine.getProperty('LUK', recipient)).toBe(0);
     expect(capeVine.getProperty('Accuracy', recipient)).toBe(0);
     // Hat Rack unique effects do not enter the Cape Vine unique-effect sum.
     expect(capeVine.getBonus('% MONEY', recipient)).toBe(0);
@@ -391,6 +421,12 @@ describe('Cape Vine account reloads', () => {
 
     const reorderedEarlierDetails = [
       { effect: '% TOTAL DAMAGE', value: expect.closeTo(8.16, 12) },
+      { effect: 'Weapon Power', value: expect.closeTo(3.06, 12) },
+      { effect: 'STR', value: 0 },
+      { effect: 'AGI', value: 0 },
+      { effect: 'WIS', value: 0 },
+      { effect: 'LUK', value: 0 },
+      { effect: 'Defence', value: 0 },
     ];
     const reorderedFinalDetails = [
       { effect: '% TOTAL DAMAGE', value: expect.closeTo(2.55, 12) },

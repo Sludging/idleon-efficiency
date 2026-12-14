@@ -42,10 +42,11 @@ export interface BreakdownContributor {
 
 export type SoftcapStage =
     | {
-        /** `value > threshold ? threshold + Math.max(Math.pow(value - threshold, exponent), 0) : value` */
+        /** `value > threshold ? threshold + scale * Math.max(Math.pow((value - threshold) / scale, exponent), 0) : value` */
         readonly mode: 'offset';
         readonly threshold: number;
         readonly exponent: number;
+        readonly scale?: number;
     }
     | {
         /** `value > threshold ? threshold * Math.pow(value / threshold, exponent) : value` */
@@ -215,7 +216,8 @@ function applySoftcapStages(value: number, stages: readonly SoftcapStage[]): num
     for (const stage of stages) {
         if (stage.mode === 'offset') {
             if (result > stage.threshold) {
-                result = stage.threshold + Math.max(Math.pow(result - stage.threshold, stage.exponent), 0);
+                const scale = stage.scale ?? 1;
+                result = stage.threshold + scale * Math.max(Math.pow((result - stage.threshold) / scale, stage.exponent), 0);
             }
         } else if (stage.mode === 'ratio') {
             if (result > stage.threshold) {
@@ -706,6 +708,7 @@ export const SOURCE_SYSTEM_LABELS = {
     cooking: 'Cooking',
     coralKid: 'Coral Kid',
     coralReef: 'Coral Reef',
+    dailyGifts: 'Daily Gifts',
     dancingCoral: 'Dancing Coral',
     deathnote: 'Death Note',
     divinity: 'Divinity',
@@ -735,6 +738,7 @@ export const SOURCE_SYSTEM_LABELS = {
     meritocraty: 'Meritocracy',
     minehead: 'Minehead',
     obols: 'Obols',
+    oreMunchers: 'Ore Munchers',
     orion: 'Orion Owl',
     playerStats: 'Player Stats',
     poppy: 'Poppy Kangaroo',
@@ -744,6 +748,7 @@ export const SOURCE_SYSTEM_LABELS = {
     quests: 'Quests',
     refinery: 'Refinery',
     research: 'Research Grid',
+    resourceFund: 'Resource Fund',
     rift: 'Rift',
     royalArmory: 'Royal Armory',
     sailing: 'Sailing',

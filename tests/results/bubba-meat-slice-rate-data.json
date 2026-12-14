@@ -2,7 +2,7 @@
   "extractions": {
     "meat_slice_rate": {
       "expression": "idleon.callFunction(\"Bubbastuff\",\"MeatsliceRate\",0,0)",
-      "result": 147408839255.66385
+      "result": 186890258194.97244
     }
   },
   "errors": {}

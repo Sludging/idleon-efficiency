@@ -1,0 +1,86 @@
+{
+  "description": "Ore Munchers upgrade bonuses, EXP per hour, rank EXP requirements, and upgrade cost calculations",
+  "target": "_customBlock_OreMunch",
+  "extractions": [
+    {
+      "label": "exp_per_hour",
+      "expression": "idleon.callFunction(\"OreMunch\", \"EXP_perHR\", 0, 0)",
+      "description": "Ore Muncher EXP gained per AFK hour claimed"
+    },
+    {
+      "label": "cost_redux_per_rank",
+      "expression": "idleon.callFunction(\"OreMunch\", \"CostReduxPerRank\", 0, 0)",
+      "description": "Upgrade cost reduction percentage per Muncher rank"
+    },
+    {
+      "label": "total_cost_redux_0",
+      "expression": "idleon.callFunction(\"OreMunch\", \"TotalCostRedux\", 0, 0)",
+      "description": "Total cost multiplier for Muncher 0"
+    },
+    {
+      "label": "total_cost_redux_1",
+      "expression": "idleon.callFunction(\"OreMunch\", \"TotalCostRedux\", 1, 0)",
+      "description": "Total cost multiplier for Muncher 1"
+    },
+    {
+      "label": "exp_req_0",
+      "expression": "idleon.callFunction(\"OreMunch\", \"ExpReq\", 0, 0)",
+      "description": "EXP required for Muncher 0 next rank"
+    },
+    {
+      "label": "exp_req_3",
+      "expression": "idleon.callFunction(\"OreMunch\", \"ExpReq\", 3, 0)",
+      "description": "EXP required for Muncher 3 next rank (rank 0)"
+    },
+    {
+      "label": "cost_qty_0_0",
+      "expression": "idleon.callFunction(\"OreMunch\", \"CostQTY\", 0, 0)",
+      "description": "Next level ore cost for Muncher 0 upgrade 0"
+    },
+    {
+      "label": "cost_qty_1_0",
+      "expression": "idleon.callFunction(\"OreMunch\", \"CostQTY\", 1, 0)",
+      "description": "Next level ore cost for Muncher 1 upgrade 0"
+    },
+    {
+      "label": "upg_bonus_0_0",
+      "expression": "idleon.callFunction(\"OreMunch\", \"UpgBonus\", 0, 0)",
+      "description": "Muncher 0 upgrade 0 bonus (Mining EXP)"
+    },
+    {
+      "label": "upg_bonus_0_1",
+      "expression": "idleon.callFunction(\"OreMunch\", \"UpgBonus\", 0, 1)",
+      "description": "Muncher 0 upgrade 1 bonus (Muncher EXP)"
+    },
+    {
+      "label": "upg_bonus_1_0",
+      "expression": "idleon.callFunction(\"OreMunch\", \"UpgBonus\", 1, 0)",
+      "description": "Muncher 1 upgrade 0 bonus (Mining Efficiency)"
+    },
+    {
+      "label": "upg_bonus_1_1",
+      "expression": "idleon.callFunction(\"OreMunch\", \"UpgBonus\", 1, 1)",
+      "description": "Muncher 1 upgrade 1 bonus (Cost Reduction per Rank)"
+    },
+    {
+      "label": "upg_bonus_2_0",
+      "expression": "idleon.callFunction(\"OreMunch\", \"UpgBonus\", 2, 0)",
+      "description": "Muncher 2 upgrade 0 bonus (Mining EXP)"
+    },
+    {
+      "label": "upg_bonus_2_1",
+      "expression": "idleon.callFunction(\"OreMunch\", \"UpgBonus\", 2, 1)",
+      "description": "Muncher 2 upgrade 1 bonus (Muncher EXP)"
+    },
+    {
+      "label": "companion_179",
+      "expression": "idleon.callFunction(\"Companions\", 179)",
+      "description": "Companion 179 bonus used by Ore Muncher EXP per hour"
+    },
+    {
+      "label": "arcade_76",
+      "expression": "idleon.callFunction(\"ArcadeBonus\", 76)",
+      "description": "Arcade bonus 76 used by Ore Muncher EXP per hour"
+    }
+  ]
+}

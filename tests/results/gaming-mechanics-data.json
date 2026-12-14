@@ -6,13 +6,13 @@
     },
     "import_bonus_0": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"ImportItemBonus\",0,0)",
-      "result": 563
+      "result": 587
     },
     "import_upgrade_cost_0": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"ImportItemCOST\",0,0)",
       "result": {
         "type": "large_number",
-        "value": "9.312238517606639e+86"
+        "value": "2.9931394253509765e+90"
       }
     },
     "import_purchase_cost_1": {
@@ -21,13 +21,13 @@
     },
     "import_bonus_1": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"ImportItemBonus\",1,0)",
-      "result": 569
+      "result": 579.1
     },
     "import_upgrade_cost_1": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"ImportItemCOST\",1,0)",
       "result": {
         "type": "large_number",
-        "value": "1.4724535383370218e+89"
+        "value": "1.2319761874744616e+92"
       }
     },
     "import_purchase_cost_2": {
@@ -36,13 +36,13 @@
     },
     "import_bonus_2": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"ImportItemBonus\",2,0)",
-      "result": 2725
+      "result": 2835
     },
     "import_upgrade_cost_2": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"ImportItemCOST\",2,0)",
       "result": {
         "type": "large_number",
-        "value": "5.453677563173269e+87"
+        "value": "8.943473872309414e+90"
       }
     },
     "import_purchase_cost_3": {
@@ -51,13 +51,13 @@
     },
     "import_bonus_3": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"ImportItemBonus\",3,0)",
-      "result": 540
+      "result": 557
     },
     "import_upgrade_cost_3": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"ImportItemCOST\",3,0)",
       "result": {
         "type": "large_number",
-        "value": "2.0280528809325245e+90"
+        "value": "6.183806357793258e+92"
       }
     },
     "import_purchase_cost_4": {
@@ -104,7 +104,7 @@
       "expression": "idleon.callFunction(\"GamingStatType\",\"ImportItemCOST\",6,0)",
       "result": {
         "type": "large_number",
-        "value": "1.8983358974779037e+30"
+        "value": "3.065343311494149e+71"
       }
     },
     "import_purchase_cost_7": {
@@ -116,13 +116,13 @@
     },
     "import_bonus_7": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"ImportItemBonus\",7,0)",
-      "result": 409
+      "result": 426
     },
     "import_upgrade_cost_7": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"ImportItemCOST\",7,0)",
       "result": {
         "type": "large_number",
-        "value": "8.919649958408042e+88"
+        "value": "2.719721395860839e+91"
       }
     },
     "import_purchase_cost_8": {
@@ -134,45 +134,45 @@
     },
     "import_bonus_8": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"ImportItemBonus\",8,0)",
-      "result": 276
+      "result": 289
     },
     "import_upgrade_cost_8": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"ImportItemCOST\",8,0)",
       "result": {
         "type": "large_number",
-        "value": "5.361395628100372e+89"
+        "value": "4.2554189152834416e+91"
       }
     },
     "acorn_shop_cost_0": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"AcornShopCost\",0,0)",
-      "result": 1305
+      "result": 1323
     },
     "acorn_shop_bonus_0": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"AcornShopBonus\",0,0)",
-      "result": 6.093023255813954
+      "result": 6.118155619596542
     },
     "rat_shop_cost_0": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"RatShopCost\",0,0)",
-      "result": 26957.504784617115
+      "result": 35611.44007765613
     },
     "rat_shop_bonus_0": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"RatShopBonuses\",0,0)",
-      "result": 340
+      "result": 350
     },
     "fertilizer_cost_0": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"FertilizerUpgCosts\",0,0)",
       "result": {
         "type": "large_number",
-        "value": "2.229725040406072e+90"
+        "value": "5.916059412627723e+92"
       }
     },
     "acorn_shop_cost_1": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"AcornShopCost\",1,0)",
-      "result": 1404
+      "result": 1428
     },
     "acorn_shop_bonus_1": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"AcornShopBonus\",1,0)",
-      "result": 331.217846741234
+      "result": 335.71087849354365
     },
     "rat_shop_cost_1": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"RatShopCost\",1,0)",
@@ -186,30 +186,30 @@
       "expression": "idleon.callFunction(\"GamingStatType\",\"FertilizerUpgCosts\",1,0)",
       "result": {
         "type": "large_number",
-        "value": "2.4876754148303065e+89"
+        "value": "6.282292012962391e+92"
       }
     },
     "acorn_shop_cost_2": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"AcornShopCost\",2,0)",
-      "result": 1389
+      "result": 1493
     },
     "acorn_shop_bonus_2": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"AcornShopBonus\",2,0)",
-      "result": 108.45621287869552
+      "result": 114.85509779662995
     },
     "rat_shop_cost_2": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"RatShopCost\",2,0)",
-      "result": 35611.44007765613
+      "result": 47054.979502700226
     },
     "rat_shop_bonus_2": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"RatShopBonuses\",2,0)",
-      "result": 140
+      "result": 144
     },
     "fertilizer_cost_2": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"FertilizerUpgCosts\",2,0)",
       "result": {
         "type": "large_number",
-        "value": "9.999e+86"
+        "value": "9.999000000000001e+94"
       }
     },
     "RatBitMulti": {
@@ -218,7 +218,7 @@
     },
     "RatCurrencyGain": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"RatCurrencyGain\",0,0)",
-      "result": 20.997178125
+      "result": 21.47438671875
     },
     "MaxSnailLV": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"MaxSnailLV\",0,0)",
@@ -240,7 +240,7 @@
       "expression": "idleon.callFunction(\"GamingStatType\",\"SproutValueBase\",0,0)",
       "result": {
         "type": "large_number",
-        "value": "9.257847862335933e+24"
+        "value": "3.5670860445007617e+25"
       }
     },
     "SproutCapacity": {
@@ -251,23 +251,23 @@
       "expression": "idleon.callFunction(\"GamingStatType\",\"MutateUpgCosts\",0,0)",
       "result": {
         "type": "large_number",
-        "value": "3.076099375121612e+89"
+        "value": "3.3417706705939737e+90"
       }
     },
     "SproutValueNonPlantMulti": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"SproutValueNonPlantMulti\",0,0)",
       "result": {
         "type": "large_number",
-        "value": "2.550013315925295e+58"
+        "value": "6.11564489092788e+58"
       }
     },
     "NewMutantChanceDEC": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"NewMutantChanceDEC\",0,0)",
-      "result": 0.003581087951749831
+      "result": 0.0035810957337040323
     },
     "SproutGrowthTime": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"SproutGrowthTime\",0,0)",
-      "result": 71.83140579066881
+      "result": 60.370022493252776
     },
     "SproutMaxEvo": {
       "expression": "1+idleon.callFunction(\"GamingStatType\",\"SproutMaxEvo\",0,0)",
@@ -275,7 +275,7 @@
     },
     "PaletteLuck": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"PaletteLuck\",0,0)",
-      "result": 214.1094431502861
+      "result": 223.66732241357187
     },
     "TotalSelectorSlots": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"TotalSelectorSlots\",0,0)",
@@ -283,11 +283,11 @@
     },
     "rat_crown_odds_0": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"RatCrownOdds\",0,0)",
-      "result": 0.5805000000000001
+      "result": 0.5996250000000001
     },
     "rat_crown_odds_1": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"RatCrownOdds\",1,0)",
-      "result": 0.8707500000000001
+      "result": 0.8994375000000001
     },
     "rat_crown_odds_2": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"RatCrownOdds\",2,0)",
@@ -299,11 +299,11 @@
     },
     "snail_stuff_0": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"SnailStuff\",0,0)",
-      "result": 0.023046643405190838
+      "result": 0.022944213878945543
     },
     "snail_stuff_1": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"SnailStuff\",1,0)",
-      "result": 0.6147093528209265
+      "result": 0.6178244340007623
     },
     "snail_stuff_2": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"SnailStuff\",2,0)",
@@ -319,23 +319,23 @@
     },
     "palette_level_chance_0": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"LVupChance\",0,0)",
-      "result": 0.042821888630057224
+      "result": 0.0019200489760229152
     },
     "palette_unlock_chance_0": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"PalUnlockChance\",0,0)",
-      "result": 0.00010195687769061242
+      "result": 0.00010650824876836755
     },
     "palette_level_chance_3": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"LVupChance\",3,0)",
-      "result": 0.004114189689122701
+      "result": 0.001408318755572067
     },
     "palette_unlock_chance_3": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"PalUnlockChance\",3,0)",
-      "result": 0.003568490719171435
+      "result": 0.0037277887068928647
     },
     "palette_level_chance_18": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"LVupChance\",18,0)",
-      "result": 0.002341745752448611
+      "result": 0.002446281651649964
     },
     "palette_unlock_chance_18": {
       "expression": "Math.min(1,idleon.callFunction(\"GamingStatType\",\"PalUnlockChance\",18,0))",
@@ -343,11 +343,11 @@
     },
     "palette_bonus_0": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"PaletteBonus\",0,0)",
-      "result": 0
+      "result": 270
     },
     "palette_bonus_3": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"PaletteBonus\",3,0)",
-      "result": 160
+      "result": 225
     },
     "palette_bonus_7": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"PaletteBonus\",7,0)",
@@ -355,23 +355,23 @@
     },
     "palette_bonus_12": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"PaletteBonus\",12,0)",
-      "result": 207
+      "result": 258.75
     },
     "palette_bonus_13": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"PaletteBonus\",13,0)",
-      "result": 400
+      "result": 500
     },
     "palette_bonus_18": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"PaletteBonus\",18,0)",
-      "result": 1188
+      "result": 1485
     },
     "palette_bonus_25": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"PaletteBonus\",25,0)",
-      "result": 135
+      "result": 168.75
     },
     "palette_bonus_31": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"PaletteBonus\",31,0)",
-      "result": 20.625000000000004
+      "result": 25.781250000000007
     },
     "palette_bonus_34": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"PaletteBonus\",34,0)",
@@ -379,7 +379,7 @@
     },
     "palette_bonus_37": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"PaletteBonus\",37,0)",
-      "result": 744
+      "result": 767
     },
     "superbit_cost_0": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"SuperbitCost\",0,0)",
@@ -448,7 +448,7 @@
     },
     "dependency_Thingies_LoreEpiBon_5": {
       "expression": "idleon.callFunction(\"Thingies\",\"LoreEpiBon\",5,0)",
-      "result": 295.4192916594479
+      "result": 296.48652587169875
     },
     "dependency_Farming_ExoticBonusQTY_44": {
       "expression": "idleon.callFunction(\"FarmingStuffs\",\"ExoticBonusQTY\",44,0)",
@@ -472,15 +472,15 @@
     },
     "palette_or_superbit_11": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"PaletteBonus\",11,0)",
-      "result": 702
+      "result": 810
     },
     "global_gaming_minor_bonus": {
       "expression": "idleon.callFunction(\"Divinity\",\"Bonus_Minor\",-1,6)",
-      "result": 119.9144528393858
+      "result": 120.86338020462877
     },
     "crop_scientist_evolution_chance": {
       "expression": "idleon.callFunction(\"FarmingStuffs\",\"CropSCbonus\",1,0)",
-      "result": 380.28605054706543
+      "result": 395.6496069891669
     },
     "voting_mutation_bonus": {
       "expression": "idleon.callFunction(\"Summoning\",\"VotingBonusz\",21,0)",
@@ -500,7 +500,7 @@
     },
     "harvest_artifact23": {
       "expression": "idleon.callFunction(\"Sailing\",\"ArtifactBonus\",23,0)",
-      "result": 26100
+      "result": 26760
     },
     "harvest_monument": {
       "expression": "idleon.callFunction(\"Holes\",\"MonumentROGbonuses\",0,4)",
@@ -520,7 +520,7 @@
     },
     "harvest_lamp": {
       "expression": "idleon.callFunction(\"Holes\",\"LampBonuses\",1,1)",
-      "result": 4488
+      "result": 5576
     },
     "harvest_emperor": {
       "expression": "idleon.callFunction(\"Thingies\",\"EmperorBon\",7,0)",
@@ -532,27 +532,27 @@
     },
     "harvest_sticker": {
       "expression": "idleon.callFunction(\"FarmingStuffs\",\"StickerBonus\",3,0)",
-      "result": 3841.6500000000005
+      "result": 4609.9800000000005
     },
     "harvest_vault": {
       "expression": "idleon.callFunction(\"Summoning\",\"VaultUpgBonus\",68,0)",
-      "result": 2025.0000000000002
+      "result": 2362.5
     },
     "harvest_vial7bits": {
       "expression": "idleon.getDNSM(\"AlchVials.h.7bits\")",
-      "result": 691.6
+      "result": 707.1999999999999
     },
     "harvest_vialGameBits": {
       "expression": "idleon.getDNSM(\"AlchVials.h.GameBits\")",
-      "result": 138.32
+      "result": 141.44
     },
     "harvest_meal": {
       "expression": "idleon.callFunction(\"MealBonus\", \"GamingBits\")",
-      "result": 16296.908108208001
+      "result": 16707.754531104
     },
     "harvest_talent": {
       "expression": "idleon.callFunction(\"getbonus2\", 1, 177, -1)",
-      "result": 16.84044233807267
+      "result": 16.845425867507885
     },
     "harvest_companion": {
       "expression": "idleon.callFunction(\"Companions\",53)",
@@ -584,11 +584,11 @@
     },
     "shovel_nugget_minimum": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"ImportItemBonus\",1,0)*(1+idleon.getAttr(\"Dream\")[9]*idleon.getAttr(\"OptionsListAccount\")[192]/100)",
-      "result": 1150062.8
+      "result": 1493834.778
     },
     "shovel_nugget_maximum": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"ImportItemBonus\",1,0)*(1/Math.pow(0.00001,0.64))*(1+idleon.getAttr(\"Dream\")[9]*idleon.getAttr(\"OptionsListAccount\")[192]/100)",
-      "result": 1822726702.6227672
+      "result": 2367568570.313859
     },
     "logbook_bubble": {
       "expression": "(()=>{const map=idleon.getDNSM(\"AlchBubbles\").h;return Object.prototype.hasOwnProperty.call(map,\"Y3\")?map[\"Y3\"]:0;})()",
@@ -598,27 +598,27 @@
       "expression": "idleon.callFunction(\"GamingStatType\",\"SproutValueBase\",0,0)*idleon.callFunction(\"GamingStatType\",\"SproutValueNonPlantMulti\",0,0)*(1/(1+2*idleon.getAttr(\"GamingSprout\")[29][1]))",
       "result": {
         "type": "large_number",
-        "value": "2.3607635325767158e+83"
+        "value": "2.181503154355122e+84"
       }
     },
     "shell_earned_multiplier": {
       "expression": "1+idleon.getAttr(\"GamingSprout\")[28][2]*idleon.callFunction(\"GamingStatType\",\"ImportItemBonus\",3,0)/100",
-      "result": 152.2
+      "result": 156.96
     },
     "shovel_metal_detector": {
       "expression": "1+idleon.getAttr(\"Dream\")[9]*idleon.getAttr(\"OptionsListAccount\")[192]/100",
-      "result": 2021.2
+      "result": 2579.58
     },
     "native_bits": {
       "expression": "idleon.getAttr(\"Gaming\")[0]",
       "result": {
         "type": "large_number",
-        "value": "1.4719780822263977e+91"
+        "value": "1.182565684235457e+91"
       }
     },
     "library_gaming_contribution": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"SuperBitType\",12,0)*idleon.getAttr(\"Lv0\")[15]",
-      "result": 435
+      "result": 446
     }
   },
   "errors": {}

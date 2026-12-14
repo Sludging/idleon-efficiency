@@ -28,6 +28,8 @@ import { MapInfo } from "../maps";
 import { MapDataBase } from "../data/MapDataRepo";
 import { Card } from "../cards";
 import { Storage } from "../storage";
+import type { Deathnote } from "../world-3/construction/deathnote";
+import type { OreMunchers } from "../world-1/oreMunchers";
 import { Farming, CropScientistBonusText } from "../world-6/farming";
 import { Cooking } from "../world-4/cooking";
 import { DancingCoral } from "./dancingCoral";
@@ -1782,6 +1784,7 @@ class ResearchSourceCatalogue {
    this.add("Crucible: Research EXP", () => 25 * this.get<Breeding>("breeding").getCrucibleBonus(2)
     + 35 * this.get<Breeding>("breeding").getCrucibleBonus(8)),
    this.masteryBonus(0), this.masteryBonus(3),
+   this.add("Ore Munchers: Research EXP", () => this.get<OreMunchers>("oreMunchers").getUpgradeBonus(1, 3)),
   ];
 
   const companion52 = this.companion(52, 1, "add");
@@ -1830,6 +1833,7 @@ class ResearchSourceCatalogue {
     () => this.get<Equinox>("equinox").getResearchExpBonus()),
    this.percent(`The Button: ${buttonBonus.data.name}`, () => this.get<ButtonCoreOutput>("button").getBonusForIndex(0)),
    this.percent(`Arcade: ${this.repositories!.get("ArcadeBonus")[63].data.effect}`, () => this.get<ArcadeBonusesOutput>("arcade").getBonus(63)),
+   this.add("Death Note: Celestial Skulls Research EXP", () => this.get<Deathnote>("deathnote").celestialSkulls.getBonus(2), "multiply"),
    this.add("Killroy: Research EXP", () => Math.max(1, this.get<KillRoy>("killroy").spelunkingExpMulti), "multiply"),
    companionFactor,
    this.asMultiplier(this.sushi(0)),
@@ -2237,6 +2241,8 @@ export const researchDisplayStep = defineStep({
   "account.parsed",
   "taskboard.parsed",
   "storage.core",
+  "deathnote.core",
+  "oreMunchers.parsed",
  ],
  run: (research, deps) => {
   research.sources.update(new Map<string, unknown>([
@@ -2272,6 +2278,8 @@ export const researchDisplayStep = defineStep({
    ["account", deps.get("account.parsed")],
    ["taskboard", deps.get("taskboard.parsed")],
    ["storage", deps.get("storage.core")],
+   ["deathnote", deps.get("deathnote.core")],
+   ["oreMunchers", deps.get("oreMunchers.parsed")],
   ]));
   return research;
  },

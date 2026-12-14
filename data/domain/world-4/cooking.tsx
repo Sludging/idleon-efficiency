@@ -53,6 +53,7 @@ import type { SaltLick } from "../world-3/construction/saltLick";
 import type { Spelunking } from "../world-7/spelunking";
 import type { Grimoire } from "../grimoire";
 import type { Clamworks } from "../world-7/clamworks";
+import type { OreMunchers } from "../world-1/oreMunchers";
 import { initCookingMetadataRepo } from "../data/CookingMetadataRepo";
 import { Talent } from "../talents";
 
@@ -548,6 +549,7 @@ interface CookingMasteryInputs {
     superbitPurchased: boolean;
     companionBonus: number;
     fountainBonus: number;
+    oreMunch23Bonus: number;
     vialBonus: number;
     arcadeBonus: number;
     saltLickBonus: number;
@@ -562,7 +564,7 @@ export interface CookingMasteryPointPool {
 export interface CookingMasteryExperienceBreakdown {
     readonly base: number;
     readonly factors: readonly {
-        source: 'salty' | 'spicy' | 'sweet' | 'menagerie' | 'sour' | 'research' | 'superbit' | 'savory' | 'companion' | 'fountain';
+        source: 'salty' | 'spicy' | 'sweet' | 'menagerie' | 'sour' | 'research' | 'superbit' | 'savory' | 'companion' | 'fountain' | 'oreMunchers';
         percent: number;
         multiplier: number;
         active: boolean;
@@ -684,6 +686,7 @@ export class CookingMastery {
             savory: { label: 'Cooking Mastery — Savory', sourceDomain: 'cooking', note: `Lv ${this.upgrades[5].level} (Rank ${this.getNativeRank()})` },
             companion: { label: 'Companion — Rift Spooker', sourceDomain: 'companions' },
             fountain: { label: 'Hole Fountain — Cook Maxxing', sourceDomain: 'hole' },
+            oreMunchers: { label: 'Ore Munchers — Extra-Rare Vampirium Steak Platter', sourceDomain: 'oreMunchers' },
         };
         const factorInputs: Pick<CookingMasteryExperienceBreakdown['factors'][number], 'source' | 'percent'>[] = [
             { source: 'salty', percent: this.upgrades[0].getContextualBonus() },
@@ -696,6 +699,7 @@ export class CookingMastery {
             { source: 'savory', percent: this.upgrades[5].getContextualBonus() },
             { source: 'companion', percent: 200 * inputs.companionBonus },
             { source: 'fountain', percent: inputs.fountainBonus },
+            { source: 'oreMunchers', percent: inputs.oreMunch23Bonus },
         ];
         const factors = factorInputs.map(({ source, percent }) => {
             const multiplier = 1 + percent / 100;
@@ -1394,6 +1398,7 @@ interface CookingCoreInputs {
     readonly grimoire: Readonly<Grimoire>;
     readonly clamworks: Readonly<Clamworks>;
     readonly rift: Readonly<Rift>;
+    readonly oreMunchers: Readonly<OreMunchers>;
 }
 
 const applyCookingCore = (cooking: Cooking, inputs: CookingCoreInputs): Cooking => {
@@ -1402,7 +1407,7 @@ const applyCookingCore = (cooking: Cooking, inputs: CookingCoreInputs): Cooking 
         sigils, players, sailing, collider, worship, equinox, farming, summoning, arcade,
         sneaking, starSigns, islandExpeditions, upgradeVault, hole, votes, equipmentSets,
         companions, button, jellyOperator, eventShop, menagerie, gaming, research,
-        saltLick, spelunking, grimoire, clamworks, rift,
+        saltLick, spelunking, grimoire, clamworks, rift, oreMunchers,
     } = inputs;
     const companion162Bonus = getCompanionActiveBonus(companions, 162);
 
@@ -1460,6 +1465,7 @@ const applyCookingCore = (cooking: Cooking, inputs: CookingCoreInputs): Cooking 
         superbitPurchased: gaming.isSuperbitPurchased(68),
         companionBonus: getCompanionActiveBonus(companions, 87),
         fountainBonus: hole.getFountainBonus(2, 17),
+        oreMunch23Bonus: oreMunchers.getUpgradeBonus(2, 3),
         vialBonus: alchemy.getVialBonusForKey("7cookmastery"),
         arcadeBonus: arcade.getBonus(69),
         saltLickBonus: saltLick.getBonus(10),
@@ -1765,6 +1771,7 @@ export const updateCooking = (data: Map<string, any>) => applyCookingCore(data.g
     grimoire: data.get("grimoire") as Grimoire,
     clamworks: data.get("clamworks") as Clamworks,
     rift: data.get("rift") as Rift,
+    oreMunchers: data.get("oreMunchers") as OreMunchers,
 });
 
 declare module "../pipeline/capabilities" {
@@ -1853,6 +1860,7 @@ export const cookingCoreStep = defineStep({
         "grimoire.parsed",
         "clamworks.core",
         "rift.parsed",
+        "oreMunchers.parsed",
     ],
     run: (cooking, deps) => applyCookingCore(cooking, {
         account: deps.get("account.parsed"),
@@ -1891,6 +1899,7 @@ export const cookingCoreStep = defineStep({
         grimoire: deps.get("grimoire.parsed"),
         clamworks: deps.get("clamworks.core"),
         rift: deps.get("rift.parsed"),
+        oreMunchers: deps.get("oreMunchers.parsed"),
     }),
 });
 

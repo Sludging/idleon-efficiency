@@ -53,6 +53,7 @@ import type { Spelunking } from './world-7/spelunking';
 import type { SushiStation } from './world-7/sushi';
 import type { JellyOperatorCoreOutput } from './world-7/jellyOperator';
 import type { MenageriePreparedOutput } from './menagerie';
+import type { Deathnote } from './world-3/construction/deathnote';
 import type { SaltLick } from './world-3/construction/saltLick';
 import { createEmptyPlayerAfkGainsBreakdowns, type AfkActivity, type PlayerAfkGainsBreakdowns } from './player-afk-gains';
 import { createEmptyBaseMultikillBreakdown, createEmptyMultikillPerTierBreakdown } from './player-multikill';
@@ -226,6 +227,7 @@ interface DropRateSources {
     readonly sushi: Readonly<SushiStation>;
     readonly jellyOperator: Readonly<JellyOperatorCoreOutput>;
     readonly menagerie: Readonly<MenageriePreparedOutput>;
+    readonly deathnote: Readonly<Deathnote>;
 }
 
 export function getStatCards(player: Player): Card[] {
@@ -1661,6 +1663,7 @@ export class PlayerStats {
                             potentialValue: royalStatue1.level === 0 ? 1 + royalStatue1.getBonus(1) / 100 : undefined,
                         }),
                         multiplierContributor('dropRate.menagerie.24', 'Menagerie — Drop Rate', menagerie.getBonusMultiplier(24), { sourceDomain: 'menagerie' }),
+                        multiplierContributor('dropRate.deathnote.celestialSkulls1', 'Death Note — Celestial Skulls Drop Rate', sources.deathnote.celestialSkulls.getBonus(1), { sourceDomain: 'deathnote' }),
                         multiplierContributor('dropRate.cards.101', 'Cards — Drop Rate Multiplier', 1 + Card.GetTotalBonusForId(cards, 101) / 100, { sourceDomain: 'cards' }),
                         multiplierContributor('dropRate.family.royalGuardian', 'Family — Royal Guardian', 1 + (family.getClassBonus(ClassIndex.Royal_Guardian)?.getBonus(player) ?? 0) / 100, { sourceDomain: 'family' }),
                         multiplierContributor('dropRate.companions.168', companionLabel(168), 1 + 0.3 * getCompanionActiveBonus(companions, 168), {
@@ -2187,6 +2190,7 @@ export const buildDropRateSources = (accountData: Map<string, any>): DropRateSou
     sushi: accountData.get('sushi') as SushiStation,
     jellyOperator: accountData.get('jellyOperator') as JellyOperatorCoreOutput,
     menagerie: accountData.get('menagerie') as MenageriePreparedOutput,
+    deathnote: accountData.get('deathnote') as Deathnote,
 });
 
 export const updatePlayerDropRates = (accountData: Map<string, any>): void => {
@@ -2275,6 +2279,7 @@ export const playersFinalStep = defineStep({
         "sushi.core",
         "jellyOperator.core",
         "menagerie.prepared",
+        "deathnote.core",
     ],
     run: (players, deps) => {
         const account = deps.get("account.parsed");
@@ -2285,6 +2290,7 @@ export const playersFinalStep = defineStep({
         const bribes = deps.get("bribes.parsed");
         const companions = deps.get("companions.parsed");
         const cooking = deps.get("cooking.core");
+        const deathnote = deps.get("deathnote.core");
         const divinity = deps.get("divinity.links");
         const dungeons = deps.get("dungeons.parsed");
         const emperor = deps.get("emperor.core");
@@ -2359,7 +2365,7 @@ export const playersFinalStep = defineStep({
             shrines, prayers, goldenFood, equipmentSets, votes, orion, companions,
             sneaking, summoning, achievements, farming, grimoire, upgradeVault, emperor,
             friends, legendTalents, spelunking, royalArmory, tome, research, minehead,
-            equinox, sushi, jellyOperator, menagerie,
+            equinox, sushi, jellyOperator, menagerie, deathnote,
         };
         for (const player of players) {
             player.stats.updateDropRate(player, players, dropRateSources);

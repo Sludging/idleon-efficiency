@@ -7,10 +7,10 @@
         "restored": true,
         "preparationResult": 1,
         "early": {
-          "effectiveness": 20981.198053194254,
+          "effectiveness": 1706.1366681267239,
           "baseHP": 0,
           "powerFoodEffect": 18,
-          "foodStatue": 2097638.878437705,
+          "foodStatue": 170132.73993095197,
           "equipmentFoodEffect": 0,
           "boostFoodStamp": 179.59354838709677,
           "starSignFoodEffect": 150,
@@ -19,10 +19,10 @@
           "talentFoodEffect": 33.333333333333336
         },
         "final": {
-          "effectiveness": 20981.198053194254,
+          "effectiveness": 1706.1366681267239,
           "baseHP": 0,
           "powerFoodEffect": 18,
-          "foodStatue": 2097638.878437705,
+          "foodStatue": 170132.73993095197,
           "equipmentFoodEffect": 0,
           "boostFoodStamp": 179.59354838709677,
           "starSignFoodEffect": 150,

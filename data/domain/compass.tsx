@@ -600,6 +600,7 @@ export class Compass extends Domain implements EfficiencyDomain {
     arcadeBonus47: number = 0;
     completedMasteries: number = 0;
     emperorBonus4: number = 0; // From emperor domain (Windwalker Extra Dust)
+    oreMunch14Bonus: number = 0;
     mainframeBonus122: number = 0; // From lab domain (Jewel 22)
 
     static getExaltedStampImageData(): ImageData {
@@ -1001,6 +1002,7 @@ export class Compass extends Domain implements EfficiencyDomain {
         tempCompass.talent421 = this.talent421;
         tempCompass.arcadeBonus47 = this.arcadeBonus47;
         tempCompass.emperorBonus4 = this.emperorBonus4;
+        tempCompass.oreMunch14Bonus = this.oreMunch14Bonus;
         tempCompass.mainframeBonus122 = this.mainframeBonus122;
         
         return tempCompass;
@@ -1057,6 +1059,7 @@ export class Compass extends Domain implements EfficiencyDomain {
 
         // Step 5: Emperor bonus 4 (Windwalker Extra Dust)
         multiplier *= (1 + this.emperorBonus4 / 100);
+        multiplier *= (1 + this.oreMunch14Bonus / 100);
 
         // Step 6: Skip talent 423 calculation as requested
 
@@ -1405,13 +1408,14 @@ export const compassExaltedStampBonusStep = defineStep({
 export const compassEfficiencyStep = defineStep({
     id: "compass.efficiency",
     owner: "compass",
-    requires: ["compass.exaltedStampBonus", "players.final", "sneaking.core", "arcade.rates", "emperor.core", "lab.network"],
+    requires: ["compass.exaltedStampBonus", "players.final", "sneaking.core", "arcade.rates", "emperor.core", "lab.network", "oreMunchers.parsed"],
     run: (compass, deps) => {
         const players = deps.get("players.final");
         const sneaking = deps.get("sneaking.core");
         const arcade = deps.get("arcade.rates");
         const emperor = deps.get("emperor.core");
         const lab = deps.get("lab.network");
+        const oreMunchers = deps.get("oreMunchers.parsed");
 
         // Keep a prepared count so upgrade simulations use the same mastery progression.
         compass.completedMasteries = sneaking.completedMasteries;
@@ -1442,6 +1446,7 @@ export const compassEfficiencyStep = defineStep({
             }
 
             compass.emperorBonus4 = emperor.getEffectiveBonus(4);
+            compass.oreMunch14Bonus = oreMunchers.getUpgradeBonus(1, 4);
 
             compass.mainframeBonus122 = 0;
             if (lab.jewels[22]) {

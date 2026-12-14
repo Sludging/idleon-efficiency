@@ -1,5 +1,9 @@
 import { getSpeedrunPortalEstimate } from '../../../data/domain/speedrun-comparison';
+import { prepareSpeedrunKillCredit } from '../../../data/domain/speedrun-kill-credit';
 import type { SpeedrunCombatEstimate } from '../../../data/domain/speedrun';
+import type { Player } from '../../../data/domain/player';
+import type { Deathnote } from '../../../data/domain/world-3/construction/deathnote';
+import { loadGameDataFromSave } from '../../utils/cloudsave-loader';
 
 describe('Speedrun portal kill counts', () => {
     const estimate: SpeedrunCombatEstimate = {
@@ -80,5 +84,15 @@ describe('Speedrun portal kill counts', () => {
 
         expect(result.reachable).toBe(false);
         expect(result.killsNeeded).toBeUndefined();
+    });
+
+    it('caps saturated multikill tiers at 49 plus claimed Celestial Skulls', () => {
+        const gameData = loadGameDataFromSave('latest');
+        const players = gameData.get('players') as Player[];
+        const deathnote = gameData.get('deathnote') as Deathnote;
+        const credit = prepareSpeedrunKillCredit(gameData, players[0], 0);
+        const saturated = credit.getForTarget(1, 1, 0, 1e300, 0);
+
+        expect(saturated.multikillTiers).toBe(49 + deathnote.celestialSkulls.claimedSkulls);
     });
 });

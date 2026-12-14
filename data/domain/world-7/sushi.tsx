@@ -18,6 +18,7 @@ import {
 } from "../base/statBreakdown";
 import type { EventShop } from "../eventShop";
 import type { MenageriePreparedOutput } from "../menagerie";
+import type { OreMunchers } from "../world-1/oreMunchers";
 import type { ArcadeBonusesOutput } from "../world-2/arcade";
 import type { AtomCollider } from "../world-3/construction/atomCollider";
 import type { Gaming } from "../world-5/gaming";
@@ -207,6 +208,7 @@ export class SushiStation extends Domain {
     private jellyObstruction18: number = 0;
     private arcade67: number = 0;
     private button2: number = 0;
+    private oreMunch32: number = 0;
     private minehead11: number = 0;
     private gaming67: number = 0;
     private atom14: number = 0;
@@ -241,7 +243,7 @@ export class SushiStation extends Domain {
         this.dailyKnowledgeEnabled = false;
         this.upgradeLevels = [];
         this.bundleBonus = this.bundleBanJ = this.research188 = this.research189 = 0;
-        this.jellyObstruction18 = this.arcade67 = this.eventShop45 = this.button2 = this.minehead11 = 0;
+        this.jellyObstruction18 = this.arcade67 = this.eventShop45 = this.button2 = this.oreMunch32 = this.minehead11 = 0;
         this.fullKitchenSimmerOwned = 0;
         this.gaming67 = this.atom14 = this.sailingArtifact39 = 0;
         return this;
@@ -340,8 +342,9 @@ export class SushiStation extends Domain {
         collider: Readonly<AtomCollider>;
         sailing: Readonly<Sailing>;
         eventShop: Readonly<EventShop>;
+        oreMunchers: Readonly<OreMunchers>;
     }): void {
-        const { menagerie, research, jelly, arcade, button, minehead, gaming, collider, sailing, eventShop } = inputs;
+        const { menagerie, research, jelly, arcade, button, minehead, gaming, collider, sailing, eventShop, oreMunchers } = inputs;
         this.prepareMenagerieDoublerSelections(menagerie);
         this.sushiDoublersOwned = menagerie.resourceBalances.sushiDoublersOwned;
         this.sushiDoublersRemaining = menagerie.resourceBalances.sushiDoublers;
@@ -352,6 +355,7 @@ export class SushiStation extends Domain {
         this.eventShop45 = Number(eventShop.isBonusOwned(45));
         this.fullKitchenSimmerOwned = Number(eventShop.isBonusOwned(66));
         this.button2 = button.getBonusForIndex(2);
+        this.oreMunch32 = oreMunchers.getUpgradeBonus(3, 2);
         this.minehead11 = minehead.getBonusFromIndex(11);
         this.gaming67 = Number(gaming.isSuperbitPurchased(67));
         this.atom14 = collider.atoms[14].getBonus();
@@ -739,6 +743,7 @@ export class SushiStation extends Domain {
                     kind: "multiply",
                     contributors: [
                         multiplierContributor("sushi.bucks.knowledgeCat0", "Sushi Knowledge — Bucks", 1 + this.getKnowledgeBonusTotal(0) / 100, { sourceDomain: "sushi" }),
+                        multiplierContributor("sushi.bucks.oreMunch32", "Ore Munchers — Glausse Pancakes with Maple Syrup", 1 + this.oreMunch32 / 100, { sourceDomain: "oreMunchers" }),
                         multiplierContributor("sushi.bucks.button2", "The Button — Sushi Bucks", 1 + this.button2 / 100, { sourceDomain: "button" }),
                         multiplierContributor("sushi.bucks.bundleBanJ", "Gem Shop — Companion Bundle", 1 + this.bundleBanJ, { sourceDomain: "bundles" }),
                         multiplierContributor("sushi.bucks.research189", "Research Grid — Sushi Bucks", 1 + this.research189 / 100, { sourceDomain: "research" }),
@@ -853,6 +858,7 @@ export const sushiCoreStep = defineStep({
         "collider.core",
         "sailing.artifacts",
         "eventShop.parsed",
+        "oreMunchers.parsed",
     ],
     run: (station, deps) => {
         station.prepareCalculationInputs({
@@ -866,6 +872,7 @@ export const sushiCoreStep = defineStep({
             collider: deps.get("collider.core"),
             sailing: deps.get("sailing.artifacts"),
             eventShop: deps.get("eventShop.parsed"),
+            oreMunchers: deps.get("oreMunchers.parsed"),
         });
         return station;
     },

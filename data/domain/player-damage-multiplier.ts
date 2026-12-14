@@ -5,7 +5,10 @@ import { EquipmentBonus } from './equipment-effects';
 import { TotalizerBonus } from './world-3/worship';
 import { initRandoList2Repo } from './data/RandoList2Repo';
 import { getStatCards } from './player-stats';
+import { getSecondCurveTalentBonus } from './player-talent-calculations';
 import { getCompanionActiveBonus, type Companion } from './companions';
+import { getStampBonusForKey, type Stamp } from './world-1/stamps';
+import type { PlayerStatues } from './world-1/statues';
 import { CropScientistBonusText } from './world-6/farming';
 import { ConstructionMastery, KillroyPrime, Rift, SkillMastery } from './world-4/rift';
 import { lavaLog } from '../utility';
@@ -75,6 +78,49 @@ export const getEclecticSigilDamageMultiplier = (sigils: Sigils, researchGrid: R
     // Boost level 4 is Eclectic. Count higher tiers even without the Research or Spelunking unlock.
     const eclecticCount = sigils.sigils.reduce((count, sigil) => count + Number(sigil.boostLevel >= 4), 0);
     return 1 + Math.min(100, eclecticCount * researchGrid.getBonusForId(127)) / 100;
+};
+
+/**
+ * Uncapped Crit Damage multiplier matching `_customBlock_CritDamage()`.
+ * In patch 1.26, Crit Damage above 5x converts directly into maximum damage.
+ */
+export const getPlayerCritDamage = (data: Map<string, any>, player: Player, mapId: number = player.currentMapId): number => {
+    if (mapId === 43) {
+        return 1.65;
+    }
+    const alchemy = data.get('alchemy') as Alchemy;
+    const prayers = data.get('prayers') as Prayer[];
+    const stamps = data.get('stamps') as Stamp[][];
+    const statues = data.get('statues') as PlayerStatues[];
+    const talentInputs = player.finalTalentInputs;
+
+    const strength = player.stats.strength;
+    const critDmgStr = strength < 1000
+        ? (Math.pow(strength + 1, 0.37) - 1) / 40
+        : ((strength - 1000) / (strength + 2500)) * 0.5 + 0.255;
+
+    const talent87 = player.getTalentBonusAtInputs(87, talentInputs);
+    const statue5 = statues[player.playerID].statues.find(statue => statue.index === 5)!.getBonus(player);
+    const talent447 = getSecondCurveTalentBonus(player, 447);
+    const stampCritDmg = getStampBonusForKey(stamps, 'CritDmg', player);
+    const bubbleCritDmg = alchemy.getBubbleBonusForKey('critDMG', player);
+    const card19 = Card.GetTotalBonusForId(getStatCards(player), 19);
+    const prayer11Curse = prayers.find(prayer => prayer.index === 11)!.getCurseForPlayer(player);
+    const talent76 = player.getTalentBonusAtInputs(76, talentInputs);
+    const gearCritDmg = player.gear.getBonus(EquipmentBonus.CritDamage);
+
+    return 1.2 + (
+        talent87
+        + statue5
+        + talent447
+        + stampCritDmg
+        + (100 * critDmgStr) / 1.8
+        + bubbleCritDmg
+        + card19
+        - prayer11Curse
+        + talent76
+        + gearCritDmg
+    ) / 100;
 };
 
 
@@ -375,6 +421,7 @@ export const buildPlayerDamageMultiplierPools = (data: Map<string, any>, player:
                 multiplierContributor('damage.multi.gearBigger', 'Equipment Bigger Damage', 1 + player.gear.getBonus(EquipmentBonus.BiggerDamage) / 100, { sourceDomain: 'equipment' }),
                 multiplierContributor('damage.multi.votes1', 'Weekly Ballot Damage', 1 + votes.getCurrentBonus(1) / 100, { sourceDomain: 'votes' }),
                 multiplierContributor('damage.multi.holeFountain', 'Hole Fountain Damage', 1 + hole.getFountainBonus(1, 16) / 100, { sourceDomain: 'hole' }),
+                multiplierContributor('damage.multi.critDamageConversion', 'Excess Crit Damage (>5x)', Math.max(1, getPlayerCritDamage(data, player, mapId) / 5), { sourceDomain: 'playerStats' }),
                 multiplierContributor('damage.multi.sushi49', 'Sushi Damage', 1 + sushi.getBonusFromIndex(49) / 100, { sourceDomain: 'sushi' }),
                 multiplierContributor('damage.multi.superbit64', 'Gaming Superbit Damage', 1 + 0.1 * Number(gaming.isSuperbitPurchased(64)), { sourceDomain: 'gaming' }),
                 multiplierContributor('damage.multi.accountFloor', 'Account Milestone Multiplier', 1 + 10 * Math.floor((96 + account.damageMultiplierFloorInput) / 100) / 100, { sourceDomain: 'account' }),

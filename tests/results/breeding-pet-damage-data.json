@@ -2,7 +2,7 @@
   "extractions": {
     "pet_damage_multiplier": {
       "expression": "idleon.callFunction(\"PetStuff\",\"PetBonusDMG\",\"0\",0,0)",
-      "result": 561.9036694821408
+      "result": 893.0405456167396
     }
   },
   "errors": {}

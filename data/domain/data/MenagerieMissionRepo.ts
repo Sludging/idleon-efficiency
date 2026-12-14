@@ -236,6 +236,13 @@ export const initMenagerieMissionRepo = () => {
                 "label": "total Killroy Prime kills",
                 "initialRequirement": 150000,
                 "requirementIncrement": 50000
+            }),
+        new MenagerieMissionBase(33, <MenagerieMissionModel>{
+                "index": 33,
+                "description": "Claim { Celestial Skulls from the Rift",
+                "label": "",
+                "initialRequirement": 10,
+                "requirementIncrement": 15
             })    
 ]
 }

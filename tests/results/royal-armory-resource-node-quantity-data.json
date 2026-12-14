@@ -6,11 +6,11 @@
     },
     "node_maximum_2": {
       "expression": "idleon.callFunction(\"RoyalG\", \"ResNodeQTYmax\", 2, 0)",
-      "result": 10920822045.37285
+      "result": 54471805506567.445
     },
     "node_maximum_21": {
       "expression": "idleon.callFunction(\"RoyalG\", \"ResNodeQTYmax\", 21, 0)",
-      "result": 75000000
+      "result": 854296875
     }
   },
   "errors": {}

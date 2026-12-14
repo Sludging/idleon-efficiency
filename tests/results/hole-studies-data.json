@@ -18,7 +18,7 @@
           "Sludgev10",
           "Sludgev11"
         ],
-        "version": 399.1
+        "version": 404.1
       }
     },
     "paired_hole_inputs": {
@@ -26,17 +26,17 @@
       "result": {
         "levels": [
           20,
-          49,
-          69,
-          30,
-          153
+          51,
+          73,
+          32,
+          161
         ],
         "exp": [
-          12812218701117848,
-          2714140428751360.5,
-          23870275534855264,
-          2947908032014757.5,
-          2328795471113004
+          25044559977706880,
+          3659838468198470.5,
+          20237096790019540,
+          2320799484579546.5,
+          2322004844717271.5
         ],
         "investments": [
           114,
@@ -67,9 +67,9 @@
           21,
           18,
           16,
-          37,
-          37,
-          37,
+          39,
+          39,
+          39,
           26,
           36,
           36,
@@ -81,21 +81,21 @@
           153151.24217304398,
           13248.171722550194,
           126144.93953988569,
-          25026.784486555378,
-          663226.7005584541,
-          686473.5915335849,
+          71574402.88995524,
+          72212602.80602697,
+          72235849.6970021,
           645050.2468780265,
           214429.636600765,
           221428.0462261185,
-          51695377.15047851,
-          51539847.69503193,
-          52421903.38016467,
+          14906972.447540835,
+          14751442.992094249,
+          15633498.67722699,
           840302.5741329693,
-          1076598.0439762478,
-          1076614.8450074797,
-          20312931.911190987
+          1076725.005715609,
+          1076741.806746841,
+          20313058.872930348
         ],
-        "target": 12,
+        "target": 6,
         "cavernOpals": [
           19,
           19,
@@ -129,7 +129,7 @@
           0
         ],
         "lanternUses": 0,
-        "wishes": 490,
+        "wishes": 585,
         "layers": [
           19,
           18,
@@ -141,7 +141,7 @@
     },
     "study_rate": {
       "expression": "idleon.callFunction(\"Holes\", \"BolaiaStudyRate\", 0, 0)",
-      "result": 108758.79118644068
+      "result": 114265.56542372884
     },
     "superbit_43": {
       "expression": "idleon.callFunction(\"GamingStatType\", \"SuperBitType\", 43, 0)",
@@ -270,7 +270,7 @@
     },
     "study_ready_5": {
       "expression": "5 < idleon.callFunction(\"Holes\", \"CavernsOwned\", 0, 0) && Number(idleon.getAttr(\"Holes\")[27][5]) >= idleon.callFunction(\"Holes2\", \"StudyReqForBolaia\", 5, 0)",
-      "result": false
+      "result": true
     },
     "study_effects_5": {
       "expression": "({\"string-experience\": (1 + Number((idleon.callFunction(\"Holes2\", \"StudyBolaiaBonuses\", 5, 99) === 1))),\"exceptional-string-experience-chance\": ((idleon.callFunction(\"Holes2\", \"StudyBolaiaBonuses\", 5, 99) === 1) ? 1 : 0),\"exceptional-string-experience\": ((idleon.callFunction(\"Holes2\", \"StudyBolaiaBonuses\", 5, 99) === 1) ? 1 + idleon.callFunction(\"Holes2\", \"StudyBolaiaBonuses\", 5, 0) : 1)})",
@@ -282,7 +282,7 @@
     },
     "study_progress_rate_5": {
       "expression": "(() => { const target=Number(idleon.getAttr(\"Holes\")[11][61]); const owned=Number(idleon.getAttr(\"Holes\")[1][4])>=1; const accessible=5<idleon.callFunction(\"Holes\", \"CavernsOwned\", 0, 0); const neighbor=idleon.callFunction(\"GamingStatType\", \"SuperBitType\", 43, 0)===1 && Math.abs(5-target)===1; return owned && accessible && (5===target || neighbor) ? idleon.callFunction(\"Holes\", \"BolaiaStudyRate\", 0, 0) : 0; })()",
-      "result": 0
+      "result": 114265.56542372884
     },
     "study_requirement_6": {
       "expression": "idleon.callFunction(\"Holes2\", \"StudyReqForBolaia\", 6, 0)",
@@ -290,7 +290,7 @@
     },
     "study_ready_6": {
       "expression": "6 < idleon.callFunction(\"Holes\", \"CavernsOwned\", 0, 0) && Number(idleon.getAttr(\"Holes\")[27][6]) >= idleon.callFunction(\"Holes2\", \"StudyReqForBolaia\", 6, 0)",
-      "result": false
+      "result": true
     },
     "study_effects_6": {
       "expression": "({\"additional-daily-wishes\": (idleon.callFunction(\"Holes2\", \"StudyBolaiaBonuses\", 6, 0))})",
@@ -300,7 +300,7 @@
     },
     "study_progress_rate_6": {
       "expression": "(() => { const target=Number(idleon.getAttr(\"Holes\")[11][61]); const owned=Number(idleon.getAttr(\"Holes\")[1][4])>=1; const accessible=6<idleon.callFunction(\"Holes\", \"CavernsOwned\", 0, 0); const neighbor=idleon.callFunction(\"GamingStatType\", \"SuperBitType\", 43, 0)===1 && Math.abs(6-target)===1; return owned && accessible && (6===target || neighbor) ? idleon.callFunction(\"Holes\", \"BolaiaStudyRate\", 0, 0) : 0; })()",
-      "result": 0
+      "result": 114265.56542372884
     },
     "study_requirement_7": {
       "expression": "idleon.callFunction(\"Holes2\", \"StudyReqForBolaia\", 7, 0)",
@@ -308,7 +308,7 @@
     },
     "study_ready_7": {
       "expression": "7 < idleon.callFunction(\"Holes\", \"CavernsOwned\", 0, 0) && Number(idleon.getAttr(\"Holes\")[27][7]) >= idleon.callFunction(\"Holes2\", \"StudyReqForBolaia\", 7, 0)",
-      "result": false
+      "result": true
     },
     "study_effects_7": {
       "expression": "({\"skilling-requirement-divisor-contribution-per-layer\": (idleon.callFunction(\"Holes2\", \"StudyBolaiaBonuses\", 7, 0)),\"skilling-requirement-divisor-contribution\": (idleon.callFunction(\"Holes2\", \"StudyBolaiaBonuses\", 7, 0) * Number(idleon.getAttr(\"Holes\")[11][3]))})",
@@ -319,7 +319,7 @@
     },
     "study_progress_rate_7": {
       "expression": "(() => { const target=Number(idleon.getAttr(\"Holes\")[11][61]); const owned=Number(idleon.getAttr(\"Holes\")[1][4])>=1; const accessible=7<idleon.callFunction(\"Holes\", \"CavernsOwned\", 0, 0); const neighbor=idleon.callFunction(\"GamingStatType\", \"SuperBitType\", 43, 0)===1 && Math.abs(7-target)===1; return owned && accessible && (7===target || neighbor) ? idleon.callFunction(\"Holes\", \"BolaiaStudyRate\", 0, 0) : 0; })()",
-      "result": 0
+      "result": 114265.56542372884
     },
     "study_requirement_8": {
       "expression": "idleon.callFunction(\"Holes2\", \"StudyReqForBolaia\", 8, 0)",
@@ -379,60 +379,60 @@
     },
     "study_requirement_11": {
       "expression": "idleon.callFunction(\"Holes2\", \"StudyReqForBolaia\", 11, 0)",
-      "result": 34666738.99897024
+      "result": 54166779.685891
     },
     "study_ready_11": {
       "expression": "11 < idleon.callFunction(\"Holes\", \"CavernsOwned\", 0, 0) && Number(idleon.getAttr(\"Holes\")[27][11]) >= idleon.callFunction(\"Holes2\", \"StudyReqForBolaia\", 11, 0)",
-      "result": true
+      "result": false
     },
     "study_effects_11": {
       "expression": "({\"skilling-requirement-divisor-contribution-per-layer\": (idleon.callFunction(\"Holes2\", \"StudyBolaiaBonuses\", 11, 0)),\"skilling-requirement-divisor-contribution\": (idleon.callFunction(\"Holes2\", \"StudyBolaiaBonuses\", 11, 0) * Number(idleon.getAttr(\"Holes\")[11][5]))})",
       "result": {
-        "skilling-requirement-divisor-contribution-per-layer": 185,
-        "skilling-requirement-divisor-contribution": 3515
+        "skilling-requirement-divisor-contribution-per-layer": 195,
+        "skilling-requirement-divisor-contribution": 3705
       }
     },
     "study_progress_rate_11": {
       "expression": "(() => { const target=Number(idleon.getAttr(\"Holes\")[11][61]); const owned=Number(idleon.getAttr(\"Holes\")[1][4])>=1; const accessible=11<idleon.callFunction(\"Holes\", \"CavernsOwned\", 0, 0); const neighbor=idleon.callFunction(\"GamingStatType\", \"SuperBitType\", 43, 0)===1 && Math.abs(11-target)===1; return owned && accessible && (11===target || neighbor) ? idleon.callFunction(\"Holes\", \"BolaiaStudyRate\", 0, 0) : 0; })()",
-      "result": 108758.79118644068
+      "result": 0
     },
     "study_requirement_12": {
       "expression": "idleon.callFunction(\"Holes2\", \"StudyReqForBolaia\", 12, 0)",
-      "result": 34666738.99897024
+      "result": 54166779.685891
     },
     "study_ready_12": {
       "expression": "12 < idleon.callFunction(\"Holes\", \"CavernsOwned\", 0, 0) && Number(idleon.getAttr(\"Holes\")[27][12]) >= idleon.callFunction(\"Holes2\", \"StudyReqForBolaia\", 12, 0)",
-      "result": true
+      "result": false
     },
     "study_effects_12": {
       "expression": "({\"instamatch-when-round-ends-with-none\": ((idleon.callFunction(\"Holes2\", \"StudyBolaiaBonuses\", 12, 99) === 1)),\"additional-starting-attempts\": (idleon.callFunction(\"Holes2\", \"StudyBolaiaBonuses\", 12, 0))})",
       "result": {
         "instamatch-when-round-ends-with-none": true,
-        "additional-starting-attempts": 37
+        "additional-starting-attempts": 39
       }
     },
     "study_progress_rate_12": {
       "expression": "(() => { const target=Number(idleon.getAttr(\"Holes\")[11][61]); const owned=Number(idleon.getAttr(\"Holes\")[1][4])>=1; const accessible=12<idleon.callFunction(\"Holes\", \"CavernsOwned\", 0, 0); const neighbor=idleon.callFunction(\"GamingStatType\", \"SuperBitType\", 43, 0)===1 && Math.abs(12-target)===1; return owned && accessible && (12===target || neighbor) ? idleon.callFunction(\"Holes\", \"BolaiaStudyRate\", 0, 0) : 0; })()",
-      "result": 108758.79118644068
+      "result": 0
     },
     "study_requirement_13": {
       "expression": "idleon.callFunction(\"Holes2\", \"StudyReqForBolaia\", 13, 0)",
-      "result": 34666738.99897024
+      "result": 54166779.685891
     },
     "study_ready_13": {
       "expression": "13 < idleon.callFunction(\"Holes\", \"CavernsOwned\", 0, 0) && Number(idleon.getAttr(\"Holes\")[27][13]) >= idleon.callFunction(\"Holes2\", \"StudyReqForBolaia\", 13, 0)",
-      "result": true
+      "result": false
     },
     "study_effects_13": {
       "expression": "({\"total-gambit-points\": (idleon.callFunction(\"Holes2\", \"StudyBolaiaBonuses\", 13, 0)),\"preserve-daily-attempt-chance\": ((idleon.callFunction(\"Holes2\", \"StudyBolaiaBonuses\", 13, 99) === 1) ? 50 : 0)})",
       "result": {
-        "total-gambit-points": 185,
+        "total-gambit-points": 195,
         "preserve-daily-attempt-chance": 50
       }
     },
     "study_progress_rate_13": {
       "expression": "(() => { const target=Number(idleon.getAttr(\"Holes\")[11][61]); const owned=Number(idleon.getAttr(\"Holes\")[1][4])>=1; const accessible=13<idleon.callFunction(\"Holes\", \"CavernsOwned\", 0, 0); const neighbor=idleon.callFunction(\"GamingStatType\", \"SuperBitType\", 43, 0)===1 && Math.abs(13-target)===1; return owned && accessible && (13===target || neighbor) ? idleon.callFunction(\"Holes\", \"BolaiaStudyRate\", 0, 0) : 0; })()",
-      "result": 108758.79118644068
+      "result": 0
     },
     "study_requirement_14": {
       "expression": "idleon.callFunction(\"Holes2\", \"StudyReqForBolaia\", 14, 0)",

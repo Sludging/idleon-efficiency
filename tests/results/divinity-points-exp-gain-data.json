@@ -2,11 +2,11 @@
   "extractions": {
     "divinity_points_gain_potential": {
       "expression": "idleon.callFunction(\"Divinity\", \"DivPTSPerHr\", idleon.engine.getGameAttribute(\"GetPlayersUsernames\").indexOf(idleon.engine.getGameAttribute(\"UserInfo\")[0]), 999)",
-      "result": 114081091821091.95
+      "result": 185719192662554.78
     },
     "divinity_exp_gain_per_hour": {
       "expression": "idleon.callFunction(\"Divinity\", \"DivPerHr_EXP\", idleon.engine.getGameAttribute(\"GetPlayersUsernames\").indexOf(idleon.engine.getGameAttribute(\"UserInfo\")[0]), 0)",
-      "result": 561357407.9128523
+      "result": 485819441.79329264
     }
   },
   "errors": {}

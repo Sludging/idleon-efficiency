@@ -5,43 +5,43 @@
       "result": [
         {
           "index": 0,
-          "speed": 1.3238114582078073e+155
+          "speed": 6.793473937361769e+156
         },
         {
           "index": 1,
-          "speed": 1.040602661777933e+155
+          "speed": 5.340115457957673e+156
         },
         {
           "index": 2,
-          "speed": 1.1059039257115862e+155
+          "speed": 5.675225268808838e+156
         },
         {
           "index": 3,
-          "speed": 1.0460637250181241e+155
+          "speed": 5.368139925621359e+156
         },
         {
           "index": 4,
-          "speed": 1.0208137669875571e+155
+          "speed": 5.238563334407178e+156
         },
         {
           "index": 5,
-          "speed": 9.711594865811452e+154
+          "speed": 5.019094691005139e+156
         },
         {
           "index": 6,
-          "speed": 9.056372303697003e+154
+          "speed": 4.681428148313644e+156
         },
         {
           "index": 7,
-          "speed": 8.542365741755991e+154
+          "speed": 4.507189805312391e+156
         },
         {
           "index": 8,
-          "speed": 8.505225021139664e+154
+          "speed": 4.507189805312391e+156
         },
         {
           "index": 9,
-          "speed": 8.505225021139664e+154
+          "speed": 4.540330245543154e+156
         }
       ]
     },
@@ -53,12 +53,12 @@
       "expression": "idleon.callFunction(\"TalentCalc\", 59)",
       "result": {
         "type": "large_number",
-        "value": "1.4400129863755017e+46"
+        "value": "8.722154931128433e+46"
       }
     },
     "crop_sc_3_bonus": {
       "expression": "idleon.callFunction(\"FarmingStuffs\", \"CropSCbonus\", 3, 0)",
-      "result": 26152974891.797623
+      "result": 31645099619.075123
     },
     "talent_enh_146_bonus": {
       "expression": "Math.max(1, idleon.callFunction(\"TalentEnh\", 146))",
@@ -74,13 +74,13 @@
     },
     "meal_bonus_zmealfarm": {
       "expression": "idleon.callFunction(\"MealBonus\", \"zMealFarm\", 0, 0)",
-      "result": 230046.76912982843
+      "result": 295598.73401184
     },
     "alch_bubbles_meal_spdz_bonus": {
       "expression": "Math.max(1, Number(idleon.getDNSM(\"AlchBubbles\").h.MealSpdz ?? 0))",
       "result": {
         "type": "large_number",
-        "value": "2.509041542246416e+47"
+        "value": "2.99078022011811e+47"
       }
     },
     "atom_bonuses_8_factor": {
@@ -105,23 +105,23 @@
     },
     "alch_vials_6turtle_bonus": {
       "expression": "idleon.getDNSM(\"AlchVials\").h[\"6turtle\"]",
-      "result": 276.64
+      "result": 282.88
     },
     "alch_vials_MealCook_bonus": {
       "expression": "idleon.getDNSM(\"AlchVials\").h.MealCook",
-      "result": 521.36
+      "result": 533.1199999999999
     },
     "stamp_bonus_MealCook": {
       "expression": "idleon.callFunction(\"StampBonusOfTypeX\", \"MealCook\")",
-      "result": 1800
+      "result": 1875
     },
     "mainframe_114_bonus": {
       "expression": "idleon.callFunction(\"MainframeBonus\", 114)",
-      "result": 924.8000000000001
+      "result": 931.2
     },
     "meal_bonus_Mcook": {
       "expression": "idleon.callFunction(\"MealBonus\", \"Mcook\")",
-      "result": 352182.8209682832
+      "result": 362743.2127403915
     },
     "summoning_win_bonus_15": {
       "expression": "idleon.callFunction(\"Summoning\", \"WinBonus\", 15, 0)",
@@ -137,11 +137,11 @@
     },
     "lamp_bonuses_0": {
       "expression": "idleon.callFunction(\"Holes\", \"LampBonuses\", 0, 0)",
-      "result": 3187.5
+      "result": 4250
     },
     "alch_vials_6cookspd_bonus": {
       "expression": "idleon.getDNSM(\"AlchVials\").h[\"6CookSpd\"]",
-      "result": 345.8
+      "result": 353.59999999999997
     },
     "mainframe_100_bonus": {
       "expression": "idleon.callFunction(\"MainframeBonus\", 100)",
@@ -149,11 +149,11 @@
     },
     "meal_bonus_KitchenEff": {
       "expression": "idleon.callFunction(\"MealBonus\", \"KitchenEff\")",
-      "result": 33778.950128615994
+      "result": 36849.763776672
     },
     "ceramic_card_cooking_speed_bonus": {
       "expression": "5 * idleon.callFunction(\"RunCodeOfTypeXforThingY\", \"CardLv\", \"w6c1\")",
-      "result": 30
+      "result": 35
     },
     "troll_card_cooking_speed_bonus": {
       "expression": "6 * idleon.callFunction(\"RunCodeOfTypeXforThingY\", \"CardLv\", \"Boss4A\")",
@@ -161,7 +161,7 @@
     },
     "menagerie_cooking_multiplier": {
       "expression": "1 + idleon.callFunction(\"MenagerieStuff\", \"BoostQTY\", 4, 0) / 100",
-      "result": 26
+      "result": 71
     }
   },
   "errors": {}

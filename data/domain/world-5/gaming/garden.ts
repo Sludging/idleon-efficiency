@@ -327,6 +327,7 @@ export class Garden {
             meritocraty,
             farming,
             upgradeVault: vault,
+            oreMunchers,
         } = inputs;
 
         const skillMastery = rift.bonuses.find(bonus => bonus instanceof SkillMastery) as SkillMastery;
@@ -378,6 +379,7 @@ export class Garden {
                         multiplierContributor("gaming.bits.bravery4", "Hole — Bravery Monument", 1 + hole.getMonumentBonus("Bravery", 4) / 100, { sourceDomain: "hole" }),
                         multiplierContributor("gaming.bits.mastery", "Rift — Skill Mastery Gaming", 1 + masteryBits / 100, { sourceDomain: "rift" }),
                         multiplierContributor("gaming.bits.totalizer", "Worship Totalizer — Bit Value", 1 + worship.totalizer.getBonus(TotalizerBonus.BitValue) / 100, { sourceDomain: "worship" }),
+                        multiplierContributor("gaming.bits.oreMunch04", `Ore Munchers — ${oreMunchers.munchers[0].upgrades[4].data.name}`, 1 + oreMunchers.getUpgradeBonus(0, 4) / 100, { sourceDomain: "oreMunchers" }),
                         multiplierContributor("gaming.bits.snail", "Gaming Import — Snail", Math.max(1, snail.bitsMultiplier), { sourceDomain: "gaming" }),
                         multiplierContributor("gaming.bits.cardW7b2", `Card — ${card.displayName}`, 1 + card.getBonus() / 100, { sourceDomain: "cards" }),
                         multiplierContributor("gaming.bits.squirrel", "Gaming Squirrel — Bits Multi", Math.max(1, squirrel.shop.find(upgrade => upgrade.index === 0)!.multiplier!), { sourceDomain: "gaming" }),

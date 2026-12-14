@@ -19,6 +19,7 @@ import type { GemStore } from "../gemPurchases";
 import type { MenageriePreparedOutput } from "../menagerie";
 import type { UpgradeVault } from "../upgradeVault";
 import type { Bribe } from "../world-1/bribes";
+import type { OreMunchers } from "../world-1/oreMunchers";
 import type { Alchemy } from "../world-2/alchemy/alchemy";
 import type { ArcadeBonusesOutput } from "../world-2/arcade";
 import type { IslandExpeditions } from "../world-2/islandExpedition";
@@ -84,6 +85,7 @@ export interface GamingDisplayInputs {
     readonly meritocraty: Readonly<Meritocraty>;
     readonly upgradeVault: Readonly<UpgradeVault>;
     readonly tome: Readonly<Tome>;
+    readonly oreMunchers: Readonly<OreMunchers>;
     readonly serverVars: Readonly<Record<string, unknown>>;
 }
 
@@ -260,6 +262,7 @@ export const gamingDisplayStep = defineStep({
         "meritocraty.core",
         "upgradeVault.parsed",
         "tome.bonuses",
+        "oreMunchers.parsed",
     ],
     run: (gaming, deps, context) => {
         gaming.updateDisplay({
@@ -291,6 +294,7 @@ export const gamingDisplayStep = defineStep({
             meritocraty: deps.get("meritocraty.core"),
             upgradeVault: deps.get("upgradeVault.parsed"),
             tome: deps.get("tome.bonuses"),
+            oreMunchers: deps.get("oreMunchers.parsed"),
             serverVars: context.serverVars,
         });
         return gaming;

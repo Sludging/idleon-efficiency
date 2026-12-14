@@ -6,19 +6,19 @@
     },
     "family_bonus_4": {
       "expression": "(() => { const map = idleon.getDNSM(\"FamBonusQTYs\").h; return Object.prototype.hasOwnProperty.call(map, 4) ? map[4] : 0; })()",
-      "result": 273
+      "result": 278
     },
     "family_bonus_6": {
       "expression": "(() => { const map = idleon.getDNSM(\"FamBonusQTYs\").h; return Object.prototype.hasOwnProperty.call(map, 6) ? map[6] : 0; })()",
-      "result": 5.583333333333333
+      "result": 5.591280653950954
     },
     "family_bonus_8": {
       "expression": "(() => { const map = idleon.getDNSM(\"FamBonusQTYs\").h; return Object.prototype.hasOwnProperty.call(map, 8) ? map[8] : 0; })()",
-      "result": 4.193548387096774
+      "result": 4.2078580481622305
     },
     "family_bonus_14": {
       "expression": "(() => { const map = idleon.getDNSM(\"FamBonusQTYs\").h; return Object.prototype.hasOwnProperty.call(map, 14) ? map[14] : 0; })()",
-      "result": 377.1106239460371
+      "result": 398.4653198653199
     },
     "family_bonus_16": {
       "expression": "(() => { const map = idleon.getDNSM(\"FamBonusQTYs\").h; return Object.prototype.hasOwnProperty.call(map, 16) ? map[16] : 0; })()",
@@ -26,7 +26,7 @@
     },
     "family_bonus_18": {
       "expression": "(() => { const map = idleon.getDNSM(\"FamBonusQTYs\").h; return Object.prototype.hasOwnProperty.call(map, 18) ? map[18] : 0; })()",
-      "result": 49.73173742783919
+      "result": 49.913246618529875
     },
     "family_bonus_20": {
       "expression": "(() => { const map = idleon.getDNSM(\"FamBonusQTYs\").h; return Object.prototype.hasOwnProperty.call(map, 20) ? map[20] : 0; })()",
@@ -34,7 +34,7 @@
     },
     "family_bonus_24": {
       "expression": "(() => { const map = idleon.getDNSM(\"FamBonusQTYs\").h; return Object.prototype.hasOwnProperty.call(map, 24) ? map[24] : 0; })()",
-      "result": 59.98299696902491
+      "result": 60.3162023822812
     },
     "family_bonus_28": {
       "expression": "(() => { const map = idleon.getDNSM(\"FamBonusQTYs\").h; return Object.prototype.hasOwnProperty.call(map, 28) ? map[28] : 0; })()",
@@ -42,11 +42,11 @@
     },
     "family_bonus_32": {
       "expression": "(() => { const map = idleon.getDNSM(\"FamBonusQTYs\").h; return Object.prototype.hasOwnProperty.call(map, 32) ? map[32] : 0; })()",
-      "result": 8.2321187867049
+      "result": 8.415830343974056
     },
     "family_bonus_38": {
       "expression": "(() => { const map = idleon.getDNSM(\"FamBonusQTYs\").h; return Object.prototype.hasOwnProperty.call(map, 38) ? map[38] : 0; })()",
-      "result": 285
+      "result": 288
     },
     "family_bonus_40": {
       "expression": "(() => { const map = idleon.getDNSM(\"FamBonusQTYs\").h; return Object.prototype.hasOwnProperty.call(map, 40) ? map[40] : 0; })()",
@@ -54,19 +54,19 @@
     },
     "family_bonus_42": {
       "expression": "(() => { const map = idleon.getDNSM(\"FamBonusQTYs\").h; return Object.prototype.hasOwnProperty.call(map, 42) ? map[42] : 0; })()",
-      "result": 28.00531914893617
+      "result": 28.023715415019762
     },
     "family_bonus_44": {
       "expression": "(() => { const map = idleon.getDNSM(\"FamBonusQTYs\").h; return Object.prototype.hasOwnProperty.call(map, 44) ? map[44] : 0; })()",
-      "result": 23.666353715134203
+      "result": 23.668363588019258
     },
     "family_bonus_50": {
       "expression": "(() => { const map = idleon.getDNSM(\"FamBonusQTYs\").h; return Object.prototype.hasOwnProperty.call(map, 50) ? map[50] : 0; })()",
-      "result": 4.417098445595855
+      "result": 4.422336328626444
     },
     "family_bonus_58": {
       "expression": "(() => { const map = idleon.getDNSM(\"FamBonusQTYs\").h; return Object.prototype.hasOwnProperty.call(map, 58) ? map[58] : 0; })()",
-      "result": 1.8676806083650188
+      "result": 1.8711992445703491
     },
     "family_bonus_62": {
       "expression": "(() => { const map = idleon.getDNSM(\"FamBonusQTYs\").h; return Object.prototype.hasOwnProperty.call(map, 62) ? map[62] : 0; })()",
@@ -74,27 +74,27 @@
     },
     "family_bonus_64": {
       "expression": "(() => { const map = idleon.getDNSM(\"FamBonusQTYs\").h; return Object.prototype.hasOwnProperty.call(map, 64) ? map[64] : 0; })()",
-      "result": 225
+      "result": 229
     },
     "family_bonus_66": {
       "expression": "(() => { const map = idleon.getDNSM(\"FamBonusQTYs\").h; return Object.prototype.hasOwnProperty.call(map, 66) ? map[66] : 0; })()",
-      "result": 1.3731723675385648
+      "result": 1.3732262382864793
     },
     "family_bonus_68": {
       "expression": "(() => { const map = idleon.getDNSM(\"FamBonusQTYs\").h; return Object.prototype.hasOwnProperty.call(map, 68) ? map[68] : 0; })()",
-      "result": 15.770392749244714
+      "result": 15.8407605466429
     },
     "family_bonus_72": {
       "expression": "(() => { const map = idleon.getDNSM(\"FamBonusQTYs\").h; return Object.prototype.hasOwnProperty.call(map, 72) ? map[72] : 0; })()",
-      "result": 4.412148922273024
+      "result": 4.413298565840939
     },
     "family_bonus_80": {
       "expression": "(() => { const map = idleon.getDNSM(\"FamBonusQTYs\").h; return Object.prototype.hasOwnProperty.call(map, 80) ? map[80] : 0; })()",
-      "result": 7.408895265423243
+      "result": 7.415472779369628
     },
     "family_guy_talent_144": {
       "expression": "idleon.callFunction(\"GetTalentNumber\", 1, 144)",
-      "result": 33.421052631578945
+      "result": 33.431855500821015
     }
   },
   "errors": {}

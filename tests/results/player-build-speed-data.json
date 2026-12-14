@@ -14,15 +14,15 @@
     },
     "construction_mastery_bonus": {
       "expression": "idleon.callFunction(\"WorkbenchStuff\", \"ConstMasteryBonus\", 2, 0)",
-      "result": 1600
+      "result": 1615
     },
     "vial_equinox_fish_bonus": {
       "expression": "idleon.getDNSM(\"AlchVials\").h.Contspd",
-      "result": 484.12
+      "result": 495.03999999999996
     },
     "vial_turtle_bonus": {
       "expression": "idleon.getDNSM(\"AlchVials\").h[\"6turtle\"]",
-      "result": 276.64
+      "result": 282.88
     },
     "arcade_bonus_44": {
       "expression": "idleon.callFunction(\"ArcadeBonus\", 44)",
@@ -50,7 +50,7 @@
     },
     "palette_bonus_25": {
       "expression": "idleon.callFunction(\"GamingStatType\", \"PaletteBonus\", 25, 0)",
-      "result": 135
+      "result": 168.75
     },
     "gear_bonus_etc_bonuses_30": {
       "expression": "idleon.callFunction(\"EtcBonuses\", \"30\")",

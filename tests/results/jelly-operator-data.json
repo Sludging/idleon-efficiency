@@ -54,7 +54,7 @@
     },
     "jelly_upgrade_cost_1": {
       "expression": "idleon.callFunction(\"JellyOperation\", \"UpgCost\", 1, 0)",
-      "result": 515269666.8851557
+      "result": 829846951.2152125
     },
     "jelly_upgrade_cost_3": {
       "expression": "idleon.callFunction(\"JellyOperation\", \"UpgCost\", 3, 0)",

@@ -667,8 +667,13 @@ export class Divinity extends Domain {
                 ],
             });
 
+            const extremeResourcesCardSetBonus = player.cardInfo?.getBonusForId(13) ?? 0;
+            const playerAllSkillExpMultiplier = skilling.getAllSkillExperienceMultiplier(player);
             const expMultipliers: BreakdownContributor[] = [
-                ...sharedExpMultipliers.slice(0, -1),
+                sharedExpMultipliers[0],
+                sharedExpMultipliers[1],
+                multiplierContributor("divinity.exp.allSkillExp", "Account — All Skill EXP Multiplier", playerAllSkillExpMultiplier, { sourceDomain: "account" }),
+                ...sharedExpMultipliers.slice(3, -1),
                 multiplierContributor("divinity.exp.talent506", "Talents — Shared Beliefs", 1 + maxTalent506 / 100, { sourceDomain: "talents" }),
                 sharedExpMultipliers[sharedExpMultipliers.length - 1],
             ];
@@ -749,6 +754,7 @@ export class Divinity extends Domain {
                         kind: "multiply",
                         contributors: [
                             multiplierContributor("divinity.exp.summary.talent506", "Talents — Shared Beliefs", 1 + maxTalent506 / 100, { sourceDomain: "talents" }),
+                            multiplierContributor("divinity.exp.summary.cardSet13", "Card Set — Extreme Resources", 1 + extremeResourcesCardSetBonus / 100, { sourceDomain: "cards" }),
                             multiplierContributor("divinity.exp.summary.sharedMulti", "Account — Shared Multipliers", sharedExpMultiTotal, { sourceDomain: "account" }),
                         ],
                     },

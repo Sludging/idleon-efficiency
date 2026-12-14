@@ -2,7 +2,7 @@
   "extractions": {
     "worship_efficiency": {
       "expression": "idleon.callFunction(\"skillstats2\", \"WorshipEfficiency\")",
-      "result": 1451780716787.6057
+      "result": 106437781322.22154
     },
     "food_bonus_worship_soul_boosts": {
       "expression": "idleon.callFunction(\"TotalFoodBonuses\", \"WorshipSoulBoosts\")",
@@ -10,7 +10,7 @@
     },
     "talent_57": {
       "expression": "idleon.callFunction(\"TalentCalc\", 57)",
-      "result": 1059.402985074627
+      "result": 1234.9253731343283
     },
     "bubba_bonus_3": {
       "expression": "idleon.callFunction(\"Bubbastuff\", \"BubbaRoG_Bonuses\", 3, 0)",

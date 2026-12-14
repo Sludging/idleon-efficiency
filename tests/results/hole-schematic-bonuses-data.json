@@ -10,11 +10,11 @@
     },
     "hole_b_upg_14_0": {
       "expression": "idleon.callFunction(\"Holes\", \"B_UPG\", 14, 0)",
-      "result": 115560
+      "result": 115920
     },
     "hole_b_upg_45_0": {
       "expression": "idleon.callFunction(\"Holes\", \"B_UPG\", 45, 0)",
-      "result": 80.17953205361366
+      "result": 142.04293198443193
     },
     "hole_b_upg_46_0": {
       "expression": "idleon.callFunction(\"Holes\", \"B_UPG\", 46, 0)",
@@ -42,7 +42,7 @@
     },
     "hole_b_upg_54_0": {
       "expression": "idleon.callFunction(\"Holes\", \"B_UPG\", 54, 0)",
-      "result": 46.00511990936967
+      "result": 55.2061438912436
     },
     "hole_b_upg_55_0": {
       "expression": "idleon.callFunction(\"Holes\", \"B_UPG\", 55, 0)",

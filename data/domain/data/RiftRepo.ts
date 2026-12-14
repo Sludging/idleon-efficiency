@@ -106,7 +106,8 @@ export const initRiftRepo = () => {
                     <RiftMilestoneModel>{"index": 9, "bonus": "Killroy_Prime"},
                     <RiftMilestoneModel>{"index": 10, "bonus": "Sneak_Mastery"},
                     <RiftMilestoneModel>{"index": 11, "bonus": "Cooking_Mastery"},
-                    <RiftMilestoneModel>{"index": 12, "bonus": "Rift_Guy"}
+                    <RiftMilestoneModel>{"index": 12, "bonus": "Celestial_Skulls"},
+                    <RiftMilestoneModel>{"index": 13, "bonus": "Rift_Guy"}
                 ],
                 "targets": [
                     <RiftTargetModel>{"index": 0, "target": "slimeG"},
@@ -246,11 +247,11 @@ export const initRiftRepo = () => {
                     <RiftTaskModel>{"index": 62, "challengeIndex": 3},
                     <RiftTaskModel>{"index": 63, "challengeIndex": 14},
                     <RiftTaskModel>{"index": 64, "challengeIndex": 7},
-                    <RiftTaskModel>{"index": 65, "challengeIndex": 9},
-                    <RiftTaskModel>{"index": 66, "challengeIndex": 9},
-                    <RiftTaskModel>{"index": 67, "challengeIndex": 9},
-                    <RiftTaskModel>{"index": 68, "challengeIndex": 9},
-                    <RiftTaskModel>{"index": 69, "challengeIndex": 9},
+                    <RiftTaskModel>{"index": 65, "challengeIndex": 0},
+                    <RiftTaskModel>{"index": 66, "challengeIndex": 4},
+                    <RiftTaskModel>{"index": 67, "challengeIndex": 3},
+                    <RiftTaskModel>{"index": 68, "challengeIndex": 6},
+                    <RiftTaskModel>{"index": 69, "challengeIndex": 14},
                     <RiftTaskModel>{"index": 70, "challengeIndex": 9},
                     <RiftTaskModel>{"index": 71, "challengeIndex": 9},
                     <RiftTaskModel>{"index": 72, "challengeIndex": 9},

@@ -2,15 +2,15 @@
   "extractions": {
     "boat_0_artifact_find_multiplier": {
       "expression": "idleon.callFunction(\"Sailing\", \"BoatArtiMulti\", 0, 0)",
-      "result": 53958168291.759285
+      "result": 18844495466.66636
     },
     "boat_1_artifact_find_multiplier": {
       "expression": "idleon.callFunction(\"Sailing\", \"BoatArtiMulti\", 1, 0)",
-      "result": 59063968989.28806
+      "result": 20636586214.5942
     },
     "sailing_artifact_bonus_3": {
       "expression": "idleon.callFunction(\"Sailing\", \"ArtifactBonus\", 3, 0)",
-      "result": 1188
+      "result": 1200
     },
     "boat_0_captain_artifact_bonus": {
       "expression": "window.frames[0].__idleon_cheats__[\"scripts.ActorEvents_579\"]._customBlock_CaptBonusCalc(3, window.frames[0].__idleon_cheats__[\"com.stencyl.Engine\"].engine.getGameAttribute(\"Boats\")[0][0])",
@@ -18,11 +18,11 @@
     },
     "boat_1_captain_artifact_bonus": {
       "expression": "window.frames[0].__idleon_cheats__[\"scripts.ActorEvents_579\"]._customBlock_CaptBonusCalc(3, window.frames[0].__idleon_cheats__[\"com.stencyl.Engine\"].engine.getGameAttribute(\"Boats\")[1][0])",
-      "result": 220
+      "result": 230
     },
     "breeding_shiny_bonus_21": {
       "expression": "idleon.callFunction(\"Breeding\", \"ShinyBonusS\", \"Nah\", 21, -1)",
-      "result": 82
+      "result": 84
     },
     "fractal_island_bonus_3": {
       "expression": "idleon.callFunction(\"RandomEvent\", \"FractalIslandBonus\", 3, 999)",
@@ -46,7 +46,7 @@
     },
     "farming_sticker_bonus_2": {
       "expression": "idleon.callFunction(\"FarmingStuffs\", \"StickerBonus\", 2, 0)",
-      "result": 256.11
+      "result": 307.332
     },
     "research_grid_bonus_109": {
       "expression": "idleon.callFunction(\"ResearchStuff\", \"Grid_Bonus\", 109, 0)",
@@ -54,7 +54,7 @@
     },
     "upgrade_vault_bonus_63": {
       "expression": "idleon.callFunction(\"Summoning\", \"VaultUpgBonus\", 63, 0)",
-      "result": 427.95000000000005
+      "result": 456.3
     },
     "starsign_bonus_61": {
       "expression": "(() => { const map = idleon.getAttr(\"DNSM\").h.StarSigns.h; return Object.prototype.hasOwnProperty.call(map, 61) ? map[61] : 0; })()",
@@ -78,7 +78,7 @@
     },
     "alchemy_vial_6turtle": {
       "expression": "idleon.getAttr(\"DNSM\").h.AlchVials.h[\"6turtle\"]",
-      "result": 276.64
+      "result": 282.88
     },
     "sushi_bonus_7": {
       "expression": "idleon.callFunction(\"SushiStuff\", \"RoG_BonusQTY\", 7, 0)",
@@ -106,11 +106,11 @@
     },
     "tome_epilogue_bonus_3": {
       "expression": "idleon.callFunction(\"Thingies\", \"LoreEpiBon\", 3, 0)",
-      "result": 154.64641285685255
+      "result": 155.03999640780464
     },
     "voting_bonus_20": {
       "expression": "idleon.callFunction(\"Summoning\", \"VotingBonusz\", 20, 0)",
-      "result": 203.26059782608698
+      "result": 0
     },
     "companion_bonus_43": {
       "expression": "idleon.callFunction(\"Companions\", 43)",
@@ -133,83 +133,83 @@
       "result": [
         {
           "index": 0,
-          "multiplier": 53958168291.759285
+          "multiplier": 18844495466.66636
         },
         {
           "index": 1,
-          "multiplier": 59063968989.28806
+          "multiplier": 20636586214.5942
         },
         {
           "index": 2,
-          "multiplier": 53958168291.759285
+          "multiplier": 18844495466.66636
         },
         {
           "index": 3,
-          "multiplier": 64169769686.81682
+          "multiplier": 22272842984.441364
         },
         {
           "index": 4,
-          "multiplier": 53958168291.759285
+          "multiplier": 18844495466.66636
         },
         {
           "index": 5,
-          "multiplier": 53958168291.759285
+          "multiplier": 18844495466.66636
         },
         {
           "index": 6,
-          "multiplier": 53958168291.759285
+          "multiplier": 18844495466.66636
         },
         {
           "index": 7,
-          "multiplier": 58553388919.535194
+          "multiplier": 20387251849.66511
         },
         {
           "index": 8,
-          "multiplier": 53958168291.759285
+          "multiplier": 18844495466.66636
         },
         {
           "index": 9,
-          "multiplier": 63659189617.06393
+          "multiplier": 22249467887.72925
         },
         {
           "index": 10,
-          "multiplier": 53958168291.759285
+          "multiplier": 18844495466.66636
         },
         {
           "index": 11,
-          "multiplier": 53958168291.759285
+          "multiplier": 18844495466.66636
         },
         {
           "index": 12,
-          "multiplier": 53958168291.759285
+          "multiplier": 18844495466.66636
         },
         {
           "index": 13,
-          "multiplier": 53958168291.759285
+          "multiplier": 18844495466.66636
         },
         {
           "index": 14,
-          "multiplier": 53958168291.759285
+          "multiplier": 18844495466.66636
         },
         {
           "index": 15,
-          "multiplier": 53958168291.759285
+          "multiplier": 18844495466.66636
         },
         {
           "index": 16,
-          "multiplier": 57532228780.02944
+          "multiplier": 20098958990.21585
         },
         {
           "index": 17,
-          "multiplier": 53958168291.759285
+          "multiplier": 18844495466.66636
         },
         {
           "index": 18,
-          "multiplier": 53958168291.759285
+          "multiplier": 18844495466.66636
         },
         {
           "index": 19,
-          "multiplier": 53958168291.759285
+          "multiplier": 18844495466.66636
         }
       ]
     }

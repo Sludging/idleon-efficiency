@@ -34,11 +34,11 @@
     },
     "cleared_kills_101": {
       "expression": "idleon.getAttr('RoyalMaps')[101][0]",
-      "result": 0
+      "result": 2
     },
     "unlocked_world_count": {
       "expression": "idleon.callFunction('RoyalG', 'MapWorldsUnlocked', 0, 0)",
-      "result": 3
+      "result": 4
     },
     "expansion_bonus_2": {
       "expression": "idleon.callFunction('RoyalG', 'ArmoryUpgBonus', 2, 0)",
@@ -50,7 +50,7 @@
     },
     "expansion_bonus_4": {
       "expression": "idleon.callFunction('RoyalG', 'ArmoryUpgBonus', 4, 0)",
-      "result": 0
+      "result": 1
     },
     "expansion_bonus_5": {
       "expression": "idleon.callFunction('RoyalG', 'ArmoryUpgBonus', 5, 0)",

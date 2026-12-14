@@ -6,85 +6,85 @@
         {
           "index": 0,
           "damageDone": 1000,
-          "maxHP": 0,
+          "maxHP": 1,
           "remainingHP": 0,
           "flowerStacks": 0
         },
         {
           "index": 1,
           "damageDone": 2.7363874629068767e+76,
-          "maxHP": 0,
+          "maxHP": 6.144e+63,
           "remainingHP": 0,
           "flowerStacks": 0
         },
         {
           "index": 2,
           "damageDone": 7.999677699273779e+83,
-          "maxHP": 0,
+          "maxHP": 3.2768e+64,
           "remainingHP": 0,
           "flowerStacks": 0
         },
         {
           "index": 3,
           "damageDone": 1.2910716460042805e+84,
-          "maxHP": 0,
+          "maxHP": 2.0479999999999998e+65,
           "remainingHP": 0,
           "flowerStacks": 0
         },
         {
           "index": 4,
           "damageDone": 1.3107647950031135e+84,
-          "maxHP": 0,
+          "maxHP": 1.0239999999999999e+66,
           "remainingHP": 0,
-          "flowerStacks": 619
+          "flowerStacks": 0
         },
         {
           "index": 5,
           "damageDone": 1.3107647950031135e+84,
-          "maxHP": 0,
+          "maxHP": 8.191999999999999e+66,
           "remainingHP": 0,
           "flowerStacks": 0
         },
         {
           "index": 6,
-          "damageDone": 0,
-          "maxHP": 0,
+          "damageDone": 1.6785410506167807e+85,
+          "maxHP": 6.143999999999999e+67,
           "remainingHP": 0,
-          "flowerStacks": 0
+          "flowerStacks": 8895.25
         },
         {
           "index": 7,
-          "damageDone": 0,
-          "maxHP": 0,
+          "damageDone": 1.6785410506167807e+85,
+          "maxHP": 8.192e+68,
           "remainingHP": 0,
-          "flowerStacks": 0
+          "flowerStacks": 8232.25
         },
         {
           "index": 8,
           "damageDone": 0,
-          "maxHP": 0,
-          "remainingHP": 0,
-          "flowerStacks": 495
+          "maxHP": 4.096e+69,
+          "remainingHP": 4.096e+69,
+          "flowerStacks": 8338.5
         },
         {
           "index": 9,
           "damageDone": 0,
-          "maxHP": 0,
-          "remainingHP": 0,
-          "flowerStacks": 1498
+          "maxHP": 8.192e+70,
+          "remainingHP": 8.192e+70,
+          "flowerStacks": 0
         },
         {
           "index": 10,
           "damageDone": 0,
-          "maxHP": 0,
-          "remainingHP": 0,
-          "flowerStacks": 4215
+          "maxHP": 1.6384e+72,
+          "remainingHP": 1.6384e+72,
+          "flowerStacks": 0
         },
         {
           "index": 11,
           "damageDone": 0,
-          "maxHP": 0,
-          "remainingHP": 0,
+          "maxHP": "Infinity",
+          "remainingHP": "Infinity",
           "flowerStacks": 0
         }
       ]
@@ -92,9 +92,9 @@
     "daily_charm_rolls": {
       "expression": "(()=>{var A=k=>idleon.getAttr(k),N=idleon.allScripts.ActorEvents_579._customBlock_Ninja;var used=Number(A(\"OptionsListAccount\")[402]);return {used,pristineRemaining:Math.max(0,120-used),symbolRemaining:Math.max(0,75-used),symbolsUnlocked:N(\"NLbonuses\",17,0)>0}})()",
       "result": {
-        "used": 213,
-        "pristineRemaining": 0,
-        "symbolRemaining": 0,
+        "used": 0,
+        "pristineRemaining": 120,
+        "symbolRemaining": 75,
         "symbolsUnlocked": true
       }
     }

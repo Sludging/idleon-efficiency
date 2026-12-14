@@ -18,6 +18,7 @@ export const initCardSetBonusRepo = () => {
         new BonusMapBase(9, <BonusMapModel>{"id": 9, "bonus": "{%_Crit_Chance"}),
         new BonusMapBase(10, <BonusMapModel>{"id": 10, "bonus": "{%_Fight_AFK_Gain_Rate"}),
         new BonusMapBase(11, <BonusMapModel>{"id": 11, "bonus": "{%_Multikill_Per_Tier"}),
-        new BonusMapBase(12, <BonusMapModel>{"id": 12, "bonus": "{%_Class_Exp_(Multi)"})    
+        new BonusMapBase(12, <BonusMapModel>{"id": 12, "bonus": "{%_Class_Exp_(Multi)"}),
+        new BonusMapBase(13, <BonusMapModel>{"id": 13, "bonus": "{%_Skill_Exp_(Multi)"})    
 ]
 }

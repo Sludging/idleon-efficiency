@@ -6,7 +6,7 @@
     },
     "vault_bonus_60": {
       "expression": "idleon.callFunction(\"Summoning\", \"VaultUpgBonus\", 60, 0)",
-      "result": 46567.68
+      "result": 52716.25
     },
     "vault_bonus_1": {
       "expression": "idleon.callFunction(\"Summoning\", \"VaultUpgBonus\", 1, 0)",
@@ -78,7 +78,7 @@
     },
     "vault_bonus_57": {
       "expression": "idleon.callFunction(\"Summoning\", \"VaultUpgBonus\", 57, 0)",
-      "result": 610
+      "result": 686
     },
     "vault_bonus_61": {
       "expression": "idleon.callFunction(\"Summoning\", \"VaultUpgBonus\", 61, 0)",
@@ -146,7 +146,7 @@
     },
     "vault_bonus_63": {
       "expression": "idleon.callFunction(\"Summoning\", \"VaultUpgBonus\", 63, 0)",
-      "result": 427.95000000000005
+      "result": 456.3
     },
     "vault_bonus_87": {
       "expression": "idleon.callFunction(\"Summoning\", \"VaultUpgBonus\", 87, 0)",

@@ -8,7 +8,6 @@ import { TypeGenEnum } from '../enum/typeGenEnum';
 import type { Item } from '../items';
 import type { StatItemModel } from '../model/statItemModel';
 import type { Player } from '../player';
-import type { HatRack } from '../world-7/hatRack';
 
 export type CapeVineItemBonus = Readonly<{ effect: string; value: number }>;
 const emptyCapeBonuses: readonly CapeVineItemBonus[] = [];
@@ -165,7 +164,6 @@ export class CapeVine extends Domain {
 
     updateContributions(data: Map<string, unknown>): void {
         const companions = data.get('companions') as Companion[];
-        const hatRack = data.get('hatRack') as HatRack;
         const players = data.get('players') as Player[];
         this.resetContributions();
         // Look up Catherine by her bonus ID, not her position in the companion list.
@@ -173,8 +171,6 @@ export class CapeVine extends Domain {
         this.eligibleClaimants = players.filter(player => player.level >= this.getNextClaimLevel())
             .map(player => ({ name: player.playerName, level: player.level }));
         this.unlockedPlayers = players.filter(player => this.isUnlocked(player)).map(player => player.playerName);
-        const hatBonuses = hatRack.getAccountBonuses();
-        let finalCape: CapeVineCape | undefined;
         for (const [slot, name] of this.depositedCapes.entries()) {
             const cape = this.capeDefinitions.get(name);
             if (!cape) {
@@ -193,19 +189,10 @@ export class CapeVine extends Domain {
             }
             for (const { effect, value } of cape.properties) {
                 const contribution = multiplier * value;
-                // Each cape overwrites base properties with Hat Rack totals plus its own bonuses.
-                // Only the final cape's base properties in slot order remain. Unique effects still accumulate.
-                this.calculatedBonuses.set(effect, (hatBonuses.get(effect) ?? 0) + contribution);
+                this.calculatedBonuses.set(effect, (this.calculatedBonuses.get(effect) ?? 0) + contribution);
+                itemBonuses.push({ effect, value: contribution });
             }
             this.capeItemBonuses.set(name, itemBonuses);
-            finalCape = cape;
-        }
-        // Item details exclude overwritten properties and inherited Hat Rack totals.
-        if (finalCape) {
-            const itemBonuses = this.capeItemBonuses.get(finalCape.internalName)!;
-            for (const { effect, value } of finalCape.properties) {
-                itemBonuses.push({ effect, value: finalCape.multiplier * value });
-            }
         }
     }
 }
@@ -223,11 +210,10 @@ declare module '../pipeline/capabilities' {
 export const capeVineCoreStep = defineStep({
     id: "capeVine.core",
     owner: "capeVine",
-    requires: ["companions.parsed", "hatRack.core", "players.parsed"],
+    requires: ["companions.parsed", "players.parsed"],
     run: (capeVine, deps) => {
         capeVine.updateContributions(new Map<string, unknown>([
             ["companions", deps.get("companions.parsed")],
-            ["hatRack", deps.get("hatRack.core")],
             ["players", deps.get("players.parsed")],
         ]));
         return capeVine;

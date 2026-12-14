@@ -6,8 +6,8 @@
         "playerId": 3,
         "playerName": "Sludgev4",
         "version": {
-          "title": "The_Cape_Vine",
-          "version": "1.25"
+          "title": "Mining_Expansion",
+          "version": "1.26"
         }
       }
     },
@@ -15,12 +15,12 @@
       "expression": "idleon.callFunction(\"Holes\", \"BucketFillRate\", 0, 0)",
       "result": {
         "type": "large_number",
-        "value": "118525784152540620"
+        "value": "119123519833596740"
       }
     },
     "lamp_wishes_per_day": {
       "expression": "idleon.callFunction(\"Holes\", \"LampWishPerDay\", 0, 0)",
-      "result": 30.647167701863353
+      "result": 30.69667701863354
     },
     "harp_power_per_hour": {
       "expression": "idleon.callFunction(\"Holes\", \"HarpPOWperHR\", 0, 0)",

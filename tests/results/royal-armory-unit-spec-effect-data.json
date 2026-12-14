@@ -2,31 +2,31 @@
   "extractions": {
     "royal_armory_unit_spec_effect_0": {
       "expression": "idleon.callFunction(\"RoyalG\", \"UnitSpecEffect\", 0, 0)",
-      "result": 260
+      "result": 380
     },
     "royal_armory_unit_spec_effect_1": {
       "expression": "idleon.callFunction(\"RoyalG\", \"UnitSpecEffect\", 1, 0)",
-      "result": 460
+      "result": 680
     },
     "royal_armory_unit_spec_effect_2": {
       "expression": "idleon.callFunction(\"RoyalG\", \"UnitSpecEffect\", 2, 0)",
-      "result": 50
+      "result": 65
     },
     "royal_armory_unit_spec_effect_3": {
       "expression": "idleon.callFunction(\"RoyalG\", \"UnitSpecEffect\", 3, 0)",
-      "result": 0
+      "result": 150
     },
     "royal_armory_unit_spec_effect_4": {
       "expression": "idleon.callFunction(\"RoyalG\", \"UnitSpecEffect\", 4, 0)",
-      "result": 94118.18181818182
+      "result": 164992.15030605305
     },
     "royal_armory_unit_spec_effect_5": {
       "expression": "idleon.callFunction(\"RoyalG\", \"UnitSpecEffect\", 5, 0)",
-      "result": 40
+      "result": 80
     },
     "royal_armory_unit_spec_effect_6": {
       "expression": "idleon.callFunction(\"RoyalG\", \"UnitSpecEffect\", 6, 0)",
-      "result": 0
+      "result": 30
     },
     "royal_armory_unit_spec_effect_7": {
       "expression": "idleon.callFunction(\"RoyalG\", \"UnitSpecEffect\", 7, 0)",
@@ -34,31 +34,31 @@
     },
     "royal_armory_unit_spec_upgrade_19": {
       "expression": "idleon.callFunction(\"RoyalG\", \"ArmoryUpgBonus\", 19, 0)",
-      "result": 210
+      "result": 330
     },
     "royal_armory_unit_spec_upgrade_20": {
       "expression": "idleon.callFunction(\"RoyalG\", \"ArmoryUpgBonus\", 20, 0)",
-      "result": 460
+      "result": 680
     },
     "royal_armory_unit_spec_upgrade_21": {
       "expression": "idleon.callFunction(\"RoyalG\", \"ArmoryUpgBonus\", 21, 0)",
-      "result": 25
+      "result": 40
     },
     "royal_armory_unit_spec_upgrade_22": {
       "expression": "idleon.callFunction(\"RoyalG\", \"ArmoryUpgBonus\", 22, 0)",
-      "result": 0
+      "result": 150
     },
     "royal_armory_unit_spec_upgrade_23": {
       "expression": "idleon.callFunction(\"RoyalG\", \"ArmoryUpgBonus\", 23, 0)",
-      "result": 1600
+      "result": 2775
     },
     "royal_armory_unit_spec_upgrade_24": {
       "expression": "idleon.callFunction(\"RoyalG\", \"ArmoryUpgBonus\", 24, 0)",
-      "result": 40
+      "result": 80
     },
     "royal_armory_unit_spec_upgrade_25": {
       "expression": "idleon.callFunction(\"RoyalG\", \"ArmoryUpgBonus\", 25, 0)",
-      "result": 0
+      "result": 30
     },
     "royal_armory_unit_spec_upgrade_26": {
       "expression": "idleon.callFunction(\"RoyalG\", \"ArmoryUpgBonus\", 26, 0)",
@@ -66,7 +66,7 @@
     },
     "royal_armory_unit_spec_extra_clear_killz": {
       "expression": "idleon.callFunction(\"RoyalG\", \"XtraClearKillz\", 0, 0)",
-      "result": 1.3840909090909093
+      "result": 1.4347143504874178
     }
   },
   "errors": {}

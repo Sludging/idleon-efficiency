@@ -48,6 +48,10 @@ import { initCosmoUpgradeRepo } from "./data/CosmoUpgradeRepo";
 import { initCourtCaseRepo } from "./data/CourtCaseRepo";
 import { initCritterRepo } from "./data/CritterRepo";
 import { initCustomSourceRepo } from "./data/CustomSourceRepo";
+import { initDailyGiftCodeRepo } from "./data/DailyGiftCodeRepo";
+import { initDailyGiftMetadataRepo } from "./data/DailyGiftMetadataRepo";
+import { initDailyGiftPlushieRepo } from "./data/DailyGiftPlushieRepo";
+import { initDailyGiftSetRepo } from "./data/DailyGiftSetRepo";
 import { initDancingCoralBonusRepo } from "./data/DancingCoralBonusRepo";
 import { initDeathNoteRepo } from "./data/DeathNoteRepo";
 import { initDetDropsRepo } from "./data/DetDropsRepo";
@@ -145,6 +149,7 @@ import { initNinjaItemRepo } from "./data/NinjaItemRepo";
 import { initNinjaUpgradeRepo } from "./data/NinjaUpgradeRepo";
 import { initNpcRepo } from "./data/NpcRepo";
 import { initOrbletMarketBonusRepo } from "./data/OrbletMarketBonusRepo";
+import { initOreMunchRepo } from "./data/OreMunchRepo";
 import { initOrionMegafeatherRepo } from "./data/OrionMegafeatherRepo";
 import { initOrionUpgradeRepo } from "./data/OrionUpgradeRepo";
 import { initPetRepo } from "./data/PetRepo";
@@ -169,6 +174,8 @@ import { initResearchMetadataRepo } from "./data/ResearchMetadataRepo";
 import { initResearchObservationRepo } from "./data/ResearchObservationRepo";
 import { initResearchPostyNoteRepo } from "./data/ResearchPostyNoteRepo";
 import { initResearchShapeRepo } from "./data/ResearchShapeRepo";
+import { initResourceFundRepo } from "./data/ResourceFundRepo";
+import { initResourceFundInfoRepo } from "./data/ResourceFundInfoRepo";
 import { initRiftRepo } from "./data/RiftRepo";
 import { initRoyalArmoryUpgradeRepo } from "./data/RoyalArmoryUpgradeRepo";
 import { initRoyalGuardianMetadataRepo } from "./data/RoyalGuardianMetadataRepo";
@@ -281,6 +288,10 @@ export const repositoryFactories = {
     "CourtCase": initCourtCaseRepo,
     "Critter": initCritterRepo,
     "CustomSource": initCustomSourceRepo,
+    "DailyGiftCode": initDailyGiftCodeRepo,
+    "DailyGiftMetadata": initDailyGiftMetadataRepo,
+    "DailyGiftPlushie": initDailyGiftPlushieRepo,
+    "DailyGiftSet": initDailyGiftSetRepo,
     "DancingCoralBonus": initDancingCoralBonusRepo,
     "DeathNote": initDeathNoteRepo,
     "DetDrops": initDetDropsRepo,
@@ -378,6 +389,7 @@ export const repositoryFactories = {
     "NinjaUpgrade": initNinjaUpgradeRepo,
     "Npc": initNpcRepo,
     "OrbletMarketBonus": initOrbletMarketBonusRepo,
+    "OreMunch": initOreMunchRepo,
     "OrionMegafeather": initOrionMegafeatherRepo,
     "OrionUpgrade": initOrionUpgradeRepo,
     "Pet": initPetRepo,
@@ -402,6 +414,8 @@ export const repositoryFactories = {
     "ResearchObservation": initResearchObservationRepo,
     "ResearchPostyNote": initResearchPostyNoteRepo,
     "ResearchShape": initResearchShapeRepo,
+    "ResourceFund": initResourceFundRepo,
+    "ResourceFundInfo": initResourceFundInfoRepo,
     "Rift": initRiftRepo,
     "RoyalArmoryUpgrade": initRoyalArmoryUpgradeRepo,
     "RoyalGuardianMetadata": initRoyalGuardianMetadataRepo,

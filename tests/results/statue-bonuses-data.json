@@ -14,7 +14,7 @@
     },
     "meritocracy_26_bonus": {
       "expression": "idleon.callFunction(\"Summoning2\", \"MeritocBonusz\", 26, 0)",
-      "result": 262.5
+      "result": 0
     },
     "upgrade_vault_25_bonus": {
       "expression": "idleon.callFunction(\"Summoning\", \"VaultUpgBonus\", 25, 0)",
@@ -34,7 +34,7 @@
     },
     "talent_127_bonus": {
       "expression": "idleon.callFunction(\"GetTalentNumber\", 1, 127)",
-      "result": 91.42367066895369
+      "result": 91.43835616438356
     },
     "talent_292_bonus": {
       "expression": "idleon.callFunction(\"GetTalentNumber\", 1, 292)",
@@ -54,71 +54,71 @@
     },
     "statue_0_bonus": {
       "expression": "idleon.callFunction(\"ArbitraryCode\", \"StatueBonusGiven0\")",
-      "result": 29979612.926288784
+      "result": 2419796.695571341
     },
     "statue_1_bonus": {
       "expression": "idleon.callFunction(\"ArbitraryCode\", \"StatueBonusGiven1\")",
-      "result": 554960.03584062
+      "result": 45232.75439948198
     },
     "statue_5_bonus": {
       "expression": "idleon.callFunction(\"ArbitraryCode\", \"StatueBonusGiven5\")",
-      "result": 49217.695436291375
+      "result": 3972.2888015650374
     },
     "statue_24_bonus": {
       "expression": "idleon.callFunction(\"ArbitraryCode\", \"StatueBonusGiven24\")",
-      "result": 208728.8686603308
+      "result": 16846.20419938231
     },
     "statue_2_bonus": {
       "expression": "idleon.callFunction(\"ArbitraryCode\", \"StatueBonusGiven2\")",
-      "result": 3118719.803540374
+      "result": 253845.5727928604
     },
     "statue_3_bonus": {
       "expression": "idleon.callFunction(\"ArbitraryCode\", \"StatueBonusGiven3\")",
-      "result": 2097638.878437705
+      "result": 170132.73993095197
     },
     "statue_6_bonus": {
       "expression": "idleon.callFunction(\"ArbitraryCode\", \"StatueBonusGiven6\")",
-      "result": 1604538.4891273277
+      "result": 129942.70880503715
     },
     "statue_7_bonus": {
       "expression": "idleon.callFunction(\"ArbitraryCode\", \"StatueBonusGiven7\")",
-      "result": 3949334.9480489246
+      "result": 318769.5478420649
     },
     "statue_8_bonus": {
       "expression": "idleon.callFunction(\"ArbitraryCode\", \"StatueBonusGiven8\")",
-      "result": 573400.6276255698
+      "result": 46278.332858468435
     },
     "statue_9_bonus": {
       "expression": "idleon.callFunction(\"ArbitraryCode\", \"StatueBonusGiven9\")",
-      "result": 573400.6276255698
+      "result": 46278.332858468435
     },
     "statue_10_bonus": {
       "expression": "idleon.callFunction(\"ArbitraryCode\", \"StatueBonusGiven10\")",
-      "result": 168363.12050618423
+      "result": 13588.343221981107
     },
     "statue_11_bonus": {
       "expression": "idleon.callFunction(\"ArbitraryCode\", \"StatueBonusGiven11\")",
-      "result": 960842.8086264814
+      "result": 77548.22924839627
     },
     "statue_12_bonus": {
       "expression": "idleon.callFunction(\"ArbitraryCode\", \"StatueBonusGiven12\")",
-      "result": 864241.0181721135
+      "result": 69751.63887512842
     },
     "statue_13_bonus": {
       "expression": "idleon.callFunction(\"ArbitraryCode\", \"StatueBonusGiven13\")",
-      "result": 371916.89324931684
+      "result": 30518.082318219866
     },
     "statue_14_bonus": {
       "expression": "idleon.callFunction(\"ArbitraryCode\", \"StatueBonusGiven14\")",
-      "result": 1404866.0383220946
+      "result": 115612.29724931467
     },
     "statue_17_bonus": {
       "expression": "idleon.callFunction(\"ArbitraryCode\", \"StatueBonusGiven17\")",
-      "result": 144557.6792870721
+      "result": 12223.939906659236
     },
     "statue_29_bonus": {
       "expression": "idleon.callFunction(\"ArbitraryCode\", \"StatueBonusGiven29\")",
-      "result": 4234.488322580646
+      "result": 1168.1347096774196
     }
   },
   "errors": {}

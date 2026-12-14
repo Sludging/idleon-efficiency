@@ -18,7 +18,7 @@
     },
     "talent_536_bonus": {
       "expression": "idleon.callFunction(\"TalentEnh\", 536)",
-      "result": 49.743589743589745
+      "result": 49.76109215017065
     },
     "talent_35_bonus": {
       "expression": "idleon.callFunction(\"TalentEnh\", 35)",
@@ -30,18 +30,18 @@
     },
     "all_talent_level_146": {
       "expression": "idleon.callFunction(\"RunCodeOfTypeXforThingY\",\"AllTalentLV\", \"146\")",
-      "result": 186
+      "result": 187
     },
     "talent_59_bonus": {
       "expression": "idleon.callFunction(\"TalentCalc\", 59)",
       "result": {
         "type": "large_number",
-        "value": "1.4400129863755017e+46"
+        "value": "8.722154931128433e+46"
       }
     },
     "talent_112_bonus": {
       "expression": "idleon.callFunction(\"GetTalentNumber\", 1, 112)",
-      "result": 88.558352402746
+      "result": 88.58447488584476
     },
     "talent_91_y_bonus": {
       "expression": "idleon.callFunction(\"GetTalentNumber\", 2, 91)",
@@ -49,11 +49,11 @@
     },
     "talent_8_bonus": {
       "expression": "idleon.callFunction(\"GetTalentNumber\", 1, 8)",
-      "result": 453
+      "result": 454
     },
     "talent_91_x_bonus": {
       "expression": "idleon.callFunction(\"GetTalentNumber\", 1, 91)",
-      "result": 489
+      "result": 490.5
     },
     "symbols_of_beyond_bonus": {
       "expression": "idleon.callFunction(\"GetTalentNumber\", 1, 149) + idleon.callFunction(\"GetTalentNumber\", 1, 374) + idleon.callFunction(\"GetTalentNumber\", 1, 539)",
@@ -69,7 +69,7 @@
     },
     "talent_max_level_divinity_bonus": {
       "expression": "Math.ceil(idleon.callFunction(\"Divinity\", \"Bonus_Minor\", 0, 2))",
-      "result": 36
+      "result": 37
     },
     "talent_max_level_grimoire_39_bonus": {
       "expression": "idleon.callFunction(\"Summoning\",\"GrimoireUpgBonus\", 39, 0)",

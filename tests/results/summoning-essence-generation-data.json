@@ -5,35 +5,35 @@
       "result": [
         {
           "colour": 0,
-          "generationPerHour": 1.7088257627699382e+26
+          "generationPerHour": 1.4665257723030398e+25
         },
         {
           "colour": 1,
-          "generationPerHour": 1.4011252353340936e+24
+          "generationPerHour": 1.4983739769378104e+24
         },
         {
           "colour": 2,
-          "generationPerHour": 4.3359446166237704e+23
+          "generationPerHour": 4.650033377224982e+23
         },
         {
           "colour": 3,
-          "generationPerHour": 5.7590327507657987e+23
+          "generationPerHour": 6.041816056305006e+23
         },
         {
           "colour": 4,
-          "generationPerHour": 1.318098648677351e+24
+          "generationPerHour": 1.4407749919327817e+24
         },
         {
           "colour": 5,
-          "generationPerHour": 3.593295171913256e+23
+          "generationPerHour": 3.921971551826578e+23
         },
         {
           "colour": 6,
-          "generationPerHour": 6.222118715379645e+22
+          "generationPerHour": 6.527520592420097e+22
         },
         {
           "colour": 7,
-          "generationPerHour": 20076561618447106000
+          "generationPerHour": 21061725314929144000
         }
       ]
     }

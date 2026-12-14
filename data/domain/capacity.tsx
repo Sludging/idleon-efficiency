@@ -721,6 +721,8 @@ export const capacityCoreStep = defineStep({
         "companions.parsed",
         "account.parsed",
         "storage.core",
+        "resourceFund.parsed",
+        "dailyGifts.parsed",
     ],
     run: (capacity, deps) => {
         const guild = deps.get("guild.parsed");
@@ -734,6 +736,8 @@ export const capacityCoreStep = defineStep({
         const companions = deps.get("companions.parsed");
         const account = deps.get("account.parsed");
         const storage = deps.get("storage.core");
+        const resourceFund = deps.get("resourceFund.parsed");
+        const dailyGifts = deps.get("dailyGifts.parsed");
 
         const guildCarryBonus = guild.guildBonuses[2].getBonus();
         const bribeCapBonus = bribes.find(bribe => bribe.name == "Bottomless Bags")?.status == BribeStatus.Purchased ? 5 : 0;
@@ -748,6 +752,7 @@ export const capacityCoreStep = defineStep({
             + Number(account.bundles.getOwnership("bon_y") === "owned")
         );
         const baseCapacityBonus = upgradeVault.getBonusForId(11) + bundleCapacityBonus;
+        const miningBaseCapacityBonus = resourceFund.getBonusTotal(0, 3) + dailyGifts.getBonusTotal(0, 2);
 
         // Reset highest-capacity tracking so repeated runs stay idempotent.
         capacity.maxCapacityByType = {
@@ -795,7 +800,7 @@ export const capacityCoreStep = defineStep({
                         stampAllCapBonus: allCapStampBonus,
                         extraBagsLevel: extraBagsTalentBonus,
                         starSignExtraCap: starSignExtraCap,
-                        baseCapacityBonus: baseCapacityBonus
+                        baseCapacityBonus: baseCapacityBonus + (carryType === "Mining" ? miningBaseCapacityBonus : 0)
                     });
 
                     if (playerBag.maxCarry > capacity.maxCapacityByType[carryType].maxCapacity) {

@@ -673,31 +673,31 @@ export const initArcadeBonusRepo = () => {
                 "barType": 49
             }),
         new ArcadeBonusBase(74, <ArcadeBonusModel>{
-                "effect": "+{% who knows",
-                "x1": 5,
+                "effect": "}x Mining EXP Gain",
+                "x1": 50,
                 "x2": 100,
                 "func": "decay",
                 "type": "%",
-                "lvlUpText": "+{% who knows",
-                "barType": 42
+                "lvlUpText": "}x Mining EXP",
+                "barType": 21
             }),
         new ArcadeBonusBase(75, <ArcadeBonusModel>{
-                "effect": "+{% who knows",
-                "x1": 5,
+                "effect": "}x Mining Efficiency",
+                "x1": 100,
                 "x2": 100,
                 "func": "decay",
                 "type": "%",
-                "lvlUpText": "+{% who knows",
-                "barType": 42
+                "lvlUpText": "}x Mining Eff",
+                "barType": 20
             }),
         new ArcadeBonusBase(76, <ArcadeBonusModel>{
-                "effect": "+{% who knows",
-                "x1": 5,
+                "effect": "}x Ore Muncher EXP",
+                "x1": 25,
                 "x2": 100,
                 "func": "decay",
                 "type": "%",
-                "lvlUpText": "+{% who knows",
-                "barType": 42
+                "lvlUpText": "}x Muncher XP",
+                "barType": 39
             }),
         new ArcadeBonusBase(77, <ArcadeBonusModel>{
                 "effect": "+{% who knows",

@@ -2,7 +2,7 @@
   "extractions": {
     "player_damage_etc_bonus_72": {
       "expression": "idleon.callFunction(\"EtcBonuses\", \"72\")",
-      "result": 477.9569768204338
+      "result": 482.1737935639536
     },
     "player_damage_etc_bonus_75": {
       "expression": "idleon.callFunction(\"EtcBonuses\", \"75\")",
@@ -30,11 +30,11 @@
     },
     "player_damage_divinity_blessing_7": {
       "expression": "idleon.callFunction(\"Divinity\", \"BlesssBonus\", 7, 0)",
-      "result": 239.4
+      "result": 252.7
     },
     "player_damage_divinity_blessing_8": {
       "expression": "idleon.callFunction(\"Divinity\", \"BlesssBonus\", 8, 0)",
-      "result": 286.2
+      "result": 302.09999999999997
     },
     "player_damage_chip_bonus_dmg": {
       "expression": "idleon.callFunction(\"chipBonuses\", \"dmg\")",
@@ -42,7 +42,7 @@
     },
     "player_damage_meal_total_damage": {
       "expression": "idleon.callFunction(\"MealBonus\", \"TotDmg\")",
-      "result": 33999.904237808645
+      "result": 36722.23584305952
     },
     "player_damage_card_set_5": {
       "expression": "idleon.callFunction(\"CardSetBonuses\", 0, \"5\")",
@@ -58,13 +58,16 @@
     },
     "player_damage_native_component_d": {
       "expression": "(() => { idleon.callFunction(\"Minehead\", \"Button_uHave\", 49, 0); return idleon.engine.getGameAttribute(\"DummyNumbersStatManager\").h.DamageDealtLIST[2]; })()",
-      "result": 1692325871404519
+      "result": {
+        "type": "large_number",
+        "value": "16985586658743058"
+      }
     },
     "player_damage_native_maximum": {
       "expression": "idleon.callFunction(\"Minehead\", \"Button_uHave\", 49, 0)",
       "result": {
         "type": "large_number",
-        "value": "1.4416714629473527e+29"
+        "value": "1.4153240170953255e+30"
       }
     },
     "player_damage_pristine_charm_0": {
@@ -81,11 +84,11 @@
     },
     "player_damage_divinity_god_rank": {
       "expression": "Math.max(0, Number(idleon.engine.getGameAttribute(\"Divinity\")[25]) - 10)",
-      "result": 16
+      "result": 18
     },
     "player_damage_vial_7dmg": {
       "expression": "Number(idleon.engine.getGameAttribute(\"DNSM\").h.AlchVials.h[\"7dmg\"])",
-      "result": 26.6
+      "result": 59.839999999999996
     },
     "player_damage_palette_34": {
       "expression": "idleon.callFunction(\"GamingStatType\", \"PaletteBonus\", 34, 0)",
@@ -97,11 +100,11 @@
     },
     "player_damage_artifact_25_effective": {
       "expression": "idleon.callFunction(\"Sailing\", \"ArtifactBonus\", 25, 0)",
-      "result": 712820
+      "result": 880872
     },
     "player_damage_artifact_8_contextual": {
       "expression": "idleon.callFunction(\"Sailing\", \"ArtifactBonus\", 8, 0)",
-      "result": 473.6396910495103
+      "result": 479.5692257980562
     },
     "player_damage_exotic_market_41": {
       "expression": "idleon.callFunction(\"FarmingStuffs\", \"ExoticBonusQTY\", 41, 0)",

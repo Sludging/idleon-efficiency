@@ -2,31 +2,31 @@
   "extractions": {
     "farming_sticker_bonus_0": {
       "expression": "idleon.callFunction(\"FarmingStuffs\",\"StickerBonus\",0,0)",
-      "result": 239.03600000000006
+      "result": 286.8432
     },
     "farming_sticker_bonus_1": {
       "expression": "idleon.callFunction(\"FarmingStuffs\",\"StickerBonus\",1,0)",
-      "result": 102.44400000000002
+      "result": 122.93279999999999
     },
     "farming_sticker_bonus_2": {
       "expression": "idleon.callFunction(\"FarmingStuffs\",\"StickerBonus\",2,0)",
-      "result": 256.11
+      "result": 307.332
     },
     "farming_sticker_bonus_3": {
       "expression": "idleon.callFunction(\"FarmingStuffs\",\"StickerBonus\",3,0)",
-      "result": 3841.6500000000005
+      "result": 4609.9800000000005
     },
     "farming_sticker_bonus_4": {
       "expression": "idleon.callFunction(\"FarmingStuffs\",\"StickerBonus\",4,0)",
-      "result": 614.6640000000001
+      "result": 737.5968
     },
     "farming_sticker_bonus_5": {
       "expression": "idleon.callFunction(\"FarmingStuffs\",\"StickerBonus\",5,0)",
-      "result": 358.5540000000001
+      "result": 430.2648
     },
     "farming_sticker_bonus_6": {
       "expression": "idleon.callFunction(\"FarmingStuffs\",\"StickerBonus\",6,0)",
-      "result": 102.44400000000002
+      "result": 122.9328
     },
     "sticker_research_bonus": {
       "expression": "idleon.callFunction(\"ResearchStuff\",\"Grid_Bonus\",68,2)",
@@ -42,7 +42,7 @@
     },
     "farming_sticker_denominator_0": {
       "expression": "1 / idleon.callFunction(\"FarmingStuffs\",\"StickerOdds\",0,0)",
-      "result": 1473602139.0425847
+      "result": 1236995200.5934854
     },
     "farming_sticker_count_1": {
       "expression": "idleon.getAttr(\"Research\")[9][1]",
@@ -50,7 +50,7 @@
     },
     "farming_sticker_denominator_1": {
       "expression": "1 / idleon.callFunction(\"FarmingStuffs\",\"StickerOdds\",1,0)",
-      "result": 412608598.9319237
+      "result": 346358656.16617584
     },
     "farming_sticker_count_2": {
       "expression": "idleon.getAttr(\"Research\")[9][2]",
@@ -58,7 +58,7 @@
     },
     "farming_sticker_denominator_2": {
       "expression": "1 / idleon.callFunction(\"FarmingStuffs\",\"StickerOdds\",2,0)",
-      "result": 115530407.70093863
+      "result": 96980423.72652924
     },
     "farming_sticker_count_3": {
       "expression": "idleon.getAttr(\"Research\")[9][3]",
@@ -66,7 +66,7 @@
     },
     "farming_sticker_denominator_3": {
       "expression": "1 / idleon.callFunction(\"FarmingStuffs\",\"StickerOdds\",3,0)",
-      "result": 161742570.78131407
+      "result": 135772593.21714094
     },
     "farming_sticker_count_4": {
       "expression": "idleon.getAttr(\"Research\")[9][4]",
@@ -74,7 +74,7 @@
     },
     "farming_sticker_denominator_4": {
       "expression": "1 / idleon.callFunction(\"FarmingStuffs\",\"StickerOdds\",4,0)",
-      "result": 1132197995.4691987
+      "result": 950408152.5199865
     },
     "farming_sticker_count_5": {
       "expression": "idleon.getAttr(\"Research\")[9][5]",
@@ -82,7 +82,7 @@
     },
     "farming_sticker_denominator_5": {
       "expression": "1 / idleon.callFunction(\"FarmingStuffs\",\"StickerOdds\",5,0)",
-      "result": 317015438.73137563
+      "result": 266114282.70559627
     },
     "farming_sticker_count_6": {
       "expression": "idleon.getAttr(\"Research\")[9][6]",
@@ -90,7 +90,7 @@
     },
     "farming_sticker_denominator_6": {
       "expression": "1 / idleon.callFunction(\"FarmingStuffs\",\"StickerOdds\",6,0)",
-      "result": 255641.24979298128
+      "result": 214594.55757379282
     },
     "farming_sticker_total": {
       "expression": "idleon.callFunction(\"FarmingStuffs\",\"TotalStickers\",0,0)",

@@ -32,12 +32,12 @@ export const initMapDataRepo = () => {
                 "y": 211
             }),
         new MapDataBase(3, <MapDataModel>{
-                "enemy": "JungleZ",
+                "enemy": "Ore1",
                 "world": "Blunder Hills",
-                "map": <MapNameModel>{"intName": "JungleZ", "name": "JungleZ", "id": 3},
-                "portalRequirements": [150, 10],
-                "x": 9999,
-                "y": 9999
+                "map": <MapNameModel>{"intName": "Miningz1", "name": "Firespark Gulch", "id": 3},
+                "portalRequirements": [100, 10],
+                "x": 381,
+                "y": 244
             }),
         new MapDataBase(4, <MapDataModel>{
                 "enemy": "Nothing",
@@ -74,7 +74,7 @@ export const initMapDataRepo = () => {
         new MapDataBase(8, <MapDataModel>{
                 "enemy": "poopSmall",
                 "world": "Blunder Hills",
-                "map": <MapNameModel>{"intName": "SewerA", "name": "Poopy Sewers", "id": 8},
+                "map": <MapNameModel>{"intName": "SewerA", "name": "Ploppy Sewers", "id": 8},
                 "portalRequirements": [20000],
                 "x": 532,
                 "y": 142
@@ -208,12 +208,12 @@ export const initMapDataRepo = () => {
                 "y": 269
             }),
         new MapDataBase(25, <MapDataModel>{
-                "enemy": "Nothing",
+                "enemy": "Ore3",
                 "world": "Blunder Hills",
-                "map": <MapNameModel>{"intName": "JungleX", "name": "JungleX", "id": 25},
-                "portalRequirements": [0],
-                "x": 9999,
-                "y": 9999
+                "map": <MapNameModel>{"intName": "Miningz2", "name": "Astronomer Passageway", "id": 25},
+                "portalRequirements": [200],
+                "x": 354,
+                "y": 258
             }),
         new MapDataBase(26, <MapDataModel>{
                 "enemy": "goblinG",
@@ -272,28 +272,28 @@ export const initMapDataRepo = () => {
                 "y": 231
             }),
         new MapDataBase(33, <MapDataModel>{
-                "enemy": "Z",
+                "enemy": "Ore5",
                 "world": "Blunder Hills",
-                "map": <MapNameModel>{"intName": "NOTHINGLOL", "name": "How Did u get here", "id": 33},
-                "portalRequirements": [0],
-                "x": 9999,
-                "y": 9999
+                "map": <MapNameModel>{"intName": "Miningz3", "name": "Dwarven Upper Village", "id": 33},
+                "portalRequirements": [350],
+                "x": 342,
+                "y": 278
             }),
         new MapDataBase(34, <MapDataModel>{
-                "enemy": "Z",
+                "enemy": "Ore7",
                 "world": "Blunder Hills",
-                "map": <MapNameModel>{"intName": "Miningg1", "name": "Miningg1", "id": 34},
-                "portalRequirements": [0],
-                "x": 9999,
-                "y": 9999
+                "map": <MapNameModel>{"intName": "Miningz4", "name": "Dwarven Lower Village", "id": 34},
+                "portalRequirements": [500],
+                "x": 307,
+                "y": 290
             }),
         new MapDataBase(35, <MapDataModel>{
-                "enemy": "Z",
+                "enemy": "Ore9",
                 "world": "Blunder Hills",
-                "map": <MapNameModel>{"intName": "Miningg2", "name": "Miningg2", "id": 35},
-                "portalRequirements": [0],
-                "x": 9999,
-                "y": 9999
+                "map": <MapNameModel>{"intName": "Miningz5", "name": "Crimsondrop Cave", "id": 35},
+                "portalRequirements": [750],
+                "x": 305,
+                "y": 254
             }),
         new MapDataBase(36, <MapDataModel>{
                 "enemy": "frogG",
@@ -360,20 +360,20 @@ export const initMapDataRepo = () => {
                 "y": 900
             }),
         new MapDataBase(44, <MapDataModel>{
-                "enemy": "Z",
+                "enemy": "Ore11",
                 "world": "Blunder Hills",
-                "map": <MapNameModel>{"intName": "Z", "name": "Z", "id": 44},
-                "portalRequirements": [0],
-                "x": 9999,
-                "y": 9999
+                "map": <MapNameModel>{"intName": "Miningz6", "name": "Glistening Gallows", "id": 44},
+                "portalRequirements": [1000],
+                "x": 264,
+                "y": 261
             }),
         new MapDataBase(45, <MapDataModel>{
-                "enemy": "Z",
+                "enemy": "Ore13",
                 "world": "Blunder Hills",
-                "map": <MapNameModel>{"intName": "Z", "name": "Z", "id": 45},
-                "portalRequirements": [0],
-                "x": 9999,
-                "y": 9999
+                "map": <MapNameModel>{"intName": "Miningz7", "name": "Blunder Mountain Core", "id": 45},
+                "portalRequirements": [1500],
+                "x": 225,
+                "y": 279
             }),
         new MapDataBase(46, <MapDataModel>{
                 "enemy": "Z",

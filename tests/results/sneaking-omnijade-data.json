@@ -10,7 +10,7 @@
     },
     "knowledge_bonus_0": {
       "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 0, 0)",
-      "result": 2105
+      "result": 2540
     },
     "knowledge_bonus_1": {
       "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 1, 0)",
@@ -18,15 +18,15 @@
     },
     "knowledge_bonus_2": {
       "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 2, 0)",
-      "result": 7122
+      "result": 7170
     },
     "knowledge_bonus_3": {
       "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 3, 0)",
-      "result": 360
+      "result": 447
     },
     "knowledge_bonus_4": {
       "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 4, 0)",
-      "result": 741
+      "result": 828
     },
     "knowledge_bonus_5": {
       "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 5, 0)",
@@ -34,11 +34,11 @@
     },
     "knowledge_bonus_6": {
       "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 6, 0)",
-      "result": 2466
+      "result": 2823
     },
     "knowledge_bonus_7": {
       "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 7, 0)",
-      "result": 2218
+      "result": 2575
     },
     "knowledge_bonus_8": {
       "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 8, 0)",
@@ -46,19 +46,19 @@
     },
     "knowledge_bonus_10": {
       "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 10, 0)",
-      "result": 2234
+      "result": 2591
     },
     "knowledge_bonus_11": {
       "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 11, 0)",
-      "result": 6998
+      "result": 7360
     },
     "knowledge_bonus_12": {
       "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 12, 0)",
-      "result": 2293
+      "result": 2650
     },
     "knowledge_bonus_13": {
       "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 13, 0)",
-      "result": 5284
+      "result": 5456
     },
     "knowledge_bonus_14": {
       "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 14, 0)",
@@ -66,11 +66,11 @@
     },
     "knowledge_bonus_15": {
       "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 15, 0)",
-      "result": 1026
+      "result": 1200
     },
     "knowledge_bonus_16": {
       "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 16, 0)",
-      "result": 59
+      "result": 60
     },
     "knowledge_bonus_31": {
       "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 31, 0)",

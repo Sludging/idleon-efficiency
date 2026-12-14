@@ -104,6 +104,7 @@ export class Poppy extends Domain {
     vaultUpgrade45 = 0;
     petArenaCrucBonus7 = 0;
     jellyBonus20 = 0;
+    oreMunch42Bonus = 0;
     fountainWater1Upgrade18 = 0;
 
     getCurrencyImageData(): ImageData {
@@ -136,6 +137,7 @@ export class Poppy extends Domain {
         poppy.vaultUpgrade45 = 0;
         poppy.petArenaCrucBonus7 = 0;
         poppy.jellyBonus20 = 0;
+        poppy.oreMunch42Bonus = 0;
         poppy.fountainWater1Upgrade18 = 0;
 
         poppy.ownedFishes = optionList[267] || 0;
@@ -248,6 +250,7 @@ export class Poppy extends Domain {
                         multiplierContributor("poppy.vault45", "Upgrade Vault — Fish Rate", 1 + this.vaultUpgrade45 / 100, { sourceDomain: "upgradeVault" }),
                         multiplierContributor("poppy.crucible7", "Breeding Crucible — Fish Rate", 1 + 3 * this.petArenaCrucBonus7, { sourceDomain: "breeding" }),
                         multiplierContributor("poppy.gambit8", "Hole Gambit — Clicker Rate", 1 + this.gambitBonus8 / 100, { sourceDomain: "hole" }),
+                        multiplierContributor("poppy.oreMunch42", "Ore Munchers — Molt Melt with Grilled Onions", 1 + this.oreMunch42Bonus / 100, { sourceDomain: "oreMunchers" }),
                         multiplierContributor("poppy.jelly20", "Jelly Operator — Stud Pendant", 1 + this.jellyBonus20 / 100, { sourceDomain: "jellyOperator" }),
                         multiplierContributor("poppy.fountain", "Hole Fountain — Fish Rate", 1 + this.fountainWater1Upgrade18 / 100, { sourceDomain: "hole" }),
                         multiplierContributor("poppy.meritocraty12", "Meritocracy — Clicker Rate", 1 + this.meritoBonus12 / 100, { sourceDomain: "meritocraty" }),
@@ -396,12 +399,13 @@ export const poppyCoreStep = defineStep({
 export const poppyFishPerCatchStep = defineStep({
     id: "poppy.fishPerCatch",
     owner: "poppy",
-    requires: ["poppy.core", "upgradeVault.core", "meritocraty.core", "hole.core", "breeding.parsed", "jellyOperator.core"],
+    requires: ["poppy.core", "upgradeVault.core", "meritocraty.core", "hole.core", "breeding.parsed", "jellyOperator.core", "oreMunchers.parsed"],
     run: (poppy, deps) => {
         const hole = deps.get("hole.core");
         poppy.vaultUpgrade45 = deps.get("upgradeVault.core").getBonusForId(45);
         poppy.petArenaCrucBonus7 = deps.get("breeding.parsed").getCrucibleBonus(7);
         poppy.gambitBonus8 = hole.gambit.getBonus(8);
+        poppy.oreMunch42Bonus = deps.get("oreMunchers.parsed").getUpgradeBonus(4, 2);
         poppy.jellyBonus20 = deps.get("jellyOperator.core").getObstructionBonus(20);
         poppy.fountainWater1Upgrade18 = hole.getFountainBonus(1, 18);
         poppy.meritoBonus12 = deps.get("meritocraty.core").getCurrentBonus(12);

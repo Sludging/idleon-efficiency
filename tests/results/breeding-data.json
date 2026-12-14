@@ -184,19 +184,19 @@
         },
         {
           "index": 4,
-          "bonus": 48
+          "bonus": 49
         },
         {
           "index": 5,
-          "bonus": 44
+          "bonus": 45
         },
         {
           "index": 6,
-          "bonus": 86
+          "bonus": 90
         },
         {
           "index": 7,
-          "bonus": 62
+          "bonus": 64
         },
         {
           "index": 8,
@@ -204,15 +204,15 @@
         },
         {
           "index": 9,
-          "bonus": 72
+          "bonus": 74
         },
         {
           "index": 10,
-          "bonus": 38
+          "bonus": 40
         },
         {
           "index": 11,
-          "bonus": 38
+          "bonus": 40
         },
         {
           "index": 12,
@@ -220,11 +220,11 @@
         },
         {
           "index": 13,
-          "bonus": 38
+          "bonus": 40
         },
         {
           "index": 14,
-          "bonus": 38
+          "bonus": 40
         },
         {
           "index": 15,
@@ -236,7 +236,7 @@
         },
         {
           "index": 17,
-          "bonus": 57
+          "bonus": 60
         },
         {
           "index": 18,
@@ -252,7 +252,7 @@
         },
         {
           "index": 21,
-          "bonus": 82
+          "bonus": 84
         },
         {
           "index": 22,
@@ -264,11 +264,11 @@
         },
         {
           "index": 24,
-          "bonus": 62
+          "bonus": 64
         },
         {
           "index": 25,
-          "bonus": 29
+          "bonus": 30
         }
       ]
     },
@@ -295,9 +295,9 @@
           "world": 0,
           "petIndex": 2,
           "petId": "frogG",
-          "progress": 2348012.834329837,
-          "level": 19,
-          "requirement": 2681786
+          "progress": 3146574.66347224,
+          "level": 20,
+          "requirement": 4945500
         },
         {
           "world": 0,
@@ -375,9 +375,9 @@
           "world": 0,
           "petIndex": 12,
           "petId": "Pet2",
-          "progress": 2348012.7504120963,
-          "level": 19,
-          "requirement": 2681786
+          "progress": 3146574.579554499,
+          "level": 20,
+          "requirement": 4945500
         },
         {
           "world": 0,
@@ -399,17 +399,17 @@
           "world": 0,
           "petIndex": 15,
           "petId": "poopSmall",
-          "progress": 2348012.727209176,
-          "level": 19,
-          "requirement": 2681786
+          "progress": 3146574.556351579,
+          "level": 20,
+          "requirement": 4945500
         },
         {
           "world": 0,
           "petIndex": 16,
           "petId": "ratB",
-          "progress": 2348012.820140552,
-          "level": 19,
-          "requirement": 2681786
+          "progress": 3146574.6492829546,
+          "level": 20,
+          "requirement": 4945500
         },
         {
           "world": 1,
@@ -423,9 +423,9 @@
           "world": 1,
           "petIndex": 1,
           "petId": "mimicA",
-          "progress": 2348012.7938131616,
-          "level": 19,
-          "requirement": 2681786
+          "progress": 3146574.6229555644,
+          "level": 20,
+          "requirement": 4945500
         },
         {
           "world": 1,
@@ -439,9 +439,9 @@
           "world": 1,
           "petIndex": 3,
           "petId": "coconut",
-          "progress": 2348012.7665536664,
-          "level": 19,
-          "requirement": 2681786
+          "progress": 3146574.5956960693,
+          "level": 20,
+          "requirement": 4945500
         },
         {
           "world": 1,
@@ -455,9 +455,9 @@
           "world": 1,
           "petIndex": 5,
           "petId": "sandcastle",
-          "progress": 2348012.6939186146,
-          "level": 19,
-          "requirement": 2681786
+          "progress": 3146574.5230610175,
+          "level": 20,
+          "requirement": 4945500
         },
         {
           "world": 1,
@@ -479,9 +479,9 @@
           "world": 1,
           "petIndex": 8,
           "petId": "steak",
-          "progress": 2348753.5996811716,
-          "level": 19,
-          "requirement": 2681786
+          "progress": 3147315.4288235744,
+          "level": 20,
+          "requirement": 4945500
         },
         {
           "world": 1,
@@ -511,25 +511,25 @@
           "world": 1,
           "petIndex": 12,
           "petId": "snailZ",
-          "progress": 2348012.7110683825,
-          "level": 19,
-          "requirement": 2681786
+          "progress": 3146574.5402107853,
+          "level": 20,
+          "requirement": 4945500
         },
         {
           "world": 1,
           "petIndex": 13,
           "petId": "shovelR",
-          "progress": 2348012.7816902325,
-          "level": 19,
-          "requirement": 2681786
+          "progress": 3146574.6108326353,
+          "level": 20,
+          "requirement": 4945500
         },
         {
           "world": 1,
           "petIndex": 14,
           "petId": "steakR",
-          "progress": 2348010.4496362517,
-          "level": 19,
-          "requirement": 2681786
+          "progress": 3146572.2787786545,
+          "level": 20,
+          "requirement": 4945500
         },
         {
           "world": 1,
@@ -639,17 +639,17 @@
           "world": 2,
           "petIndex": 11,
           "petId": "snakeB",
-          "progress": 2348014.2935095476,
-          "level": 19,
-          "requirement": 2681786
+          "progress": 3146576.1226519505,
+          "level": 20,
+          "requirement": 4945500
         },
         {
           "world": 2,
           "petIndex": 12,
           "petId": "Pet7",
-          "progress": 2348014.2398212785,
-          "level": 19,
-          "requirement": 2681786
+          "progress": 3146576.0689636813,
+          "level": 20,
+          "requirement": 4945500
         },
         {
           "world": 2,
@@ -703,17 +703,17 @@
           "world": 3,
           "petIndex": 1,
           "petId": "w4a2",
-          "progress": 2348014.256626999,
-          "level": 19,
-          "requirement": 2681786
+          "progress": 3146576.085769402,
+          "level": 20,
+          "requirement": 4945500
         },
         {
           "world": 3,
           "petIndex": 2,
           "petId": "w4a3",
-          "progress": 2348014.276018992,
-          "level": 19,
-          "requirement": 2681786
+          "progress": 3146576.105161395,
+          "level": 20,
+          "requirement": 4945500
         },
         {
           "world": 3,
@@ -827,7 +827,7 @@
     },
     "shiny_speed": {
       "expression": "idleon.callFunction(\"Breeding\",\"ShinySpdMulti\",\"0\",0,0)",
-      "result": 15908.094135909743
+      "result": 20980.688229468302
     }
   },
   "errors": {}

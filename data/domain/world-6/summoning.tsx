@@ -42,6 +42,7 @@ import type { Slab } from "../world-5/slab";
 import type { Lab } from "../world-4/lab";
 import { Worship, TotalizerBonus } from "../world-3/worship";
 import type { EventShop } from "../eventShop";
+import type { OreMunchers } from "../world-1/oreMunchers";
 import {
     baseContributor,
     createStatBreakdown,
@@ -957,6 +958,7 @@ export class Summoning extends Domain {
         arcade: Readonly<ArcadeBonusesOutput>;
         upgradeVault: Readonly<UpgradeVault>;
         stamps: readonly (readonly Stamp[])[];
+        oreMunchers: Readonly<OreMunchers>;
     }): void {
         const {
             players,
@@ -981,6 +983,7 @@ export class Summoning extends Domain {
             arcade,
             upgradeVault: vault,
             stamps,
+            oreMunchers,
         } = inputs;
 
         this.updateDoublerCapacity(hole.gambit.getBonus(0), eventShop.isBonusOwned(15));
@@ -1079,6 +1082,15 @@ export class Summoning extends Domain {
                     percentMode: 'factor',
                     contributors: [
                         percentContributor('summoning.allEssence.lampBonus', 'Lamp Wish: Essence Gain', hole.lamp.getBonus(false, 2, 2), { sourceDomain: 'hole' }),
+                    ],
+                },
+                {
+                    id: 'summoning.allEssence.oreMunch33',
+                    label: 'Ore Munchers',
+                    kind: 'addPercent',
+                    percentMode: 'factor',
+                    contributors: [
+                        percentContributor('summoning.allEssence.oreMunch33Bonus', `Ore Munchers — ${oreMunchers.munchers[3].upgrades[3].data.name}`, oreMunchers.getUpgradeBonus(3, 3), { sourceDomain: 'oreMunchers' }),
                     ],
                 },
                 {
@@ -1315,6 +1327,7 @@ export const summoningUpgradesStep = defineStep({
         "arcade.bonuses",
         "upgradeVault.parsed",
         "stamps.settled",
+        "oreMunchers.parsed",
     ],
     run: (summoning, deps) => {
         summoning.updateUpgradesAndEssences({
@@ -1340,6 +1353,7 @@ export const summoningUpgradesStep = defineStep({
             arcade: deps.get("arcade.bonuses"),
             upgradeVault: deps.get("upgradeVault.parsed"),
             stamps: deps.get("stamps.settled"),
+            oreMunchers: deps.get("oreMunchers.parsed"),
         });
         return summoning;
     },

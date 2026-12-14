@@ -42,8 +42,11 @@ import { getStatCards } from "./player-stats";
 import type { SkillStatsDNSkill } from "./player-stats";
 import { lavaLog } from "../utility";
 import type { Sneaking } from "./world-6/sneaking";
-import { Arcade } from "./world-2/arcade";
+import { Arcade, type ArcadeBonusesOutput } from "./world-2/arcade";
 import { Orion } from "./world-1/orion";
+import type { OreMunchers } from "./world-1/oreMunchers";
+import type { ResourceFund } from "./resourceFund";
+import type { DailyGifts } from "./dailyGifts";
 import {
     baseContributor,
     compositeContributor,
@@ -116,6 +119,10 @@ export interface SkillEfficienciesInputs {
     readonly lab: Readonly<Lab>;
     readonly sneaking: Readonly<Sneaking>;
     readonly poppy: Readonly<Poppy>;
+    readonly arcade: Readonly<ArcadeBonusesOutput>;
+    readonly oreMunchers: Readonly<OreMunchers>;
+    readonly resourceFund: Readonly<ResourceFund>;
+    readonly dailyGifts: Readonly<DailyGifts>;
 }
 
 export interface AllSkillExperienceBonusesInputs {
@@ -185,8 +192,9 @@ export class Skilling extends Domain {
             * (1 + companionBonus);
     }
 
-    getAllSkillExperienceMultiplier(): number {
-        return this.allSkillExperienceMultiplier;
+    getAllSkillExperienceMultiplier(player?: Player): number {
+        const extremeResourcesCardSetBonus = player?.cardInfo?.getBonusForId(13) ?? 0;
+        return this.allSkillExperienceMultiplier * (1 + extremeResourcesCardSetBonus / 100);
     }
 
     updateAllSkillExperienceBonuses(inputs: AllSkillExperienceBonusesInputs): void {
@@ -286,8 +294,21 @@ export class Skilling extends Domain {
             lab,
             sneaking,
             poppy,
+            arcade,
+            oreMunchers,
+            resourceFund,
+            dailyGifts,
         } = inputs;
         const skillMastery = rift.bonuses.find(bonus => bonus.name === "Skill Mastery") as SkillMastery;
+        const arcadeMiningEfficiency = arcade.bonuses.find(bonus => bonus.index === 75)?.getBonus() ?? 0;
+        const resourceFundMiningBase = resourceFund.getBonusTotal(0, 0);
+        const resourceFundMiningPercent = resourceFund.getBonusTotal(0, 1);
+        const resourceFundMiningMulti = resourceFund.getBonusTotal(0, 2);
+        const oreMuncherMining1 = oreMunchers.getUpgradeBonus(1, 0);
+        const oreMuncherMining3 = oreMunchers.getUpgradeBonus(3, 0);
+        const oreMuncherMining5 = oreMunchers.getUpgradeBonus(5, 0);
+        const oreMuncherMining6 = oreMunchers.getUpgradeBonus(6, 0);
+        const dailyGiftsMiningEfficiency = dailyGifts.getBonusTotal(0, 0);
 
         const atomEfficiency = atomCollider.atoms.find(atom => atom.index === 1)!.getBonus();
         const fishingRooBonus = poppy.getGlobalBonus(0);
@@ -354,6 +375,7 @@ export class Skilling extends Domain {
             const allEfficiencies = this.getAllEfficiencies(player);
             const statCards = getStatCards(player);
             const cardBonus = (index: number) => Card.GetTotalBonusForId(statCards, index);
+            const cardLevel = (cardId: string) => player.cardInfo?.cards.find(card => card.id === cardId)?.getLevels() ?? 0;
             const achievement = (index: number) => achievements.find(value => value.index === index)!;
             const copperSet = equipmentSets.getSetBonus("COPPER_SET", true);
             const platinumSet = equipmentSets.getSetBonus("PLATINUM_SET", true);
@@ -403,6 +425,7 @@ export class Skilling extends Domain {
                         compositeContributor("mining.baseStampsAndAll", "Base Stamps & All Efficiency", "addFlat", [
                             flatContributor("mining.baseStamp", "Stamps — Base Mining Efficiency", baseMiningStamp, { sourceDomain: "stamps" }),
                             flatContributor("mining.allBaseEff", "All Base Skill Efficiency", allBaseSkillEfficiency, { sourceDomain: "playerStats" }),
+                            flatContributor("mining.resourceFundBase", "Resource Fund — Base Mining Efficiency", resourceFundMiningBase, { sourceDomain: "resourceFund" }),
                         ], sumLeft, { transparent: true }),
                     ],
                 },
@@ -449,6 +472,7 @@ export class Skilling extends Domain {
                         percentContributor("mining.rift", "Rift — Skill Mastery Mining", miningRiftBonus, { sourceDomain: "rift" }),
                         percentContributor("mining.votes", "Weekly Ballot — Mining Efficiency", votes.getCurrentBonus(7), { sourceDomain: "votes" }),
                         percentContributor("mining.copperSet", "Equipment Set — Copper Set", copperSet, { sourceDomain: "equipmentSets" }),
+                        percentContributor("mining.resourceFundPct", "Resource Fund — Mining Efficiency", resourceFundMiningPercent, { sourceDomain: "resourceFund" }),
                     ],
                 },
                 {
@@ -472,6 +496,21 @@ export class Skilling extends Domain {
                     kind: "multiply",
                     contributors: [
                         multiplierContributor("mining.powerMulti", "Mining Power Multiplier", 1 + miningPower / 100, { sourceDomain: "playerStats" }),
+                        multiplierContributor("mining.resourceFundMulti", "Resource Fund — Mining Efficiency Multi", 1 + resourceFundMiningMulti / 100, { sourceDomain: "resourceFund" }),
+                        multiplierContributor("mining.cardOre1", "Card — Sparkie", 1 + 0.25 * cardLevel("Ore1"), { sourceDomain: "cards" }),
+                        multiplierContributor("mining.gearEffMulti", "Equipment — Mining Efficiency Multi", 1 + player.gear.getBonus(EquipmentBonus.MiningEffMulti) / 100, { sourceDomain: "equipment" }),
+                        multiplierContributor("mining.gearExtraEff", "Equipment — Extra Mining Efficiency", 1 + player.gear.getBonus(EquipmentBonus.ExtraMiningEff) / 100, { sourceDomain: "equipment" }),
+                        multiplierContributor("mining.cardOre3", "Card — Lunarite", 1 + 0.5 * cardLevel("Ore3"), { sourceDomain: "cards" }),
+                        multiplierContributor("mining.arcade75", "Arcade — Mining Efficiency", 1 + arcadeMiningEfficiency / 100, { sourceDomain: "arcade" }),
+                        multiplierContributor("mining.cardOre6", "Card — Vampirium", 1 + 0.75 * cardLevel("Ore6"), { sourceDomain: "cards" }),
+                        multiplierContributor("mining.cardOre7", "Card — Aurorite", 1 + cardLevel("Ore7"), { sourceDomain: "cards" }),
+                        multiplierContributor("mining.cardOre11", "Card — Celestial Ore", 1 + 1.5 * cardLevel("Ore11"), { sourceDomain: "cards" }),
+                        multiplierContributor("mining.cardOre13", "Card — Void Ore", 1 + 2 * cardLevel("Ore13"), { sourceDomain: "cards" }),
+                        multiplierContributor("mining.oreMuncher1", "Ore Muncher 2 — Mining Efficiency", 1 + oreMuncherMining1 / 100, { sourceDomain: "oreMunchers" }),
+                        multiplierContributor("mining.oreMuncher3", "Ore Muncher 4 — Mining Efficiency", 1 + oreMuncherMining3 / 100, { sourceDomain: "oreMunchers" }),
+                        multiplierContributor("mining.dailyGifts", "Daily Gifts — Mining Efficiency", 1 + dailyGiftsMiningEfficiency / 100, { sourceDomain: "dailyGifts" }),
+                        multiplierContributor("mining.oreMuncher5", "Ore Muncher 6 — Mining Efficiency", 1 + oreMuncherMining5 / 100, { sourceDomain: "oreMunchers" }),
+                        multiplierContributor("mining.oreMuncher6", "Ore Muncher 7 — Mining Efficiency", 1 + oreMuncherMining6 / 100, { sourceDomain: "oreMunchers" }),
                         multiplierContributor("mining.extra", "Extra Efficiency", miningExtraEfficiency, { sourceDomain: "account" }),
                         multiplierContributor("mining.bubble", "Alchemy Bubble — Hearty Diggy", 1 + miningBubble / 100, { sourceDomain: "alchemy" }),
                         multiplierContributor("mining.talent101", "Talent — Copper Collector", 1 + (miningTalent101 * (atomEfficiency + miningAtomLog)) / 100, { sourceDomain: "talents" }),
@@ -1288,6 +1327,10 @@ export const skillingSkillEfficienciesStep = defineStep({
         "lab.network",
         "sneaking.core",
         "poppy.fishPerCatch",
+        "arcade.bonuses",
+        "oreMunchers.parsed",
+        "resourceFund.parsed",
+        "dailyGifts.parsed",
     ],
     run: (skilling, deps) => {
         skilling.updateSkillEfficiencies({
@@ -1309,6 +1352,10 @@ export const skillingSkillEfficienciesStep = defineStep({
             lab: deps.get("lab.network"),
             sneaking: deps.get("sneaking.core"),
             poppy: deps.get("poppy.fishPerCatch"),
+            arcade: deps.get("arcade.bonuses"),
+            oreMunchers: deps.get("oreMunchers.parsed"),
+            resourceFund: deps.get("resourceFund.parsed"),
+            dailyGifts: deps.get("dailyGifts.parsed"),
         });
         return skilling;
     },

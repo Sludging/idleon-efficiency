@@ -1,0 +1,29 @@
+{
+  "extractions": {
+    "mining_eff_total": {
+      "expression": "idleon.callFunction(\"DailyGifts\", \"BonusQtyTOTAL\", 0, 0)",
+      "result": 200
+    },
+    "mining_exp_total": {
+      "expression": "idleon.callFunction(\"DailyGifts\", \"BonusQtyTOTAL\", 0, 1)",
+      "result": 100
+    },
+    "ore_cap_total": {
+      "expression": "idleon.callFunction(\"DailyGifts\", \"BonusQtyTOTAL\", 0, 2)",
+      "result": 0
+    },
+    "mining_afk_total": {
+      "expression": "idleon.callFunction(\"DailyGifts\", \"BonusQtyTOTAL\", 0, 3)",
+      "result": 0
+    },
+    "plushie_0_lv0": {
+      "expression": "idleon.callFunction(\"DailyGifts\", \"PlushieOwned\", 0, 0)",
+      "result": 1
+    },
+    "plushie_1_lv1": {
+      "expression": "idleon.callFunction(\"DailyGifts\", \"PlushieOwned\", 1, 1)",
+      "result": 1
+    }
+  },
+  "errors": {}
+}

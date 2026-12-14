@@ -122,6 +122,7 @@ export class Bubba extends Domain {
     petArenaCrucBonus10 = 0;
     sushiBonus39 = 0;
     jellyBonus58 = 0;
+    oreMunch42Bonus = 0;
     vaultUpgrade65 = 0;
     fountainWater2Upgrade18 = 0;
 
@@ -247,6 +248,7 @@ export class Bubba extends Domain {
                         multiplierContributor("bubba.crucible10", "Breeding Crucible — Meat Slices", 1 + 2 * this.petArenaCrucBonus10, { sourceDomain: "breeding" }),
                         multiplierContributor("bubba.sushi39", "Sushi Station — Meat Slices", 1 + this.sushiBonus39 / 100, { sourceDomain: "sushi" }),
                         multiplierContributor("bubba.jelly58", "Jelly Operator — Jagged Mineral", 1 + this.jellyBonus58 / 100, { sourceDomain: "jellyOperator" }),
+                        multiplierContributor("bubba.oreMunch42", "Ore Munchers — Molt Melt with Grilled Onions", 1 + this.oreMunch42Bonus / 100, { sourceDomain: "oreMunchers" }),
                         multiplierContributor("bubba.megaflesh0", "Bubba — Megaflesh Upgrade Scaling", 1 + this.getMegafleshQuantity(0) * this.getTotalUpgradeLevel() / 100, { sourceDomain: "bubba", note: `${this.getTotalUpgradeLevel()} total levels` }),
                         multiplierContributor("bubba.gift0", "Bubba Gift — Meat Slices", 1 + this.getGiftPassiveBonus(0) / 100, { sourceDomain: "bubba" }),
                         multiplierContributor("bubba.spareCoins", "Bubba — Spare Coins", this.getSpareCoinsMulti(), { sourceDomain: "bubba" }),
@@ -405,11 +407,12 @@ export const bubbaCoreStep = defineStep({
 export const bubbaMeatRateStep = defineStep({
     id: "bubba.meatRate",
     owner: "bubba",
-    requires: ["bubba.core", "breeding.parsed", "sushi.core", "jellyOperator.core", "upgradeVault.core", "hole.core"],
+    requires: ["bubba.core", "breeding.parsed", "sushi.core", "jellyOperator.core", "upgradeVault.core", "hole.core", "oreMunchers.parsed"],
     run: (bubba, deps) => {
         bubba.petArenaCrucBonus10 = deps.get("breeding.parsed").getCrucibleBonus(10);
         bubba.sushiBonus39 = deps.get("sushi.core").getBonusFromIndex(39);
         bubba.jellyBonus58 = deps.get("jellyOperator.core").getObstructionBonus(58);
+        bubba.oreMunch42Bonus = deps.get("oreMunchers.parsed").getUpgradeBonus(4, 2);
         bubba.vaultUpgrade65 = deps.get("upgradeVault.core").getBonusForId(65);
         bubba.fountainWater2Upgrade18 = deps.get("hole.core").getFountainBonus(2, 18);
         return bubba;

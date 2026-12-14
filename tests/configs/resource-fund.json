@@ -1,0 +1,56 @@
+{
+  "description": "Resource Fund (Mr Pigibank) aggregated bonuses across Mining and Class tabs",
+  "target": "_customBlock_Stuff2('ResFund_BonTOT')",
+  "extractions": [
+    {
+      "label": "mining_base_eff",
+      "expression": "idleon.callFunction(\"Stuff2\", \"ResFund_BonTOT\", 0, 0)",
+      "description": "Resource Fund Mining tab bonus 0 (Base Mining Efficiency)"
+    },
+    {
+      "label": "mining_pct_eff",
+      "expression": "idleon.callFunction(\"Stuff2\", \"ResFund_BonTOT\", 0, 1)",
+      "description": "Resource Fund Mining tab bonus 1 (% Mining Efficiency)"
+    },
+    {
+      "label": "mining_multi_eff",
+      "expression": "idleon.callFunction(\"Stuff2\", \"ResFund_BonTOT\", 0, 2)",
+      "description": "Resource Fund Mining tab bonus 2 (x Mining Efficiency)"
+    },
+    {
+      "label": "mining_ore_cap",
+      "expression": "idleon.callFunction(\"Stuff2\", \"ResFund_BonTOT\", 0, 3)",
+      "description": "Resource Fund Mining tab bonus 3 (Ore Carry Capacity)"
+    },
+    {
+      "label": "mining_forge_speed",
+      "expression": "idleon.callFunction(\"Stuff2\", \"ResFund_BonTOT\", 0, 4)",
+      "description": "Resource Fund Mining tab bonus 4 (% Forge Speed)"
+    },
+    {
+      "label": "mining_forge_cap",
+      "expression": "idleon.callFunction(\"Stuff2\", \"ResFund_BonTOT\", 0, 5)",
+      "description": "Resource Fund Mining tab bonus 5 (Forge Capacity)"
+    },
+    {
+      "label": "mining_exp",
+      "expression": "idleon.callFunction(\"Stuff2\", \"ResFund_BonTOT\", 0, 6)",
+      "description": "Resource Fund Mining tab bonus 6 (% Mining EXP Gain)"
+    },
+    {
+      "label": "mining_afk",
+      "expression": "idleon.callFunction(\"Stuff2\", \"ResFund_BonTOT\", 0, 7)",
+      "description": "Resource Fund Mining tab bonus 7 (% Mining AFK Gains Rate)"
+    },
+    {
+      "label": "class_base_dmg",
+      "expression": "idleon.callFunction(\"Stuff2\", \"ResFund_BonTOT\", 4, 0)",
+      "description": "Resource Fund Class tab bonus 0 (Base Damage)"
+    },
+    {
+      "label": "class_pct_dmg",
+      "expression": "idleon.callFunction(\"Stuff2\", \"ResFund_BonTOT\", 4, 1)",
+      "description": "Resource Fund Class tab bonus 1 (% Total Damage)"
+    }
+  ]
+}

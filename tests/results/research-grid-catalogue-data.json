@@ -168,30 +168,30 @@
           0,
           0,
           0,
-          2,
-          1,
-          1,
-          1,
-          1,
-          1,
-          0,
-          1,
-          1,
-          1,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          1,
-          2,
           3,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          4,
+          4,
           2,
           2,
           4,
@@ -679,9 +679,9 @@
           3,
           3,
           8,
-          6,
-          0,
           7,
+          0,
+          9,
           0,
           0,
           0,
@@ -822,11 +822,11 @@
           0,
           0
         ],
-        "researchLevel": 74,
+        "researchLevel": 78,
         "artifactStatus": 5,
         "researchMerit": 0,
         "rift": [
-          65,
+          70,
           0,
           "",
           0,
@@ -841,21 +841,21 @@
           0,
           0
         ],
-        "accumulatedReduction": 4996.440000000007,
-        "spelunkingReduction": 12491.1
+        "accumulatedReduction": 5756.240000000002,
+        "spelunkingReduction": 14390.6
       }
     },
     "points_earned": {
       "expression": "idleon.callFunction(\"ResearchStuff\",\"Grid_PTSearned\",0,0)",
-      "result": 121
+      "result": 125
     },
     "points_spent": {
       "expression": "idleon.callFunction(\"ResearchStuff\",\"Grid_PTSspent\",-1,0)",
-      "result": 118
+      "result": 123
     },
     "points_available": {
       "expression": "idleon.callFunction(\"ResearchStuff\",\"Grid_PTSavailable\",0,0)",
-      "result": 3
+      "result": 2
     },
     "catalogue": {
       "expression": "idleon.getAttr(\"CustomLists\").h.ResGridSquares.map((square, index) => ({ index, name: square[0], template: square[5], cap: idleon.callFunction(\"ResearchStuff\",\"Grid_MaxLV\",index,0), level: idleon.callFunction(\"ResearchStuff\",\"Grid_Bonus\",index,1), primary: idleon.callFunction(\"ResearchStuff\",\"Grid_Bonus\",index,0), secondary: idleon.callFunction(\"ResearchStuff\",\"Grid_Bonus\",index,2), reachable: idleon.callFunction(\"ResearchStuff\",\"Grid_CanWeSelect\",index,0), canUpgrade: idleon.callFunction(\"ResearchStuff\",\"Grid_CanWeUpgrade\",index,0) })).filter(square => square.name !== \"Name\")",
@@ -1098,7 +1098,7 @@
           "cap": 4,
           "level": 4,
           "primary": 6.550000000000001,
-          "secondary": 1310.0000000000002,
+          "secondary": 1329.65,
           "reachable": 1,
           "canUpgrade": 0
         },
@@ -1340,7 +1340,7 @@
           "cap": 2,
           "level": 2,
           "primary": 65.5,
-          "secondary": 12491.1,
+          "secondary": 14390.6,
           "reachable": 1,
           "canUpgrade": 0
         },
@@ -1360,9 +1360,9 @@
           "name": "Menagerie_Missionary",
           "template": "Unlocks_+|_more_Missions_for_the_Luminous_Menagerie,_so_you_can_claim_more_shells_and_rank_up!_@_Also,_+{%_hourly_Lumi_Gains",
           "cap": 4,
-          "level": 2,
-          "primary": 25.152,
-          "secondary": 25.152,
+          "level": 3,
+          "primary": 37.727999999999994,
+          "secondary": 37.727999999999994,
           "reachable": 1,
           "canUpgrade": 1
         },
@@ -1426,9 +1426,9 @@
           "name": "All_Quick_All_Done",
           "template": "Every_day,_the_first_'All_Quick'_use_at_the_MSA_in_World_3_gives_}x_more_Souls_and_EXP!",
           "cap": 3,
-          "level": 0,
-          "primary": 0,
-          "secondary": 0,
+          "level": 1,
+          "primary": 65.5,
+          "secondary": 65.5,
           "reachable": 1,
           "canUpgrade": 1
         },
@@ -1481,22 +1481,22 @@
           "name": "Daily_Operating_Procedure",
           "template": "Gives_you_+|_more_operations_to_start_every_day_at_the_Jelly_Operator_game!",
           "cap": 4,
-          "level": 2,
-          "primary": 6.288,
-          "secondary": 6.288,
+          "level": 4,
+          "primary": 12.576,
+          "secondary": 12.576,
           "reachable": 1,
-          "canUpgrade": 1
+          "canUpgrade": 0
         },
         {
           "index": 187,
           "name": "Jelly_Operator_Linguistics",
           "template": "You_can_now_speak_to_the_Jelly_found_in_the_Jellofish_map_to_play_the_Jelly_Operator_game!_@_Also,_}x_more_Bloodcells_gained_from_operations!",
           "cap": 4,
-          "level": 3,
-          "primary": 47.160000000000004,
-          "secondary": 47.160000000000004,
+          "level": 4,
+          "primary": 62.88,
+          "secondary": 62.88,
           "reachable": 1,
-          "canUpgrade": 1
+          "canUpgrade": 0
         },
         {
           "index": 188,
@@ -1831,7 +1831,7 @@
     },
     "observation_levels": {
       "expression": "idleon.callFunction(\"ResearchStuff\",\"TotalObsLVs\",-1,0)",
-      "result": 200
+      "result": 203
     },
     "discoveries": {
       "expression": "idleon.callFunction(\"ResearchStuff\",\"TotalOccurrencesFound\",-1,0)",
@@ -2159,7 +2159,7 @@
         },
         {
           "index": 94,
-          "text": "Design_problem,_why_would_players_level_up_old_Observations?_How_about..._+6.6%_Research_EXP_per_TOTAL_Observation_LV!_@_Total_Bonus:1,310%"
+          "text": "Design_problem,_why_would_players_level_up_old_Observations?_How_about..._+6.6%_Research_EXP_per_TOTAL_Observation_LV!_@_Total_Bonus:1,330%"
         },
         {
           "index": 105,
@@ -2243,11 +2243,11 @@
         },
         {
           "index": 150,
-          "text": "Reduces_the_cost_of_all_OG_Masterclass_upgrades_(DB,_WW,_AC)_by_26.2%_every_day,_FOREVER!_Total_Reduction:-98.03%"
+          "text": "Reduces_the_cost_of_all_OG_Masterclass_upgrades_(DB,_WW,_AC)_by_26.2%_every_day,_FOREVER!_Total_Reduction:-98.29%"
         },
         {
           "index": 151,
-          "text": "Boosts_Spelunking_POW_by_+65.5%_every_day,_FOREVER!_@_Total_Boost:125.91x_POW"
+          "text": "Boosts_Spelunking_POW_by_+65.5%_every_day,_FOREVER!_@_Total_Boost:144.91x_POW"
         },
         {
           "index": 152,
@@ -2255,7 +2255,7 @@
         },
         {
           "index": 164,
-          "text": "Unlocks_+2_more_Missions_for_the_Luminous_Menagerie,_so_you_can_claim_more_shells_and_rank_up!_@_Also,_+25.2%_hourly_Lumi_Gains"
+          "text": "Unlocks_+3_more_Missions_for_the_Luminous_Menagerie,_so_you_can_claim_more_shells_and_rank_up!_@_Also,_+37.7%_hourly_Lumi_Gains"
         },
         {
           "index": 165,
@@ -2279,7 +2279,7 @@
         },
         {
           "index": 170,
-          "text": "Every_day,_the_first_'All_Quick'_use_at_the_MSA_in_World_3_gives_1.00x_more_Souls_and_EXP!"
+          "text": "Every_day,_the_first_'All_Quick'_use_at_the_MSA_in_World_3_gives_1.66x_more_Souls_and_EXP!"
         },
         {
           "index": 171,
@@ -2299,11 +2299,11 @@
         },
         {
           "index": 186,
-          "text": "Gives_you_+2_more_operations_to_start_every_day_at_the_Jelly_Operator_game!"
+          "text": "Gives_you_+4_more_operations_to_start_every_day_at_the_Jelly_Operator_game!"
         },
         {
           "index": 187,
-          "text": "You_can_now_speak_to_the_Jelly_found_in_the_Jellofish_map_to_play_the_Jelly_Operator_game!_@_Also,_1.47x_more_Bloodcells_gained_from_operations!"
+          "text": "You_can_now_speak_to_the_Jelly_found_in_the_Jellofish_map_to_play_the_Jelly_Operator_game!_@_Also,_1.63x_more_Bloodcells_gained_from_operations!"
         },
         {
           "index": 188,
@@ -2325,11 +2325,11 @@
     },
     "accumulated_reduction_percent": {
       "expression": "Math.floor(1e4*(1-1/(1+Number(idleon.getAttr(\"OptionsListAccount\")[499])/100)))/100",
-      "result": 98.03
+      "result": 98.29
     },
     "masterclass_cost_multiplier": {
       "expression": "1/(1+Number(idleon.getAttr(\"OptionsListAccount\")[499])/100)",
-      "result": 0.019621539741466566
+      "result": 0.017075802904252552
     },
     "pairing_after": {
       "expression": "(() => { const research = idleon.getAttr(\"Research\"); return { levels: research[0], owners: research[1], placements: research[6], found: research[2], insightLevels: research[4], crowns: research[11], trades: research[12], researchLevel: Number(idleon.getAttr(\"Lv0\")[20]), artifactStatus: Number(idleon.getAttr(\"Sailing\")[3][37]), researchMerit: Number(idleon.getAttr(\"Tasks\")[2][6][3]), rift: idleon.getAttr(\"Rift\"), accumulatedReduction: Number(idleon.getAttr(\"OptionsListAccount\")[499]), spelunkingReduction: Number(idleon.getAttr(\"OptionsListAccount\")[500]) }; })()",
@@ -2499,30 +2499,30 @@
           0,
           0,
           0,
-          2,
-          1,
-          1,
-          1,
-          1,
-          1,
-          0,
-          1,
-          1,
-          1,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          0,
-          1,
-          2,
           3,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          4,
+          4,
           2,
           2,
           4,
@@ -3010,9 +3010,9 @@
           3,
           3,
           8,
-          6,
-          0,
           7,
+          0,
+          9,
           0,
           0,
           0,
@@ -3153,11 +3153,11 @@
           0,
           0
         ],
-        "researchLevel": 74,
+        "researchLevel": 78,
         "artifactStatus": 5,
         "researchMerit": 0,
         "rift": [
-          65,
+          70,
           0,
           "",
           0,
@@ -3172,8 +3172,8 @@
           0,
           0
         ],
-        "accumulatedReduction": 4996.440000000007,
-        "spelunkingReduction": 12491.1
+        "accumulatedReduction": 5756.240000000002,
+        "spelunkingReduction": 14390.6
       }
     }
   },
