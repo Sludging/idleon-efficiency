@@ -48,9 +48,9 @@ describe('v1.26 Alerts, Spendable Storage, and Reset Ledger', () => {
       item.count = count;
       return item;
     };
-    storage.chest = [makeItem('Ore1', 12_000_000)];
+    storage.chest = [makeItem('Ore1', 12_000_000), makeItem('Ore2', 29_800)];
     storage.playerStorage = [
-      [makeItem('Ore1', 500)],
+      [makeItem('Ore1', 500), makeItem('Ore2', 600)],
       [makeItem('Ore1', 300)],
     ];
     storage.refinery = [{ name: 'Ore1', quantity: 9_000 }] as any;
@@ -58,6 +58,9 @@ describe('v1.26 Alerts, Spendable Storage, and Reset Ledger', () => {
     expect(storage.getSpendableAmount('Ore1', false)).toBe(12_000_500);
     expect(storage.getSpendableAmount('Ore1', true)).toBe(2_000_500);
     expect(storage.getSpendableAmount('Ore1', true, 1)).toBe(2_000_300);
+    // Items below 10M in chest do not have a greenstack to maintain and must stay fully spendable.
+    expect(storage.getSpendableAmount('Ore2', false)).toBe(30_400);
+    expect(storage.getSpendableAmount('Ore2', true)).toBe(30_400);
   });
 
   it('emits actionable v1.26 alerts with direct target routes', () => {

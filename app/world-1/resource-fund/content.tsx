@@ -43,6 +43,7 @@ interface FundRow {
     bonusLabel: string;
     bonusText: string;
     cost: number;
+    totalOwned: number;
     budget: number;
     canAfford: boolean;
     state: 'funded' | 'affordable' | 'unfunded';
@@ -146,6 +147,7 @@ export default function ResourceFundContent() {
     const tabRows = useMemo<FundRow[]>(() => {
         if (!activeTab) return [];
         return activeTab.entries.map(entry => {
+            const totalOwned = storage?.getSpendableAmount(entry.data.item, false) ?? 0;
             const budget = storage?.getSpendableAmount(entry.data.item, maintainGreenstacks) ?? 0;
             const canAfford = !entry.funded && budget >= entry.data.costQuantity;
             const state: FundRow['state'] = entry.funded ? 'funded' : canAfford ? 'affordable' : 'unfunded';
@@ -155,6 +157,7 @@ export default function ResourceFundContent() {
                 bonusLabel: activeTab.getBonusLabel(entry.data.bonusIndex),
                 bonusText: activeTab.formatBonusText(entry.data.bonusIndex, entry.data.bonusValue),
                 cost: entry.data.costQuantity,
+                totalOwned,
                 budget,
                 canAfford,
                 state,
@@ -248,7 +251,10 @@ export default function ResourceFundContent() {
                             body={
                                 <Box gap="xxsmall">
                                     <Text size="small">Required: {commaNotation(row.cost)}</Text>
-                                    <Text size="small">Available: {commaNotation(Math.floor(row.budget))}</Text>
+                                    <Text size="small">Owned: {commaNotation(Math.floor(row.totalOwned))}</Text>
+                                    {row.budget < row.totalOwned && (
+                                        <Text size="small">Available (keeping 10M greenstack): {commaNotation(Math.floor(row.budget))}</Text>
+                                    )}
                                 </Box>
                             }
                         >
@@ -257,7 +263,11 @@ export default function ResourceFundContent() {
                             </Text>
                         </TipDisplay>
                     </Box>
-                    <Text size="xsmall" color="accent-2">Owned: {notateNumber(row.budget)}</Text>
+                    <Text size="xsmall" color="accent-2">
+                        {row.budget < row.totalOwned
+                            ? `Available: ${notateNumber(row.budget)}`
+                            : `Owned: ${notateNumber(row.totalOwned)}`}
+                    </Text>
                 </Box>
             ),
         },

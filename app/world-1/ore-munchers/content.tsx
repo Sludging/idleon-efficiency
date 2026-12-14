@@ -56,6 +56,7 @@ interface UpgradeRow {
     upgrade: OreMunchUpgrade;
     locked: boolean;
     cost: number;
+    totalOwned: number;
     budget: number;
     canAfford: boolean;
     description: string;
@@ -253,6 +254,7 @@ export default function OreMunchersContent() {
             for (const upgrade of muncher.getActiveUpgrades()) {
                 const locked = !upgrade.isUnlocked(muncher.rank);
                 const cost = oreMunchers.getUpgradeCost(muncher.index, upgrade.data.upgradeIndex);
+                const totalOwned = storage?.getSpendableAmount(upgrade.data.costItem, false) ?? 0;
                 const budget = storage?.getSpendableAmount(upgrade.data.costItem, maintainGreenstacks) ?? 0;
                 rows.push({
                     id: upgrade.index,
@@ -260,6 +262,7 @@ export default function OreMunchersContent() {
                     upgrade,
                     locked,
                     cost,
+                    totalOwned,
                     budget,
                     canAfford: !locked && cost > 0 && budget >= cost,
                     description: oreMunchers.getFormattedUpgradeDescription(muncher.index, upgrade.data.upgradeIndex),
@@ -368,7 +371,10 @@ export default function OreMunchersContent() {
                             body={
                                 <Box gap="xxsmall">
                                     <Text size="small">Cost: {commaNotation(Math.ceil(row.cost))}</Text>
-                                    <Text size="small">Available: {commaNotation(Math.floor(row.budget))}</Text>
+                                    <Text size="small">Owned: {commaNotation(Math.floor(row.totalOwned))}</Text>
+                                    {row.budget < row.totalOwned && (
+                                        <Text size="small">Available (keeping 10M greenstack): {commaNotation(Math.floor(row.budget))}</Text>
+                                    )}
                                 </Box>
                             }
                         >
@@ -377,7 +383,11 @@ export default function OreMunchersContent() {
                             </Text>
                         </TipDisplay>
                     </Box>
-                    <Text size="xsmall" color="accent-2">Owned: {notateNumber(row.budget)}</Text>
+                    <Text size="xsmall" color="accent-2">
+                        {row.budget < row.totalOwned
+                            ? `Available: ${notateNumber(row.budget)}`
+                            : `Owned: ${notateNumber(row.totalOwned)}`}
+                    </Text>
                 </Box>
             ),
         },

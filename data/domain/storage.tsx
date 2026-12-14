@@ -157,7 +157,7 @@ export class Storage extends Domain {
             items.reduce((sum, item) => sum + (item.internalName === itemName ? item.count : 0), 0);
 
         const chestCount = countIn(this.chest);
-        const reservedChest = maintainGreenstacks ? Math.min(chestCount, 1e7) : 0;
+        const reservedChest = maintainGreenstacks && chestCount >= 1e7 ? 1e7 : 0;
         const spendableChest = Math.max(0, chestCount - reservedChest);
 
         const bagCount = playerID !== undefined

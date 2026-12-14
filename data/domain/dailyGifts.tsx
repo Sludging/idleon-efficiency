@@ -1,4 +1,4 @@
-import { commaNotation } from '../utility';
+import { commaNotation, notateNumber } from '../utility';
 import { Domain, type RawData } from './base/domain';
 import {
     baseContributor,
@@ -298,20 +298,24 @@ export class DailyGiftSet {
         });
     }
 
+    private formatNumber(value: number): string {
+        return value >= 1e5 ? notateNumber(value) : commaNotation(value);
+    }
+
     formatBonusValue(bonusIndex: number, rawAmount: number = this.getBonusTotal(bonusIndex)): string {
         const bonusMeta: DeepReadonly<DailyGiftSetBonusModel> | undefined = this.data.bonuses[bonusIndex];
         if (!bonusMeta) {
-            return commaNotation(rawAmount);
+            return this.formatNumber(rawAmount);
         }
         switch (bonusMeta.formatType) {
             case 'multi': {
                 const multiplier = 1 + rawAmount / 100;
-                return rawAmount >= 9900 ? `${Math.floor(multiplier).toLocaleString()}x` : `${multiplier.toFixed(2)}x`;
+                return rawAmount >= 9900 ? `${this.formatNumber(Math.floor(multiplier))}x` : `${multiplier.toFixed(2)}x`;
             }
             case 'pct':
-                return `+${commaNotation(rawAmount)}%`;
+                return `+${this.formatNumber(rawAmount)}%`;
             default:
-                return `+${commaNotation(rawAmount)}`;
+                return `+${this.formatNumber(rawAmount)}`;
         }
     }
 
@@ -323,7 +327,7 @@ export class DailyGiftSet {
         const label = bonusMeta?.label ?? '';
         const unit = bonusMeta?.formatType === 'base' ? '' : '%';
         return tier.template
-            .replace(/\{/g, `${commaNotation(tier.amount)}${unit}`)
+            .replace(/\{/g, `${this.formatNumber(tier.amount)}${unit}`)
             .replace(/\$/g, label);
     }
 }

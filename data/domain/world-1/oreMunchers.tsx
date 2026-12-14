@@ -1,4 +1,4 @@
-import { commaNotation } from '../../utility';
+import { commaNotation, notateNumber } from '../../utility';
 import { Domain, type RawData } from '../base/domain';
 import { defineStep } from '../base/pipeline';
 import {
@@ -198,9 +198,10 @@ export class OreMunchers extends Domain {
             return '';
         }
         const bonus = upgrade.getBonus(level);
+        const formattedBonus = bonus >= 1e5 ? notateNumber(bonus) : commaNotation(bonus);
         const multiplier = (1 + bonus / 100).toFixed(2);
         let text = upgrade.data.description
-            .replace(/\{/g, commaNotation(bonus))
+            .replace(/\{/g, formattedBonus)
             .replace(/\}/g, multiplier);
 
         if (muncherIndex === 0 && upgradeIndex === 1) {

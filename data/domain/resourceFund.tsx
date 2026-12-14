@@ -96,6 +96,10 @@ export class ResourceFundTab {
         return this.getMaxBonusTotal(bonusIndex) > 0;
     }
 
+    private formatAmount(value: number): string {
+        return value >= 1e5 ? notateNumber(value) : commaNotation(value);
+    }
+
     formatBonusText(bonusIndex: number, value: number = this.getBonusTotal(bonusIndex)): string {
         const template = this.bonusDescriptions[bonusIndex] ?? '';
         if (!template) {
@@ -105,7 +109,7 @@ export class ResourceFundTab {
             const multiplier = (1 + value / 100).toFixed(2);
             return template.replace(/\+\}/g, `${multiplier}`).replace(/\}/g, multiplier);
         }
-        return template.replace(/\{/g, commaNotation(value));
+        return template.replace(/\{/g, this.formatAmount(value));
     }
 
     formatBonusValueOnly(bonusIndex: number, value: number = this.getBonusTotal(bonusIndex)): string {
@@ -116,7 +120,7 @@ export class ResourceFundTab {
         if (template.includes('}')) {
             return `${(1 + value / 100).toFixed(2)}x`;
         }
-        const formatted = value >= 1e6 ? notateNumber(value) : commaNotation(value);
+        const formatted = this.formatAmount(value);
         return template.includes('{%') ? `+${formatted}%` : `+${formatted}`;
     }
 
