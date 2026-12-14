@@ -13,6 +13,32 @@ export interface ChangelogEntryData {
 
 export const changelogData: ChangelogEntryData[] = [
   {
+    version: "1.6.5",
+    title: "Idleon 1.26 Support",
+    date: "December 14, 2026",
+    changes: [
+      {
+        title: "Update 1.26",
+        changes: [
+          "Game Data: Updated items, maps, cards, companions, Rift levels, Slab items, and icons for 1.26.",
+          "Ore Munchers: Added upgrade multipliers across Mining Efficiency, Sailing, Equinox, Gaming, Sneaking, Cooking Mastery, Summoning, Spelunking, Research, Menagerie, Minehead, Sushi, Jelly Operator, Masterclasses, and Orion/Poppy/Bubba.",
+          "Resource Fund: Added Mining and Class fund bonuses to Damage, Mining Efficiency, Mining AFK Gains, Carry Capacity, and Forge speed.",
+          "Daily Gifts: Added Mining set and Plushie bonuses to Mining Efficiency, Mining AFK Gains, and Carry Capacity.",
+          "Celestial Skulls: Added Rift 65 Celestial Skull bonuses to Class EXP, Drop Rate, Research EXP, Menagerie missions, and max multikill damage tiers.",
+          "Players: Added Crit Damage to Max Damage scaling, hardmode mining map AFK caps, and the Extreme Resources card set.",
+          "Slab: Updated newly obtainable dungeon weapons.",
+        ],
+      },
+      {
+        title: "Bug Fixes",
+        changes: [
+          "Cape Vine: Updated bonus calculations to accumulate stats across all deposited capes, matching the 1.26 fix.",
+          "Players: Fixed a crash when characters are AFK on newly added or unknown targets.",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.6.4",
     title: "Coral Kid and Account Progression",
     date: "November 4, 2026",
