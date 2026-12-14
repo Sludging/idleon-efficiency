@@ -109,8 +109,8 @@ export const getTalentCalculationBonus = (data: Map<string, unknown>, player: Pl
         }
         case 125: {
             const refinery = data.get('refinery') as Refinery;
-            const target = player.currentMonster!;
-            if (player.stats.accuracy < 2.25 * target.details.Defence) {
+            const target = player.currentMonster;
+            if (!target?.details || player.stats.accuracy < 2.25 * target.details.Defence) {
                 return 0;
             }
             let refineryRanks = 0;
