@@ -2839,7 +2839,7 @@ export const initEnemyRepo = () => {
                 "mapData": <MapDataModel>{
                     "enemy": "poopSmall",
                     "world": "Blunder Hills",
-                    "map": <MapNameModel>{"intName": "SewerA", "name": "Poopy Sewers", "id": 8},
+                    "map": <MapNameModel>{"intName": "SewerA", "name": "Ploppy Sewers", "id": 8},
                     "portalRequirements": [20000],
                     "x": 532,
                     "y": 142
@@ -11021,6 +11021,33 @@ export const initEnemyRepo = () => {
                 "navigation": undefined,
                 "bossData": undefined
             }),
+        new EnemyBase("OM1", <EnemyModel>{
+                "details": <EnemyDetailsModel>{
+                    "Name": "Ore Muncher",
+                    "AFKtype": AFKTypeEnum.Fighting,
+                    "MonsterFace": 23,
+                    "MonsterOffsetX": 38,
+                    "MonsterOffsetY": 47,
+                    "HeightOfMonster": 80,
+                    "MonsterMoving": 1,
+                    "MovingFrame": 9,
+                    "RespawnTime": 40,
+                    "DeathFrame": 18,
+                    "MonsterHPTotal": 14000,
+                    "Type": EnemyTypeEnum.monsterType,
+                    "SpecialType": "",
+                    "ExpGiven": 420,
+                    "ExpType": 0,
+                    "Defence": 1,
+                    "MoveSPEED": 4,
+                    "Damages": [2, 1],
+                    "DefFor0": 0.5
+                },
+                "drops": undefined,
+                "mapData": undefined,
+                "navigation": undefined,
+                "bossData": undefined
+            }),
         new EnemyBase("fm_frog", <EnemyModel>{
                 "details": <EnemyDetailsModel>{
                     "Name": "Abacus Frog",
@@ -11375,7 +11402,7 @@ export const initEnemyRepo = () => {
                     "ExpGiven": 7000000,
                     "ExpType": 0,
                     "Defence": 90000,
-                    "MoveSPEED": 4,
+                    "MoveSPEED": 5,
                     "Damages": [80000, 1],
                     "DefFor0": 63171.2
                 },
@@ -11402,7 +11429,7 @@ export const initEnemyRepo = () => {
                     "ExpGiven": 7000000,
                     "ExpType": 0,
                     "Defence": 90000,
-                    "MoveSPEED": 4,
+                    "MoveSPEED": 5,
                     "Damages": [80000, 1],
                     "DefFor0": 63171.2
                 },
@@ -11429,7 +11456,7 @@ export const initEnemyRepo = () => {
                     "ExpGiven": 7000000,
                     "ExpType": 0,
                     "Defence": 90000,
-                    "MoveSPEED": 3,
+                    "MoveSPEED": 4,
                     "Damages": [80000, 1],
                     "DefFor0": 63171.2
                 },
@@ -11456,7 +11483,7 @@ export const initEnemyRepo = () => {
                     "ExpGiven": 7000000,
                     "ExpType": 0,
                     "Defence": 90000,
-                    "MoveSPEED": 3,
+                    "MoveSPEED": 4,
                     "Damages": [80000, 1],
                     "DefFor0": 63171.2
                 },
@@ -11864,6 +11891,517 @@ export const initEnemyRepo = () => {
                     "drops": [
                         <CoinDropModel>{"item": "COIN", "quantity": 0, "chance": 0, "questLink": "N/A"},
                         <CardDropModel>{"item": "CardsF44", "quantity": 1, "chance": 1e-06, "questLink": "N/A"},
+                        <SubTableDropModel>{"item": "DropTable4", "quantity": 2, "chance": 0.015, "questLink": "N/A"}
+                    ]
+                },
+                "mapData": undefined,
+                "navigation": undefined,
+                "bossData": undefined
+            }),
+        new EnemyBase("Ore1", <EnemyModel>{
+                "details": <EnemyDetailsModel>{
+                    "Name": "Sparkie",
+                    "AFKtype": AFKTypeEnum.Mining,
+                    "MonsterFace": 0,
+                    "MonsterOffsetX": 22,
+                    "MonsterOffsetY": 38,
+                    "HeightOfMonster": 30,
+                    "MonsterMoving": 0,
+                    "MovingFrame": 0,
+                    "RespawnTime": 600,
+                    "DeathFrame": 1,
+                    "MonsterHPTotal": 5,
+                    "Type": EnemyTypeEnum.oreType,
+                    "SpecialType": "",
+                    "ExpGiven": 10000000,
+                    "ExpType": 1,
+                    "Defence": 75000000000,
+                    "MoveSPEED": 0,
+                    "Damages": [0, 1],
+                    "DefFor0": 0.22
+                },
+                "drops": <EnemyTableModel>{
+                    "drops": [
+                        <CoinDropModel>{"item": "COIN", "quantity": 0, "chance": 0, "questLink": "N/A"},
+                        <CardDropModel>{"item": "CardsK1", "quantity": 1, "chance": 1e-07, "questLink": "N/A"},
+                        <SubTableDropModel>{"item": "DropTable4", "quantity": 2, "chance": 0.015, "questLink": "N/A"}
+                    ]
+                },
+                "mapData": <MapDataModel>{
+                    "enemy": "Ore1",
+                    "world": "Blunder Hills",
+                    "map": <MapNameModel>{"intName": "Miningz1", "name": "Firespark Gulch", "id": 3},
+                    "portalRequirements": [100, 10],
+                    "x": 381,
+                    "y": 244
+                },
+                "navigation": undefined,
+                "bossData": undefined
+            }),
+        new EnemyBase("Ore2", <EnemyModel>{
+                "details": <EnemyDetailsModel>{
+                    "Name": "Flintil",
+                    "AFKtype": AFKTypeEnum.Mining,
+                    "MonsterFace": 0,
+                    "MonsterOffsetX": 22,
+                    "MonsterOffsetY": 38,
+                    "HeightOfMonster": 32,
+                    "MonsterMoving": 0,
+                    "MovingFrame": 0,
+                    "RespawnTime": 600,
+                    "DeathFrame": 1,
+                    "MonsterHPTotal": 5,
+                    "Type": EnemyTypeEnum.oreType,
+                    "SpecialType": "",
+                    "ExpGiven": 25000000,
+                    "ExpType": 1,
+                    "Defence": 2e+12,
+                    "MoveSPEED": 0,
+                    "Damages": [0, 1],
+                    "DefFor0": 0.22
+                },
+                "drops": <EnemyTableModel>{
+                    "drops": [
+                        <CoinDropModel>{"item": "COIN", "quantity": 0, "chance": 0, "questLink": "N/A"},
+                        <CardDropModel>{"item": "CardsK2", "quantity": 1, "chance": 6e-08, "questLink": "N/A"},
+                        <SubTableDropModel>{"item": "DropTable4", "quantity": 2, "chance": 0.015, "questLink": "N/A"}
+                    ]
+                },
+                "mapData": undefined,
+                "navigation": undefined,
+                "bossData": undefined
+            }),
+        new EnemyBase("Ore3", <EnemyModel>{
+                "details": <EnemyDetailsModel>{
+                    "Name": "Lunarite",
+                    "AFKtype": AFKTypeEnum.Mining,
+                    "MonsterFace": 0,
+                    "MonsterOffsetX": 22,
+                    "MonsterOffsetY": 38,
+                    "HeightOfMonster": 35,
+                    "MonsterMoving": 0,
+                    "MovingFrame": 0,
+                    "RespawnTime": 600,
+                    "DeathFrame": 1,
+                    "MonsterHPTotal": 5,
+                    "Type": EnemyTypeEnum.oreType,
+                    "SpecialType": "",
+                    "ExpGiven": 100000000,
+                    "ExpType": 1,
+                    "Defence": 6e+14,
+                    "MoveSPEED": 0,
+                    "Damages": [0, 1],
+                    "DefFor0": 0.22
+                },
+                "drops": <EnemyTableModel>{
+                    "drops": [
+                        <CoinDropModel>{"item": "COIN", "quantity": 0, "chance": 0, "questLink": "N/A"},
+                        <CardDropModel>{"item": "CardsK3", "quantity": 1, "chance": 4e-08, "questLink": "N/A"},
+                        <SubTableDropModel>{"item": "DropTable4", "quantity": 2, "chance": 0.015, "questLink": "N/A"}
+                    ]
+                },
+                "mapData": <MapDataModel>{
+                    "enemy": "Ore3",
+                    "world": "Blunder Hills",
+                    "map": <MapNameModel>{"intName": "Miningz2", "name": "Astronomer Passageway", "id": 25},
+                    "portalRequirements": [200],
+                    "x": 354,
+                    "y": 258
+                },
+                "navigation": undefined,
+                "bossData": undefined
+            }),
+        new EnemyBase("Ore4", <EnemyModel>{
+                "details": <EnemyDetailsModel>{
+                    "Name": "Celestium",
+                    "AFKtype": AFKTypeEnum.Mining,
+                    "MonsterFace": 0,
+                    "MonsterOffsetX": 22,
+                    "MonsterOffsetY": 38,
+                    "HeightOfMonster": 40,
+                    "MonsterMoving": 0,
+                    "MovingFrame": 0,
+                    "RespawnTime": 600,
+                    "DeathFrame": 1,
+                    "MonsterHPTotal": 5,
+                    "Type": EnemyTypeEnum.oreType,
+                    "SpecialType": "",
+                    "ExpGiven": 500000000,
+                    "ExpType": 1,
+                    "Defence": 1e+16,
+                    "MoveSPEED": 0,
+                    "Damages": [0, 1],
+                    "DefFor0": 0.22
+                },
+                "drops": <EnemyTableModel>{
+                    "drops": [
+                        <CoinDropModel>{"item": "COIN", "quantity": 0, "chance": 0, "questLink": "N/A"},
+                        <CardDropModel>{"item": "CardsK4", "quantity": 1, "chance": 2e-08, "questLink": "N/A"},
+                        <SubTableDropModel>{"item": "DropTable4", "quantity": 2, "chance": 0.015, "questLink": "N/A"}
+                    ]
+                },
+                "mapData": undefined,
+                "navigation": undefined,
+                "bossData": undefined
+            }),
+        new EnemyBase("Ore5", <EnemyModel>{
+                "details": <EnemyDetailsModel>{
+                    "Name": "Faberge",
+                    "AFKtype": AFKTypeEnum.Mining,
+                    "MonsterFace": 0,
+                    "MonsterOffsetX": 22,
+                    "MonsterOffsetY": 38,
+                    "HeightOfMonster": 42,
+                    "MonsterMoving": 0,
+                    "MovingFrame": 0,
+                    "RespawnTime": 600,
+                    "DeathFrame": 1,
+                    "MonsterHPTotal": 5,
+                    "Type": EnemyTypeEnum.oreType,
+                    "SpecialType": "",
+                    "ExpGiven": 4000000000,
+                    "ExpType": 1,
+                    "Defence": 3e+18,
+                    "MoveSPEED": 0,
+                    "Damages": [0, 1],
+                    "DefFor0": 0.22
+                },
+                "drops": <EnemyTableModel>{
+                    "drops": [
+                        <CoinDropModel>{"item": "COIN", "quantity": 0, "chance": 0, "questLink": "N/A"},
+                        <CardDropModel>{"item": "CardsK5", "quantity": 1, "chance": 1e-08, "questLink": "N/A"},
+                        <SubTableDropModel>{"item": "DropTable4", "quantity": 2, "chance": 0.015, "questLink": "N/A"}
+                    ]
+                },
+                "mapData": <MapDataModel>{
+                    "enemy": "Ore5",
+                    "world": "Blunder Hills",
+                    "map": <MapNameModel>{"intName": "Miningz3", "name": "Dwarven Upper Village", "id": 33},
+                    "portalRequirements": [350],
+                    "x": 342,
+                    "y": 278
+                },
+                "navigation": undefined,
+                "bossData": undefined
+            }),
+        new EnemyBase("Ore6", <EnemyModel>{
+                "details": <EnemyDetailsModel>{
+                    "Name": "Vampirium",
+                    "AFKtype": AFKTypeEnum.Mining,
+                    "MonsterFace": 0,
+                    "MonsterOffsetX": 22,
+                    "MonsterOffsetY": 38,
+                    "HeightOfMonster": 46,
+                    "MonsterMoving": 0,
+                    "MovingFrame": 0,
+                    "RespawnTime": 600,
+                    "DeathFrame": 1,
+                    "MonsterHPTotal": 5,
+                    "Type": EnemyTypeEnum.oreType,
+                    "SpecialType": "",
+                    "ExpGiven": 3e+10,
+                    "ExpType": 1,
+                    "Defence": 5e+23,
+                    "MoveSPEED": 0,
+                    "Damages": [0, 1],
+                    "DefFor0": 0.22
+                },
+                "drops": <EnemyTableModel>{
+                    "drops": [
+                        <CoinDropModel>{"item": "COIN", "quantity": 0, "chance": 0, "questLink": "N/A"},
+                        <CardDropModel>{"item": "CardsK6", "quantity": 1, "chance": 5e-09, "questLink": "N/A"},
+                        <SubTableDropModel>{"item": "DropTable4", "quantity": 2, "chance": 0.015, "questLink": "N/A"}
+                    ]
+                },
+                "mapData": undefined,
+                "navigation": undefined,
+                "bossData": undefined
+            }),
+        new EnemyBase("Ore7", <EnemyModel>{
+                "details": <EnemyDetailsModel>{
+                    "Name": "Glausse",
+                    "AFKtype": AFKTypeEnum.Mining,
+                    "MonsterFace": 0,
+                    "MonsterOffsetX": 22,
+                    "MonsterOffsetY": 38,
+                    "HeightOfMonster": 50,
+                    "MonsterMoving": 0,
+                    "MovingFrame": 0,
+                    "RespawnTime": 600,
+                    "DeathFrame": 1,
+                    "MonsterHPTotal": 5,
+                    "Type": EnemyTypeEnum.oreType,
+                    "SpecialType": "",
+                    "ExpGiven": 2.5e+11,
+                    "ExpType": 1,
+                    "Defence": 2.5e+28,
+                    "MoveSPEED": 0,
+                    "Damages": [0, 1],
+                    "DefFor0": 0.22
+                },
+                "drops": <EnemyTableModel>{
+                    "drops": [
+                        <CoinDropModel>{"item": "COIN", "quantity": 0, "chance": 0, "questLink": "N/A"},
+                        <CardDropModel>{"item": "CardsK7", "quantity": 1, "chance": 2e-09, "questLink": "N/A"},
+                        <SubTableDropModel>{"item": "DropTable4", "quantity": 2, "chance": 0.015, "questLink": "N/A"}
+                    ]
+                },
+                "mapData": <MapDataModel>{
+                    "enemy": "Ore7",
+                    "world": "Blunder Hills",
+                    "map": <MapNameModel>{"intName": "Miningz4", "name": "Dwarven Lower Village", "id": 34},
+                    "portalRequirements": [500],
+                    "x": 307,
+                    "y": 290
+                },
+                "navigation": undefined,
+                "bossData": undefined
+            }),
+        new EnemyBase("Ore8", <EnemyModel>{
+                "details": <EnemyDetailsModel>{
+                    "Name": "Evermere",
+                    "AFKtype": AFKTypeEnum.Mining,
+                    "MonsterFace": 0,
+                    "MonsterOffsetX": 22,
+                    "MonsterOffsetY": 38,
+                    "HeightOfMonster": 54,
+                    "MonsterMoving": 0,
+                    "MovingFrame": 0,
+                    "RespawnTime": 600,
+                    "DeathFrame": 1,
+                    "MonsterHPTotal": 5,
+                    "Type": EnemyTypeEnum.oreType,
+                    "SpecialType": "",
+                    "ExpGiven": 1e+12,
+                    "ExpType": 1,
+                    "Defence": 7.5e+31,
+                    "MoveSPEED": 0,
+                    "Damages": [0, 1],
+                    "DefFor0": 0.22
+                },
+                "drops": <EnemyTableModel>{
+                    "drops": [
+                        <CoinDropModel>{"item": "COIN", "quantity": 0, "chance": 0, "questLink": "N/A"},
+                        <CardDropModel>{"item": "CardsK8", "quantity": 1, "chance": 8e-10, "questLink": "N/A"},
+                        <SubTableDropModel>{"item": "DropTable4", "quantity": 2, "chance": 0.015, "questLink": "N/A"}
+                    ]
+                },
+                "mapData": undefined,
+                "navigation": undefined,
+                "bossData": undefined
+            }),
+        new EnemyBase("Ore9", <EnemyModel>{
+                "details": <EnemyDetailsModel>{
+                    "Name": "Molt",
+                    "AFKtype": AFKTypeEnum.Mining,
+                    "MonsterFace": 0,
+                    "MonsterOffsetX": 22,
+                    "MonsterOffsetY": 38,
+                    "HeightOfMonster": 58,
+                    "MonsterMoving": 0,
+                    "MovingFrame": 0,
+                    "RespawnTime": 600,
+                    "DeathFrame": 1,
+                    "MonsterHPTotal": 5,
+                    "Type": EnemyTypeEnum.oreType,
+                    "SpecialType": "",
+                    "ExpGiven": 5e+12,
+                    "ExpType": 1,
+                    "Defence": 1e+38,
+                    "MoveSPEED": 0,
+                    "Damages": [0, 1],
+                    "DefFor0": 0.22
+                },
+                "drops": <EnemyTableModel>{
+                    "drops": [
+                        <CoinDropModel>{"item": "COIN", "quantity": 0, "chance": 0, "questLink": "N/A"},
+                        <CardDropModel>{"item": "CardsK9", "quantity": 1, "chance": 5e-10, "questLink": "N/A"},
+                        <SubTableDropModel>{"item": "DropTable4", "quantity": 2, "chance": 0.015, "questLink": "N/A"}
+                    ]
+                },
+                "mapData": <MapDataModel>{
+                    "enemy": "Ore9",
+                    "world": "Blunder Hills",
+                    "map": <MapNameModel>{"intName": "Miningz5", "name": "Crimsondrop Cave", "id": 35},
+                    "portalRequirements": [750],
+                    "x": 305,
+                    "y": 254
+                },
+                "navigation": undefined,
+                "bossData": undefined
+            }),
+        new EnemyBase("Ore10", <EnemyModel>{
+                "details": <EnemyDetailsModel>{
+                    "Name": "Bauble",
+                    "AFKtype": AFKTypeEnum.Mining,
+                    "MonsterFace": 0,
+                    "MonsterOffsetX": 22,
+                    "MonsterOffsetY": 38,
+                    "HeightOfMonster": 60,
+                    "MonsterMoving": 0,
+                    "MovingFrame": 0,
+                    "RespawnTime": 600,
+                    "DeathFrame": 1,
+                    "MonsterHPTotal": 5,
+                    "Type": EnemyTypeEnum.oreType,
+                    "SpecialType": "",
+                    "ExpGiven": 6e+13,
+                    "ExpType": 1,
+                    "Defence": 9e+44,
+                    "MoveSPEED": 0,
+                    "Damages": [0, 1],
+                    "DefFor0": 0.22
+                },
+                "drops": <EnemyTableModel>{
+                    "drops": [
+                        <CoinDropModel>{"item": "COIN", "quantity": 0, "chance": 0, "questLink": "N/A"},
+                        <CardDropModel>{"item": "CardsK10", "quantity": 1, "chance": 1e-10, "questLink": "N/A"},
+                        <SubTableDropModel>{"item": "DropTable4", "quantity": 2, "chance": 0.015, "questLink": "N/A"}
+                    ]
+                },
+                "mapData": undefined,
+                "navigation": undefined,
+                "bossData": undefined
+            }),
+        new EnemyBase("Ore11", <EnemyModel>{
+                "details": <EnemyDetailsModel>{
+                    "Name": "Gemerald",
+                    "AFKtype": AFKTypeEnum.Mining,
+                    "MonsterFace": 0,
+                    "MonsterOffsetX": 22,
+                    "MonsterOffsetY": 38,
+                    "HeightOfMonster": 64,
+                    "MonsterMoving": 0,
+                    "MovingFrame": 0,
+                    "RespawnTime": 600,
+                    "DeathFrame": 1,
+                    "MonsterHPTotal": 5,
+                    "Type": EnemyTypeEnum.oreType,
+                    "SpecialType": "",
+                    "ExpGiven": 5e+14,
+                    "ExpType": 1,
+                    "Defence": 2e+48,
+                    "MoveSPEED": 0,
+                    "Damages": [0, 1],
+                    "DefFor0": 0.22
+                },
+                "drops": <EnemyTableModel>{
+                    "drops": [
+                        <CoinDropModel>{"item": "COIN", "quantity": 0, "chance": 0, "questLink": "N/A"},
+                        <CardDropModel>{"item": "CardsK11", "quantity": 1, "chance": 2e-11, "questLink": "N/A"},
+                        <SubTableDropModel>{"item": "DropTable4", "quantity": 2, "chance": 0.015, "questLink": "N/A"}
+                    ]
+                },
+                "mapData": <MapDataModel>{
+                    "enemy": "Ore11",
+                    "world": "Blunder Hills",
+                    "map": <MapNameModel>{"intName": "Miningz6", "name": "Glistening Gallows", "id": 44},
+                    "portalRequirements": [1000],
+                    "x": 264,
+                    "y": 261
+                },
+                "navigation": undefined,
+                "bossData": undefined
+            }),
+        new EnemyBase("Ore12", <EnemyModel>{
+                "details": <EnemyDetailsModel>{
+                    "Name": "Topazium",
+                    "AFKtype": AFKTypeEnum.Mining,
+                    "MonsterFace": 0,
+                    "MonsterOffsetX": 22,
+                    "MonsterOffsetY": 38,
+                    "HeightOfMonster": 70,
+                    "MonsterMoving": 0,
+                    "MovingFrame": 0,
+                    "RespawnTime": 600,
+                    "DeathFrame": 1,
+                    "MonsterHPTotal": 5,
+                    "Type": EnemyTypeEnum.oreType,
+                    "SpecialType": "",
+                    "ExpGiven": 1.25e+15,
+                    "ExpType": 1,
+                    "Defence": 4e+54,
+                    "MoveSPEED": 0,
+                    "Damages": [0, 1],
+                    "DefFor0": 0.22
+                },
+                "drops": <EnemyTableModel>{
+                    "drops": [
+                        <CoinDropModel>{"item": "COIN", "quantity": 0, "chance": 0, "questLink": "N/A"},
+                        <CardDropModel>{"item": "CardsK12", "quantity": 1, "chance": 1e-11, "questLink": "N/A"},
+                        <SubTableDropModel>{"item": "DropTable4", "quantity": 2, "chance": 0.015, "questLink": "N/A"}
+                    ]
+                },
+                "mapData": undefined,
+                "navigation": undefined,
+                "bossData": undefined
+            }),
+        new EnemyBase("Ore13", <EnemyModel>{
+                "details": <EnemyDetailsModel>{
+                    "Name": "Quartz",
+                    "AFKtype": AFKTypeEnum.Mining,
+                    "MonsterFace": 0,
+                    "MonsterOffsetX": 22,
+                    "MonsterOffsetY": 38,
+                    "HeightOfMonster": 70,
+                    "MonsterMoving": 0,
+                    "MovingFrame": 0,
+                    "RespawnTime": 600,
+                    "DeathFrame": 1,
+                    "MonsterHPTotal": 5,
+                    "Type": EnemyTypeEnum.oreType,
+                    "SpecialType": "",
+                    "ExpGiven": 7.5e+15,
+                    "ExpType": 1,
+                    "Defence": 5e+63,
+                    "MoveSPEED": 0,
+                    "Damages": [0, 1],
+                    "DefFor0": 0.22
+                },
+                "drops": <EnemyTableModel>{
+                    "drops": [
+                        <CoinDropModel>{"item": "COIN", "quantity": 0, "chance": 0, "questLink": "N/A"},
+                        <CardDropModel>{"item": "CardsK13", "quantity": 1, "chance": 7e-12, "questLink": "N/A"},
+                        <SubTableDropModel>{"item": "DropTable4", "quantity": 2, "chance": 0.015, "questLink": "N/A"}
+                    ]
+                },
+                "mapData": <MapDataModel>{
+                    "enemy": "Ore13",
+                    "world": "Blunder Hills",
+                    "map": <MapNameModel>{"intName": "Miningz7", "name": "Blunder Mountain Core", "id": 45},
+                    "portalRequirements": [1500],
+                    "x": 225,
+                    "y": 279
+                },
+                "navigation": undefined,
+                "bossData": undefined
+            }),
+        new EnemyBase("Ore14", <EnemyModel>{
+                "details": <EnemyDetailsModel>{
+                    "Name": "Behemoure",
+                    "AFKtype": AFKTypeEnum.Mining,
+                    "MonsterFace": 0,
+                    "MonsterOffsetX": 22,
+                    "MonsterOffsetY": 38,
+                    "HeightOfMonster": 70,
+                    "MonsterMoving": 0,
+                    "MovingFrame": 0,
+                    "RespawnTime": 600,
+                    "DeathFrame": 1,
+                    "MonsterHPTotal": 5,
+                    "Type": EnemyTypeEnum.oreType,
+                    "SpecialType": "",
+                    "ExpGiven": 5e+16,
+                    "ExpType": 1,
+                    "Defence": 1e+69,
+                    "MoveSPEED": 0,
+                    "Damages": [0, 1],
+                    "DefFor0": 0.22
+                },
+                "drops": <EnemyTableModel>{
+                    "drops": [
+                        <CoinDropModel>{"item": "COIN", "quantity": 0, "chance": 0, "questLink": "N/A"},
+                        <CardDropModel>{"item": "CardsK14", "quantity": 1, "chance": 3e-12, "questLink": "N/A"},
                         <SubTableDropModel>{"item": "DropTable4", "quantity": 2, "chance": 0.015, "questLink": "N/A"}
                     ]
                 },

@@ -2511,6 +2511,20 @@ export const initCompanionRepo = () => {
                 "x7": 650,
                 "desc2": "Bonus still unknown... for now...",
                 "bonus2": 1
+            }),
+        new CompanionBase(179, <CompanionModel>{
+                "id": "OM1",
+                "desc": "2x all Ore Muncher EXP Gain",
+                "bonus": 100,
+                "x1": -40,
+                "x2": 0,
+                "x3": -25,
+                "x4": 1,
+                "x5": 210,
+                "x6": 3900,
+                "x7": 300,
+                "desc2": "3.5x all Ore Muncher EXP Gain",
+                "bonus2": 250
             })    
 ]
 }

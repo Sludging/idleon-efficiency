@@ -4223,6 +4223,20 @@ export const initSourceRepo = () => {
                     <SourceModel>{"wikiName": "[[Marble]]", "txtName": "Marble"},
                     <SourceModel>{"wikiName": "[[Godshard]]", "txtName": "Godshard"},
                     <SourceModel>{"wikiName": "[[Prehistrium]]", "txtName": "Prehistrium"},
+                    <SourceModel>{"wikiName": "[[Sparkie]]", "txtName": "Sparkie"},
+                    <SourceModel>{"wikiName": "[[Flintil]]", "txtName": "Flintil"},
+                    <SourceModel>{"wikiName": "[[Lunarite]]", "txtName": "Lunarite"},
+                    <SourceModel>{"wikiName": "[[Celestium]]", "txtName": "Celestium"},
+                    <SourceModel>{"wikiName": "[[Faberge]]", "txtName": "Faberge"},
+                    <SourceModel>{"wikiName": "[[Vampirium]]", "txtName": "Vampirium"},
+                    <SourceModel>{"wikiName": "[[Glausse]]", "txtName": "Glausse"},
+                    <SourceModel>{"wikiName": "[[Evermere]]", "txtName": "Evermere"},
+                    <SourceModel>{"wikiName": "[[Molt]]", "txtName": "Molt"},
+                    <SourceModel>{"wikiName": "[[Bauble]]", "txtName": "Bauble"},
+                    <SourceModel>{"wikiName": "[[Gemerald]]", "txtName": "Gemerald"},
+                    <SourceModel>{"wikiName": "[[Topazium]]", "txtName": "Topazium"},
+                    <SourceModel>{"wikiName": "[[Quartz]]", "txtName": "Quartz"},
+                    <SourceModel>{"wikiName": "[[Behemoure]]", "txtName": "Behemoure"},
                     <SourceModel>{"wikiName": "[[Motherlode]]", "txtName": "Motherlode"},
                     <SourceModel>{"wikiName": "[[Fractalfly]]", "txtName": "Fractalfly"},
                     <SourceModel>{"wikiName": "[[Evertree]]", "txtName": "Evertree"},
@@ -4581,6 +4595,20 @@ export const initSourceRepo = () => {
                     <SourceModel>{"wikiName": "[[Marble]]", "txtName": "Marble"},
                     <SourceModel>{"wikiName": "[[Godshard]]", "txtName": "Godshard"},
                     <SourceModel>{"wikiName": "[[Prehistrium]]", "txtName": "Prehistrium"},
+                    <SourceModel>{"wikiName": "[[Sparkie]]", "txtName": "Sparkie"},
+                    <SourceModel>{"wikiName": "[[Flintil]]", "txtName": "Flintil"},
+                    <SourceModel>{"wikiName": "[[Lunarite]]", "txtName": "Lunarite"},
+                    <SourceModel>{"wikiName": "[[Celestium]]", "txtName": "Celestium"},
+                    <SourceModel>{"wikiName": "[[Faberge]]", "txtName": "Faberge"},
+                    <SourceModel>{"wikiName": "[[Vampirium]]", "txtName": "Vampirium"},
+                    <SourceModel>{"wikiName": "[[Glausse]]", "txtName": "Glausse"},
+                    <SourceModel>{"wikiName": "[[Evermere]]", "txtName": "Evermere"},
+                    <SourceModel>{"wikiName": "[[Molt]]", "txtName": "Molt"},
+                    <SourceModel>{"wikiName": "[[Bauble]]", "txtName": "Bauble"},
+                    <SourceModel>{"wikiName": "[[Gemerald]]", "txtName": "Gemerald"},
+                    <SourceModel>{"wikiName": "[[Topazium]]", "txtName": "Topazium"},
+                    <SourceModel>{"wikiName": "[[Quartz]]", "txtName": "Quartz"},
+                    <SourceModel>{"wikiName": "[[Behemoure]]", "txtName": "Behemoure"},
                     <SourceModel>{"wikiName": "[[Motherlode]]", "txtName": "Motherlode"},
                     <SourceModel>{"wikiName": "[[Fractalfly]]", "txtName": "Fractalfly"},
                     <SourceModel>{"wikiName": "[[Evertree]]", "txtName": "Evertree"},
@@ -10242,6 +10270,76 @@ export const initSourceRepo = () => {
                 "recipeFrom": [],
                 "questAss": []
             }),
+        new SourcesBase("CardsK1", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Sparkie]]", "txtName": "Sparkie"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("CardsK2", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Flintil]]", "txtName": "Flintil"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("CardsK3", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Lunarite]]", "txtName": "Lunarite"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("CardsK4", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Celestium]]", "txtName": "Celestium"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("CardsK5", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Faberge]]", "txtName": "Faberge"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("CardsK6", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Vampirium]]", "txtName": "Vampirium"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("CardsK7", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Glausse]]", "txtName": "Glausse"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("CardsK8", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Evermere]]", "txtName": "Evermere"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("CardsK9", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Molt]]", "txtName": "Molt"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("CardsK10", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Bauble]]", "txtName": "Bauble"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("CardsK11", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Gemerald]]", "txtName": "Gemerald"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("CardsK12", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Topazium]]", "txtName": "Topazium"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("CardsK13", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Quartz]]", "txtName": "Quartz"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("CardsK14", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Behemoure]]", "txtName": "Behemoure"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
         new SourcesBase("CardsC4", <SourcesModel>{
                 "sources": [<SourceModel>{"wikiName": "[[Oak Tree]]", "txtName": "Oak Tree"}],
                 "recipeFrom": [],
@@ -15846,7 +15944,82 @@ export const initSourceRepo = () => {
                 "recipeFrom": [],
                 "questAss": []
             }),
+        new SourcesBase("Ore1", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Mining]]", "txtName": "Mining"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("Ore2", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Mining]]", "txtName": "Mining"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("Ore3", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Mining]]", "txtName": "Mining"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("Ore4", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Mining]]", "txtName": "Mining"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("Ore5", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Mining]]", "txtName": "Mining"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("Ore6", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Mining]]", "txtName": "Mining"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("Ore7", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Mining]]", "txtName": "Mining"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("Ore8", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Mining]]", "txtName": "Mining"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("Ore9", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Mining]]", "txtName": "Mining"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("Ore10", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Mining]]", "txtName": "Mining"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("Ore11", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Mining]]", "txtName": "Mining"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("Ore12", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Mining]]", "txtName": "Mining"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("Ore13", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Mining]]", "txtName": "Mining"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("Ore14", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Mining]]", "txtName": "Mining"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
         new SourcesBase("StarfireBar", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Forging]]", "txtName": "Forging"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("MarbleBar", <SourcesModel>{
                 "sources": [<SourceModel>{"wikiName": "[[Forging]]", "txtName": "Forging"}],
                 "recipeFrom": [],
                 "questAss": []
@@ -15856,7 +16029,72 @@ export const initSourceRepo = () => {
                 "recipeFrom": [],
                 "questAss": []
             }),
-        new SourcesBase("MarbleBar", <SourcesModel>{
+        new SourcesBase("Ore1Bar", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Forging]]", "txtName": "Forging"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("Ore2Bar", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Forging]]", "txtName": "Forging"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("Ore3Bar", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Forging]]", "txtName": "Forging"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("Ore4Bar", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Forging]]", "txtName": "Forging"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("Ore5Bar", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Forging]]", "txtName": "Forging"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("Ore6Bar", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Forging]]", "txtName": "Forging"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("Ore7Bar", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Forging]]", "txtName": "Forging"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("Ore8Bar", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Forging]]", "txtName": "Forging"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("Ore9Bar", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Forging]]", "txtName": "Forging"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("Ore10Bar", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Forging]]", "txtName": "Forging"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("Ore11Bar", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Forging]]", "txtName": "Forging"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("Ore12Bar", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Forging]]", "txtName": "Forging"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("Ore13Bar", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Forging]]", "txtName": "Forging"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("Ore14Bar", <SourcesModel>{
                 "sources": [<SourceModel>{"wikiName": "[[Forging]]", "txtName": "Forging"}],
                 "recipeFrom": [],
                 "questAss": []

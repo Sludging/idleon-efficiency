@@ -141,5 +141,6 @@ export const cardSetMap: Record<number, cardSetInfo> = {
     9: { displayName: "Hyperion Nebula", cardSetName: "Hyperion Nebula", image: "CardSet6"},
     10: { displayName: "Smolderin' Plateau", cardSetName: "Smolderin' Plateau", image: "CardSet8"},
     11: { displayName: "Spirited Valley", cardSetName: "Spirited Valley", image: "CardSet9"},
-    12: { displayName: "Shimmerfin Deep", cardSetName: "Shimmerfin Deep", image: "CardSet10"}
+    12: { displayName: "Shimmerfin Deep", cardSetName: "Shimmerfin Deep", image: "CardSet10"},
+    13: { displayName: "Extreme Resources", cardSetName: "Extreme Resources", image: "CardSet11"}
 };
