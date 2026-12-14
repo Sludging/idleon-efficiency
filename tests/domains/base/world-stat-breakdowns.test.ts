@@ -359,7 +359,7 @@ describe('World 1 to World 7 stat breakdowns', () => {
       }
       expect(sediment.bucketRateBreakdown).not.toBeNull();
       const expectedSum = assignedBuckets.reduce((sum, bucket) => sum + (bucket.rate ?? 0), 0);
-      expect(sediment.bucketRateBreakdown!.value).toBeCloseTo(expectedSum, 10);
+      expect(sediment.bucketRateBreakdown!.value).toMatchLiveGame(expectedSum, 0);
 
       const contributorIds = flattenBreakdownContributors(sediment.bucketRateBreakdown!).map(c => c.id);
       const hasGold = assignedBuckets.some(bucket => bucket.goldBucket);

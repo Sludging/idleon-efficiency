@@ -14,11 +14,11 @@
     },
     "base_damage": {
       "expression": "idleon.callFunction(\"Minehead\", \"BaseDMG\", 0, 0)",
-      "result": 18290.136592
+      "result": 19270.768608
     },
     "currency_gain": {
       "expression": "idleon.callFunction(\"Minehead\", \"CurrencyGain\", 0, 0)",
-      "result": 27016.321181947602
+      "result": 31034.869584870503
     },
     "minehead_description_max_tile_number": {
       "expression": "Math.round(1 + (idleon.callFunction(\"Minehead\", \"UpgradeQTY\", 1, 0) + 1 + Math.min(1, Math.floor((idleon.callFunction(\"Minehead\", \"UpgradeQTY\", 1, 0) + 1) / 9))))",
@@ -106,7 +106,7 @@
     },
     "minehead_cooking_mine_currency": {
       "expression": "idleon.getAttr(\"DNSM\").h.MealBonusesS.h.MineCurr",
-      "result": 46.689008878848
+      "result": 47.531770771968006
     },
     "minehead_companion_143_active_bonus": {
       "expression": "idleon.callFunction(\"Companions\", 143)",
@@ -118,7 +118,7 @@
     },
     "mine_currency": {
       "expression": "idleon.getAttr(\"Research\")[7][5]",
-      "result": 2794991.989008638
+      "result": 19160340.344389096
     },
     "max_lives": {
       "expression": "idleon.callFunction(\"Minehead\", \"MaxHP_You\", 0, 0)",
@@ -135,12 +135,12 @@
     "minehead_upgrade_quantities": {
       "expression": "idleon.getAttr(\"CustomLists\").h.MineheadUPG.map((_, index) => idleon.callFunction(\"Minehead\", \"UpgradeQTY\", index, 0))",
       "result": [
-        115,
+        119,
         8,
         8,
         730,
-        435,
-        2120,
+        460,
+        2440,
         2,
         492,
         4,
@@ -170,12 +170,12 @@
     "minehead_upgrade_current_prices": {
       "expression": "idleon.getAttr(\"CustomLists\").h.MineheadUPG.map((_, index) => idleon.callFunction(\"Minehead\", \"UpgCost\", index, 0))",
       "result": [
-        143912.5941748746,
+        210702.429131434,
         5038848,
         35039520.263671875,
         121382.1594632368,
-        109700.68116533633,
-        345963.4811698945,
+        193330.08309310547,
+        1589692.8502417707,
         2132858.283255199,
         199309.11481764747,
         762531.6485188233,

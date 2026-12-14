@@ -2,31 +2,31 @@
   "extractions": {
     "afk_fighting": {
       "expression": "idleon.callFunction(\"AFKgainrates\", \"Fighting\")",
-      "result": 102.78941009709453
+      "result": 103.0845867160903
     },
     "afk_mining": {
       "expression": "idleon.callFunction(\"AFKgainrates\", \"Mining\")",
-      "result": 105.97562544177718
+      "result": 3.5406170196959144
     },
     "afk_chopping": {
       "expression": "idleon.callFunction(\"AFKgainrates\", \"Choppin\")",
-      "result": 104.3362261605558
+      "result": 105.07576349755773
     },
     "afk_fishing": {
       "expression": "idleon.callFunction(\"AFKgainrates\", \"Fishing\")",
-      "result": 106.24141725327873
+      "result": 106.54475674979079
     },
     "afk_catching": {
       "expression": "idleon.callFunction(\"AFKgainrates\", \"Catching\")",
-      "result": 103.7477932641439
+      "result": 104.02995904226724
     },
     "afk_cooking": {
       "expression": "idleon.callFunction(\"AFKgainrates\", \"Cooking\")",
-      "result": 102.56851144204371
+      "result": 102.84558961357065
     },
     "afk_laboratory": {
       "expression": "idleon.callFunction(\"AFKgainrates\", \"Laboratory\")",
-      "result": 102.20424134943237
+      "result": 102.47967552634374
     },
     "afk_arcane_map_multi": {
       "expression": "idleon.callFunction(\"ArcaneType\", \"ArcaneMapMulti_bon\", 2, 0)",
@@ -50,11 +50,11 @@
     },
     "afk_divinity_minor_5": {
       "expression": "idleon.callFunction(\"Divinity\", \"Bonus_Minor\", -1, 5)",
-      "result": 130.5491503693732
+      "result": 131.99017808264094
     },
     "afk_golden_food": {
       "expression": "idleon.callFunction(\"GoldFoodBonuses\", \"AllAFK\")",
-      "result": 3454.676939336198
+      "result": 3467.629294243275
     },
     "afk_star_sign_fight": {
       "expression": "(() => { const map = idleon.getDNSM(\"StarSigns\").h; return Object.prototype.hasOwnProperty.call(map, \"FightAFK\") ? Number(map.FightAFK) : 0; })()",

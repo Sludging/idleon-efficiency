@@ -18,7 +18,7 @@
           "Sludgev10",
           "Sludgev11"
         ],
-        "version": 399.1
+        "version": 404.1
       }
     },
     "paired_hole_inputs": {
@@ -26,17 +26,17 @@
       "result": {
         "levels": [
           20,
-          49,
-          69,
-          30,
-          153
+          51,
+          73,
+          32,
+          161
         ],
         "exp": [
-          12812218701117848,
-          2714140428751360.5,
-          23870275534855264,
-          2947908032014757.5,
-          2328795471113004
+          25044559977706880,
+          3659838468198470.5,
+          20237096790019540,
+          2320799484579546.5,
+          2322004844717271.5
         ],
         "investments": [
           114,
@@ -67,9 +67,9 @@
           21,
           18,
           16,
-          37,
-          37,
-          37,
+          39,
+          39,
+          39,
           26,
           36,
           36,
@@ -81,21 +81,21 @@
           153151.24217304398,
           13248.171722550194,
           126144.93953988569,
-          25026.784486555378,
-          663226.7005584541,
-          686473.5915335849,
+          71574402.88995524,
+          72212602.80602697,
+          72235849.6970021,
           645050.2468780265,
           214429.636600765,
           221428.0462261185,
-          51695377.15047851,
-          51539847.69503193,
-          52421903.38016467,
+          14906972.447540835,
+          14751442.992094249,
+          15633498.67722699,
           840302.5741329693,
-          1076598.0439762478,
-          1076614.8450074797,
-          20312931.911190987
+          1076725.005715609,
+          1076741.806746841,
+          20313058.872930348
         ],
-        "target": 12,
+        "target": 6,
         "cavernOpals": [
           19,
           19,
@@ -129,7 +129,7 @@
           0
         ],
         "lanternUses": 0,
-        "wishes": 490,
+        "wishes": 585,
         "layers": [
           19,
           18,
@@ -141,15 +141,15 @@
     },
     "pipeline_schematic_14": {
       "expression": "idleon.callFunction(\"Holes\", \"B_UPG\", 14, 0)",
-      "result": 115560
+      "result": 115920
     },
     "pipeline_gambit_multiplier": {
       "expression": "idleon.callFunction(\"Holes2\", \"GambitPTSmulti\", 0, 0)",
-      "result": 5.047583249097473
+      "result": 5.1475832490974724
     },
     "pipeline_gambit_points": {
       "expression": "idleon.callFunction(\"Holes2\", \"GambitPts\", 777, 0)",
-      "result": 4366109.034637156
+      "result": 4452608.034637162
     },
     "pipeline_tome_93": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 93, 0)",
@@ -157,23 +157,23 @@
     },
     "growth_0": {
       "expression": "idleon.callFunction(\"Holes\", \"VillagerExpPerHour\", 0, 0)",
-      "result": 91858631742590.33
+      "result": 37631804295477.75
     },
     "growth_1": {
       "expression": "idleon.callFunction(\"Holes\", \"VillagerExpPerHour\", 1, 0)",
-      "result": 22682316648841.168
+      "result": 9292840480514.312
     },
     "growth_2": {
       "expression": "idleon.callFunction(\"Holes\", \"VillagerExpPerHour\", 2, 0)",
-      "result": 199042091576095.03
+      "result": 81545346744068.64
     },
     "growth_3": {
       "expression": "idleon.callFunction(\"Holes\", \"VillagerExpPerHour\", 3, 0)",
-      "result": 22682316648841.168
+      "result": 9292840480514.312
     },
     "growth_4": {
       "expression": "idleon.callFunction(\"Holes\", \"VillagerExpPerHour\", 4, 0)",
-      "result": 22682316648841.168
+      "result": 9292840480514.312
     }
   },
   "errors": {}

@@ -5,7 +5,7 @@
       "result": [
         {
           "index": 0,
-          "requirement": 10345173381.11453
+          "requirement": 26594385844.891968
         },
         {
           "index": 1,
@@ -13,7 +13,7 @@
         },
         {
           "index": 2,
-          "requirement": 10345173381.11453
+          "requirement": 26594385844.891968
         },
         {
           "index": 3,
@@ -25,7 +25,7 @@
         },
         {
           "index": 5,
-          "requirement": 10345173381.11453
+          "requirement": 26594385844.891968
         },
         {
           "index": 6,
@@ -37,11 +37,11 @@
         },
         {
           "index": 8,
-          "requirement": 10345173381.11453
+          "requirement": 26594385844.891968
         },
         {
           "index": 9,
-          "requirement": 10345173381.11453
+          "requirement": 26594385844.891968
         },
         {
           "index": 10,
@@ -57,15 +57,15 @@
         },
         {
           "index": 13,
-          "requirement": 10345173381.11453
+          "requirement": 26594385844.891968
         },
         {
           "index": 14,
-          "requirement": 10345173381.11453
+          "requirement": 26594385844.891968
         },
         {
           "index": 15,
-          "requirement": 10345173381.11453
+          "requirement": 26594385844.891968
         },
         {
           "index": 16,
@@ -73,7 +73,7 @@
         },
         {
           "index": 17,
-          "requirement": 10345173381.11453
+          "requirement": 26594385844.891968
         },
         {
           "index": 18,
@@ -81,7 +81,7 @@
         },
         {
           "index": 19,
-          "requirement": 10345173381.11453
+          "requirement": 26594385844.891968
         },
         {
           "index": 30,
@@ -106,71 +106,71 @@
       "result": [
         {
           "index": 0,
-          "expPerTrip": 24146.227171492203
+          "expPerTrip": 24316.444444444445
         },
         {
           "index": 1,
-          "expPerTrip": 72438.6815144766
+          "expPerTrip": 72949.33333333334
         },
         {
           "index": 2,
-          "expPerTrip": 120731.13585746102
+          "expPerTrip": 121582.22222222222
         },
         {
           "index": 3,
-          "expPerTrip": 241462.27171492204
+          "expPerTrip": 243164.44444444444
         },
         {
           "index": 4,
-          "expPerTrip": 362193.40757238306
+          "expPerTrip": 364746.6666666667
         },
         {
           "index": 5,
-          "expPerTrip": 664021.2472160356
+          "expPerTrip": 668702.2222222222
         },
         {
           "index": 6,
-          "expPerTrip": 1026214.6547884186
+          "expPerTrip": 1033448.8888888889
         },
         {
           "index": 7,
-          "expPerTrip": 1810967.0378619153
+          "expPerTrip": 1823733.3333333335
         },
         {
           "index": 8,
-          "expPerTrip": 3621934.0757238306
+          "expPerTrip": 3647466.666666667
         },
         {
           "index": 9,
-          "expPerTrip": 7243868.151447661
+          "expPerTrip": 7294933.333333334
         },
         {
           "index": 10,
-          "expPerTrip": 10865802.227171492
+          "expPerTrip": 10942400
         },
         {
           "index": 11,
-          "expPerTrip": 18109670.378619153
+          "expPerTrip": 18237333.333333332
         },
         {
           "index": 12,
-          "expPerTrip": 36219340.757238306
+          "expPerTrip": 36474666.666666664
         },
         {
           "index": 13,
-          "expPerTrip": 60365567.92873051
+          "expPerTrip": 60791111.11111111
         },
         {
           "index": 14,
-          "expPerTrip": 120731135.85746102
+          "expPerTrip": 121582222.22222222
         },
         {
           "index": 15,
-          "expPerTrip": 1207311358.5746102
+          "expPerTrip": 1215822222.2222223
         },
         {
           "index": 16,
-          "expPerTrip": 3018278396.4365253
+          "expPerTrip": 3039555555.555556
         }
       ]
     }

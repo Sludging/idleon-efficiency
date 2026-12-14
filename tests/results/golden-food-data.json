@@ -2,35 +2,35 @@
   "extractions": {
     "golden_drop_rate_percent": {
       "expression": "idleon.callFunction(\"GoldFoodBonuses\", \"DropRatez\")",
-      "result": 3474.5451158097744
+      "result": 3487.5719609448997
     },
     "golden_hp": {
       "expression": "idleon.callFunction(\"GoldFoodBonuses\", \"MaxHPpct\")",
-      "result": 131.29544184286652
+      "result": 131.78394853543372
     },
     "golden_monster_cash": {
       "expression": "idleon.callFunction(\"GoldFoodBonuses\", \"MonsterCash\")",
-      "result": 13029.544184286653
+      "result": 13078.394853543372
     },
     "golden_skill_exp": {
       "expression": "idleon.callFunction(\"GoldFoodBonuses\", \"SkillExp\")",
-      "result": 15546.046227012888
+      "result": 15604.331824094743
     },
     "golden_all_stat_percent": {
       "expression": "idleon.callFunction(\"GoldFoodBonuses\", \"AllStatz\")",
-      "result": 15997.03699816281
+      "result": 16057.013460303924
     },
     "golden_defence_percent": {
       "expression": "idleon.callFunction(\"GoldFoodBonuses\", \"Defence\")",
-      "result": 25910.07704502148
+      "result": 26007.219706824562
     },
     "golden_base_accuracy": {
       "expression": "idleon.callFunction(\"GoldFoodBonuses\", \"BaseAcc\")",
-      "result": 51820.15409004296
+      "result": 52014.439413649125
     },
     "golden_effectivity": {
       "expression": "(function(){idleon.callFunction(\"GoldFoodBonuses\", \"MaxHPpct\");return idleon.getDNSM(\"GfoodBonusMULTI\")})()",
-      "result": 756.8627240874841
+      "result": 759.7003713669436
     }
   },
   "errors": {}

@@ -9,8 +9,14 @@
           "trialLevel": 19,
           "radiusLevel": 1,
           "bossingLevel": 1,
-          "familyLevel": 302,
-          "buffs": []
+          "familyLevel": 329,
+          "buffs": [
+            [
+              40,
+              131,
+              600
+            ]
+          ]
         }
       ]
     },
@@ -43,7 +49,7 @@
         },
         {
           "playerID": 6,
-          "bonus": 12.03187250996016
+          "bonus": 12.438563327032137
         },
         {
           "playerID": 7,
@@ -69,7 +75,7 @@
         "companionTalentLevels": 35,
         "allActiveBubbles": 1,
         "companionTalentPoints": 40,
-        "familyTalentLevels": 15.770392749244714
+        "familyTalentLevels": 15.8407605466429
       }
     }
   },

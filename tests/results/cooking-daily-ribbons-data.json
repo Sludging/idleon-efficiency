@@ -5,13 +5,13 @@
       "result": {
         "nativeActiveContext": {
           "recipientIndex": 3,
-          "ribbonWinningTalent": 1.9195678271308523,
-          "dailyCount": 11.763317827130852,
+          "ribbonWinningTalent": 1.920863309352518,
+          "dailyCount": 11.764613309352518,
           "minimumDailyCount": 10,
           "maximumDailyCount": 12
         },
         "dailyGenerationUnlocked": true,
-        "dailyCount": 11.763317827130852,
+        "dailyCount": 11.764613309352518,
         "minimumDailyCount": 10,
         "maximumDailyCount": 12,
         "dailyCountBreakdown": {
@@ -28,7 +28,7 @@
               "group": "additional",
               "amount": 0.5,
               "active": true,
-              "share": 0.1532182969869061
+              "share": 0.1531574960402176
             },
             {
               "source": "legendTalent",
@@ -61,26 +61,26 @@
             {
               "source": "ribbonWinningTalent",
               "group": "additional",
-              "amount": 1.9195678271308523,
+              "amount": 1.920863309352518,
               "active": true,
-              "share": 0.5882258268476899
+              "share": 0.5883892293919152
             },
             {
               "source": "palette",
               "group": "additional",
               "amount": 0.84375,
               "active": true,
-              "share": 0.258555876165404
+              "share": 0.2584532745678672
             }
           ],
           "baseTotal": 9,
-          "additionalTotal": 3.2633178271308525,
-          "additiveTotal": 12.263317827130852,
+          "additionalTotal": 3.264613309352518,
+          "additiveTotal": 12.264613309352518,
           "meritocracyMultiplier": 1,
           "meritocracyImpact": 0,
-          "expectedRawCount": 12.263317827130852,
+          "expectedRawCount": 12.264613309352518,
           "roundingAdjustment": -0.5,
-          "total": 11.763317827130852
+          "total": 11.764613309352518
         },
         "dailyRankProbabilities": [
           {

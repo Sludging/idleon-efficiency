@@ -122,7 +122,7 @@ describe('Cape Vine equipment replacement', () => {
     expect(player.gear.getProperty('AGI')).toBeCloseTo(1.275, 12);
     expect(player.gear.getProperty('WIS')).toBeCloseTo(1.275, 12);
     expect(player.gear.getProperty('Defence')).toBeCloseTo(2.55, 12);
-    expect(player.gear.getProperty('Weapon_Power')).toBe(0);
+    expect(player.gear.getProperty('Weapon_Power')).toBeCloseTo(3.06, 12);
   });
 
   it('adds the account unique-effect sum once, including when the equipped cape is also deposited', () => {
@@ -139,7 +139,7 @@ describe('Cape Vine equipment replacement', () => {
 
     // Total Damage: 10 * 1.02 + 8 * 0.25 * 1.02 + 3 from Obols; saved slot 12 adds nothing.
     expect(player.gear.getBonus(EquipmentBonus.TotalDamage)).toBeCloseTo(15.24, 12);
-    expect(player.gear.getProperty('STR')).toBe(0);
+    expect(player.gear.getProperty('STR')).toBeCloseTo(5.1, 12);
     expect(player.gear.getProperty('Weapon_Power')).toBeCloseTo(0.765, 12);
 
     capeVine.updateContributions(data);
@@ -147,7 +147,7 @@ describe('Cape Vine equipment replacement', () => {
     player.gear.updateProperties(player, sources, attributeModifiers);
 
     expect(player.gear.getBonus(EquipmentBonus.TotalDamage)).toBeCloseTo(15.24, 12);
-    expect(player.gear.getProperty('STR')).toBe(0);
+    expect(player.gear.getProperty('STR')).toBeCloseTo(5.1, 12);
     expect(player.gear.getProperty('Weapon_Power')).toBeCloseTo(0.765, 12);
     expect(player.gear.equipment[12]).toBe(savedCape);
   });

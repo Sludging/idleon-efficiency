@@ -30,7 +30,7 @@
     },
     "farming_magic_beans_from_depot": {
       "expression": "idleon.callFunction(\"FarmingStuffs\", \"BeanTradeQTY\", 0, 0)",
-      "result": 19601838979.603477
+      "result": 25835070944.531883
     }
   },
   "errors": {}

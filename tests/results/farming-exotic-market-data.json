@@ -59,9 +59,9 @@
         },
         {
           "index": 9,
-          "level": 96,
+          "level": 370,
           "isOrganic": false,
-          "bonus": 30.656934306569344
+          "bonus": 94.52554744525547
         },
         {
           "index": 10,
@@ -83,9 +83,9 @@
         },
         {
           "index": 13,
-          "level": 93,
+          "level": 331,
           "isOrganic": false,
-          "bonus": 11.061299176578226
+          "bonus": 32.32907588279489
         },
         {
           "index": 14,
@@ -191,9 +191,9 @@
         },
         {
           "index": 31,
-          "level": 0,
+          "level": 412,
           "isOrganic": false,
-          "bonus": 0
+          "bonus": 14.589235127478753
         },
         {
           "index": 32,
@@ -239,9 +239,9 @@
         },
         {
           "index": 39,
-          "level": 330,
+          "level": 487,
           "isOrganic": false,
-          "bonus": 7.443609022556391
+          "bonus": 9.825151311365165
         },
         {
           "index": 40,
@@ -317,9 +317,9 @@
         },
         {
           "index": 52,
-          "level": 240,
+          "level": 552,
           "isOrganic": false,
-          "bonus": 38.70967741935484
+          "bonus": 71.1340206185567
         },
         {
           "index": 53,
@@ -368,14 +368,14 @@
     "exotic_native_current_ids": {
       "expression": "idleon.getAttr(\"PixelHelperActor\")[24].getValue(\"ActorEvents_623\",\"_GenINFO\")[181]",
       "result": [
-        50,
-        7,
-        24,
-        53,
-        16,
-        40,
-        28,
-        43
+        36,
+        14,
+        2,
+        17,
+        52,
+        46,
+        11,
+        19
       ]
     },
     "organic_labels_owned": {

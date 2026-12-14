@@ -46,7 +46,7 @@
         {
           "index": 8,
           "selected": false,
-          "quantity": 10440
+          "quantity": 11565
         },
         {
           "index": 9,
@@ -81,7 +81,7 @@
         {
           "index": 15,
           "selected": false,
-          "quantity": 7
+          "quantity": 8
         },
         {
           "index": 16,
@@ -111,12 +111,12 @@
         {
           "index": 21,
           "selected": true,
-          "quantity": 36
+          "quantity": 40
         },
         {
           "index": 22,
           "selected": false,
-          "quantity": 11
+          "quantity": 14
         },
         {
           "index": 23,
@@ -181,7 +181,7 @@
         {
           "index": 35,
           "selected": false,
-          "quantity": 88
+          "quantity": 96
         },
         {
           "index": 36,
@@ -211,7 +211,7 @@
         {
           "index": 41,
           "selected": false,
-          "quantity": 845
+          "quantity": 1005
         },
         {
           "index": 42,

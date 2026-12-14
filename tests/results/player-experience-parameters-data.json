@@ -18,7 +18,7 @@
     },
     "experience_sigil_bonus_8": {
       "expression": "idleon.callFunction('Labb','SigilBonus','Blank',8,0)",
-      "result": 140
+      "result": 490
     },
     "experience_total_titan_kills": {
       "expression": "idleon.callFunction('Windwalker','TotalTitanKills',0,0)",
@@ -38,7 +38,7 @@
     },
     "native_active_exp_bubble": {
       "expression": "(() => { idleon.callFunction('Minehead','Button_uHave',15,0); const map = idleon.engine.getGameAttribute('DNSM').h.AlchBubbles.h; return Object.prototype.hasOwnProperty.call(map, 'expACTIVE') ? map['expACTIVE'] : 0; })()",
-      "result": 19297
+      "result": 20993.5
     }
   },
   "errors": {}

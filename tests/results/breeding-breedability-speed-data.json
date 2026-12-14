@@ -2,7 +2,7 @@
   "extractions": {
     "breedability_speed": {
       "expression": "idleon.callFunction(\"Breeding\", \"BreedabilitySpdMulti\", \"0\", 0, 0)",
-      "result": 46400.09083212863
+      "result": 61241.31980267731
     },
     "breedability_upgrade_3": {
       "expression": "idleon.callFunction(\"Breeding\", \"PetUpgBONUS\", \"0\", 3, 0)",
@@ -14,11 +14,11 @@
     },
     "breedability_crop_scientist_5": {
       "expression": "idleon.callFunction(\"FarmingStuffs\", \"CropSCbonus\", 5, 0)",
-      "result": 5599.706761490682
+      "result": 5646.566232298135
     },
     "breedability_hole_lamp_0_1": {
       "expression": "idleon.callFunction(\"Holes\", \"LampBonuses\", 0, 1)",
-      "result": 1275
+      "result": 1700
     },
     "breedability_arcade_49": {
       "expression": "idleon.callFunction(\"ArcadeBonus\", 49)",

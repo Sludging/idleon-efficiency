@@ -6,7 +6,7 @@
     },
     "observation_levels_refresh": {
       "expression": "idleon.callFunction(\"ResearchStuff\", \"TotalObsLVs\", -1, 0)",
-      "result": 200
+      "result": 203
     },
     "support_refresh": {
       "expression": "idleon.callFunction(\"ResearchStuff\", \"Kalei_MultiTot\", 0, 999)",
@@ -14,15 +14,15 @@
     },
     "epilogue_refresh": {
       "expression": "idleon.callFunction(\"Thingies\", \"LoreEpiBon\", -1, 0)",
-      "result": 637.6555729629454
+      "result": 639.5342250085864
     },
     "exp_multiplier": {
       "expression": "idleon.callFunction(\"ResearchStuff\", \"ResearchEXPmulti\", 0, 0)",
-      "result": 15235.041041815068
+      "result": 23743.755770591288
     },
     "exp_total": {
       "expression": "idleon.callFunction(\"ResearchStuff\", \"ResearchEXPrateTOT\", 0, 0)",
-      "result": 367304336.4277101
+      "result": 572442465.608194
     },
     "observation_subtotals": {
       "expression": "idleon.getAttr(\"CustomLists\").h.Occurrences.map((entry,index)=>({index,subtotal:idleon.callFunction(\"ResearchStuff\",\"ResearchEXPrateObj\",index,0)}))",

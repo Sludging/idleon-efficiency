@@ -31,8 +31,8 @@
     "sushi_game_version": {
       "expression": "idleon.getGameVersion()",
       "result": {
-        "title": "The_Cape_Vine",
-        "version": "1.25"
+        "title": "Mining_Expansion",
+        "version": "1.26"
       }
     }
   },

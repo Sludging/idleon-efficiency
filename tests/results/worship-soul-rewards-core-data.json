@@ -6,7 +6,7 @@
     },
     "worship_soul_rewards": {
       "expression": "idleon.callFunction(\"WorshipStuff\", \"SoulRewards\", 0)",
-      "result": 550103672
+      "result": 330935912
     }
   },
   "errors": {}

@@ -4,14 +4,14 @@
       "expression": "idleon.callFunction(\"Minehead\", \"Button_uHave\", 49, 0)",
       "result": {
         "type": "large_number",
-        "value": "1.4416714629473527e+29"
+        "value": "1.4153240170953255e+30"
       }
     }
   },
   "errors": {},
   "context": {
     "activePlayerIndex": 3,
-    "mapId": 150,
-    "mapInternalName": "xSpaceaaTown"
+    "mapId": 33,
+    "mapInternalName": "Miningz3"
   }
 }

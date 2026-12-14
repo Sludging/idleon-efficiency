@@ -2,7 +2,7 @@
   "extractions": {
     "mission_progress_0": {
       "expression": "idleon.callFunction(\"MenagerieStuff\", \"MissionProg\", 0)",
-      "result": 15357
+      "result": 15516
     },
     "mission_progress_1": {
       "expression": "idleon.callFunction(\"MenagerieStuff\", \"MissionProg\", 1)",
@@ -14,7 +14,7 @@
     },
     "mission_progress_3": {
       "expression": "idleon.callFunction(\"MenagerieStuff\", \"MissionProg\", 3)",
-      "result": 239
+      "result": 241
     },
     "mission_progress_4": {
       "expression": "idleon.callFunction(\"MenagerieStuff\", \"MissionProg\", 4)",
@@ -26,7 +26,7 @@
     },
     "mission_progress_6": {
       "expression": "idleon.callFunction(\"MenagerieStuff\", \"MissionProg\", 6)",
-      "result": 16
+      "result": 18
     },
     "mission_progress_7": {
       "expression": "idleon.callFunction(\"MenagerieStuff\", \"MissionProg\", 7)",
@@ -66,7 +66,7 @@
     },
     "mission_progress_16": {
       "expression": "idleon.callFunction(\"MenagerieStuff\", \"MissionProg\", 16)",
-      "result": 46112
+      "result": 46779
     },
     "mission_progress_17": {
       "expression": "idleon.callFunction(\"MenagerieStuff\", \"MissionProg\", 17)",
@@ -74,11 +74,11 @@
     },
     "mission_progress_18": {
       "expression": "idleon.callFunction(\"MenagerieStuff\", \"MissionProg\", 18)",
-      "result": 230
+      "result": 231
     },
     "mission_progress_19": {
       "expression": "idleon.callFunction(\"MenagerieStuff\", \"MissionProg\", 19)",
-      "result": 1652
+      "result": 1655
     },
     "mission_progress_20": {
       "expression": "idleon.callFunction(\"MenagerieStuff\", \"MissionProg\", 20)",
@@ -86,11 +86,11 @@
     },
     "mission_progress_21": {
       "expression": "idleon.callFunction(\"MenagerieStuff\", \"MissionProg\", 21)",
-      "result": 279
+      "result": 295
     },
     "mission_progress_22": {
       "expression": "idleon.callFunction(\"MenagerieStuff\", \"MissionProg\", 22)",
-      "result": 107
+      "result": 110
     },
     "mission_progress_23": {
       "expression": "idleon.callFunction(\"MenagerieStuff\", \"MissionProg\", 23)",
@@ -114,7 +114,7 @@
     },
     "mission_progress_28": {
       "expression": "idleon.callFunction(\"MenagerieStuff\", \"MissionProg\", 28)",
-      "result": 744
+      "result": 767
     },
     "mission_progress_29": {
       "expression": "idleon.callFunction(\"MenagerieStuff\", \"MissionProg\", 29)",
@@ -126,11 +126,11 @@
     },
     "mission_progress_31": {
       "expression": "idleon.callFunction(\"MenagerieStuff\", \"MissionProg\", 31)",
-      "result": 87
+      "result": 94
     },
     "mission_progress_32": {
       "expression": "idleon.callFunction(\"MenagerieStuff\", \"MissionProg\", 32)",
-      "result": 40872
+      "result": 42008
     }
   },
   "errors": {}

@@ -48,12 +48,12 @@
           428,
           428,
           50,
-          95,
-          167,
+          105,
+          178,
           751,
-          510,
-          325,
-          300,
+          515,
+          355,
+          313,
           1,
           1,
           50,
@@ -102,9 +102,9 @@
           5,
           1,
           3,
-          3,
+          5,
+          2,
           1,
-          -1,
           -1,
           -1,
           -1,
@@ -222,28 +222,28 @@
           "Incognisnow"
         ],
         "chapterLevels": [
-          291,
-          108,
+          530,
+          258,
           56,
           0,
-          198,
-          183,
+          412,
+          299,
           139,
-          0,
-          87,
-          56,
-          0,
-          0,
-          187,
-          120,
-          22,
-          0,
+          145,
           237,
+          212,
+          52,
+          0,
+          441,
+          209,
+          87,
+          0,
+          697,
+          85,
           60,
           0,
-          0,
-          136,
-          21,
+          447,
+          43,
           0,
           0,
           0,
@@ -307,42 +307,42 @@
           10,
           0
         ],
-        "overstimLevel": 18,
+        "overstimLevel": 21,
         "trackometerLevel": 9,
         "savedManicToggle": 0,
-        "spelunkingLevelPlayer3": 224
+        "spelunkingLevelPlayer3": 227
       }
     },
     "saved_amber_gain_multiplier": {
       "expression": "(() => { const g = idleon.getAttr(\"PixelHelperActor\")[26].behaviors.getBehavior(\"ActorEvents_713\")._GenINFO; if (g[70] == null || g[90] == null || Number(g[70]) !== 0 || Number(g[90]) !== 0 || !Array.isArray(g[107]) || g[107].length !== 13 || Array.from(g[107]).some(effect => effect == null || Number(effect) !== 0)) throw new Error(\"Saved Amber preview requires native depth zero, zero destroyed objects, and all 13 active effects zero\"); return idleon.callFunction(\"Spelunk\", \"AmberGain\", 0, 0); })()",
       "result": {
         "type": "large_number",
-        "value": "3655529801112198700"
+        "value": "14435075613384673000"
       }
     },
     "spelunking_efficiency_player_3": {
       "expression": "idleon.callFunction(\"Spelunk\", \"SpelunkingEfficiency\", 0, 0)",
-      "result": 1536504081.7177086
+      "result": 6005660186.739825
     },
     "overstim_level": {
       "expression": "Number(idleon.getAttr(\"Spelunk\")[4][1])",
-      "result": 18
+      "result": 21
     },
     "overstim_threshold": {
       "expression": "idleon.callFunction(\"Spelunk\", \"OverstimQtyREQ\", 0, 0)",
-      "result": 11245.540695195745
+      "result": 24706.452907345054
     },
     "overstim_bonus_per_level": {
       "expression": "idleon.callFunction(\"Spelunk\", \"OverstimBonus_PerLV\", 0, 0)",
-      "result": 197
+      "result": 208
     },
     "overstim_bonus": {
       "expression": "idleon.callFunction(\"Spelunk\", \"OverstimBonus\", 0, 0)",
-      "result": 3546
+      "result": 4368
     },
     "overstim_fill_bonus_percent": {
       "expression": "idleon.callFunction(\"Spelunk\", \"OverstimFillRate\", 0, 0)",
-      "result": 0
+      "result": 30.893536121673005
     },
     "real_character_count": {
       "expression": "idleon.getAttr(\"GetPlayersUsernames\").length",
@@ -351,17 +351,17 @@
     "native_stamina_regen_per_hour_by_player": {
       "expression": "idleon.getAttr(\"GetPlayersUsernames\").map((_, player) => idleon.callFunction(\"Spelunk\", \"StaminaRegenRate\", player, 0))",
       "result": [
-        25.92742784899369,
-        25.92742784899369,
-        25.92742784899369,
-        25.92742784899369,
-        25.92742784899369,
-        25.92742784899369,
-        25.92742784899369,
-        25.92742784899369,
-        25.92742784899369,
-        25.92742784899369,
-        25.92742784899369
+        30.298675812975592,
+        30.298675812975592,
+        30.298675812975592,
+        30.298675812975592,
+        30.298675812975592,
+        30.298675812975592,
+        30.298675812975592,
+        30.298675812975592,
+        30.298675812975592,
+        30.298675812975592,
+        30.298675812975592
       ]
     },
     "overstim_unlocked": {
@@ -370,7 +370,7 @@
     },
     "overstim_potential_fill_per_hour": {
       "expression": "(() => { if (idleon.callFunction(\"Spelunk\", \"OverstimUnlocked\", 0, 0) !== 1) return 0; return idleon.getAttr(\"GetPlayersUsernames\").reduce((sum, _, player) => sum + idleon.callFunction(\"Spelunk\", \"StaminaRegenRate\", player, 0), 0) * (1 + idleon.callFunction(\"Spelunk\", \"OverstimFillRate\", 0, 0) / 100); })()",
-      "result": 285.20170633893065
+      "result": 436.249089866104
     },
     "saved_manic_enabled": {
       "expression": "Number(Number(idleon.getAttr(\"Spelunk\")[4][10]) >= 1)",
@@ -378,31 +378,31 @@
     },
     "tunnel_0_next_grand_chance": {
       "expression": "(() => { const t = 0; const s = idleon.getAttr(\"Spelunk\"); const rocks = idleon.getAttr(\"CustomLists\").h.SpelunkRocks[t]; const effects = idleon.getAttr(\"PixelHelperActor\")[26].behaviors.getBehavior(\"ActorEvents_713\")._GenINFO[107]; if (!Array.isArray(effects) || effects.length !== 13 || Number(effects[9]) !== 0) throw new Error(\"Saved Grand chance requires native Grand elixir effect zero\"); if (t >= idleon.callFunction(\"Spelunk\", \"CavesUnlocked\", 0, 0) || !s[6].includes(String(rocks[rocks.length - 2][0])) || idleon.callFunction(\"Spelunk\", \"ShopUpgBonus\", 43, 0) < 1 || Number(s[44][t]) >= 10) return null; return idleon.callFunction(\"Spelunk\", \"GrandDiscoveries_FindChance\", t, 0); })()",
-      "result": 0.00012665809079957468
+      "result": 0.00014380700988465185
     },
     "tunnel_1_next_grand_chance": {
       "expression": "(() => { const t = 1; const s = idleon.getAttr(\"Spelunk\"); const rocks = idleon.getAttr(\"CustomLists\").h.SpelunkRocks[t]; const effects = idleon.getAttr(\"PixelHelperActor\")[26].behaviors.getBehavior(\"ActorEvents_713\")._GenINFO[107]; if (!Array.isArray(effects) || effects.length !== 13 || Number(effects[9]) !== 0) throw new Error(\"Saved Grand chance requires native Grand elixir effect zero\"); if (t >= idleon.callFunction(\"Spelunk\", \"CavesUnlocked\", 0, 0) || !s[6].includes(String(rocks[rocks.length - 2][0])) || idleon.callFunction(\"Spelunk\", \"ShopUpgBonus\", 43, 0) < 1 || Number(s[44][t]) >= 10) return null; return idleon.callFunction(\"Spelunk\", \"GrandDiscoveries_FindChance\", t, 0); })()",
-      "result": 0.00012665809079957468
+      "result": 0.00014380700988465185
     },
     "tunnel_2_next_grand_chance": {
       "expression": "(() => { const t = 2; const s = idleon.getAttr(\"Spelunk\"); const rocks = idleon.getAttr(\"CustomLists\").h.SpelunkRocks[t]; const effects = idleon.getAttr(\"PixelHelperActor\")[26].behaviors.getBehavior(\"ActorEvents_713\")._GenINFO[107]; if (!Array.isArray(effects) || effects.length !== 13 || Number(effects[9]) !== 0) throw new Error(\"Saved Grand chance requires native Grand elixir effect zero\"); if (t >= idleon.callFunction(\"Spelunk\", \"CavesUnlocked\", 0, 0) || !s[6].includes(String(rocks[rocks.length - 2][0])) || idleon.callFunction(\"Spelunk\", \"ShopUpgBonus\", 43, 0) < 1 || Number(s[44][t]) >= 10) return null; return idleon.callFunction(\"Spelunk\", \"GrandDiscoveries_FindChance\", t, 0); })()",
-      "result": 0.00012665809079957468
+      "result": 0.00014380700988465185
     },
     "tunnel_3_next_grand_chance": {
       "expression": "(() => { const t = 3; const s = idleon.getAttr(\"Spelunk\"); const rocks = idleon.getAttr(\"CustomLists\").h.SpelunkRocks[t]; const effects = idleon.getAttr(\"PixelHelperActor\")[26].behaviors.getBehavior(\"ActorEvents_713\")._GenINFO[107]; if (!Array.isArray(effects) || effects.length !== 13 || Number(effects[9]) !== 0) throw new Error(\"Saved Grand chance requires native Grand elixir effect zero\"); if (t >= idleon.callFunction(\"Spelunk\", \"CavesUnlocked\", 0, 0) || !s[6].includes(String(rocks[rocks.length - 2][0])) || idleon.callFunction(\"Spelunk\", \"ShopUpgBonus\", 43, 0) < 1 || Number(s[44][t]) >= 10) return null; return idleon.callFunction(\"Spelunk\", \"GrandDiscoveries_FindChance\", t, 0); })()",
-      "result": 0.00025331618159914936
+      "result": 0.0002876140197693037
     },
     "tunnel_4_next_grand_chance": {
       "expression": "(() => { const t = 4; const s = idleon.getAttr(\"Spelunk\"); const rocks = idleon.getAttr(\"CustomLists\").h.SpelunkRocks[t]; const effects = idleon.getAttr(\"PixelHelperActor\")[26].behaviors.getBehavior(\"ActorEvents_713\")._GenINFO[107]; if (!Array.isArray(effects) || effects.length !== 13 || Number(effects[9]) !== 0) throw new Error(\"Saved Grand chance requires native Grand elixir effect zero\"); if (t >= idleon.callFunction(\"Spelunk\", \"CavesUnlocked\", 0, 0) || !s[6].includes(String(rocks[rocks.length - 2][0])) || idleon.callFunction(\"Spelunk\", \"ShopUpgBonus\", 43, 0) < 1 || Number(s[44][t]) >= 10) return null; return idleon.callFunction(\"Spelunk\", \"GrandDiscoveries_FindChance\", t, 0); })()",
-      "result": 0.00025331618159914936
+      "result": 0.0002876140197693037
     },
     "tunnel_5_next_grand_chance": {
       "expression": "(() => { const t = 5; const s = idleon.getAttr(\"Spelunk\"); const rocks = idleon.getAttr(\"CustomLists\").h.SpelunkRocks[t]; const effects = idleon.getAttr(\"PixelHelperActor\")[26].behaviors.getBehavior(\"ActorEvents_713\")._GenINFO[107]; if (!Array.isArray(effects) || effects.length !== 13 || Number(effects[9]) !== 0) throw new Error(\"Saved Grand chance requires native Grand elixir effect zero\"); if (t >= idleon.callFunction(\"Spelunk\", \"CavesUnlocked\", 0, 0) || !s[6].includes(String(rocks[rocks.length - 2][0])) || idleon.callFunction(\"Spelunk\", \"ShopUpgBonus\", 43, 0) < 1 || Number(s[44][t]) >= 10) return null; return idleon.callFunction(\"Spelunk\", \"GrandDiscoveries_FindChance\", t, 0); })()",
-      "result": 0.0010132647263965974
+      "result": 0.0011504560790772148
     },
     "tunnel_6_next_grand_chance": {
       "expression": "(() => { const t = 6; const s = idleon.getAttr(\"Spelunk\"); const rocks = idleon.getAttr(\"CustomLists\").h.SpelunkRocks[t]; const effects = idleon.getAttr(\"PixelHelperActor\")[26].behaviors.getBehavior(\"ActorEvents_713\")._GenINFO[107]; if (!Array.isArray(effects) || effects.length !== 13 || Number(effects[9]) !== 0) throw new Error(\"Saved Grand chance requires native Grand elixir effect zero\"); if (t >= idleon.callFunction(\"Spelunk\", \"CavesUnlocked\", 0, 0) || !s[6].includes(String(rocks[rocks.length - 2][0])) || idleon.callFunction(\"Spelunk\", \"ShopUpgBonus\", 43, 0) < 1 || Number(s[44][t]) >= 10) return null; return idleon.callFunction(\"Spelunk\", \"GrandDiscoveries_FindChance\", t, 0); })()",
-      "result": 0.00405305890558639
+      "result": 0.004601824316308859
     },
     "tunnel_7_next_grand_chance": {
       "expression": "(() => { const t = 7; const s = idleon.getAttr(\"Spelunk\"); const rocks = idleon.getAttr(\"CustomLists\").h.SpelunkRocks[t]; const effects = idleon.getAttr(\"PixelHelperActor\")[26].behaviors.getBehavior(\"ActorEvents_713\")._GenINFO[107]; if (!Array.isArray(effects) || effects.length !== 13 || Number(effects[9]) !== 0) throw new Error(\"Saved Grand chance requires native Grand elixir effect zero\"); if (t >= idleon.callFunction(\"Spelunk\", \"CavesUnlocked\", 0, 0) || !s[6].includes(String(rocks[rocks.length - 2][0])) || idleon.callFunction(\"Spelunk\", \"ShopUpgBonus\", 43, 0) < 1 || Number(s[44][t]) >= 10) return null; return idleon.callFunction(\"Spelunk\", \"GrandDiscoveries_FindChance\", t, 0); })()",

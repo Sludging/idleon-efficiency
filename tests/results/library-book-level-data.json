@@ -6,7 +6,7 @@
     },
     "vip_membership": {
       "expression": "idleon.callFunction('Labb','VIPmembership','Blank',0,0)",
-      "result": 15780.289470560001
+      "result": 33774.379571196165
     },
     "current_class_page": {
       "expression": "(() => { const classId = idleon.getAttr('CharacterClass'); const lists = idleon.getAttr('CustomLists').h; return { classId, className: lists.ClassNames[classId], skills: lists.TalentOrder.slice(15 * (classId - 1), 15 * classId).map(Number).filter(skill => !lists.RANDOlist[16].includes(String(skill))) }; })()",
@@ -50,7 +50,7 @@
     },
     "vip_meal": {
       "expression": "idleon.callFunction('MealBonus','VIP')",
-      "result": 15345.289470560001
+      "result": 33339.379571196165
     },
     "vip_arena_1": {
       "expression": "idleon.callFunction('Breeding','PetArenaBonus','0',1,0)",

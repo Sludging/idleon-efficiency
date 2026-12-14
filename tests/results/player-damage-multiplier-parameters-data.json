@@ -2,15 +2,15 @@
   "extractions": {
     "damage_tome_bonus_0": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomeBonus\", 0, 0)",
-      "result": 1537.4816548753167
+      "result": 1551.4618866344342
     },
     "damage_construction_mastery_1": {
       "expression": "idleon.callFunction(\"WorkbenchStuff\", \"ConstMasteryBonus\", 1, 0)",
-      "result": 740
+      "result": 746
     },
     "damage_killroy_multiplier": {
       "expression": "idleon.callFunction(\"RiftStuff\", \"KillroyDMG\", 0)",
-      "result": 69
+      "result": 70
     },
     "damage_minehead_bonus_0": {
       "expression": "idleon.callFunction(\"Minehead\", \"BonusQTY\", 0, 0)",
@@ -42,7 +42,7 @@
     },
     "damage_family_bonus_80": {
       "expression": "(() => { idleon.callFunction(\"Minehead\", \"Button_uHave\", 49, 0); const map = idleon.engine.getGameAttribute(\"DNSM\").h.FamBonusQTYs.h; return Object.prototype.hasOwnProperty.call(map, 80) ? map[80] : 0; })()",
-      "result": 7.408895265423243
+      "result": 7.415472779369628
     },
     "damage_eclipse_skulls": {
       "expression": "idleon.callFunction(\"RiftStuff\", \"eclipseSkulls\", 0)",

@@ -2,7 +2,7 @@
   "extractions": {
     "jelly_daily_allowance": {
       "expression": "idleon.callFunction('JellyOperation', 'DailyTries', 0, 0)",
-      "result": 4
+      "result": 6
     },
     "jelly_current_target_hp": {
       "expression": "idleon.callFunction('JellyOperation', 'BossHP', Number(idleon.getAttr('Research')[7][9]), 0)",
@@ -14,15 +14,15 @@
     },
     "jelly_dps_bloodcell_multiplier": {
       "expression": "idleon.callFunction('JellyOperation', 'DPSmulti', 23, 0)",
-      "result": 1.745072103672698
+      "result": 1.751989787471756
     },
     "jelly_daily_bloodcells": {
       "expression": "idleon.callFunction('JellyOperation', 'BloodcellDaily', 0, 0)",
-      "result": 7004944776.242512
+      "result": 9426998443.110188
     },
     "jelly_xp_per_hit": {
       "expression": "idleon.callFunction('JellyOperation', 'CanLvUpUnits', 0, 0) === 1 ? idleon.callFunction('JellyOperation', 'EXPMulti', 0, 0) : 0",
-      "result": 11
+      "result": 12.65
     },
     "jelly_cell_xp_required_0": {
       "expression": "idleon.callFunction('JellyOperation', 'CellExpREQ', 0, 0)",
@@ -116,15 +116,15 @@
     },
     "jelly_bloodcells_per_damage": {
       "expression": "idleon.callFunction('JellyOperation', 'CurrencyMulti', 0, 0)",
-      "result": 83.69782392826848
+      "result": 106.36090607856471
     },
     "jelly_research_daily_allowance": {
       "expression": "idleon.callFunction('ResearchStuff', 'Grid_Bonus', 186, 1)",
-      "result": 2
+      "result": 4
     },
     "jelly_research_bloodcell_bonus": {
       "expression": "idleon.callFunction('ResearchStuff', 'Grid_Bonus', 187, 0)",
-      "result": 47.160000000000004
+      "result": 62.88
     },
     "jelly_arcade_bloodcell_bonus": {
       "expression": "idleon.callFunction('ArcadeBonus', 72, 0)",
@@ -196,7 +196,7 @@
     },
     "jelly_upgrade_quantity_10": {
       "expression": "idleon.callFunction('JellyOperation', 'UpgradeQTY', 10, 0)",
-      "result": 1000
+      "result": 1160
     },
     "jelly_upgrade_quantity_11": {
       "expression": "idleon.callFunction('JellyOperation', 'UpgradeQTY', 11, 0)",
@@ -204,11 +204,11 @@
     },
     "jelly_upgrade_quantity_23": {
       "expression": "idleon.callFunction('JellyOperation', 'UpgradeQTY', 23, 0)",
-      "result": 915
+      "result": 940
     },
     "jelly_upgrade_quantity_24": {
       "expression": "idleon.callFunction('JellyOperation', 'UpgradeQTY', 24, 0)",
-      "result": 810
+      "result": 1060
     },
     "jelly_upgrade_quantity_25": {
       "expression": "idleon.callFunction('JellyOperation', 'UpgradeQTY', 25, 0)",
@@ -228,15 +228,15 @@
     },
     "jelly_upgrade_quantity_31": {
       "expression": "idleon.callFunction('JellyOperation', 'UpgradeQTY', 31, 0)",
-      "result": 0
+      "result": 5
     },
     "jelly_upgrade_quantity_33": {
       "expression": "idleon.callFunction('JellyOperation', 'UpgradeQTY', 33, 0)",
-      "result": 7
+      "result": 8
     },
     "jelly_upgrade_quantity_38": {
       "expression": "idleon.callFunction('JellyOperation', 'UpgradeQTY', 38, 0)",
-      "result": 340
+      "result": 360
     }
   },
   "errors": {}

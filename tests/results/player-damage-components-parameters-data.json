@@ -2,7 +2,7 @@
   "extractions": {
     "damage_bubble_bdmg_hp": {
       "expression": "(() => { idleon.callFunction(\"Minehead\", \"Button_uHave\", 49, 0); return idleon.engine.getGameAttribute(\"DNSM\").h.AlchBubbles.h.bdmgHP; })()",
-      "result": 74995.60971864591
+      "result": 75173.81759382875
     },
     "damage_bubble_bdmg_spd": {
       "expression": "(() => { idleon.callFunction(\"Minehead\", \"Button_uHave\", 49, 0); return idleon.engine.getGameAttribute(\"DNSM\").h.AlchBubbles.h.bdmgSPD; })()",
@@ -10,31 +10,31 @@
     },
     "damage_bubble_bdmg_mp": {
       "expression": "(() => { idleon.callFunction(\"Minehead\", \"Button_uHave\", 49, 0); return idleon.engine.getGameAttribute(\"DNSM\").h.AlchBubbles.h.bdmgMP; })()",
-      "result": 3140
+      "result": 7556
     },
     "damage_bubble_w12": {
       "expression": "(() => { idleon.callFunction(\"Minehead\", \"Button_uHave\", 49, 0); const map = idleon.engine.getGameAttribute(\"DNSM\").h.AlchBubbles.h; return Object.prototype.hasOwnProperty.call(map, \"W12\") ? map[\"W12\"] : 0; })()",
-      "result": 1595.190380761523
+      "result": 3445.727482678984
     },
     "damage_bubble_a12": {
       "expression": "(() => { idleon.callFunction(\"Minehead\", \"Button_uHave\", 49, 0); const map = idleon.engine.getGameAttribute(\"DNSM\").h.AlchBubbles.h; return Object.prototype.hasOwnProperty.call(map, \"A12\") ? map[\"A12\"] : 0; })()",
-      "result": 491.2280701754386
+      "result": 3482.535575679172
     },
     "damage_bubble_m12": {
       "expression": "(() => { idleon.callFunction(\"Minehead\", \"Button_uHave\", 49, 0); const map = idleon.engine.getGameAttribute(\"DNSM\").h.AlchBubbles.h; return Object.prototype.hasOwnProperty.call(map, \"M12\") ? map[\"M12\"] : 0; })()",
-      "result": 3113.082039911308
+      "result": 3483.4266035299183
     },
     "damage_maximum_hp": {
       "expression": "idleon.callFunction(\"PlayerHPmax\")",
-      "result": 1114439319807.269
+      "result": 1114975978166.7944
     },
     "damage_maximum_mp": {
       "expression": "idleon.callFunction(\"PlayerMPmax\")",
-      "result": 3465395.3125
+      "result": 3545696.825
     },
     "damage_bubble_w6": {
       "expression": "(() => { idleon.callFunction(\"Minehead\", \"Button_uHave\", 49, 0); return idleon.engine.getGameAttribute(\"DNSM\").h.AlchBubbles.h.W6; })()",
-      "result": 281.4070198446191
+      "result": 282.07571161545985
     },
     "damage_bubble_a6": {
       "expression": "(() => { idleon.callFunction(\"Minehead\", \"Button_uHave\", 49, 0); return idleon.engine.getGameAttribute(\"DNSM\").h.AlchBubbles.h.A6; })()",
@@ -46,11 +46,11 @@
     },
     "damage_movement_speed": {
       "expression": "idleon.callFunction(\"PlayerSpeedBonus\")",
-      "result": 14993.42
+      "result": 1222.37
     },
     "damage_boost_food_effectiveness": {
       "expression": "idleon.callFunction(\"FoodBonuses\", \"BaseDmgBoostsEffectBonus\")",
-      "result": 20981.198053194254
+      "result": 1706.1366681267239
     },
     "damage_orion_bonus_1": {
       "expression": "idleon.callFunction(\"Summoning\", \"OwlBonuses\", 1, 0)",
@@ -74,23 +74,23 @@
     },
     "damage_land_rank_14": {
       "expression": "idleon.callFunction(\"FarmingStuffs\", \"LankRankUpgBonus\", 14, 0)",
-      "result": 2494.100941966035
+      "result": 2495.954740793124
     },
     "damage_statue_0": {
       "expression": "idleon.callFunction(\"ArbitraryCode\", \"StatueBonusGiven0\")",
-      "result": 29979612.926288784
+      "result": 2419796.695571341
     },
     "damage_statue_22": {
       "expression": "idleon.callFunction(\"ArbitraryCode\", \"StatueBonusGiven22\")",
-      "result": 167673.10771722445
+      "result": 13532.653290743478
     },
     "damage_stamp_base": {
       "expression": "idleon.callFunction(\"StampBonusOfTypeX\", \"BaseDmg\")",
-      "result": 43763.25
+      "result": 46375.5
     },
     "damage_stamp_percent": {
       "expression": "idleon.callFunction(\"StampBonusOfTypeX\", \"PctDmg\")",
-      "result": 214.00935361831597
+      "result": 218.14982916349487
     },
     "damage_stamp_boost_food": {
       "expression": "idleon.callFunction(\"StampBonusOfTypeX\", \"BFood\")",
@@ -146,11 +146,11 @@
     },
     "damage_talent_97": {
       "expression": "idleon.callFunction(\"GetTalentNumber\", 1, 97)",
-      "result": 557
+      "result": 558
     },
     "damage_talent_5": {
       "expression": "idleon.callFunction(\"GetTalentNumber\", 1, 5)",
-      "result": 222.8
+      "result": 223.20000000000002
     },
     "damage_boost_food_contribution": {
       "expression": "(() => { idleon.callFunction(\"Minehead\", \"Button_uHave\", 49, 0); return idleon.engine.getGameAttribute(\"DummyNumbersStatManager\").h.DDoTdn; })()",

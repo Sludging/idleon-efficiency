@@ -2,19 +2,19 @@
   "extractions": {
     "skill_all_efficiencies": {
       "expression": "idleon.callFunction(\"SkillStats\", \"AllEfficiencies\")",
-      "result": 29877.634932036563
+      "result": 33158.628668858386
     },
     "all_eff_family_bonus_42": {
       "expression": "(() => { const map = idleon.getDNSM(\"FamBonusQTYs\").h; return Object.prototype.hasOwnProperty.call(map, 42) ? map[42] : 0; })()",
-      "result": 28.00531914893617
+      "result": 28.023715415019762
     },
     "all_eff_etc_bonus_48": {
       "expression": "idleon.callFunction(\"EtcBonuses\", \"48\")",
-      "result": 69.46141166723874
+      "result": 69.8907255890903
     },
     "all_eff_vial_6_skill_eff": {
       "expression": "idleon.getDNSM(\"AlchVials\").h[\"6SkillEff\"]",
-      "result": 191.52
+      "result": 195.83999999999997
     },
     "all_eff_artifact_15": {
       "expression": "idleon.callFunction(\"Sailing\", \"ArtifactBonus\", 15, 0)",
@@ -30,7 +30,7 @@
     },
     "all_eff_meal_seff": {
       "expression": "idleon.callFunction(\"MealBonus\", \"Seff\")",
-      "result": 17219.170539912324
+      "result": 19194.18303643904
     },
     "all_eff_talent_646": {
       "expression": "idleon.callFunction(\"GetTalentNumber\", 1, 646)",
@@ -38,7 +38,7 @@
     },
     "all_eff_tome_bonus_1": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomeBonus\", 1, 0)",
-      "result": 577.1341236102646
+      "result": 582.87952311637
     },
     "all_eff_palette_10": {
       "expression": "idleon.callFunction(\"GamingStatType\", \"PaletteBonus\", 10, 0)",

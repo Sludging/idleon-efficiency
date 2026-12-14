@@ -2,11 +2,11 @@
   "extractions": {
     "super_points_total": {
       "expression": "idleon.callFunction(\"Thingies\", \"SuperTalentPTS_totaltospend\", 0, 0)",
-      "result": 11
+      "result": 12
     },
     "super_points_remaining": {
       "expression": "idleon.callFunction(\"Thingies\", \"SuperTalentPTS_lefttospend\", 0, 0)",
-      "result": 1
+      "result": 2
     },
     "super_bonus_levels": {
       "expression": "idleon.callFunction(\"Thingies\", \"SuperTalentPTS_LVgiven\", 0, 0)",

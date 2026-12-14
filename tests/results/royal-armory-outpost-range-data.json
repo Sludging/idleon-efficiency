@@ -6,11 +6,11 @@
     },
     "range_guard_effect": {
       "expression": "idleon.callFunction(\"RoyalG\", \"UnitSpecEffect\", 2, 0)",
-      "result": 50
+      "result": 65
     },
     "range_military_rank_bonus": {
       "expression": "idleon.callFunction(\"RoyalG\", \"ArmoryUpgBonus\", 74, 0)",
-      "result": 0
+      "result": 2
     },
     "range_guard_count_1": {
       "expression": "idleon.callFunction(\"RoyalG\", \"TotalUnitsz\", 1, 2)",
@@ -22,7 +22,7 @@
     },
     "range_military_rank_1": {
       "expression": "idleon.callFunction(\"RoyalG\", \"OutpostEXPrank\", 1, 3)",
-      "result": 8
+      "result": 13
     }
   },
   "errors": {}

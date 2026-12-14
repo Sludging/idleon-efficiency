@@ -2,23 +2,23 @@
   "extractions": {
     "bubble_TotalSTR": {
       "expression": "idleon.getDNSM(\"AlchBubbles\").h.TotalSTR",
-      "result": 437656.884310695
+      "result": 469915.2875686734
     },
     "bubble_TotalAGI": {
       "expression": "idleon.getDNSM(\"AlchBubbles\").h.TotalAGI",
-      "result": 444372.6423166581
+      "result": 475505.83475039166
     },
     "bubble_TotalWIS": {
       "expression": "idleon.getDNSM(\"AlchBubbles\").h.TotalWIS",
-      "result": 447039.679695612
+      "result": 477821.32672871323
     },
     "bubble_TotalLUK": {
       "expression": "idleon.getDNSM(\"AlchBubbles\").h.TotalLUK",
-      "result": 53329.184816428125
+      "result": 57427.001498569545
     },
     "bubble_W4": {
       "expression": "idleon.getDNSM(\"AlchBubbles\").h.W4",
-      "result": 3610.2693627021617
+      "result": 3639.851171939873
     },
     "bubble_A4": {
       "expression": "idleon.getDNSM(\"AlchBubbles\").h.A4",
@@ -30,27 +30,27 @@
     },
     "talent_10": {
       "expression": "idleon.callFunction(\"GetTalentNumber\", 1, 10)",
-      "result": 1734
+      "result": 1737
     },
     "talent_11": {
       "expression": "idleon.callFunction(\"GetTalentNumber\", 1, 11)",
-      "result": 689
+      "result": 690
     },
     "talent_12": {
       "expression": "idleon.callFunction(\"GetTalentNumber\", 1, 12)",
-      "result": 603
+      "result": 604
     },
     "talent_13": {
       "expression": "idleon.callFunction(\"GetTalentNumber\", 1, 13)",
-      "result": 295
+      "result": 296
     },
     "talent_98": {
       "expression": "idleon.callFunction(\"GetTalentNumber\", 1, 98)",
-      "result": 414
+      "result": 415
     },
     "talent_203": {
       "expression": "idleon.callFunction(\"GetTalentNumber\", 1, 203)",
-      "result": 980
+      "result": 985
     },
     "talent_278": {
       "expression": "idleon.callFunction(\"GetTalentNumber\", 1, 278)",
@@ -82,7 +82,7 @@
     },
     "talent_143": {
       "expression": "idleon.callFunction(\"GetTalentNumber\", 1, 143)",
-      "result": 12.532894736842104
+      "result": 12.536945812807883
     },
     "talent_368": {
       "expression": "idleon.callFunction(\"GetTalentNumber\", 1, 368)",
@@ -110,7 +110,7 @@
     },
     "stamp_BaseSTR": {
       "expression": "idleon.callFunction(\"StampBonusOfTypeX\", \"BaseSTR\")",
-      "result": 1977.5
+      "result": 2007.5
     },
     "stamp_BaseAGI": {
       "expression": "idleon.callFunction(\"StampBonusOfTypeX\", \"BaseAGI\")",
@@ -126,7 +126,7 @@
     },
     "stamp_BaseAllStat": {
       "expression": "idleon.callFunction(\"StampBonusOfTypeX\", \"BaseAllStat\")",
-      "result": 900
+      "result": 985
     },
     "stamp_AllStatPct": {
       "expression": "idleon.callFunction(\"StampBonusOfTypeX\", \"AllStatPct\")",
@@ -214,7 +214,7 @@
     },
     "shiny_6": {
       "expression": "idleon.callFunction(\"Breeding\", \"ShinyBonusS\", \"Nah\", 6, -1)",
-      "result": 86
+      "result": 90
     },
     "arcade_19": {
       "expression": "idleon.callFunction(\"ArcadeBonus\", 19)",
@@ -226,7 +226,7 @@
     },
     "shiny_7": {
       "expression": "idleon.callFunction(\"Breeding\", \"ShinyBonusS\", \"Nah\", 7, -1)",
-      "result": 62
+      "result": 64
     },
     "arcade_20": {
       "expression": "idleon.callFunction(\"ArcadeBonus\", 20)",
@@ -250,7 +250,7 @@
     },
     "shiny_9": {
       "expression": "idleon.callFunction(\"Breeding\", \"ShinyBonusS\", \"Nah\", 9, -1)",
-      "result": 72
+      "result": 74
     },
     "arcade_22": {
       "expression": "idleon.callFunction(\"ArcadeBonus\", 22)",
@@ -278,7 +278,7 @@
     },
     "buff_94": {
       "expression": "idleon.callFunction(\"GetBuffBonuses\", 94, 1)",
-      "result": 0
+      "result": 456
     },
     "quest_count": {
       "expression": "idleon.callFunction(\"ArbitraryCode\", \"TotalQuestsComplete\")",
@@ -294,7 +294,7 @@
     },
     "vial_all_stat": {
       "expression": "idleon.getDNSM(\"AlchVials\").h.AllStatPCT",
-      "result": 10.64
+      "result": 27.199999999999996
     },
     "hole_pocket_divinity": {
       "expression": "idleon.callFunction(\"Holes\", \"CosmoBonusQTY\", 2, 0)",
@@ -342,7 +342,7 @@
     },
     "farming_all_stat": {
       "expression": "idleon.callFunction(\"FarmingStuffs\", \"LankRankUpgBonus\", 19, 0)",
-      "result": 623.5252354915087
+      "result": 623.988685198281
     },
     "votes_all_stat": {
       "expression": "idleon.callFunction(\"Summoning\", \"VotingBonusz\", 2, 0)",

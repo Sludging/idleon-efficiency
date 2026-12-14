@@ -10,7 +10,7 @@
     },
     "extra_torch_chance": {
       "expression": "idleon.callFunction('Holes2', 'TempleExtraTorches', 0, 0)",
-      "result": 9489
+      "result": 9501
     },
     "opals_found": {
       "expression": "Number(idleon.getAttr('Holes')[7][14])",

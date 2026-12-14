@@ -1,0 +1,36 @@
+{
+  "description": "Daily Gifts and Plushies total account bonuses for Mining set",
+  "target": "_customBlock_DailyGifts('BonusQtyTOTAL')",
+  "extractions": [
+    {
+      "label": "mining_eff_total",
+      "expression": "idleon.callFunction(\"DailyGifts\", \"BonusQtyTOTAL\", 0, 0)",
+      "description": "Daily Gifts Mining set bonus 0 total (Mining Efficiency)"
+    },
+    {
+      "label": "mining_exp_total",
+      "expression": "idleon.callFunction(\"DailyGifts\", \"BonusQtyTOTAL\", 0, 1)",
+      "description": "Daily Gifts Mining set bonus 1 total (Mining EXP Gain)"
+    },
+    {
+      "label": "ore_cap_total",
+      "expression": "idleon.callFunction(\"DailyGifts\", \"BonusQtyTOTAL\", 0, 2)",
+      "description": "Daily Gifts Mining set bonus 2 total (Ore Carry Cap)"
+    },
+    {
+      "label": "mining_afk_total",
+      "expression": "idleon.callFunction(\"DailyGifts\", \"BonusQtyTOTAL\", 0, 3)",
+      "description": "Daily Gifts Mining set bonus 3 total (Mining AFK Rate)"
+    },
+    {
+      "label": "plushie_0_lv0",
+      "expression": "idleon.callFunction(\"DailyGifts\", \"PlushieOwned\", 0, 0)",
+      "description": "Whether Plushie 0 (Mushie) is owned at tier 0"
+    },
+    {
+      "label": "plushie_1_lv1",
+      "expression": "idleon.callFunction(\"DailyGifts\", \"PlushieOwned\", 1, 1)",
+      "description": "Whether Plushie 1 (Shroom) is owned at tier 1"
+    }
+  ]
+}

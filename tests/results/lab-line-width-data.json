@@ -6,63 +6,63 @@
         {
           "playerIndex": 0,
           "name": "Sludgadin",
-          "lineWidth": 14505
+          "lineWidth": 14741
         },
         {
           "playerIndex": 1,
           "name": "Sludgev2",
-          "lineWidth": 15649
+          "lineWidth": 15886
         },
         {
           "playerIndex": 2,
           "name": "Sludgev3",
-          "lineWidth": 14919
+          "lineWidth": 15156
         },
         {
           "playerIndex": 3,
           "name": "Sludgev4",
-          "lineWidth": 14702
+          "lineWidth": 14939
         },
         {
           "playerIndex": 4,
           "name": "Sludgev5",
-          "lineWidth": 15452
+          "lineWidth": 15689
         },
         {
           "playerIndex": 5,
           "name": "Sludgev6",
-          "lineWidth": 14544
+          "lineWidth": 14781
         },
         {
           "playerIndex": 6,
           "name": "SludgeMan",
-          "lineWidth": 14892
+          "lineWidth": 15137
         },
         {
           "playerIndex": 7,
           "name": "Sludgev8",
-          "lineWidth": 17361
+          "lineWidth": 17598
         },
         {
           "playerIndex": 8,
           "name": "Sludgev9",
-          "lineWidth": 16218
+          "lineWidth": 16463
         },
         {
           "playerIndex": 9,
           "name": "Sludgev10",
-          "lineWidth": 14880
+          "lineWidth": 15116
         },
         {
           "playerIndex": 10,
           "name": "Sludgev11",
-          "lineWidth": 14810
+          "lineWidth": 15039
         }
       ]
     },
     "lab_meal_px_line": {
       "expression": "idleon.callFunction(\"MealBonus\", \"PxLine\")",
-      "result": 478
+      "result": 502
     },
     "lab_meal_line_pct": {
       "expression": "idleon.callFunction(\"MealBonus\", \"LinePct\")",

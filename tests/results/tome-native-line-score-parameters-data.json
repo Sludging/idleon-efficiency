@@ -2,11 +2,11 @@
   "extractions": {
     "tome_pts_0": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 0, 0)",
-      "result": 1065
+      "result": 1071
     },
     "tome_pts_1": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 1, 0)",
-      "result": 770
+      "result": 773
     },
     "tome_pts_2": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 2, 0)",
@@ -22,7 +22,7 @@
     },
     "tome_pts_5": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 5, 0)",
-      "result": 1672
+      "result": 1676
     },
     "tome_pts_6": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 6, 0)",
@@ -46,7 +46,7 @@
     },
     "tome_pts_11": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 11, 0)",
-      "result": 1511
+      "result": 1528
     },
     "tome_pts_12": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 12, 0)",
@@ -54,7 +54,7 @@
     },
     "tome_pts_13": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 13, 0)",
-      "result": 155
+      "result": 157
     },
     "tome_pts_14": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 14, 0)",
@@ -62,7 +62,7 @@
     },
     "tome_pts_15": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 15, 0)",
-      "result": 239
+      "result": 242
     },
     "tome_pts_16": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 16, 0)",
@@ -90,7 +90,7 @@
     },
     "tome_pts_22": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 22, 0)",
-      "result": 1422
+      "result": 1560
     },
     "tome_pts_23": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 23, 0)",
@@ -98,7 +98,7 @@
     },
     "tome_pts_24": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 24, 0)",
-      "result": 363
+      "result": 392
     },
     "tome_pts_25": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 25, 0)",
@@ -154,7 +154,7 @@
     },
     "tome_pts_38": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 38, 0)",
-      "result": 624
+      "result": 636
     },
     "tome_pts_39": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 39, 0)",
@@ -162,7 +162,7 @@
     },
     "tome_pts_40": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 40, 0)",
-      "result": 585
+      "result": 588
     },
     "tome_pts_41": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 41, 0)",
@@ -170,7 +170,7 @@
     },
     "tome_pts_42": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 42, 0)",
-      "result": 834
+      "result": 836
     },
     "tome_pts_43": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 43, 0)",
@@ -178,7 +178,7 @@
     },
     "tome_pts_44": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 44, 0)",
-      "result": 644
+      "result": 653
     },
     "tome_pts_45": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 45, 0)",
@@ -198,15 +198,15 @@
     },
     "tome_pts_49": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 49, 0)",
-      "result": 219
+      "result": 221
     },
     "tome_pts_50": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 50, 0)",
-      "result": 781
+      "result": 784
     },
     "tome_pts_51": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 51, 0)",
-      "result": 156
+      "result": 160
     },
     "tome_pts_52": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 52, 0)",
@@ -234,7 +234,7 @@
     },
     "tome_pts_58": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 58, 0)",
-      "result": 207
+      "result": 213
     },
     "tome_pts_59": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 59, 0)",
@@ -250,7 +250,7 @@
     },
     "tome_pts_62": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 62, 0)",
-      "result": 128
+      "result": 130
     },
     "tome_pts_63": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 63, 0)",
@@ -262,7 +262,7 @@
     },
     "tome_pts_65": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 65, 0)",
-      "result": 1194
+      "result": 1196
     },
     "tome_pts_66": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 66, 0)",
@@ -294,7 +294,7 @@
     },
     "tome_pts_73": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 73, 0)",
-      "result": 205
+      "result": 206
     },
     "tome_pts_74": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 74, 0)",
@@ -310,7 +310,7 @@
     },
     "tome_pts_77": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 77, 0)",
-      "result": 197
+      "result": 201
     },
     "tome_pts_78": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 78, 0)",
@@ -326,7 +326,7 @@
     },
     "tome_pts_81": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 81, 0)",
-      "result": 610
+      "result": 686
     },
     "tome_pts_82": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 82, 0)",
@@ -334,11 +334,11 @@
     },
     "tome_pts_83": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 83, 0)",
-      "result": 720
+      "result": 725
     },
     "tome_pts_84": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 84, 0)",
-      "result": 362
+      "result": 367
     },
     "tome_pts_85": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 85, 0)",
@@ -398,7 +398,7 @@
     },
     "tome_pts_99": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 99, 0)",
-      "result": 638
+      "result": 639
     },
     "tome_pts_100": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 100, 0)",
@@ -414,7 +414,7 @@
     },
     "tome_pts_103": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 103, 0)",
-      "result": 617
+      "result": 618
     },
     "tome_pts_104": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 104, 0)",
@@ -422,7 +422,7 @@
     },
     "tome_pts_105": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 105, 0)",
-      "result": 204
+      "result": 208
     },
     "tome_pts_106": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 106, 0)",
@@ -478,11 +478,11 @@
     },
     "tome_pts_119": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 119, 0)",
-      "result": 430
+      "result": 530
     },
     "tome_pts_120": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 120, 0)",
-      "result": 489
+      "result": 623
     },
     "tome_pts_121": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 121, 0)",
@@ -490,11 +490,11 @@
     },
     "tome_pts_122": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 122, 0)",
-      "result": 360
+      "result": 384
     },
     "tome_pts_123": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 123, 0)",
-      "result": 144
+      "result": 209
     }
   },
   "errors": {}

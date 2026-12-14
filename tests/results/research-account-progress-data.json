@@ -113,9 +113,9 @@
           3,
           3,
           8,
-          6,
-          0,
           7,
+          0,
+          9,
           0,
           0,
           0,
@@ -496,8 +496,8 @@
     "reference_state": {
       "expression": "({level:idleon.getAttr(\"Lv0\")[20],requirement:idleon.getAttr(\"ExpReq0\")[20],name:idleon.getAttr(\"UserInfo\")[0],failedRolls:idleon.getAttr(\"OptionsListAccount\")[514]})",
       "result": {
-        "level": 74,
-        "requirement": 49954046582.74717,
+        "level": 78,
+        "requirement": 188234383580.70535,
         "name": "Sludgev4",
         "failedRolls": 9
       }
@@ -512,7 +512,7 @@
     },
     "observation_levels": {
       "expression": "idleon.callFunction(\"ResearchStuff\", \"TotalObsLVs\", -1, 0)",
-      "result": 200
+      "result": 203
     },
     "minimum_roll": {
       "expression": "idleon.callFunction(\"ResearchStuff\", \"MinRoll\", 0, 0)",
@@ -548,15 +548,15 @@
     },
     "epilogue_refresh": {
       "expression": "idleon.callFunction(\"Thingies\", \"LoreEpiBon\", -1, 0)",
-      "result": 637.6555729629454
+      "result": 639.5342250085864
     },
     "exp_multiplier": {
       "expression": "idleon.callFunction(\"ResearchStuff\", \"ResearchEXPmulti\", 0, 0)",
-      "result": 15235.041041815068
+      "result": 23743.755770591288
     },
     "exp_total": {
       "expression": "idleon.callFunction(\"ResearchStuff\", \"ResearchEXPrateTOT\", 0, 0)",
-      "result": 367304336.4277101
+      "result": 572442465.608194
     },
     "kaleidoscope_base": {
       "expression": "idleon.callFunction(\"ResearchStuff\", \"Kalei_MultiBase\", 0, 0)",
@@ -704,9 +704,9 @@
         834.054230864,
         934.915283203125,
         24469.09446507304,
-        7778.646991683589,
+        14658.439579323564,
         190.944,
-        18421.459949831547,
+        66135.78604134383,
         230,
         251.45699999999997,
         274.256,
@@ -852,7 +852,7 @@
     },
     "grid_94_2": {
       "expression": "idleon.callFunction(\"ResearchStuff\", \"Grid_Bonus\", 94, 2)",
-      "result": 1310.0000000000002
+      "result": 1329.65
     },
     "grid_110_0": {
       "expression": "idleon.callFunction(\"ResearchStuff\", \"Grid_Bonus\", 110, 0)",
@@ -868,15 +868,15 @@
     },
     "farming_sticker": {
       "expression": "idleon.callFunction(\"FarmingStuffs\", \"StickerBonus\", 1, 0)",
-      "result": 102.44400000000002
+      "result": 122.93279999999999
     },
     "crop_scientist": {
       "expression": "idleon.callFunction(\"FarmingStuffs\", \"CropSCbonus\", 9, 0)",
-      "result": 10.04131517302573
+      "result": 13.388420230700973
     },
     "cooking_research": {
       "expression": "idleon.getAttr(\"DNSM\").h.MealBonusesS.h.ResearchXP",
-      "result": 20.475602494928
+      "result": 20.991794154464
     },
     "coral_research": {
       "expression": "idleon.callFunction(\"Thingies\", \"DancingCoralBonus\", 4, 0)",
@@ -892,11 +892,11 @@
     },
     "sailing_research": {
       "expression": "idleon.callFunction(\"Sailing\", \"SlabboBonus\", 7, 0)",
-      "result": 17.1444
+      "result": 17.38932
     },
     "epilogue_research": {
       "expression": "idleon.callFunction(\"Thingies\", \"LoreEpiBon\", 7, 0)",
-      "result": 28.763248929543476
+      "result": 28.88817275806584
     },
     "card_w7b1": {
       "expression": "idleon.callFunction(\"RunCodeOfTypeXforThingY\", \"CardLv\", \"w7b1\")",
@@ -924,7 +924,7 @@
     },
     "prehistoric_raw": {
       "expression": "idleon.callFunction(\"GetSetBonus\", \"PREHISTORIC_SET\", \"Bonus\", 0, 0)",
-      "result": 0
+      "result": 100
     },
     "spelunking_shop": {
       "expression": "idleon.callFunction(\"Spelunk\", \"ShopUpgBonus\", 63, 0)",
@@ -1092,7 +1092,7 @@
     },
     "tome_reference": {
       "expression": "idleon.getAttr(\"PixelHelperActor\")[4].behaviors.getBehavior(\"ActorEvents_229\")._GenInfo[84]",
-      "result": 46112
+      "result": 46779
     },
     "grimoire_epilogue": {
       "expression": "idleon.callFunction(\"Summoning\", \"GrimoireUpgBonus\", 17, 0)",
@@ -1104,7 +1104,7 @@
     },
     "gambit_score": {
       "expression": "idleon.callFunction(\"Holes\", \"GambitPts\", 777, 0)",
-      "result": 4366109.034637156
+      "result": 4452608.034637162
     },
     "paper_purchase": {
       "expression": "idleon.getAttr(\"GemItemsPurchased\")[45]",
@@ -1120,7 +1120,7 @@
     },
     "gambit_points_multiplier": {
       "expression": "idleon.callFunction(\"Holes\",\"GambitPTSmulti\",0,0)",
-      "result": 5.047583249097473
+      "result": 5.1475832490974724
     },
     "gambit_score_requirement": {
       "expression": "idleon.callFunction(\"Holes\",\"GambitPtsREQ\",15,0)",
@@ -1132,7 +1132,7 @@
     },
     "gambit_study_13": {
       "expression": "idleon.callFunction(\"Holes\",\"StudyBolaiaBonuses\",13,0)",
-      "result": 185
+      "result": 195
     },
     "gambit_schematic_78": {
       "expression": "idleon.callFunction(\"Holes\",\"B_UPG\",78,10)",

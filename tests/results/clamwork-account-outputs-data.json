@@ -3,7 +3,7 @@
     "account_outputs": {
       "expression": "[(idleon.callFunction(\"Thingies\", \"ClamPearlValue\", 0, 0) / (1 + idleon.callFunction(\"Thingies\", \"ClamBonuses\", 3, 0) / 100)), idleon.callFunction(\"Thingies\", \"Clam_BlackPearlValue\", 0, 0), idleon.callFunction(\"Thingies\", \"Clam_Mobs\", 0, 0), idleon.callFunction(\"Thingies\", \"Clamz_HP\", 0, 0), idleon.callFunction(\"Thingies\", \"Clam_Respawn\", 0, 0)]",
       "result": [
-        3385.7999999999997,
+        3385.8,
         1800,
         22,
         1.9683e+29,

@@ -2,7 +2,7 @@
   "extractions": {
     "farming_sticker_0": {
       "expression": "idleon.callFunction('FarmingStuffs','StickerBonus',0,0)",
-      "result": 239.03600000000006
+      "result": 286.8432
     },
     "hole_schematic_47": {
       "expression": "idleon.callFunction('Holes','B_UPG',47,0)",
@@ -90,11 +90,11 @@
     },
     "gear_monster_exp": {
       "expression": "idleon.callFunction('EtcBonuses','4')",
-      "result": 175.12497633413423
+      "result": 175.72601582472643
     },
     "gear_class_exp_multi": {
       "expression": "idleon.callFunction('EtcBonuses','78')",
-      "result": 297.0656729643614
+      "result": 318.1151069955541
     },
     "gear_bonus_class_exp": {
       "expression": "idleon.callFunction('EtcBonuses','84')",
@@ -106,11 +106,11 @@
     },
     "alchemy_vial_monster_exp": {
       "expression": "idleon.engine.getGameAttribute('DNSM').h.AlchVials.h.MonsterEXP",
-      "result": 69.16
+      "result": 70.72
     },
     "alchemy_vial_class_exp": {
       "expression": "idleon.engine.getGameAttribute('DNSM').h.AlchVials.h['7classexp']",
-      "result": 26.6
+      "result": 35.36
     },
     "star_sign_main_xp": {
       "expression": "(() => { const map = idleon.engine.getGameAttribute('DNSM').h.StarSigns.h; return Object.prototype.hasOwnProperty.call(map, 'MainXP') ? map['MainXP'] : 0; })()",
@@ -126,7 +126,7 @@
     },
     "shrine_5": {
       "expression": "idleon.callFunction('Shrine',5)",
-      "result": 48.6
+      "result": 49.95
     },
     "salt_lick_3": {
       "expression": "idleon.callFunction('SaltLick',3)",
@@ -150,7 +150,7 @@
     },
     "stamp_class_xp": {
       "expression": "idleon.callFunction('StampBonusOfTypeX','classxp')",
-      "result": 4.285714285714286
+      "result": 4.520547945205479
     },
     "friend_bonus_1": {
       "expression": "idleon.callFunction('Thingies','FriendBonusStatz',1,0)",
@@ -166,7 +166,7 @@
     },
     "talent_328": {
       "expression": "idleon.callFunction('getbonus2',1,328,-1)",
-      "result": 4.838709677419355
+      "result": 4.84020618556701
     },
     "talent_35": {
       "expression": "idleon.callFunction('GetTalentNumber',1,35)",
@@ -182,11 +182,11 @@
     },
     "talent_429": {
       "expression": "Math.max(1, idleon.callFunction('getbonus2',1,429,-1))",
-      "result": 2.81787175989086
+      "result": 2.818801089918256
     },
     "talent_434": {
       "expression": "Math.max(1, idleon.callFunction('getbonus2',1,434,-1))",
-      "result": 1.034035759897829
+      "result": 1.0340561224489795
     },
     "companion_bonus_128": {
       "expression": "idleon.callFunction('Companions',128)",
@@ -198,7 +198,7 @@
     },
     "statue_bonus_10": {
       "expression": "idleon.callFunction('ArbitraryCode','StatueBonusGiven10')",
-      "result": 168363.12050618423
+      "result": 13588.343221981107
     },
     "meritocracy_bonus_27": {
       "expression": "idleon.callFunction('Summoning2','MeritocBonusz',27,0)",

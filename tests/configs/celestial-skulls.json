@@ -1,0 +1,41 @@
+{
+  "description": "Celestial Skulls (Rift 66 / Deathnote) bonuses, requirements, and max overkill tier",
+  "target": "_customBlock_Stuff2('CelestialSkullBonus') and MaxOverkillTierz",
+  "extractions": [
+    {
+      "label": "class_exp_multi",
+      "expression": "idleon.callFunction(\"Stuff2\", \"CelestialSkullBonus\", 0, 0)",
+      "description": "Celestial Skulls Class EXP multiplier"
+    },
+    {
+      "label": "drop_rate_multi",
+      "expression": "idleon.callFunction(\"Stuff2\", \"CelestialSkullBonus\", 1, 0)",
+      "description": "Celestial Skulls Drop Rate multiplier"
+    },
+    {
+      "label": "research_exp_multi",
+      "expression": "idleon.callFunction(\"Stuff2\", \"CelestialSkullBonus\", 2, 0)",
+      "description": "Celestial Skulls Research EXP multiplier"
+    },
+    {
+      "label": "kills_req",
+      "expression": "idleon.callFunction(\"Stuff2\", \"Celestial_KillsREQ\", 0, 0)",
+      "description": "Kills required for next Celestial Skull"
+    },
+    {
+      "label": "crystal_skulls_req",
+      "expression": "idleon.callFunction(\"Stuff2\", \"Celestial_SkullsReq\", 0, 0)",
+      "description": "Crystal Skulls required for next Celestial Skull"
+    },
+    {
+      "label": "crystal_skull_drop_denom",
+      "expression": "idleon.callFunction(\"Stuff2\", \"Celestial_SkullDR\", 0, 0)",
+      "description": "Crystal Skull drop rate denominator for next Celestial Skull"
+    },
+    {
+      "label": "max_overkill_tierz",
+      "expression": "idleon.callFunction(\"RunCodeOfTypeXforThingY\", \"MaxOverkillTierz\", 0)",
+      "description": "Maximum overkill tier index (49 + claimed Celestial Skulls)"
+    }
+  ]
+}
