@@ -1,14 +1,18 @@
 import { notateNumber } from '../../../utility';
+import type { DailyGifts } from '../../dailyGifts';
 import { EnemyInfo } from '../../enemies';
 import type { ImageData } from '../../imageData';
 import { Item } from '../../items';
 import { MapInfo } from '../../maps';
-import type { Menagerie } from '../../menagerie';
+import { Menagerie } from '../../menagerie';
 import type { Player } from '../../player';
+import type { ResourceFund } from '../../resourceFund';
 import { Skilling } from '../../skilling';
 import { SkillsIndex } from '../../SkillsIndex';
 import type { Storage } from '../../storage';
+import type { OreMunchers } from '../../world-1/oreMunchers';
 import { StatusType, type PlayerStatues } from '../../world-1/statues';
+import type { Deathnote } from '../../world-3/construction/deathnote';
 import type { Gaming } from '../../world-5/gaming';
 import type { BogLogImport } from '../../world-5/gaming/imports';
 import type { Hole } from '../../world-5/hole/hole';
@@ -1416,10 +1420,34 @@ export const MODERN_WORLD_ALERT_RULES: readonly AlertRule[] = [
             const omnijade = Math.max(0, sneaking?.omnijade?.getAvailableCount?.() ?? 0);
 
             const breakdown: AlertBreakdownItem[] = [];
-            if (blackStars > 0) breakdown.push({ label: 'Black Stars', detail: `${blackStars} unplaced` });
-            if (organicLabels > 0) breakdown.push({ label: 'Organic Labels', detail: `${organicLabels} unplaced` });
-            if (jellyDoublers > 0) breakdown.push({ label: 'Jelly Operator doublers', detail: `${jellyDoublers} unplaced` });
-            if (omnijade > 0) breakdown.push({ label: 'Omnijade', detail: `${omnijade} unplaced` });
+            if (blackStars > 0) {
+                breakdown.push({
+                    label: 'Black Stars',
+                    detail: `${blackStars} unplaced`,
+                    icon: sizedIcon(Menagerie.getUsableResourceImageData('blackStarsOwned'), 24),
+                });
+            }
+            if (organicLabels > 0) {
+                breakdown.push({
+                    label: 'Organic Labels',
+                    detail: `${organicLabels} unplaced`,
+                    icon: sizedIcon(Menagerie.getUsableResourceImageData('organicLabels'), 24),
+                });
+            }
+            if (jellyDoublers > 0) {
+                breakdown.push({
+                    label: 'Jelly Operator doublers',
+                    detail: `${jellyDoublers} unplaced`,
+                    icon: sizedIcon(Menagerie.getUsableResourceImageData('jellyOperatorDoublers'), 24),
+                });
+            }
+            if (omnijade > 0) {
+                breakdown.push({
+                    label: 'Omnijade',
+                    detail: `${omnijade} unplaced`,
+                    icon: sizedIcon(Skilling.getSkillImageData(SkillsIndex.Sneaking), 24),
+                });
+            }
 
             const total = blackStars + organicLabels + jellyDoublers + omnijade;
             if (total <= 0) return [];
@@ -1437,6 +1465,7 @@ export const MODERN_WORLD_ALERT_RULES: readonly AlertRule[] = [
                 text: 'Assign Menagerie rewards to boost account systems.',
                 count: total,
                 breakdown,
+                icon: sizedIcon(menagerie.getShellImageData()),
                 dedupeKey: 'global.menagerie.unplaced-resources',
                 targetRoute: '/world-7/menagerie',
             }];
@@ -1593,6 +1622,228 @@ export const MODERN_WORLD_ALERT_RULES: readonly AlertRule[] = [
                 icon: firstIcon,
                 dedupeKey: 'global.glimbo.trades-affordable',
                 targetRoute: '/world-7/glimbo',
+            }];
+        },
+    },
+    {
+        id: 'global.ore-munchers.affordable',
+        name: 'Ore Muncher upgrades affordable',
+        description: 'Show unlocked Ore Muncher upgrades you can afford while keeping Greenstacks intact.',
+        scope: 'global',
+        tier: 'ready',
+        world: 'W1',
+        defaultSeverity: 'info',
+        group: 'economy',
+        targetRoute: '/world-1/ore-munchers',
+        isRelevant: (ctx) => {
+            const oreMunchers = ctx.accountData.get('oreMunchers') as OreMunchers | undefined;
+            return Boolean(oreMunchers?.munchers?.some(muncher => muncher.rank > 0 || muncher.exp > 0 || muncher.upgrades.some(u => u.level > 0)));
+        },
+        threshold: {
+            key: 'minAffordableUpgrades',
+            label: 'Minimum affordable upgrades',
+            unit: 'upgrades',
+            defaultValue: 1,
+            min: 1,
+        },
+        evaluate: (ctx) => {
+            const oreMunchers = ctx.accountData.get('oreMunchers') as OreMunchers | undefined;
+            const storage = ctx.accountData.get('storage') as Storage | undefined;
+            if (!oreMunchers?.munchers?.length || !storage) return [];
+
+            const affordable: Array<{ muncherName: string; upgradeName: string; cost: number; icon?: ImageData }> = [];
+            for (const muncher of oreMunchers.munchers) {
+                for (const upgrade of muncher.getActiveUpgrades()) {
+                    if (!upgrade.isUnlocked(muncher.rank)) continue;
+                    const cost = oreMunchers.getUpgradeCost(muncher.index, upgrade.data.upgradeIndex);
+                    const budget = storage.getSpendableAmount(upgrade.data.costItem, true);
+                    if (cost > 0 && budget >= cost) {
+                        affordable.push({
+                            muncherName: muncher.name,
+                            upgradeName: upgrade.data.name,
+                            cost,
+                            icon: upgrade.material?.getImageData(),
+                        });
+                    }
+                }
+            }
+
+            const minUpgrades = ctx.getThreshold('global.ore-munchers.affordable', 1);
+            if (affordable.length < minUpgrades) return [];
+
+            const breakdown: AlertBreakdownItem[] = affordable.slice(0, 6).map(item => ({
+                label: `${item.muncherName} — ${item.upgradeName}`,
+                detail: notateNumber(item.cost),
+                icon: item.icon ? sizedIcon(item.icon, 24) : undefined,
+            }));
+            if (affordable.length > 6) {
+                breakdown.push({ label: `+${affordable.length - 6} more upgrades` });
+            }
+
+            return [{
+                id: 'global.ore-munchers.affordable',
+                ruleId: 'global.ore-munchers.affordable',
+                type: AlertType.OreMunchersAffordable,
+                scope: 'global',
+                tier: 'ready',
+                severity: 'info',
+                group: 'economy',
+                world: 'W1',
+                title: `${affordable.length} Ore Muncher upgrade${affordable.length === 1 ? '' : 's'} affordable`,
+                text: 'Calculated while preserving 10M Greenstack reserves.',
+                count: affordable.length,
+                breakdown,
+                icon: affordable[0].icon ? sizedIcon(affordable[0].icon) : undefined,
+                dedupeKey: 'global.ore-munchers.affordable',
+                targetRoute: '/world-1/ore-munchers',
+            }];
+        },
+    },
+    {
+        id: 'global.resource-fund.affordable',
+        name: 'Resource Fund entries affordable',
+        description: 'Show unfunded Resource Fund entries you can afford while keeping Greenstacks intact.',
+        scope: 'global',
+        tier: 'ready',
+        world: 'W1',
+        defaultSeverity: 'info',
+        group: 'progression',
+        targetRoute: '/world-1/resource-fund',
+        isRelevant: (ctx) => Boolean(ctx.accountData.get('resourceFund')),
+        threshold: {
+            key: 'minAffordableEntries',
+            label: 'Minimum affordable entries',
+            unit: 'entries',
+            defaultValue: 1,
+            min: 1,
+        },
+        evaluate: (ctx) => {
+            const resourceFund = ctx.accountData.get('resourceFund') as ResourceFund | undefined;
+            const storage = ctx.accountData.get('storage') as Storage | undefined;
+            if (!resourceFund || !storage) return [];
+
+            const affordable: Array<{ tabName: string; entryName: string; cost: number; icon?: ImageData }> = [];
+            for (const tab of resourceFund.getUnlockedTabs()) {
+                for (const entry of tab.entries) {
+                    if (entry.funded) continue;
+                    const budget = storage.getSpendableAmount(entry.data.item, true);
+                    if (budget >= entry.data.costQuantity) {
+                        affordable.push({
+                            tabName: tab.name,
+                            entryName: entry.data.name,
+                            cost: entry.data.costQuantity,
+                            icon: entry.material?.getImageData(),
+                        });
+                    }
+                }
+            }
+
+            const minEntries = ctx.getThreshold('global.resource-fund.affordable', 1);
+            if (affordable.length < minEntries) return [];
+
+            const breakdown: AlertBreakdownItem[] = affordable.slice(0, 6).map(item => ({
+                label: `${item.tabName} — ${item.entryName}`,
+                detail: notateNumber(item.cost),
+                icon: item.icon ? sizedIcon(item.icon, 24) : undefined,
+            }));
+            if (affordable.length > 6) {
+                breakdown.push({ label: `+${affordable.length - 6} more entries` });
+            }
+
+            return [{
+                id: 'global.resource-fund.affordable',
+                ruleId: 'global.resource-fund.affordable',
+                type: AlertType.ResourceFundAffordable,
+                scope: 'global',
+                tier: 'ready',
+                severity: 'info',
+                group: 'progression',
+                world: 'W1',
+                title: `${affordable.length} Resource Fund ${affordable.length === 1 ? 'entry' : 'entries'} affordable`,
+                text: 'Calculated while preserving 10M Greenstack reserves.',
+                count: affordable.length,
+                breakdown,
+                icon: affordable[0].icon ? sizedIcon(affordable[0].icon) : undefined,
+                dedupeKey: 'global.resource-fund.affordable',
+                targetRoute: '/world-1/resource-fund',
+            }];
+        },
+    },
+    {
+        id: 'global.daily-gifts.unopened',
+        name: 'Unopened Daily Gifts',
+        description: 'Show unopened Daily Gift boxes or unclaimed gift equipment waiting in your queue.',
+        scope: 'global',
+        tier: 'ready',
+        world: 'Account',
+        defaultSeverity: 'info',
+        group: 'daily-reset',
+        targetRoute: '/account/daily-gifts',
+        isRelevant: (ctx) => ctx.progression.highestClassLevel >= 15,
+        evaluate: (ctx) => {
+            const dailyGifts = ctx.accountData.get('dailyGifts') as DailyGifts | undefined;
+            if (!dailyGifts) return [];
+
+            const boxCount = dailyGifts.unopenedGifts.length;
+            const equipCount = dailyGifts.unclaimedEquipmentIds.length;
+            const totalPending = boxCount + equipCount;
+            if (totalPending <= 0) return [];
+
+            const parts: string[] = [];
+            if (boxCount > 0) parts.push(`${boxCount} unopened gift box${boxCount === 1 ? '' : 'es'}`);
+            if (equipCount > 0) parts.push(`${equipCount} unclaimed equipment item${equipCount === 1 ? '' : 's'}`);
+
+            return [{
+                id: 'global.daily-gifts.unopened',
+                ruleId: 'global.daily-gifts.unopened',
+                type: AlertType.DailyGiftsUnopened,
+                scope: 'global',
+                tier: 'ready',
+                severity: 'info',
+                group: 'daily-reset',
+                world: 'Account',
+                title: `${totalPending} Daily Gift item${totalPending === 1 ? '' : 's'} ready to open`,
+                text: parts.join(' and ') + '.',
+                count: totalPending,
+                icon: sizedIcon({ location: 'DG_GiftSmall0', width: 41, height: 32 }),
+                dedupeKey: 'global.daily-gifts.unopened',
+                targetRoute: '/account/daily-gifts',
+            }];
+        },
+    },
+    {
+        id: 'global.deathnote.celestial-skull-ready',
+        name: 'Celestial Skull ready to claim',
+        description: 'All 5 tasks are complete for the current Celestial Skull target monster.',
+        scope: 'global',
+        tier: 'ready',
+        world: 'W4',
+        defaultSeverity: 'warning',
+        group: 'progression',
+        targetRoute: '/world-4/rift?tab=celestial-skulls',
+        isRelevant: (ctx) => {
+            const deathnote = ctx.accountData.get('deathnote') as Deathnote | undefined;
+            return Boolean(deathnote?.celestialSkulls?.unlocked);
+        },
+        evaluate: (ctx) => {
+            const deathnote = ctx.accountData.get('deathnote') as Deathnote | undefined;
+            const celestial = deathnote?.celestialSkulls;
+            if (!celestial || !celestial.isReadyToClaim() || !celestial.targetMobInfo) return [];
+
+            return [{
+                id: 'global.deathnote.celestial-skull-ready',
+                ruleId: 'global.deathnote.celestial-skull-ready',
+                type: AlertType.CelestialSkullReady,
+                scope: 'global',
+                tier: 'ready',
+                severity: 'warning',
+                group: 'progression',
+                world: 'W4',
+                title: `Celestial Skull ready: ${celestial.targetMobInfo.name}`,
+                text: 'All 5 Celestial Skull tasks are complete. Claim it in the Rift.',
+                icon: celestial.targetMobInfo.imageData ? sizedIcon(celestial.targetMobInfo.imageData) : undefined,
+                dedupeKey: `global.deathnote.celestial-skull-ready:${celestial.targetMobInfo.mobId}`,
+                targetRoute: '/world-4/rift?tab=celestial-skulls',
             }];
         },
     },

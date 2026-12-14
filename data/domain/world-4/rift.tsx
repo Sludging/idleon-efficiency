@@ -191,6 +191,11 @@ export class RiftBonus {
    width: 50,
   }
  }
+
+ hasValidIcon = (): boolean => {
+  // RiftBonus12 and RiftBonus13 are placeholder PNGs on the CDN until extracted.
+  return this.index <= 11;
+ }
 }
 
 export class InfiniteStarsBonus extends RiftBonus {
@@ -445,6 +450,9 @@ export class Rift extends Domain {
   this.bonuses.push(new RiftBonus(8, "Ruby Cards", 46, "You can now level up your cards to Lv 6. Yea, you'd think it would be Lv 5 but remember, 0 stars is actually Lv 1. So yea, Ruby Cards are 5 star cards, which means they are technically lv 6!"))
   this.bonuses.push(new KillroyPrime(9, "Killroy Prime", 51, "The most kills you have on each monster type in Killroy's Slaughterhouse is added up, resulting in your TOTAL KILLS score. The higher this is, the higher your Damage Multiplier bonus is, which applies to all characters all the time!"))
   this.bonuses.push(new SneakMastery(10, "Sneak Mastery", 56, "Once you reach the top floor of the Ninja Castle, you can restart from the bottom on a higher difficulty for increased Jade and Sneaking EXP gain, as well as a new Mastery Bonus tier! You can change which Mastery Difficulty you're on whenever you want with no penalty, don't worry."))
+  this.bonuses.push(new RiftBonus(11, "Cooking Mastery", 61, "The Meal Menu in W4 now has the MASTERY shelf! Gain Mastery EXP to rank up, each rank gives you Pink and Yellow PTS. Pink are spent boosting Cooking in various ways, Yellow are spent boosting Meals directly. Your Max Ribbon Rank has been raised by +5."))
+  this.bonuses.push(new RiftBonus(12, "Celestial Skulls", 66, "Complete all 5 tasks to get that monster's Celestial Skull in Deathnote! These skulls give account-wide Class EXP, Drop Rate (20+ skulls), and Research EXP (40+ skulls) multipliers, and raise the max Multikill DMG Tier."))
+  this.bonuses.push(new RiftBonus(13, "Rift Guy", 71, "Hey, it's me, the Rift Guy. I know I know, I'm kind of a big deal... anyway, so like, there isn't anything else to unlock in the Rift at the moment. But it won't be this way forever, so don't forget about me. Not like you would, I mean who could forget this handsome face."))
 
   return this;
  }

@@ -2,12 +2,14 @@ import { Card } from "./cards";
 import { Companion, getCompanionActiveBonus } from "./companions";
 import { Domain, RawData } from "./base/domain";
 import { defineStep } from "./base/pipeline";
+import { Dungeons, PassiveType } from "./dungeons";
 import { Family } from "./family";
 import { Item } from "./items";
 import { Player } from "./player";
 import { SkillsIndex } from "./SkillsIndex";
 import { Prayer } from "./world-3/prayers";
 import { ShrineConstants, Shrine } from "./world-3/construction/shrines";
+import { SaltLick } from "./world-3/construction/saltLick";
 import { PlayerStatues, StatueConst } from "./world-1/statues";
 import { ClassIndex, getRightHandOfActionBonus, Talent } from "./talents";
 import { ImageData } from "./imageData";
@@ -138,6 +140,31 @@ export interface AllSkillExperienceBonusesInputs {
     readonly friends: Readonly<Friends>;
 }
 
+export interface MiningExperienceInputs {
+    readonly players: readonly Player[];
+    readonly stamps: readonly (readonly Stamp[])[];
+    readonly cards: readonly Card[];
+    readonly alchemy: Readonly<Alchemy>;
+    readonly arcade: Readonly<ArcadeBonusesOutput>;
+    readonly achievements: readonly Achievement[];
+    readonly rift: Readonly<Rift>;
+    readonly votes: Readonly<Votes>;
+    readonly shrines: readonly Shrine[];
+    readonly statues: readonly PlayerStatues[];
+    readonly prayers: readonly Prayer[];
+    readonly saltLick: Readonly<SaltLick>;
+    readonly dungeons: Readonly<Dungeons>;
+    readonly divinity: Readonly<Divinity>;
+    readonly breeding: Readonly<Breeding>;
+    readonly worship: Readonly<Worship>;
+    readonly guild: Readonly<Guild>;
+    readonly summoning: Readonly<Summoning>;
+    readonly goldenFood: Readonly<GoldenFood>;
+    readonly oreMunchers: Readonly<OreMunchers>;
+    readonly resourceFund: Readonly<ResourceFund>;
+    readonly dailyGifts: Readonly<DailyGifts>;
+}
+
 export class Skilling extends Domain {
     private allEfficiencies = new Map<number, number>();
     private allEfficienciesBreakdowns = new Map<number, StatBreakdown>();
@@ -146,6 +173,8 @@ export class Skilling extends Domain {
     private allBaseSkillEfficiencies = new Map<number, number>();
     private allBaseSkillEfficiencyBreakdowns = new Map<number, StatBreakdown>();
     private preparedSkillExperienceBonuses = new Map<number, number>();
+    private miningExperienceMultipliers = new Map<number, number>();
+    private miningExperienceBreakdowns = new Map<number, StatBreakdown>();
 
     private allSkillExperienceMultiplier = 1;
 
@@ -157,6 +186,8 @@ export class Skilling extends Domain {
         this.allBaseSkillEfficiencies.clear();
         this.allBaseSkillEfficiencyBreakdowns.clear();
         this.preparedSkillExperienceBonuses.clear();
+        this.miningExperienceMultipliers.clear();
+        this.miningExperienceBreakdowns.clear();
 
         for (let playerID = 0; playerID < charCount; playerID++) {
             this.allEfficiencies.set(playerID, 1);
@@ -164,6 +195,8 @@ export class Skilling extends Domain {
             this.allBaseSkillEfficiencies.set(playerID, 0);
             this.allBaseSkillEfficiencyBreakdowns.set(playerID, createEmptySkillingBreakdown(`player.${playerID}.allBaseSkillEfficiency`, "All Base Skill Efficiency"));
             this.preparedSkillExperienceBonuses.set(playerID, 0);
+            this.miningExperienceMultipliers.set(playerID, 1);
+            this.miningExperienceBreakdowns.set(playerID, createEmptySkillingBreakdown(`player.${playerID}.miningExperienceMultiplier`, "Mining EXP Multiplier", "multiplier", "x", 1));
             this.skillEfficiencies.set(playerID, {
                 [SkillsIndex.Mining]: 0,
                 [SkillsIndex.Chopping]: 0,
@@ -272,6 +305,211 @@ export class Skilling extends Domain {
 
     getAllBaseSkillEfficiencyBreakdown(player: Player): StatBreakdown {
         return this.allBaseSkillEfficiencyBreakdowns.get(player.playerID)!;
+    }
+
+    getMiningExperienceMultiplier(playerID: number): number {
+        return this.miningExperienceMultipliers.get(playerID) ?? 1;
+    }
+
+    getMiningExperienceBreakdown(playerID: number): StatBreakdown {
+        return this.miningExperienceBreakdowns.get(playerID)!;
+    }
+
+    updateMiningExperienceMultipliers(inputs: MiningExperienceInputs): void {
+        const {
+            players,
+            stamps,
+            cards,
+            alchemy,
+            arcade,
+            achievements,
+            rift,
+            votes,
+            shrines,
+            statues,
+            prayers,
+            saltLick,
+            dungeons,
+            divinity,
+            breeding,
+            worship,
+            guild,
+            summoning,
+            goldenFood,
+            oreMunchers,
+            resourceFund,
+            dailyGifts,
+        } = inputs;
+
+        const skillMastery = rift.bonuses.find(bonus => bonus.name === "Skill Mastery") as SkillMastery;
+        const resourceFundMiningExp = resourceFund.getBonusTotal(0, 6);
+        const arcadeMiningExpMulti = arcade.bonuses.find(bonus => bonus.index === 74)?.getBonus() ?? 0;
+        const arcadeMiningExpAdd = arcade.bonuses.find(bonus => bonus.index === 3)?.getBonus() ?? 0;
+        const oreMuncher0 = oreMunchers.getUpgradeBonus(0, 0);
+        const oreMuncher2 = oreMunchers.getUpgradeBonus(2, 0);
+        const oreMuncher4 = oreMunchers.getUpgradeBonus(4, 0);
+        const dailyGiftsMiningExp = dailyGifts.getBonusTotal(0, 1);
+        const achieve27Bonus = achievements[27]?.completed ? 5 : 0;
+        const riftMiningExpBonus = skillMastery.getSkillBonus(SkillsIndex.Mining, 0);
+        const votingMiningBonus = votes.getCurrentBonus(7);
+        const saltLickBonus = saltLick.getBonus(3);
+        const dungeonBonus = (dungeons.passives.get(PassiveType.Flurbo) ?? [])[2]?.getBonus() ?? 0;
+
+        // The last Maestro/Voidwalker in character order supplies Left Hand of Learning.
+        let maestro: Player | undefined;
+        for (const player of players) {
+            if (player.classId >= ClassIndex.Maestro && player.classId <= ClassIndex.Infinilyte) {
+                maestro = player;
+            }
+        }
+        const leftHandTalent = maestro?.getTalent(42);
+        const leftHandBonus = leftHandTalent ? leftHandTalent.getBonusAtLevel(leftHandTalent.pointsSpent) : 0;
+        const enhancedLeftHand = players.some(player => player.getTalentBonus(49) >= 25);
+        const maestroMiningLevel = maestro?.skills.get(SkillsIndex.Mining)?.level ?? 0;
+
+        const MULTI_GROUP = { id: "multipliers", label: "Multipliers" } as const;
+        const ADDITIVE_GROUP = { id: "additive", label: "Additive EXP Pool" } as const;
+
+        for (const player of players) {
+            const miningLevel = player.skills.get(SkillsIndex.Mining)?.level ?? 0;
+            const fishingLevel = player.skills.get(SkillsIndex.Fishing)?.level ?? 0;
+            const cardLevel = (cardId: string) => player.cardInfo?.cards.find(card => card.id === cardId)?.getLevels() ?? 0;
+            const statCards = getStatCards(player);
+
+            const allSkillExpMulti = this.getAllSkillExperienceMultiplier(player);
+            const gearMiningExpMulti = player.gear.getBonus(EquipmentBonus.MiningExpMulti);
+            const cardOre2 = 1 + 0.8 * cardLevel("Ore2");
+            const cardOre5 = 1 + 1.5 * cardLevel("Ore5");
+            const cardOre8 = 1 + 2.5 * cardLevel("Ore8");
+            const cardOre10 = 1 + 3 * cardLevel("Ore10");
+            const cardOre12 = 1 + 5 * cardLevel("Ore12");
+
+            const talent104 = player.getTalentBonus(104);
+            const stampMinExp = getStampBonusForKey(stamps, "MinExp", player);
+            const cardBonus25 = Card.GetTotalBonusForId(statCards, 25);
+            const minFishBubble = alchemy.getBubbleBonusForKey("MinFishEXP", player) * (miningLevel < fishingLevel ? 2 : 1);
+            const talent75 = player.getTalentBonus(75);
+            const gearMiningExpGain = player.gear.getBonus(EquipmentBonus.MiningXpGain);
+
+            const allSkillXP = this.getAllSkillXP(
+                player,
+                players as Player[],
+                shrines as Shrine[],
+                statues[player.playerID],
+                prayers as Prayer[],
+                saltLickBonus,
+                dungeonBonus,
+                divinity as Divinity,
+                cards as Card[],
+                achievements as Achievement[],
+                skillMastery,
+                breeding as Breeding,
+                worship as Worship,
+                guild as Guild,
+                summoning as Summoning,
+                goldenFood as GoldenFood,
+            );
+            let leftHandMiningBonus = 0;
+            if (maestro) {
+                if (maestro.playerID === player.playerID) {
+                    leftHandMiningBonus = enhancedLeftHand ? 2 * leftHandBonus : 0;
+                } else if (miningLevel < maestroMiningLevel) {
+                    leftHandMiningBonus = leftHandBonus;
+                }
+            }
+
+            const additivePercent = talent104
+                + stampMinExp
+                + cardBonus25
+                + minFishBubble
+                + talent75
+                + arcadeMiningExpAdd
+                + achieve27Bonus
+                + gearMiningExpGain
+                + riftMiningExpBonus
+                + votingMiningBonus
+                + allSkillXP
+                + leftHandMiningBonus;
+
+            const rawMultiplier = allSkillExpMulti
+                * (1 + gearMiningExpMulti / 100)
+                * (1 + resourceFundMiningExp / 100)
+                * cardOre2
+                * cardOre5
+                * cardOre8
+                * cardOre10
+                * cardOre12
+                * (1 + arcadeMiningExpMulti / 100)
+                * (1 + oreMuncher0 / 100)
+                * (1 + oreMuncher2 / 100)
+                * (1 + oreMuncher4 / 100)
+                * (1 + dailyGiftsMiningExp / 100)
+                * (1 + additivePercent / 100);
+
+            const finalMultiplier = Math.max(0.1, rawMultiplier);
+            this.miningExperienceMultipliers.set(player.playerID, finalMultiplier);
+
+            const breakdown = createStatBreakdown({
+                id: `player.${player.playerID}.miningExperienceMultiplier`,
+                name: "Mining EXP Multiplier",
+                format: "multiplier",
+                suffix: "x",
+                pools: [
+                    {
+                        id: "miningExp.base",
+                        label: "Base",
+                        kind: "base",
+                        contributors: [baseContributor("miningExp.baseOne", "Base", 1)],
+                    },
+                    {
+                        id: "miningExp.multiplicative",
+                        label: "Multiplicative Sources",
+                        displayGroup: MULTI_GROUP,
+                        kind: "multiply",
+                        contributors: [
+                            multiplierContributor("miningExp.allSkillExpMulti", "All Skill EXP Multiplier", allSkillExpMulti, { sourceDomain: "playerStats" }),
+                            multiplierContributor("miningExp.gearMulti", "Equipment — Mining EXP Multi", 1 + gearMiningExpMulti / 100, { sourceDomain: "equipment" }),
+                            multiplierContributor("miningExp.resourceFund", "Resource Fund — Mining EXP Gain", 1 + resourceFundMiningExp / 100, { sourceDomain: "resourceFund" }),
+                            multiplierContributor("miningExp.cardOre2", "Card — Flintil Ore", cardOre2, { sourceDomain: "cards" }),
+                            multiplierContributor("miningExp.cardOre5", "Card — Faberge Ore", cardOre5, { sourceDomain: "cards" }),
+                            multiplierContributor("miningExp.cardOre8", "Card — Evermere Ore", cardOre8, { sourceDomain: "cards" }),
+                            multiplierContributor("miningExp.cardOre10", "Card — Bauble Ore", cardOre10, { sourceDomain: "cards" }),
+                            multiplierContributor("miningExp.cardOre12", "Card — Topazium Ore", cardOre12, { sourceDomain: "cards" }),
+                            multiplierContributor("miningExp.arcade74", "Arcade — Mining EXP Multi", 1 + arcadeMiningExpMulti / 100, { sourceDomain: "arcade" }),
+                            multiplierContributor("miningExp.oreMunch0", "Ore Muncher 1 — Sparkie Bites", 1 + oreMuncher0 / 100, { sourceDomain: "oreMunchers" }),
+                            multiplierContributor("miningExp.oreMunch2", "Ore Muncher 3 — Faberge Eggwhites", 1 + oreMuncher2 / 100, { sourceDomain: "oreMunchers" }),
+                            multiplierContributor("miningExp.oreMunch4", "Ore Muncher 5 — Molt Nuggets", 1 + oreMuncher4 / 100, { sourceDomain: "oreMunchers" }),
+                            multiplierContributor("miningExp.dailyGifts", "Daily Gifts — Mining EXP Gain", 1 + dailyGiftsMiningExp / 100, { sourceDomain: "dailyGifts" }),
+                        ],
+                    },
+                    {
+                        id: "miningExp.additivePool",
+                        label: "Additive Mining & All Skill EXP",
+                        displayGroup: ADDITIVE_GROUP,
+                        kind: "addPercent",
+                        percentMode: "factor",
+                        contributors: [
+                            percentContributor("miningExp.talent104", "Talent — Tempestuous Emotions", talent104, { sourceDomain: "talents" }),
+                            percentContributor("miningExp.stamp", "Stamps — Mining EXP", stampMinExp, { sourceDomain: "stamps" }),
+                            percentContributor("miningExp.cards", "Cards — Mining EXP", cardBonus25, { sourceDomain: "cards" }),
+                            percentContributor("miningExp.bubble", "Alchemy Bubble — Mining & Fishing EXP", minFishBubble, { sourceDomain: "alchemy" }),
+                            percentContributor("miningExp.talent75", "Talent — Happy Dude", talent75, { sourceDomain: "talents" }),
+                            percentContributor("miningExp.arcade3", "Arcade — Mining EXP", arcadeMiningExpAdd, { sourceDomain: "arcade" }),
+                            percentContributor("miningExp.achieve27", "Achievement — Minecart Maniac", achieve27Bonus, { sourceDomain: "achievements" }),
+                            percentContributor("miningExp.gearGain", "Equipment — Mining EXP Gain", gearMiningExpGain, { sourceDomain: "equipment" }),
+                            percentContributor("miningExp.rift", "Rift — Skill Mastery Mining", riftMiningExpBonus, { sourceDomain: "rift" }),
+                            percentContributor("miningExp.votes", "Weekly Ballot — Mining EXP", votingMiningBonus, { sourceDomain: "votes" }),
+                            percentContributor("miningExp.allSkillXP", "All Skill EXP Bonuses", allSkillXP, { sourceDomain: "playerStats" }),
+                            percentContributor("miningExp.leftHand", "Talent — Left Hand of Learning", leftHandMiningBonus, { sourceDomain: "talents" }),
+                        ],
+                    },
+                ],
+            });
+            this.miningExperienceBreakdowns.set(player.playerID, {
+                ...breakdown,
+                value: finalMultiplier,
+            });
+        }
     }
 
     updateSkillEfficiencies(inputs: SkillEfficienciesInputs): void {
@@ -1253,6 +1491,7 @@ declare module "./pipeline/capabilities" {
         "skilling.skillEfficiencies": Skilling;
         "skilling.allSkillExperienceMultiplier": Skilling;
         "skilling.allSkillExperienceBonuses": Skilling;
+        "skilling.miningExperience": Skilling;
     }
 }
 
@@ -1403,6 +1642,63 @@ export const skillingAllSkillExperienceBonusesStep = defineStep({
             hole: deps.get("hole.core"),
             equipmentSets: deps.get("equipmentSets.core"),
             friends: deps.get("friends.core"),
+        });
+        return skilling;
+    },
+});
+
+export const skillingMiningExperienceStep = defineStep({
+    id: "skilling.miningExperience",
+    owner: "skilling",
+    requires: [
+        "skilling.allSkillExperienceBonuses",
+        "players.starSignMeritocracy",
+        "stamps.settled",
+        "cards.core",
+        "alchemy.tomeBubbles",
+        "arcade.bonuses",
+        "achievements.parsed",
+        "rift.infiniteStars",
+        "votes.core",
+        "shrines.core",
+        "statues.core",
+        "prayers.core",
+        "saltLick.parsed",
+        "dungeons.parsed",
+        "divinity.blessings",
+        "breeding.shinies",
+        "worship.totalizer",
+        "guild.parsed",
+        "summoning.core",
+        "goldenFood.core",
+        "oreMunchers.parsed",
+        "resourceFund.parsed",
+        "dailyGifts.parsed",
+    ],
+    run: (skilling, deps) => {
+        skilling.updateMiningExperienceMultipliers({
+            players: deps.get("players.starSignMeritocracy"),
+            stamps: deps.get("stamps.settled"),
+            cards: deps.get("cards.core"),
+            alchemy: deps.get("alchemy.tomeBubbles"),
+            arcade: deps.get("arcade.bonuses"),
+            achievements: deps.get("achievements.parsed"),
+            rift: deps.get("rift.infiniteStars"),
+            votes: deps.get("votes.core"),
+            shrines: deps.get("shrines.core"),
+            statues: deps.get("statues.core"),
+            prayers: deps.get("prayers.core"),
+            saltLick: deps.get("saltLick.parsed"),
+            dungeons: deps.get("dungeons.parsed"),
+            divinity: deps.get("divinity.blessings"),
+            breeding: deps.get("breeding.shinies"),
+            worship: deps.get("worship.totalizer"),
+            guild: deps.get("guild.parsed"),
+            summoning: deps.get("summoning.core"),
+            goldenFood: deps.get("goldenFood.core"),
+            oreMunchers: deps.get("oreMunchers.parsed"),
+            resourceFund: deps.get("resourceFund.parsed"),
+            dailyGifts: deps.get("dailyGifts.parsed"),
         });
         return skilling;
     },

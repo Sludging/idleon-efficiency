@@ -2997,6 +2997,171 @@
     }
   },
   {
+    "nativeId": "ban_o",
+    "category": "bundle",
+    "name": "Cathie's Big Day Pack",
+    "price": {
+      "amount": 24.99,
+      "symbol": "$"
+    },
+    "gems": {
+      "amount": 5600,
+      "delivery": "unspecified"
+    },
+    "petCrystals": {
+      "amount": 3000
+    },
+    "otherCurrencies": [],
+    "contents": [
+      {
+        "name": "Lovely Balloon",
+        "quantity": 1,
+        "itemId": "EquipmentCape23"
+      },
+      {
+        "name": "Catherine pet benefits",
+        "rewardCategories": [
+          "pets",
+          "bonuses"
+        ],
+        "quantity": null,
+        "detail": "Tradeable. +10% Cape Vine Bonus Multi."
+      },
+      {
+        "name": "Golden Vines",
+        "rewardCategories": [
+          "bonuses"
+        ],
+        "quantity": 3,
+        "detail": "+3 Golden Vines."
+      },
+      {
+        "name": "Pet Tournament Power: 180",
+        "rewardCategories": [
+          "pets",
+          "bonuses"
+        ],
+        "quantity": null
+      }
+    ],
+    "pets": [
+      {
+        "name": "Catherine",
+        "companionIndex": 105,
+        "imageLocation": "cathie",
+        "imageAvailable": false
+      }
+    ],
+    "artwork": {
+      "location": "ban_o",
+      "width": 711,
+      "height": 130
+    }
+  },
+  {
+    "nativeId": "ban_p",
+    "category": "bundle",
+    "name": "Dig Dug Pack",
+    "price": {
+      "amount": 19.99,
+      "symbol": "$"
+    },
+    "gems": {
+      "amount": 4600,
+      "delivery": "unspecified"
+    },
+    "petCrystals": {
+      "amount": 2600
+    },
+    "otherCurrencies": [],
+    "contents": [
+      {
+        "name": "Haven Pickaxe",
+        "quantity": 1,
+        "itemId": "EquipmentCape24"
+      },
+      {
+        "name": "Diggy Diggy Hat",
+        "quantity": 1,
+        "itemId": "EquipmentHats152"
+      },
+      {
+        "name": "Mining Gifts",
+        "rewardCategories": [
+          "items"
+        ],
+        "quantity": 20
+      }
+    ],
+    "pets": [],
+    "artwork": {
+      "location": "ban_p",
+      "width": 711,
+      "height": 130
+    }
+  },
+  {
+    "nativeId": "ban_q",
+    "category": "bundle",
+    "name": "Ore Muncher Pack",
+    "price": {
+      "amount": 34.99,
+      "symbol": "$"
+    },
+    "gems": {
+      "amount": 8100,
+      "delivery": "unspecified"
+    },
+    "petCrystals": {
+      "amount": 4200
+    },
+    "otherCurrencies": [],
+    "contents": [
+      {
+        "name": "Evermine Nametag",
+        "quantity": 1,
+        "itemId": "EquipmentNametag45"
+      },
+      {
+        "name": "Mining Gifts",
+        "rewardCategories": [
+          "items"
+        ],
+        "quantity": 5
+      },
+      {
+        "name": "Ore Muncher pet benefits",
+        "rewardCategories": [
+          "pets",
+          "bonuses"
+        ],
+        "quantity": null,
+        "detail": "Tradeable. 2x all Ore Muncher EXP Gain."
+      },
+      {
+        "name": "Pet Tournament Power: 210",
+        "rewardCategories": [
+          "pets",
+          "bonuses"
+        ],
+        "quantity": null
+      }
+    ],
+    "pets": [
+      {
+        "name": "Ore Muncher",
+        "companionIndex": 179,
+        "imageLocation": "om1",
+        "imageAvailable": false
+      }
+    ],
+    "artwork": {
+      "location": "ban_q",
+      "width": 711,
+      "height": 130
+    }
+  },
+  {
     "nativeId": "bon_w",
     "category": "starterOffer",
     "name": "Baby Troll",

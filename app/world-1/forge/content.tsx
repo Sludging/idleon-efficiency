@@ -11,9 +11,10 @@ import styled from 'styled-components';
 import ShadowBox from '../../../components/base/ShadowBox';
 import { Forge as ForgeDomain } from '../../../data/domain/world-1/forge';
 import { ComponentAndLabel } from '../../../components/base/TextAndLabel';
+import BreakdownDisplay from '../../../components/base/BreakdownDisplay';
 import DataRow from '../../../components/base/DataRow';
 import CoinsDisplay from '../../../components/coinsDisplay';
-import { getCoinsArray, nFormatter } from '../../../data/utility';
+import { getCoinsArray, nFormatter, notateNumber } from '../../../data/utility';
 import ContentTabs from '../../../components/base/ContentTabs';
 import { Item } from '../../../data/domain/items';
 import { TimeDisplaySize, TimeDown } from '../../../components/base/TimeDisplay';
@@ -81,6 +82,17 @@ function Forge() {
                         component={<TimeDown addSeconds={firstSlotToEmpty?.getTimeTillEmpty(forge?.upgrades[2].getStat() ?? 0) ?? 0} size={TimeDisplaySize.Medium} />}
                     />
                 </ShadowBox>
+                {
+                    forge &&
+                    <ShadowBox margin={{ right: 'large', bottom: 'small' }} background="dark-1" gap="xsmall" pad="medium" align="center" width="medium">
+                        <BreakdownDisplay
+                            breakdown={forge.oreCapacityBreakdown}
+                            labelSize="small"
+                            textSize="large"
+                            formatDisplayValue={(breakdown) => notateNumber(breakdown.value)}
+                        />
+                    </ShadowBox>
+                }
             </Box>
             <ContentTabs
                 options={[

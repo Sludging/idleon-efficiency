@@ -26,6 +26,8 @@ const navItems: NavItem[] = [
             { subLink: "/anvil", label: "Anvil" },
             { subLink: "/bribes", label: "Bribes" },
             { subLink: "/owl", label: "Owl" },
+            { subLink: "/ore-munchers", label: "Ore Munchers" },
+            { subLink: "/resource-fund", label: "Resource Fund" },
         ]
     },
     {
@@ -120,6 +122,7 @@ const navItems: NavItem[] = [
             { subLink: "/event-shop", label: "Event Shop" },
             { subLink: "/gem-shop", label: "Gem Shop" },
             { subLink: "/bundles", label: "Bundles" },
+            { subLink: "/daily-gifts", label: "Daily Gifts" },
             { subLink: "/speedrun", label: "Speedrun" },
         ]
     },

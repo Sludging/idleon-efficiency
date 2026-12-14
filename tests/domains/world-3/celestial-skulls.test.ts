@@ -68,4 +68,28 @@ describe('Deathnote Domain - Celestial Skulls', () => {
       context: 'MaxOverkillTierz including Celestial Skulls bonus',
     });
   });
+
+  it('tracks all 5 completion tasks for the current target mob and marks Red Mushroom Knockout complete', () => {
+    const celestial = deathnote.celestialSkulls;
+    expect(celestial.targetMobInfo).toBeDefined();
+    expect(celestial.targetMobInfo?.mobId).toBe('mushR');
+    expect(celestial.tasks).toHaveLength(5);
+    expect(celestial.tasks.map(task => task.id)).toEqual([
+      'kills',
+      'knockout',
+      'medallion',
+      'arcane',
+      'crystalSkulls',
+    ]);
+    // Red Mushroom is absent from RandoList[104] (index -1), so knockouts > -1 marks it complete.
+    expect(celestial.tasks.find(task => task.id === 'knockout')?.completed).toBe(true);
+    expect(celestial.getTotalMobCount()).toBeGreaterThanOrEqual(100);
+    expect(celestial.getUpcomingMobs(3)).toHaveLength(3);
+
+    const prepRows = celestial.getUpcomingPrepRows();
+    expect(prepRows.length).toBe(celestial.getTotalMobCount() - celestial.claimedSkulls - 1);
+    expect(prepRows[0].flatIndex).toBe(celestial.claimedSkulls + 1);
+    expect(prepRows[0].requiredKills).toBeCloseTo(celestial.getKillsRequired(prepRows[0].flatIndex), 6);
+    expect(prepRows[0].killsDone).toBe(prepRows[0].currentKills > prepRows[0].requiredKills);
+  });
 });

@@ -5,7 +5,7 @@ import {
     Heading,
     Text,
 } from 'grommet'
-import { useState } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import IconImage from '../../../components/base/IconImage';
 import ShadowBox from '../../../components/base/ShadowBox';
 import ContentTabs from '../../../components/base/ContentTabs';
@@ -16,7 +16,9 @@ import { Skilling } from '../../../data/domain/skilling';
 import { ImageData } from '../../../data/domain/imageData';
 import { Player } from '../../../data/domain/player';
 import TipDisplay, { TipDirection } from '../../../components/base/TipDisplay';
+import { CelestialSkullsPanel } from '../../../components/world-3/construction/celestialSkullsPanel';
 import { Construction } from '../../../data/domain/world-3/construction/construction';
+import { Deathnote } from '../../../data/domain/world-3/construction/deathnote';
 import { nFormatter } from '../../../data/utility';
 import { useAppDataStore } from '../../../lib/providers/appDataStoreProvider';
 import { useShallow } from 'zustand/react/shallow';
@@ -200,7 +202,7 @@ function RiftBonusDisplay() {
                         >
                             <Box direction="row" gap="small" align="center" justify="between">
                                 <Box direction="row" gap="small" align="center">
-                                    <IconImage data={bonus.getImageData()} scale={0.7} />
+                                    {bonus.hasValidIcon() && <IconImage data={bonus.getImageData()} scale={0.7} />}
                                     <Text>{bonus.name}</Text>
                                 </Box>
                                 {
@@ -218,10 +220,58 @@ function RiftBonusDisplay() {
     </Box >)
 }
 
+function RiftCelestialSkullsDisplay() {
+    const { theData } = useAppDataStore(useShallow(
+        (state) => ({ theData: state.data.getData(), lastUpdated: state.lastUpdated })
+    ));
+    const deathnote = theData.get("deathnote") as Deathnote | undefined;
+    const rift = theData.get("rift") as Rift | undefined;
+
+    if (!deathnote) {
+        return <Box>Still loading</Box>;
+    }
+
+    return (
+        <CelestialSkullsPanel
+            celestialSkulls={deathnote.celestialSkulls}
+            riftLevel={rift ? rift.level + 1 : undefined}
+        />
+    );
+}
+
+const RIFT_TAB_PARAM_TO_LABEL: Record<string, string> = {
+    'bonuses': 'Bonuses',
+    'skill-mastery': 'Skill Mastery',
+    'construct-mastery': 'Construct Mastery',
+    'celestial-skulls': 'Celestial Skulls',
+};
+
+const RIFT_TAB_LABEL_TO_PARAM: Record<string, string | undefined> = {
+    'Bonuses': undefined,
+    'Skill Mastery': 'skill-mastery',
+    'Construct Mastery': 'construct-mastery',
+    'Celestial Skulls': 'celestial-skulls',
+};
 
 function RiftDisplay() {
-    const [activeTab, setActiveTab] = useState<string>("Bonuses");
+    const router = useRouter();
+    const pathname = usePathname();
+    const searchParams = useSearchParams();
+    const tabParam = searchParams.get('tab');
+    const activeTab = (tabParam && RIFT_TAB_PARAM_TO_LABEL[tabParam]) || 'Bonuses';
     const hydrated = useHydrated();
+
+    const handleTabChange = (nextTab: string) => {
+        const nextParams = new URLSearchParams(searchParams.toString());
+        const nextParam = RIFT_TAB_LABEL_TO_PARAM[nextTab];
+        if (nextParam) {
+            nextParams.set('tab', nextParam);
+        } else {
+            nextParams.delete('tab');
+        }
+        const query = nextParams.toString();
+        router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+    };
 
     if (!hydrated) return <>Loading Rift data...</>;
 
@@ -234,14 +284,16 @@ function RiftDisplay() {
                         { value: "Bonuses", label: "Bonuses" },
                         { value: "Skill Mastery", label: "Skill Mastery" },
                         { value: "Construct Mastery", label: "Construct Mastery" },
+                        { value: "Celestial Skulls", label: "Celestial Skulls" },
                     ]}
                     value={activeTab}
-                    onChange={setActiveTab}
+                    onChange={handleTabChange}
                 />
             </Box>
             {activeTab == "Bonuses" && <RiftBonusDisplay />}
             {activeTab == "Skill Mastery" && <SkillMasteryDisplay />}
             {activeTab == "Construct Mastery" && <ConstructMasteryDisplay />}
+            {activeTab == "Celestial Skulls" && <RiftCelestialSkullsDisplay />}
         </Box>
     )
 }
