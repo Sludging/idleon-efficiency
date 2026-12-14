@@ -62,6 +62,7 @@ export class Orion extends Domain {
     meritoBonus12: number = 0;
     gambitBonus8: number = 0;
     fountainWater0Upgrade18 = 0;
+    oreMunch42Bonus = 0;
     petArenaCrucBonus1 = 0;
     menagerieCostReduction: number = 1;
     
@@ -140,6 +141,7 @@ export class Orion extends Domain {
                     kind: "multiply",
                     contributors: [
                         multiplierContributor("orion.fountain", "Hole Fountain — Feather Rate", 1 + this.fountainWater0Upgrade18 / 100, { sourceDomain: "hole" }),
+                        multiplierContributor("orion.oreMunch42", "Ore Munchers — Molt Melt with Grilled Onions", 1 + this.oreMunch42Bonus / 100, { sourceDomain: "oreMunchers" }),
                         multiplierContributor("orion.crucible1", "Breeding Crucible — Feather Rate", 1 + 4 * this.petArenaCrucBonus1, { sourceDomain: "breeding" }),
                         multiplierContributor("orion.vault21", "Upgrade Vault — Feather Rate", 1 + this.vaultUpgrade21 / 100, { sourceDomain: "upgradeVault" }),
                         multiplierContributor("orion.meritocraty12", "Meritocracy — Clicker Rate", 1 + this.meritoBonus12 / 100, { sourceDomain: "meritocraty" }),
@@ -266,13 +268,14 @@ export const orionCoreStep = defineStep({
 export const orionFeatherRateStep = defineStep({
     id: "orion.featherRate",
     owner: "orion",
-    requires: ["orion.core", "upgradeVault.core", "meritocraty.core", "hole.core", "breeding.core"],
+    requires: ["orion.core", "upgradeVault.core", "meritocraty.core", "hole.core", "breeding.core", "oreMunchers.parsed"],
     run: (orion, deps) => {
         const hole = deps.get("hole.core");
         orion.vaultUpgrade21 = deps.get("upgradeVault.core").getBonusForId(21);
         orion.meritoBonus12 = deps.get("meritocraty.core").getCurrentBonus(12);
         orion.gambitBonus8 = hole.gambit.getBonus(8);
         orion.fountainWater0Upgrade18 = hole.getFountainBonus(0, 18);
+        orion.oreMunch42Bonus = deps.get("oreMunchers.parsed").getUpgradeBonus(4, 2);
         orion.petArenaCrucBonus1 = deps.get("breeding.core").getCrucibleBonus(1);
         return orion;
     },

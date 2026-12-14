@@ -400,6 +400,7 @@ export const equinoxCoreStep = defineStep({
     "eventShop.parsed",
     "legendTalents.core",
     "royalArmory.parsed",
+    "oreMunchers.parsed",
   ],
   run: (equinox, deps, context) => {
     const alchemy = deps.get("alchemy.tomeBubbles");
@@ -415,6 +416,7 @@ export const equinoxCoreStep = defineStep({
     const eventShop = deps.get("eventShop.parsed");
     const legendTalents = deps.get("legendTalents.core");
     const royalArmory = deps.get("royalArmory.parsed");
+    const oreMunchers = deps.get("oreMunchers.parsed");
     const gaming = deps.get("gaming.core");
     const summoning = deps.get("summoning.core");
     const account = deps.get("account.parsed");
@@ -443,6 +445,7 @@ export const equinoxCoreStep = defineStep({
     const tesseract37Bonus = tesseract.getUpgradeBonus(37);
     const researchGrid86Bonus = researchGrid.getBonusForId(86);
     const royalArmory76Bonus = royalArmory.getUpgradeBonus(76);
+    const oreMunch03Bonus = oreMunchers.getUpgradeBonus(0, 3);
 
     const multiplicativeCloudChallengeIndexes = [45, 49, 52, 59, 67];
     const additiveCloudChallengeIndexes = [
@@ -484,6 +487,7 @@ export const equinoxCoreStep = defineStep({
             multiplierContributor("equinox.dreamBoost", "Equinox — Dream Fill Boost", 1 + option320Bonus / 10, { sourceDomain: "equinox" }),
             multiplierContributor("equinox.tesseract37", "Tesseract — Equinox Fill Rate", 1 + tesseract37Bonus / 100, { sourceDomain: "tesseract" }),
             multiplierContributor("equinox.royalArmory76", "Royal Armory — Equinox Fill Rate", 1 + royalArmory76Bonus / 100, { sourceDomain: "royalArmory" }),
+            multiplierContributor("equinox.oreMunch03", `Ore Munchers — ${oreMunchers.munchers[0].upgrades[3].data.name}`, 1 + oreMunch03Bonus / 100, { sourceDomain: "oreMunchers" }),
           ],
         },
         {

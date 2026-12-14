@@ -51,6 +51,7 @@ import type { Meritocraty } from './world-7/meritocraty';
 import type { RoyalArmory } from './world-6/royalArmory/royalArmory';
 import type { Tesseract } from './tesseract';
 import type { Menagerie } from './menagerie';
+import type { Deathnote } from './world-3/construction/deathnote';
 import {
     baseContributor,
     compositeContributor,
@@ -127,6 +128,7 @@ export const buildClassExperienceBreakdown = (data: Map<string, any>, player: Pl
     const achievements = data.get('achievements') as Achievement[];
     const royalArmory = data.get('royalArmory') as RoyalArmory;
     const menagerie = data.get('menagerie') as Menagerie;
+    const deathnote = data.get('deathnote') as Deathnote;
     const bubba = data.get('bubba') as Bubba;
 
     const luck = player.stats.luck;
@@ -239,6 +241,7 @@ export const buildClassExperienceBreakdown = (data: Map<string, any>, player: Pl
                 multiplierContributor('companion-32', `Companion — ${companionLabel(companions, 32)}`, 1 + getCompanionActiveBonus(companions, 32), { sourceDomain: 'companions' }),
                 multiplierContributor('breeding-crucible-15', 'Breeding Crucible — Class EXP', 1 + 0.2 * breeding.getCrucibleBonus(15), { sourceDomain: 'breeding' }),
                 multiplierContributor('menagerie-23', 'Menagerie — Class EXP', 1 + menagerie.getBonusValue(23) / 100, { sourceDomain: 'menagerie' }),
+                multiplierContributor('celestial-skulls-0', 'Death Note — Celestial Skulls Class EXP', deathnote.celestialSkulls.getBonus(0), { sourceDomain: 'deathnote' }),
                 multiplierContributor('companion-168', `Companion — ${companionLabel(companions, 168)}`, 1 + 0.4 * getCompanionActiveBonus(companions, 168), { sourceDomain: 'companions' }),
                 multiplierContributor('companion-34', `Companion — ${companionLabel(companions, 34)}`, 1 + getCompanionActiveBonus(companions, 34), { sourceDomain: 'companions' }),
                 multiplierContributor('companion-145', `Companion — ${companionLabel(companions, 145)}`, 1 + getCompanionActiveBonus(companions, 145), { sourceDomain: 'companions' }),

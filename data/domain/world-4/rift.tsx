@@ -507,6 +507,10 @@ export class Rift extends Domain {
   const sneakMastery = this.bonuses.find(bonus => bonus.name == "Sneak Mastery") as SneakMastery;
   sneakMastery.highestMastery = completedMasteries;
  }
+
+ hasCelestialSkullsUnlocked(): boolean {
+  return this.level >= 65;
+ }
 }
 
 export const riftSneakMasteryStep = defineStep({

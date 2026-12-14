@@ -54,6 +54,7 @@ import type { JellyOperatorCoreOutput } from "./jellyOperator";
 import type { Account } from "../account";
 import type { GemStore } from "../gemPurchases";
 import type { MenageriePreparedOutput } from "../menagerie";
+import type { OreMunchers } from "../world-1/oreMunchers";
 import { TotalizerBonus, type Worship } from "../world-3/worship";
 import type { Breeding } from "../world-4/breeding";
 import type { Lab } from "../world-4/lab";
@@ -99,6 +100,7 @@ export interface SpelunkingPowerInputs {
     crucibleReward3: number;
     crucibleReward8: number;
     menagerieMultiplier: number;
+    oreMunch12Bonus: number;
     jellyObstruction38: number;
     jellyObstruction21: number;
     buttonBonus: number;
@@ -1127,6 +1129,7 @@ export const buildPersistentPowerBreakdown = (
                 multiplierContributor("spelunking.power.clamworks11", "Clamworks — Spelunking Power", 1 + inputs.clamWorkReward, { sourceDomain: "clamworks" }),
                 multiplierContributor("spelunking.power.crucible", "Breeding Crucible — Spelunking Power", 30 * inputs.crucibleReward3 + 50 * inputs.crucibleReward8 + 1, { sourceDomain: "breeding" }),
                 multiplierContributor("spelunking.power.menagerie22", "Menagerie — Spelunking Power", inputs.menagerieMultiplier, { sourceDomain: "menagerie" }),
+                multiplierContributor("spelunking.power.oreMunch12", "Ore Munchers — Lunarite Pizza with Extra Zs", 1 + inputs.oreMunch12Bonus / 100, { sourceDomain: "oreMunchers" }),
                 multiplierContributor("spelunking.power.jelly38", "Jelly Operator — Sody Can", 1 + inputs.jellyObstruction38 / 100, { sourceDomain: "jellyOperator" }),
                 multiplierContributor("spelunking.power.jelly21", "Jelly Operator — Wiltrose", 1 + inputs.jellyObstruction21 / 100, { sourceDomain: "jellyOperator" }),
                 multiplierContributor("spelunking.power.button6", "The Button — Spelunking Power", 1 + inputs.buttonBonus / 100, { sourceDomain: "button" }),
@@ -1992,6 +1995,7 @@ export class Spelunking extends Domain {
         cooking: Readonly<Cooking>;
         account: Readonly<Account>;
         cards: readonly Card[];
+        oreMunchers: Readonly<OreMunchers>;
     }): void {
         const {
             summoning,
@@ -2013,6 +2017,7 @@ export class Spelunking extends Domain {
             cooking,
             account,
             cards,
+            oreMunchers,
         } = inputs;
 
         this.calculatePersistentPower({
@@ -2022,6 +2027,7 @@ export class Spelunking extends Domain {
             crucibleReward3: breeding.getCrucibleBonus(3),
             crucibleReward8: breeding.getCrucibleBonus(8),
             menagerieMultiplier: menagerie.getBonusMultiplier(22),
+            oreMunch12Bonus: oreMunchers.getUpgradeBonus(1, 2),
             jellyObstruction38: jellyOperator.getObstructionBonus(38),
             jellyObstruction21: jellyOperator.getObstructionBonus(21),
             buttonBonus: button.getBonusForIndex(6),
@@ -2289,6 +2295,7 @@ export const spelunkingCoreStep = defineStep({
         "legendTalents.core",
         "royalArmory.final",
         "storage.core",
+        "oreMunchers.parsed",
     ],
     run: (spelunking, deps, context) => {
         const players = deps.get("players.starSignMeritocracy");
@@ -2326,6 +2333,7 @@ export const spelunkingCoreStep = defineStep({
             cooking,
             account: deps.get("account.core"),
             cards,
+            oreMunchers: deps.get("oreMunchers.parsed"),
         });
         spelunking.updateAccountMetrics({
             players,

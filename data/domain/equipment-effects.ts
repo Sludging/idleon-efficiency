@@ -116,6 +116,10 @@ export enum EquipmentBonus {
     KillsInWorld7 = 105,
     BonusMcDrops = 106,
     MarbleDrop = 107,
+    MiningExpMulti = 109,
+    MiningEffMulti = 110,
+    MiningAfkGain = 111,
+    ExtraMiningEff = 112,
 }
 
 const equipmentEffects: Record<number, string> = {
@@ -226,6 +230,10 @@ const equipmentEffects: Record<number, string> = {
     105: "% KILLS IN WORLD 7",
     106: "% BONUS MC DROPS",
     107: "% MARBLE DROP",
+    109: "% MINING XP MULTI",
+    110: "% MINING EFF MULTI",
+    111: "% MINING AFK GAIN",
+    112: "% EXTRA MINING EFF",
 };
 
 export const getEquipmentEffect = (bonus: number): string | undefined => equipmentEffects[bonus];

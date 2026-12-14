@@ -20,6 +20,7 @@ import { JellyOperatorUpgradeModel } from "../model/jellyOperatorUpgradeModel";
 import { lavaLog, lavaLog2, nFormatter } from "../../utility";
 import type { ImageData } from "../imageData";
 import type { EventShop } from "../eventShop";
+import type { OreMunchers } from "../world-1/oreMunchers";
 import type { MenageriePreparedOutput } from "../menagerie";
 import type { ArcadeBonusesOutput } from "../world-2/arcade";
 import type { AtomCollider } from "../world-3/construction/atomCollider";
@@ -462,6 +463,7 @@ export class JellyOperator extends Domain {
         arcade: Readonly<ArcadeBonusesOutput>,
         collider: Readonly<AtomCollider>,
         eventShop: Readonly<EventShop>,
+        oreMunchers: Readonly<OreMunchers>,
     ): void {
         const eventShopBloodcellMultiplier = 1 + Number(eventShop.isBonusOwned(56));
         const eventShopPlotCapacity = 3 * Number(eventShop.isBonusOwned(57));
@@ -516,6 +518,7 @@ export class JellyOperator extends Domain {
                         multiplierContributor("jelly.bloodcell.research187", "Research Grid — Bloodcell Gain", 1 + researchGrid.getBonusForId(187, 0) / 100, { sourceDomain: "research" }),
                         multiplierContributor("jelly.bloodcell.fever2", "Jelly Fever — Bloodcell Gain", 1 + this.getFeverBonus(2) / 100, { sourceDomain: "jellyOperator" }),
                         multiplierContributor("jelly.bloodcell.bundle", "Gem Shop — Jelly Bundle", 1 + Number(this.jellyBundleOwned), { sourceDomain: "bundles" }),
+                        multiplierContributor("jelly.bloodcell.oreMunch43", `Ore Munchers — ${oreMunchers.munchers[4].upgrades[3].data.name}`, 1 + oreMunchers.getUpgradeBonus(4, 3) / 100, { sourceDomain: "oreMunchers" }),
                         multiplierContributor("jelly.bloodcell.obstruction24", `Jelly Obstruction — ${this.obstructions[24].data.name}`, 1 + this.obstructions[24].getBonus() / 100, { sourceDomain: "jellyOperator" }),
                         multiplierContributor("jelly.bloodcell.dpsMulti", "Jelly Operator — DPS Bloodcell Multiplier", this.getDPSBloodcellMultiplier(), { sourceDomain: "jellyOperator" }),
                         multiplierContributor("jelly.bloodcell.upg26", `Jelly Upgrade — ${upgradeLabel(26)}`, 1 + this.getUpgradeQuantity(26) / 100, { sourceDomain: "jellyOperator" }),
@@ -620,6 +623,7 @@ export const jellyOperatorPresentationStep = defineStep({
         "arcade.bonuses",
         "collider.core",
         "eventShop.parsed",
+        "oreMunchers.parsed",
     ],
     run: (jellyOperator, deps) => {
         jellyOperator.updatePresentation(
@@ -627,6 +631,7 @@ export const jellyOperatorPresentationStep = defineStep({
             deps.get("arcade.bonuses"),
             deps.get("collider.core"),
             deps.get("eventShop.parsed"),
+            deps.get("oreMunchers.parsed"),
         );
         return jellyOperator;
     },

@@ -200,6 +200,9 @@ import {
 } from './skilling';
 import { Menagerie, menagerieMissionsStep, menageriePreparedStep } from "./menagerie";
 import { Speedrun, speedrunCoreStep } from './speedrun';
+import { OreMunchers, oreMunchersRatesStep } from './world-1/oreMunchers';
+import { ResourceFund } from './resourceFund';
+import { DailyGifts } from './dailyGifts';
 
 const DOMAIN_FACTORIES: readonly (readonly [DomainKey, () => Domain])[] = [
     ["stamps", () => new Stamps("stamps")],
@@ -294,6 +297,9 @@ const DOMAIN_FACTORIES: readonly (readonly [DomainKey, () => Domain])[] = [
     ["capeVine", () => new CapeVine("capeVine")],
     ["skilling", () => new Skilling("skilling")],
     ["menagerie", () => new Menagerie("menagerie")],
+    ["oreMunchers", () => new OreMunchers("oreMunchers")],
+    ["resourceFund", () => new ResourceFund("resourceFund")],
+    ["dailyGifts", () => new DailyGifts("dailyGifts")],
 ];
 
 // Create fresh domain instances for each snapshot so state never leaks across builds.
@@ -417,11 +423,14 @@ declare module './pipeline/capabilities' {
         dancingCoral: DancingCoral;
         hoops: Hoops;
         darts: Darts;
+        resourceFund: ResourceFund;
+        dailyGifts: DailyGifts;
     }
 }
 
 export const calculationPipelineSteps: readonly CalculationStep<any, any, any>[] = [
     arcadeBonusesStep,
+    oreMunchersRatesStep,
     divinityDootStep,
     playersActiveBubblesStep,
     obolsCombinedStatsStep,

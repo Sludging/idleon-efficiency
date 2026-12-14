@@ -5,6 +5,7 @@ import { GemStore } from "../gemPurchases";
 import type { MenageriePreparedOutput } from "../menagerie";
 import type { Card } from "../cards";
 import { Item } from "../items";
+import type { ResourceFund } from "../resourceFund";
 
 const getDescRegex = () => { return /Smelt down (\d+) Ores into 1 Bar at the Forge. Smelting will take (\d+) Seconds per Bar using Forge Slot 1./g; };
 const getOilRegex = () => { return /Increases (.*) by (\d+)% for (.*) it's in. (\d+)% chance to be consumed when a bar is forged./g; };
@@ -13,6 +14,7 @@ export class ForgeSlot {
     brimestone: boolean = false
     menagerieMultiplier: number = 1;
     godshardCardBonus: number = 0;
+    resourceFundSpeedBonus: number = 0;
 
     constructor(public ores: Item, public oils: Item, public bars: Item, public progress: number) { }
 
@@ -45,7 +47,7 @@ export class ForgeSlot {
     }
 
     getSpeed = (upgradeBonus: number) => {
-        let speed = Math.round((upgradeBonus + this.godshardCardBonus) * this.menagerieMultiplier) / 100;
+        let speed = Math.round((upgradeBonus + this.godshardCardBonus + this.resourceFundSpeedBonus) * this.menagerieMultiplier) / 100;
         speed *= 1 + this.getOilSpeed() / 100;
         if (this.brimestone) {
             speed *= 1.5;
@@ -220,15 +222,18 @@ export const updateForge = (
     gemStore: Readonly<GemStore>,
     menagerie: Readonly<MenageriePreparedOutput>,
     cards: readonly Card[],
+    resourceFund: Readonly<ResourceFund>,
 ) => {
     const brimeStoneBought = gemStore.purchases.find(purchase => purchase.no == 104)?.pucrhased ?? 0;
     const godshardCardBonus = 30 * cards.find(card => card.id === "Godshard")!.getLevels();
     const menagerieMultiplier = menagerie.getBonusMultiplier(11);
+    const resourceFundSpeedBonus = resourceFund.getBonusTotal(0, 4);
 
     forge.slots.forEach((slot, index) => {
         slot.brimestone = index < brimeStoneBought;
         slot.godshardCardBonus = godshardCardBonus;
         slot.menagerieMultiplier = menagerieMultiplier;
+        slot.resourceFundSpeedBonus = resourceFundSpeedBonus;
     });
 
     return forge;
@@ -237,11 +242,12 @@ export const updateForge = (
 export const forgeCoreStep = defineStep({
     id: "forge.core",
     owner: "forge",
-    requires: ["gems.parsed", "menagerie.prepared", "cards.core"],
+    requires: ["gems.parsed", "menagerie.prepared", "cards.core", "resourceFund.parsed"],
     run: (forge, deps) => updateForge(
         forge,
         deps.get("gems.parsed"),
         deps.get("menagerie.prepared"),
         deps.get("cards.core"),
+        deps.get("resourceFund.parsed"),
     ),
 });

@@ -36,6 +36,7 @@ import type { Glimbo } from "./world-7/glimbo";
 import type { ResearchCoreOutput } from "./world-7/research";
 import type { SushiStation } from "./world-7/sushi";
 import type { ZenithMarket } from "./world-7/zenithShop";
+import type { OreMunchers } from "./world-1/oreMunchers";
 
 /** Read-only Menagerie unlock, bonus, and doubler state published before missions run. */
 export interface MenageriePreparedOutput {
@@ -236,6 +237,7 @@ export interface MenagerieLumiInputs {
     cardLevel: number;
     eventShopLumiBonus: number;
     maccieLumiPercent: number;
+    oreMuncherLumiBonus: number;
 }
 
 export interface MenagerieLumiSaveInputs {
@@ -296,6 +298,7 @@ export class Menagerie extends Domain {
         cardLevel: 0,
         eventShopLumiBonus: 0,
         maccieLumiPercent: 0,
+        oreMuncherLumiBonus: 0,
     };
     private mineheadDoubledUpgradeIds = new Set<number>();
     private sushiDoubledUpgradeIds = new Set<number>();
@@ -443,6 +446,7 @@ export class Menagerie extends Domain {
                 case 25: mission.progress = Math.round(Number(options[262]) - 9); break;
                 case 26: mission.progress = Math.round(Number(options[279]) - 11); break;
                 case 32: mission.progress = Math.round(Object.entries(killroy).reduce((total, [key, value]) => key.includes("SummzTrz") ? total : total + Number(value), 0)); break;
+                case 33: mission.progress = Number(options[670] ?? 0); break;
             }
         });
 
@@ -690,6 +694,7 @@ export class Menagerie extends Domain {
         glimbo: Readonly<Glimbo>;
         storage: Readonly<Storage>;
         players: readonly Player[];
+        oreMunchers: Readonly<OreMunchers>;
     }): void {
         const {
             tome,
@@ -720,6 +725,7 @@ export class Menagerie extends Domain {
             glimbo,
             storage,
             players,
+            oreMunchers,
         } = inputs;
         const bankBundleK = Number(account.hasBankBundle);
         const bankBundleL = Number(account.hasBundleL);
@@ -767,6 +773,7 @@ export class Menagerie extends Domain {
             // Extra Lumi adds percentage points to the existing additive rate pool.
             eventShopLumiBonus: 50 * Number(eventShop.isBonusOwned(62)),
             maccieLumiPercent: getCompanionActiveBonus(companions, 116),
+            oreMuncherLumiBonus: oreMunchers.getUpgradeBonus(3, 4),
         };
 
         if (this.rank === 0) {
@@ -794,6 +801,7 @@ export class Menagerie extends Domain {
                 * (1 + lumiInputs.bankBundleK)
                 * (1 + 2 * lumiInputs.bankBundleL)
                 * (1 + 2 * lumiInputs.bankBundleM)
+                * (1 + lumiInputs.oreMuncherLumiBonus / 100)
                 * (1 + additivePool / 100);
         }
 
@@ -878,6 +886,7 @@ export const menagerieMissionsStep = defineStep({
         "glimbo.core",
         "storage.core",
         "players.final",
+        "oreMunchers.parsed",
     ],
     run: (menagerie, deps) => {
         menagerie.updateMissions({
@@ -909,6 +918,7 @@ export const menagerieMissionsStep = defineStep({
             glimbo: deps.get("glimbo.core"),
             storage: deps.get("storage.core"),
             players: deps.get("players.final"),
+            oreMunchers: deps.get("oreMunchers.parsed"),
         });
         return menagerie;
     },

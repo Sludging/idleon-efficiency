@@ -24,6 +24,7 @@ import type { ResearchGrid } from "../../world-7/research";
 import type { Spelunking } from "../../world-7/spelunking";
 import type { SushiStation } from "../../world-7/sushi";
 import type { Menagerie } from "../../menagerie";
+import type { OreMunchers } from "../../world-1/oreMunchers";
 import {
     baseContributor,
     createStatBreakdown,
@@ -80,6 +81,7 @@ const collectSharedArtifactFindParts = (
     const gaming = data.get('gaming') as Gaming;
     const spelunking = data.get('spelunking') as Spelunking;
     const menagerie = data.get('menagerie') as Menagerie;
+    const oreMunchers = data.get('oreMunchers') as OreMunchers;
     // Menagerie moves the raw sticker bonus out of the additive group when unlocked.
     const stickerIsMultiplicative = menagerie.getUnlocks()[22].owned;
     const stickerBonus = farming.getStickerBonus(2);
@@ -138,6 +140,7 @@ const collectSharedArtifactFindParts = (
         multiplierContributor('sailing.arti.companion56', `Companion — ${companion56Obj.name}`, Math.max(1, getCompanionActiveBonus(companions, 56) / 5), { sourceDomain: 'companions' }),
         multiplierContributor('sailing.arti.justice2', 'Hole — Justice Monument', 1 + hole.getMonumentBonus('Justice', 2) / 100, { sourceDomain: 'hole' }),
         multiplierContributor('sailing.arti.exotic45', 'Farming Exotic Market — Artifact Find', 1 + farming.getExoticMarketBonusValue(45) / 100, { sourceDomain: 'farming' }),
+        multiplierContributor('sailing.arti.oreMunch02', `Ore Munchers — ${oreMunchers.munchers[0].upgrades[2].data.name}`, 1 + oreMunchers.getUpgradeBonus(0, 2) / 100, { sourceDomain: 'oreMunchers' }),
         multiplierContributor('sailing.arti.palette5', 'Gaming Palette — Artifact Find', 1 + gaming.getPaletteBonus(5) / 100, { sourceDomain: 'gaming' }),
         multiplierContributor(
             'sailing.arti.spelunkingSuperbit',

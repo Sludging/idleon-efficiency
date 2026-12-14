@@ -23,6 +23,7 @@ import type { EventShop } from "../eventShop";
 import type { ImageData } from "../imageData";
 import type { MenageriePreparedOutput } from "../menagerie";
 import type { ArcadeBonusesOutput } from "../world-2/arcade";
+import type { OreMunchers } from "../world-1/oreMunchers";
 import type { AtomCollider } from "../world-3/construction/atomCollider";
 import type { Equinox } from "../world-3/equinox";
 import type { Cooking } from "../world-4/cooking";
@@ -424,6 +425,7 @@ export class Minehead extends Domain {
         cooking: Readonly<Cooking>;
         tasks: Readonly<TaskBoard>;
         legend: Readonly<LegendTalents>;
+        oreMunchers: Readonly<OreMunchers>;
     }): void {
         const {
             research,
@@ -439,6 +441,7 @@ export class Minehead extends Domain {
             cooking,
             tasks,
             legend,
+            oreMunchers,
         } = inputs;
         const taskLevel = tasks.merits.find(merit => merit.index === 52)!.level;
         const companion143 = companions.find(c => c.id === 143)!;
@@ -472,6 +475,7 @@ export class Minehead extends Domain {
                         multiplierContributor("minehead.curr.research148", "Research Grid — Minehead Currency Boost", 1 + research.getBonusForId(148) / 100, { sourceDomain: "research" }),
                         multiplierContributor("minehead.curr.royalArmory", "Royal Armory — Minehead Outpost", Math.max(1, armory.mineheadCurrencyOutpostMultiplier), { sourceDomain: "royalArmory" }),
                         multiplierContributor("minehead.curr.sushi12", "Sushi Station — Minehead Currency", 1 + sushi.getBonusFromIndex(12) / 100, { sourceDomain: "sushi" }),
+                        multiplierContributor("minehead.curr.oreMunch24", `Ore Munchers — ${oreMunchers.munchers[2].upgrades[4].data.name}`, 1 + oreMunchers.getUpgradeBonus(2, 4) / 100, { sourceDomain: "oreMunchers" }),
                         multiplierContributor("minehead.curr.jelly8", "Jelly Operator — Fatbone", 1 + jelly.getObstructionBonus(8) / 100, { sourceDomain: "jellyOperator" }),
                         multiplierContributor("minehead.curr.bundleBanJ", "Gem Shop — Companion Bundle", 1 + Number(sushi.bundleBanJ), { sourceDomain: "bundles" }),
                         multiplierContributor("minehead.curr.merit52", "World 7 Merit — Minehead Currency", 1 + 10 * taskLevel / 100, { sourceDomain: "taskBoard" }),
@@ -694,6 +698,7 @@ export const mineheadCurrencyGainStep = defineStep({
         "cooking.core",
         "taskboard.parsed",
         "legendTalents.core",
+        "oreMunchers.parsed",
     ],
     run: (minehead, deps) => {
         minehead.setCurrencyGain({
@@ -710,6 +715,7 @@ export const mineheadCurrencyGainStep = defineStep({
             cooking: deps.get("cooking.core"),
             tasks: deps.get("taskboard.parsed"),
             legend: deps.get("legendTalents.core"),
+            oreMunchers: deps.get("oreMunchers.parsed"),
         });
         return minehead;
     },

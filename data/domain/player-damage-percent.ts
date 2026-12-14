@@ -15,6 +15,7 @@ import type { Divinity } from './world-5/divinity';
 import type { Summoning } from './world-6/summoning';
 import type { Farming } from './world-6/farming';
 import type { GoldenFood } from './golden-food';
+import type { ResourceFund } from './resourceFund';
 import type { Spelunking } from './world-7/spelunking';
 import { SkillsIndex } from './SkillsIndex';
 import { lavaLog } from '../utility';
@@ -58,6 +59,7 @@ export const buildPlayerDamagePercentPools = (
     const summoning = data.get('summoning') as Summoning;
     const goldenFood = data.get('goldenFood') as GoldenFood;
     const hole = data.get('hole') as Hole;
+    const resourceFund = data.get('resourceFund') as ResourceFund;
 
     const smithingTalentBonus = player.getTalentBonusAtInputs(284, player.finalTalentInputs)
         * (Math.min(100, player.skills.get(SkillsIndex.Smithing)!.level) / 10);
@@ -146,6 +148,7 @@ export const buildPlayerDamagePercentPools = (
                 percentContributor('damage.percent.talent638', 'Star Talent — Dungeon Rank', lavaLog(dungeons.xp) * player.getTalentBonusAtInputs(638, player.finalTalentInputs), { sourceDomain: 'talents' }),
                 percentContributor('damage.percent.talent658', 'Star Talent — Completed Quests', Math.min(quests.getTotalQuestsComplete(), player.getTalentBonusAtInputs(658, player.finalTalentInputs)), { sourceDomain: 'talents' }),
                 percentContributor('damage.percent.divinity7', 'Divinity — Nobisect Minor Link', divinity.getMinorBonus(player.playerID, 7), { sourceDomain: 'divinity' }),
+                percentContributor('damage.percent.resourceFund', 'Resource Fund — Total Damage', resourceFund.getBonusTotal(4, 1), { sourceDomain: 'resourceFund' }),
             ],
         },
         {

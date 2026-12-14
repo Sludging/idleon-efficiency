@@ -14,6 +14,7 @@ import type { Meritocraty } from './world-7/meritocraty';
 import type { UpgradeVault } from './upgradeVault';
 import type { Orion } from './world-1/orion';
 import type { GoldenFood } from './golden-food';
+import type { ResourceFund } from './resourceFund';
 import { lavaLog } from '../utility';
 import {
     baseContributor,
@@ -78,6 +79,7 @@ export const buildPlayerDamageBasePools = (
     const sigils = data.get('sigils') as Sigils;
     const meritocraty = data.get('meritocraty') as Meritocraty;
     const goldenFood = data.get('goldenFood') as GoldenFood;
+    const resourceFund = data.get('resourceFund') as ResourceFund;
 
     const weaponPower = player.stats.weaponPower;
     const weaponPowerBase = Math.pow((weaponPower * (1 + (
@@ -131,6 +133,7 @@ export const buildPlayerDamageBasePools = (
                 flatContributor('damage.base.cards', 'Cards — Base Damage', Card.GetTotalBonusForId(getStatCards(player), 4), { sourceDomain: 'cards' }),
                 flatContributor('damage.base.sigil4', 'Alchemy Sigil — Base Damage', sigil4, { sourceDomain: 'sigils' }),
                 flatContributor('damage.base.fallEventCard', 'Cards — Fall Event', player.cardInfo!.cards.find(card => card.id === 'fallEvent2')!.getLevels(), { sourceDomain: 'cards' }),
+                flatContributor('damage.base.resourceFund', 'Resource Fund — Base Damage', resourceFund.getBonusTotal(4, 0), { sourceDomain: 'resourceFund' }),
             ],
         },
         {

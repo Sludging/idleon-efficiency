@@ -350,6 +350,7 @@ interface SneakingStealthInputs {
     funeralFlowerBonus: number;
     fractalStealthUnlocked: boolean;
     emperorBonus: number;
+    oreMunch22Bonus: number;
     sushiBonus: number;
     jellyBonus: number;
     sneakierStealthBonus: number;
@@ -596,6 +597,7 @@ export class SneakingPlayer {
                         multiplierContributor(`sneaking.p${this.index}.stealth.funeralFlowers`, 'Funeral Flowers', 1 + flowerStacks * inputs.funeralFlowerBonus / 100, { sourceDomain: 'sneaking' }),
                         multiplierContributor(`sneaking.p${this.index}.stealth.fractalIsland`, 'Fractal Island Stealth', 1 + 2 * Number(inputs.fractalStealthUnlocked) * this.level / 100, { sourceDomain: 'islandExpeditions' }),
                         multiplierContributor(`sneaking.p${this.index}.stealth.emperor0`, 'Emperor Stealth', 1 + inputs.emperorBonus / 100, { sourceDomain: 'emperor' }),
+                        multiplierContributor(`sneaking.p${this.index}.stealth.oreMunch22`, 'Ore Munchers — Faberge Omelet with Hash Greys', 1 + inputs.oreMunch22Bonus / 100, { sourceDomain: 'oreMunchers' }),
                         multiplierContributor(`sneaking.p${this.index}.stealth.sushi32`, 'Sushi Stealth', 1 + inputs.sushiBonus / 100, { sourceDomain: 'sushi' }),
                         multiplierContributor(`sneaking.p${this.index}.stealth.jelly16`, 'Jelly Operator Stealth', 1 + inputs.jellyBonus / 100, { sourceDomain: 'jellyOperator' }),
                         multiplierContributor(`sneaking.p${this.index}.stealth.sneakierStealth`, 'Sneakier Stealth', 1 + inputs.sneakierStealthBonus / 100, { sourceDomain: 'sneaking' }),
@@ -1500,6 +1502,7 @@ export const sneakingNinjasStep = defineStep({
         "statues.core",
         "sushi.core",
         "votes.core",
+        "oreMunchers.parsed",
     ],
     run: (sneaking, deps) => {
         const players = deps.get("players.starSignMeritocracy");
@@ -1518,6 +1521,7 @@ export const sneakingNinjasStep = defineStep({
         const statues = deps.get("statues.core");
         const sushi = deps.get("sushi.core");
         const votes = deps.get("votes.core");
+        const oreMunchers = deps.get("oreMunchers.parsed");
 
         let statueBonus = 0;
         const infiniteStarBonus = players.length > 0
@@ -1556,6 +1560,7 @@ export const sneakingNinjasStep = defineStep({
             funeralFlowerBonus: sneaking.sneakingUpgrades.find(upgrade => upgrade.index == 21)!.getBonus(),
             fractalStealthUnlocked: account.isFractalStealthUnlocked(),
             emperorBonus: emperor.getEffectiveBonus(0),
+            oreMunch22Bonus: oreMunchers.getUpgradeBonus(2, 2),
             sushiBonus: sushi.getBonusFromIndex(32),
             jellyBonus: jellyOperator.getObstructionBonus(16),
             sneakierStealthBonus: sneaking.sneakingUpgrades.find(upgrade => upgrade.index == 23)!.getBonus(),
