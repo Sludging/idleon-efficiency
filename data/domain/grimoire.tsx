@@ -389,6 +389,7 @@ export class Grimoire extends Domain implements EfficiencyDomain {
     // PLACEHOLDERS - need to implement later
     gambitBonus12: number = 0; // From holes system
     emperorBonus1: number = 0; // From thingies system
+    oreMunch14Bonus: number = 0;
     mainframeBonus121: number = 0; // From lab domain
     etcBonus76: number = 0; // Equipment bonus
 
@@ -571,6 +572,7 @@ export class Grimoire extends Domain implements EfficiencyDomain {
         tempGrimoire.arcadeBonus40 = this.arcadeBonus40;
         tempGrimoire.gambitBonus12 = this.gambitBonus12;
         tempGrimoire.emperorBonus1 = this.emperorBonus1;
+        tempGrimoire.oreMunch14Bonus = this.oreMunch14Bonus;
         tempGrimoire.mainframeBonus121 = this.mainframeBonus121;
         tempGrimoire.etcBonus76 = this.etcBonus76;
         // Copy account discounts before recalculation prepares the supplied upgrades.
@@ -619,6 +621,7 @@ export class Grimoire extends Domain implements EfficiencyDomain {
 
         // Emperor bonus 1
         multiplier *= (1 + this.emperorBonus1 / 100);
+        multiplier *= (1 + this.oreMunch14Bonus / 100);
 
         // Grimoire upgrades 23, 48 (with bovinae log bonus)
         const bonesPlentyBonus = this.getUpgradeBonus(23);
@@ -883,13 +886,14 @@ export const grimoireCoreStep = defineStep({
 export const grimoireEfficiencyStep = defineStep({
     id: "grimoire.efficiency",
     owner: "grimoire",
-    requires: ["grimoire.core", "players.final", "sneaking.core", "arcade.rates", "lab.network", "emperor.core"],
+    requires: ["grimoire.core", "players.final", "sneaking.core", "arcade.rates", "lab.network", "emperor.core", "oreMunchers.parsed"],
     run: (grimoire, deps) => {
         const players = deps.get("players.final");
         const sneaking = deps.get("sneaking.core");
         const arcade = deps.get("arcade.rates");
         const lab = deps.get("lab.network");
         const emperor = deps.get("emperor.core");
+        const oreMunchers = deps.get("oreMunchers.parsed");
 
         try {
             const deathBringer = players.slice().sort((player1, player2) => player1.level > player2.level ? -1 : 1).find(player => player.classId === ClassIndex.Death_Bringer);
@@ -915,6 +919,7 @@ export const grimoireEfficiencyStep = defineStep({
             }
 
             grimoire.emperorBonus1 = emperor.getEffectiveBonus(1);
+            grimoire.oreMunch14Bonus = oreMunchers.getUpgradeBonus(1, 4);
             grimoire.gambitBonus12 = 0; // From holes system
 
             grimoire.prepareCurrentStats();

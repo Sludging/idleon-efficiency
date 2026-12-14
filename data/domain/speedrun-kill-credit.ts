@@ -55,7 +55,7 @@ export class SpeedrunKillCredit {
     private readonly assignedToCove: boolean;
     private readonly coveBaseMultikillPercent: number;
     private readonly coveMultikillPerTierPercent: number;
-    private readonly maxOverkillTierSteps: number;
+    private readonly maxOverkillTiers: number;
 
     constructor(data: Map<string, any>, player: Player, accountMultikillPerTierBonus: number) {
         const account = data.get('account') as Account;
@@ -91,7 +91,7 @@ export class SpeedrunKillCredit {
 
         this.accuracy = player.stats.accuracy;
         this.deathNoteUnlocked = deathNoteLevel > 0.5;
-        this.maxOverkillTierSteps = 50 + deathnote.celestialSkulls.getMaxOverkillTierBonus();
+        this.maxOverkillTiers = 49 + deathnote.celestialSkulls.getMaxOverkillTierBonus();
 
         const onyxStatueCount = countUnlockedOnyxStatues(account, statues);
         this.baseMultikillPercent = player.starSigns.reduce((sum, sign) => sum + sign.getBonus('Total Multikill'), 0)
@@ -178,9 +178,9 @@ export class SpeedrunKillCredit {
         const diminished = mapId >= 300;
         const exponent = diminished ? 5 : 2;
         let multikillTiers = 1;
-        for (let step = 0; step < this.maxOverkillTierSteps; step++) {
-            if (maximumDamage < effectiveEnemyHP * exponent * Math.pow(exponent, step + 1)) break;
-            multikillTiers = step + 2;
+        while (multikillTiers < this.maxOverkillTiers) {
+            if (maximumDamage < effectiveEnemyHP * exponent * Math.pow(exponent, multikillTiers)) break;
+            multikillTiers += 1;
         }
 
         const worldIndex = Math.floor(mapId / 50);

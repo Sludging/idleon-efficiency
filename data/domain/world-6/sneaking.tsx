@@ -1756,12 +1756,16 @@ export const sneakingRatesStep = defineStep({
         for (const ninja of sneaking.players) {
             const floor = sneaking.floors[ninja.floor];
             const isSoloOnFloor = sneaking.players.filter(other => other.floor === ninja.floor).length === 1;
+            const player = players.find(candidate => candidate.playerID === ninja.index);
             ninja.updateRates(
                 floor?.jadePerAction ?? 0,
                 floor?.xpPerAction ?? 0,
                 isSoloOnFloor,
                 jadeInputs,
-                expInputs,
+                {
+                    ...expInputs,
+                    allSkillXpMulti: skilling.getAllSkillExperienceMultiplier(player),
+                },
             );
         }
         return sneaking;

@@ -462,6 +462,7 @@ export class Tesseract extends Domain implements EfficiencyDomain {
  etcBonus94: number = 0; // Accuracy equipment bonus
  etcBonus95: number = 0; // Drop Chance equipment bonus
  emperorBonus6: number = 0; // Arcane Cultist Extra Tachyons
+ oreMunch14Bonus: number = 0;
  private firstThreeUpgradeCostMultiplier: number = 1;
  private sharedUpgradeCostMultiplier: number = 1;
 
@@ -479,6 +480,7 @@ export class Tesseract extends Domain implements EfficiencyDomain {
   temp.etcBonus94 = this.etcBonus94;
   temp.etcBonus95 = this.etcBonus95;
   temp.emperorBonus6 = this.emperorBonus6;
+  temp.oreMunch14Bonus = this.oreMunch14Bonus;
   temp.firstThreeUpgradeCostMultiplier = this.firstThreeUpgradeCostMultiplier;
   temp.sharedUpgradeCostMultiplier = this.sharedUpgradeCostMultiplier;
 
@@ -743,6 +745,7 @@ export class Tesseract extends Domain implements EfficiencyDomain {
 
   // Emperor bonus 6 (Arcane Cultist Extra Tachyons)
   dropRate *= (1 + this.emperorBonus6 / 100);
+  dropRate *= (1 + this.oreMunch14Bonus / 100);
 
   // Talent 599 multiplier
   dropRate *= Math.max(1, this.getTalentBonus(this.bestArcaneCultist, 599));
@@ -977,13 +980,14 @@ export const tesseractArcaneCultistStep = defineStep({
 export const tesseractEfficiencyStep = defineStep({
  id: "tesseract.efficiency",
  owner: "tesseract",
- requires: ["tesseract.arcaneCultist", "players.final", "sneaking.core", "arcade.rates", "lab.network", "emperor.core"],
+ requires: ["tesseract.arcaneCultist", "players.final", "sneaking.core", "arcade.rates", "lab.network", "emperor.core", "oreMunchers.parsed"],
  run: (tesseract, deps) => {
   const players = deps.get("players.final");
   const sneaking = deps.get("sneaking.core");
   const arcade = deps.get("arcade.rates");
   const lab = deps.get("lab.network");
   const emperor = deps.get("emperor.core");
+  const oreMunchers = deps.get("oreMunchers.parsed");
 
   try {
    const arcaneCultist = players.slice().sort((a, b) => b.level - a.level).find(p => p.classId === 40);
@@ -999,6 +1003,7 @@ export const tesseractEfficiencyStep = defineStep({
    tesseract.arcadeBonus50 = arcade.bonuses[50]?.getBonus() ?? 0;
    tesseract.labBonus123 = lab.bonuses.find(b => b.index === 123)?.getBonus() ?? 0;
    tesseract.emperorBonus6 = emperor.getEffectiveBonus(6);
+   tesseract.oreMunch14Bonus = oreMunchers.getUpgradeBonus(1, 4);
 
    tesseract.prepareCurrentStats();
   } catch (error) {
