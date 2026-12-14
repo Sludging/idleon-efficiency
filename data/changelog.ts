@@ -14,32 +14,32 @@ export interface ChangelogEntryData {
 export const changelogData: ChangelogEntryData[] = [
   {
     version: "1.6.6",
-    title: "1.26 Pages, Celestial Skulls, and Death Note Refresh",
+    title: "1.26 Pages and Death Note Refresh",
     date: "December 14, 2026",
     changes: [
       {
         title: "New 1.26 Pages",
         changes: [
-          "Ore Munchers: Added World 1 page tracking all 7 munchers, EXP per AFK hour breakdown, feed cost discounts, and a filterable upgrade table with greenstack protection.",
-          "Resource Fund: Added World 1 page with bonus progress bars for Mining and Class funds, affordable entry tracking, and greenstack protection.",
-          "Daily Gifts & Plushies: Added Account Wide page with daily claim status, 08:00 UTC reset countdown, weekly calendar, double-gift countdown, unopened boxes, plushie collection, bonus breakdowns, and gift codes.",
-          "Celestial Skulls: Added Rift tab tracking account bonuses, all 5 tasks for the current target, and a filterable Upcoming Targets table to prep Knockouts, Medallions, and Arcane Cultist map clears ahead of time.",
+          "Ore Munchers: Added World 1 page tracking muncher ranks, EXP per AFK hour, feed cost discounts, and upgrade costs.",
+          "Resource Fund: Added World 1 page tracking Mining and Class fund bonuses, progress toward max bonuses, and affordable entries.",
+          "Daily Gifts: Added Account Wide page tracking daily claims, reset timer, weekly calendar, unopened boxes, plushies, bonuses, and gift codes.",
+          "Celestial Skulls: Added Rift tab tracking skull bonuses, current target tasks, and upcoming monsters so you can prepare Knockouts, Medallions, and Arcane Cultist clears ahead of time.",
         ],
       },
       {
-        title: "Improvements & Calculations",
+        title: "Improvements",
         changes: [
-          "Death Note: Redesigned the Construction Death Note tab with world filter pills, monster search, hide-maxed toggle, responsive monster cards, and subtle Celestial Skull status indicators.",
-          "Forge: Added Ore Capacity per slot calculation and full bonus breakdown.",
-          "Mining EXP: Added full Mining EXP multiplier calculation including Ore Munchers, Resource Fund, Daily Gifts, and enhanced Left Hand of Learning.",
-          "Dashboard: Added alerts for affordable Ore Munchers, affordable Resource Fund entries, unopened Daily Gift boxes, ready Celestial Skulls, and the Daily Gifts 08:00 UTC reset timer.",
-          "Bundles: Added Cathie's Big Day Pack, Dig Dug Pack, and Ore Muncher Pack to the bundle catalog.",
+          "Death Note: Refreshed the Construction Death Note page with world filters, monster search, and Celestial Skull progress.",
+          "Forge: Added ore capacity per slot and its bonus breakdown.",
+          "Mining EXP: Added full Mining EXP multiplier calculation across 1.26 bonuses.",
+          "Dashboard: Added alerts for affordable Ore Munchers, Resource Fund entries, unopened Daily Gifts, ready Celestial Skulls, and the Daily Gifts reset timer.",
+          "Bundles: Added Cathie's Big Day Pack, Dig Dug Pack, and Ore Muncher Pack.",
         ],
       },
       {
         title: "Bug Fixes",
         changes: [
-          "Menagerie: Fixed the missing icon on the Celestial Skulls mission and on the dashboard unplaced resources alert.",
+          "Menagerie: Fixed missing icons for the Celestial Skulls mission and the unplaced resources alert.",
         ],
       },
     ],
