@@ -624,12 +624,12 @@ export const sailingCoreStep = defineStep({
         sailing.maxChests = Math.min(
             Math.round(
                 5 + chestPurchases +
-                Math.min(4, artifactBoost) +
+                Math.min(12, artifactBoost) +
                 (taskboard.merits.find(merit => merit.descLine1.includes("Loot Pile Capacity"))?.getBonus() ?? 0) +
                 (achievements[287].completed ? 1 : 0) +
                 (achievements[290].completed ? 1 : 0)
             ),
-            34,
+            99,
         );
 
         // Each boat qualifies for the Research bonus through its combined upgrade levels.

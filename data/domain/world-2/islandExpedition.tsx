@@ -345,9 +345,8 @@ export const islandExpeditionsCoreStep = defineStep({
     run: (expeditions, deps) => {
         const shimLanternBonus = deps.get("sailing.artifacts").artifacts[31].getBonus();
 
-        // The Shim Lantern boosts every Shimmer bonus,
-        // but even higher artifact rarities are capped at Sovereign.
-        const multiplier = Math.max(1, Math.min(4, 1 + (100 * shimLanternBonus) / 100));
+        // The Shim Lantern boosts every Shimmer bonus, capped at 10x.
+        const multiplier = Math.max(1, Math.min(10, 1 + (100 * shimLanternBonus) / 100));
         expeditions.shimmer.prepareBonusMultiplier(multiplier);
 
         expeditions.collection.prepare({

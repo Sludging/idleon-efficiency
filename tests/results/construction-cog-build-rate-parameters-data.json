@@ -10,7 +10,7 @@
     },
     "construction_royal_outpost_build_speed_multiplier": {
       "expression": "idleon.callFunction(\"RoyalG\", \"OutpostROGbon\", 0, 0)",
-      "result": 6.402298850574713
+      "result": 6.238095238095238
     }
   },
   "errors": {}

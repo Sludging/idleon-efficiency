@@ -2,19 +2,19 @@
   "extractions": {
     "world_3_miniboss_counter": {
       "expression": "idleon.getAttr(\"OptionsListAccount\")[96]",
-      "result": 205
+      "result": 213
     },
     "world_4_miniboss_counter": {
       "expression": "idleon.getAttr(\"OptionsListAccount\")[98]",
-      "result": 208
+      "result": 216
     },
     "world_5_miniboss_counter": {
       "expression": "idleon.getAttr(\"OptionsListAccount\")[225]",
-      "result": 38
+      "result": 46
     },
     "world_6_miniboss_counter": {
       "expression": "idleon.getAttr(\"OptionsListAccount\")[226]",
-      "result": 78
+      "result": 86
     },
     "plunderous_mob_kills": {
       "expression": "idleon.getAttr(\"OptionsListAccount\")[139]",

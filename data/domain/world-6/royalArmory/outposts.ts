@@ -212,7 +212,7 @@ export class RoyalMapSource {
             this.rankExperienceMultipliers[rank] =
                 (1 + bonuses.rankEffects[rank] / 100) * baseMultiplier *
                 educationMultiplier *
-                (1 + 200 * Number(bonuses.purifiedRanks[rank]) / 100) *
+                (1 + 200 * Number(this.purified) / 100) *
                 (1 + this.ranks[OutpostRank.Intel].level * bonuses.intelRankBonus / 100) *
                 (1 + bonuses.supportExperienceBonus * this.totalSupports / 100) *
                 (1 + bonuses.jellyExperienceBonus / 100);

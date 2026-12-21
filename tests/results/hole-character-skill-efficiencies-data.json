@@ -52,28 +52,28 @@
       "expression": "idleon.callFunction(\"SkillStats\", \"MiningEfficiency\")",
       "result": {
         "type": "large_number",
-        "value": "4.708574857550143e+29"
+        "value": "6.485584684645318e+32"
       }
     },
     "chopping_efficiency": {
       "expression": "idleon.callFunction(\"SkillStats\", \"ChoppinEfficiency\")",
       "result": {
         "type": "large_number",
-        "value": "27302894208919270000"
+        "value": "27332157400699777000"
       }
     },
     "fishing_efficiency": {
       "expression": "idleon.callFunction(\"SkillStats\", \"FishingEfficiency\")",
       "result": {
         "type": "large_number",
-        "value": "1.969600812226903e+22"
+        "value": "1.9660042199933936e+22"
       }
     },
     "catching_efficiency": {
       "expression": "idleon.callFunction(\"SkillStats\", \"CatchingEfficiency\")",
       "result": {
         "type": "large_number",
-        "value": "68608835578326480"
+        "value": "68681697274271784"
       }
     },
     "tool_m_final_bonus": {

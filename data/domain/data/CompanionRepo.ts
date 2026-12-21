@@ -2500,7 +2500,7 @@ export const initCompanionRepo = () => {
             }),
         new CompanionBase(178, <CompanionModel>{
                 "id": "w7c3",
-                "desc": "Guppy got memory of goldfish... Guppy forgot what his bonus is, for now...",
+                "desc": "Omega Balls now give 7x Arcade Bonus, and gives you {10 Omega Balls",
                 "bonus": 1,
                 "x1": -40,
                 "x2": 0,
@@ -2509,14 +2509,14 @@ export const initCompanionRepo = () => {
                 "x5": 480,
                 "x6": 7200,
                 "x7": 650,
-                "desc2": "Bonus still unknown... for now...",
-                "bonus2": 1
+                "desc2": "Omega Balls now give 8x Arcade Bonus, and gives you {20 Omega Balls total",
+                "bonus2": 2
             }),
         new CompanionBase(179, <CompanionModel>{
                 "id": "OM1",
                 "desc": "2x all Ore Muncher EXP Gain",
                 "bonus": 100,
-                "x1": -40,
+                "x1": -38,
                 "x2": 0,
                 "x3": -25,
                 "x4": 1,

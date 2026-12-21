@@ -17,7 +17,7 @@
     },
     "mushroom_kills": {
       "expression": "Number(idleon.getAttr(\"Holes\")[11][27])",
-      "result": 1449285698350.448
+      "result": 1449285698350.45
     },
     "mushroom_kill_requirement": {
       "expression": "5000 * Math.pow(3.4, Number(idleon.getAttr(\"Holes\")[11][26]))",

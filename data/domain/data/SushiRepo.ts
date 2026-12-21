@@ -122,7 +122,7 @@ export const initSushiRepo = () => {
                 "index": 14,
                 "name": "Tobiko Maki",
                 "unlockDescription": "Whenever you get a new ribbon, theres a {% chance it's 1 tier higher",
-                "unlockBonus": 20,
+                "unlockBonus": 10,
                 "knowledgeBonusCategory": "+^% chance for +1 Tier for cooked sushi",
                 "knowledgeBonusBase": 0.1
             }),

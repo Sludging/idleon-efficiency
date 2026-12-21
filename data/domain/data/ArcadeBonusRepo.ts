@@ -656,7 +656,7 @@ export const initArcadeBonusRepo = () => {
             }),
         new ArcadeBonusBase(72, <ArcadeBonusModel>{
                 "effect": "}x Jelly Bloodcells",
-                "x1": 5,
+                "x1": 25,
                 "x2": 100,
                 "func": "decay",
                 "type": "%",

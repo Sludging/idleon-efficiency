@@ -8,11 +8,13 @@ import {
     type StatBreakdown,
 } from '../base/statBreakdown';
 import { getCompanionActiveBonus, type Companion } from '../companions';
+import type { EventShop } from '../eventShop';
 import type { ImageData } from '../imageData';
 import type { Item } from '../items';
 import type { OreMunchUpgradeModel } from '../model/oreMunchUpgradeModel';
 import type { DeepReadonly, StaticRepositories } from '../repositories';
 import type { ArcadeBonusesOutput } from '../world-2/arcade';
+import type { ResearchCoreOutput } from '../world-7/research';
 
 const ORE_MUNCHER_COUNT = 7;
 const UPGRADES_PER_MUNCHER = 5;
@@ -115,6 +117,7 @@ export class OreMunchers extends Domain {
     upgrades: OreMunchUpgrade[] = [];
     expPerHour = 1;
     expPerHourBreakdown: StatBreakdown = createDefaultExpPerHourBreakdown();
+    eventShopCostReductionOwned = false;
 
     getRawKeys(): RawData[] {
         return [
@@ -139,6 +142,7 @@ export class OreMunchers extends Domain {
 
         this.expPerHour = 1;
         this.expPerHourBreakdown = createDefaultExpPerHourBreakdown();
+        this.eventShopCostReductionOwned = false;
         return this;
     }
 
@@ -150,6 +154,7 @@ export class OreMunchers extends Domain {
 
         oreMunchers.expPerHour = 1;
         oreMunchers.expPerHourBreakdown = createDefaultExpPerHourBreakdown();
+        oreMunchers.eventShopCostReductionOwned = false;
         for (const muncher of oreMunchers.munchers) {
             muncher.reset();
             muncher.rank = Number(progressRow[2 * muncher.index] ?? 0);
@@ -174,7 +179,8 @@ export class OreMunchers extends Domain {
         const rankFactor = 1 / (1 + (rank * this.getCostReductionPerRank()) / 100);
         const upgrade3Factor = 1 / (1 + this.getUpgradeBonus(3, 1) / 100);
         const upgrade5Factor = 1 / (1 + this.getUpgradeBonus(5, 1) / 100);
-        return Math.max(0.001, rankFactor * upgrade3Factor * upgrade5Factor);
+        const eventShopFactor = 1 / (1 + 2 * Number(this.eventShopCostReductionOwned));
+        return Math.max(0.001, rankFactor * upgrade3Factor * upgrade5Factor * eventShopFactor);
     }
 
     getCostReductionPercent(muncherIndex: number): number {
@@ -225,9 +231,16 @@ export class OreMunchers extends Domain {
         return this.getFormattedUpgradeDescription(muncherIndex, upgradeIndex, 1);
     }
 
-    updateRates(arcade: Readonly<ArcadeBonusesOutput>, companions: readonly Companion[]): void {
+    updateRates(
+        arcade: Readonly<ArcadeBonusesOutput>,
+        companions: readonly Companion[],
+        research: Readonly<ResearchCoreOutput>,
+        eventShop: Readonly<EventShop>,
+    ): void {
         const companionBonus = getCompanionActiveBonus(companions, 179);
         const arcadeBonus = arcade.bonuses.find(bonus => bonus.index === 76)?.getBonus() ?? 0;
+        const researchBonus = research.getBonusForId(210);
+        this.eventShopCostReductionOwned = eventShop.isBonusOwned(70);
         const expUpgradeContributors = [0, 2, 4, 6].map(muncherIndex => {
             const muncher = this.munchers[muncherIndex];
             const upgrade = muncher?.getUpgrade(1);
@@ -273,6 +286,16 @@ export class OreMunchers extends Domain {
                     ],
                 },
                 {
+                    id: 'research',
+                    label: 'Research Grid',
+                    kind: 'addPercent',
+                    contributors: [
+                        percentContributor('research-grid-210', 'Research Grid — Oresome Munchers', researchBonus, {
+                            sourceDomain: 'research',
+                        }),
+                    ],
+                },
+                {
                     id: 'upgrades',
                     label: 'Muncher Upgrades',
                     kind: 'addPercent',
@@ -297,9 +320,14 @@ declare module '../pipeline/capabilities' {
 export const oreMunchersRatesStep = defineStep({
     id: 'oreMunchers.rates',
     owner: 'oreMunchers',
-    requires: ['arcade.bonuses', 'companions.parsed'],
+    requires: ['arcade.bonuses', 'companions.parsed', 'research.core', 'eventShop.parsed'],
     run: (oreMunchers, deps) => {
-        oreMunchers.updateRates(deps.get('arcade.bonuses'), deps.get('companions.parsed'));
+        oreMunchers.updateRates(
+            deps.get('arcade.bonuses'),
+            deps.get('companions.parsed'),
+            deps.get('research.core'),
+            deps.get('eventShop.parsed'),
+        );
         return oreMunchers;
     },
 });

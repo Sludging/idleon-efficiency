@@ -2,11 +2,11 @@
   "extractions": {
     "sushi_orange_fire_sum": {
       "expression": "idleon.callFunction(\"SushiStuff\",\"OrangeFireSum\",0,0)",
-      "result": 438.19481691286626
+      "result": 438.4359086144556
     },
     "sushi_fuel_per_hour": {
       "expression": "idleon.callFunction(\"SushiStuff\",\"FuelGen\",0,0)",
-      "result": 53154944627.65986
+      "result": 53178756109.38627
     },
     "sushi_fuel_capacity": {
       "expression": "idleon.callFunction(\"SushiStuff\",\"FuelCap\",0,0)",
@@ -16,7 +16,7 @@
       "expression": "idleon.callFunction(\"SushiStuff\",\"CurrencyperHR\",0,0)",
       "result": {
         "type": "large_number",
-        "value": "1.918497329818857e+32"
+        "value": "1.918497849369905e+32"
       }
     },
     "sushi_sparks_per_hour": {
@@ -256,15 +256,15 @@
     },
     "sushi_fireplace_effect_0": {
       "expression": "idleon.callFunction(\"SushiStuff\",\"FireplaceEffect\",0,0)",
-      "result": 1.2519851911796178
+      "result": 1.2526740246127304
     },
     "sushi_fireplace_effect_1": {
       "expression": "idleon.callFunction(\"SushiStuff\",\"FireplaceEffect\",1,0)",
-      "result": 187.79777867694267
+      "result": 187.90110369190955
     },
     "sushi_fireplace_effect_3": {
       "expression": "idleon.callFunction(\"SushiStuff\",\"FireplaceEffect\",3,0)",
-      "result": 125.19851911796178
+      "result": 125.26740246127304
     },
     "sushi_combo_multiplier": {
       "expression": "idleon.callFunction(\"SushiStuff\",\"ComboMulti\",0,0)",
@@ -272,7 +272,7 @@
     },
     "sushi_fireplace_spark_percent": {
       "expression": "idleon.callFunction(\"SushiStuff\",\"FireplaceSparkMulti\",0,0)",
-      "result": 10.985035563467086
+      "result": 11.046098748247466
     },
     "sushi_overtuned_percent": {
       "expression": "idleon.callFunction(\"SushiStuff\",\"OvertunedMulti\",0,0)",
@@ -282,11 +282,6 @@
       "expression": "(()=>{const container=window.frames[0].__idleon_cheats__[\"scripts.ActorEvents_124\"];const currentFactor=1+idleon.callFunction(\"SushiStuff\",\"FireplaceSparkMulti\",0,0)/100;const factorAtSparks=sparks=>1+(0.2*container._customBlock_Log2(sparks)+container._customBlock_getLOG(sparks))/100;return Array.from({length:3},(_,index)=>{const offset=index+1;const targetFactor=(Math.floor(currentFactor*100)+offset)/100;let lower=1;let upper=2;while(factorAtSparks(upper)<targetFactor){upper*=2;}for(let iteration=0;iteration<100;iteration++){const midpoint=(lower+upper)/2;if(factorAtSparks(midpoint)<targetFactor){lower=midpoint;}else{upper=midpoint;}}return {targetFactor,totalSparksRequired:upper,nativeFactorAtThreshold:factorAtSparks(upper)};});})()",
       "result": [
         {
-          "targetFactor": 1.11,
-          "totalSparksRequired": 4064936.734827944,
-          "nativeFactorAtThreshold": 1.11
-        },
-        {
           "targetFactor": 1.12,
           "totalSparksRequired": 16213503.239587594,
           "nativeFactorAtThreshold": 1.12
@@ -295,6 +290,11 @@
           "targetFactor": 1.13,
           "totalSparksRequired": 64669564.23892203,
           "nativeFactorAtThreshold": 1.13
+        },
+        {
+          "targetFactor": 1.14,
+          "totalSparksRequired": 257942560.41105825,
+          "nativeFactorAtThreshold": 1.14
         }
       ]
     },

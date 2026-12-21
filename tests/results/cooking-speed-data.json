@@ -5,43 +5,43 @@
       "result": [
         {
           "index": 0,
-          "speed": 6.793473937361769e+156
+          "speed": 7.617190075575916e+156
         },
         {
           "index": 1,
-          "speed": 5.340115457957673e+156
+          "speed": 5.9876102924421295e+156
         },
         {
           "index": 2,
-          "speed": 5.675225268808838e+156
+          "speed": 6.363352534037437e+156
         },
         {
           "index": 3,
-          "speed": 5.368139925621359e+156
+          "speed": 6.019032757432705e+156
         },
         {
           "index": 4,
-          "speed": 5.238563334407178e+156
+          "speed": 5.873744862943936e+156
         },
         {
           "index": 5,
-          "speed": 5.019094691005139e+156
+          "speed": 5.6276654067134255e+156
         },
         {
           "index": 6,
-          "speed": 4.681428148313644e+156
+          "speed": 5.2490564267483796e+156
         },
         {
           "index": 7,
-          "speed": 4.507189805312391e+156
+          "speed": 5.101774820437599e+156
         },
         {
           "index": 8,
-          "speed": 4.507189805312391e+156
+          "speed": 5.101774820437599e+156
         },
         {
           "index": 9,
-          "speed": 4.540330245543154e+156
+          "speed": 5.101774820437599e+156
         }
       ]
     },
@@ -53,7 +53,7 @@
       "expression": "idleon.callFunction(\"TalentCalc\", 59)",
       "result": {
         "type": "large_number",
-        "value": "8.722154931128433e+46"
+        "value": "9.710652417437282e+46"
       }
     },
     "crop_sc_3_bonus": {
@@ -121,7 +121,7 @@
     },
     "meal_bonus_Mcook": {
       "expression": "idleon.callFunction(\"MealBonus\", \"Mcook\")",
-      "result": 362743.2127403915
+      "result": 365324.1710380715
     },
     "summoning_win_bonus_15": {
       "expression": "idleon.callFunction(\"Summoning\", \"WinBonus\", 15, 0)",

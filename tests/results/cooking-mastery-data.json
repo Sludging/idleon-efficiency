@@ -7,8 +7,8 @@
         "nativeRank": 22,
         "unlockTier": 3,
         "unlocked": true,
-        "experience": 13066352326.210104,
-        "totalLadles": 543409308,
+        "experience": 13755120762.450006,
+        "totalLadles": 582052830,
         "experienceRequired": 22737367544.323204,
         "purplePoints": {
           "total": 31,
@@ -21,7 +21,7 @@
           "available": 0
         },
         "context": {
-          "totalLadles": 543409308,
+          "totalLadles": 582052830,
           "totalCookingLevels": 1329,
           "divorceCakeLevel": 120,
           "totalRibbonRanks": 622,
@@ -33,7 +33,7 @@
             "level": 14,
             "unlocked": true,
             "coefficient": 2800,
-            "effect": 24458.303682023277
+            "effect": 24541.8424336775
           },
           {
             "index": 1,

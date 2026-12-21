@@ -2,31 +2,31 @@
   "extractions": {
     "omnijade_remaining": {
       "expression": "idleon.callFunction(\"MenagerieStuff\", \"OmniJadeLeft\", 0, 0)",
-      "result": -3
+      "result": 0
     },
     "omnijade_daily_levels": {
       "expression": "idleon.callFunction(\"MenagerieStuff\", \"OmniJadeDailyLVs\", 0, 0)",
-      "result": 1
+      "result": 3
     },
     "knowledge_bonus_0": {
       "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 0, 0)",
-      "result": 2540
+      "result": 2565
     },
     "knowledge_bonus_1": {
       "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 1, 0)",
-      "result": 2267
+      "result": 2276
     },
     "knowledge_bonus_2": {
       "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 2, 0)",
-      "result": 7170
+      "result": 7191
     },
     "knowledge_bonus_3": {
       "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 3, 0)",
-      "result": 447
+      "result": 452
     },
     "knowledge_bonus_4": {
       "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 4, 0)",
-      "result": 828
+      "result": 833
     },
     "knowledge_bonus_5": {
       "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 5, 0)",
@@ -42,7 +42,7 @@
     },
     "knowledge_bonus_8": {
       "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 8, 0)",
-      "result": 3090
+      "result": 3197
     },
     "knowledge_bonus_10": {
       "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 10, 0)",
@@ -66,7 +66,7 @@
     },
     "knowledge_bonus_15": {
       "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 15, 0)",
-      "result": 1200
+      "result": 1238
     },
     "knowledge_bonus_16": {
       "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 16, 0)",
@@ -78,7 +78,7 @@
     },
     "pipsqueak_bonus": {
       "expression": "idleon.callFunction(\"Companions\", 173)",
-      "result": 0
+      "result": 3
     }
   },
   "errors": {}

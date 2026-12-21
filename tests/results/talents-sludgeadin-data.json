@@ -36,7 +36,7 @@
       "expression": "idleon.callFunction(\"TalentCalc\", 59)",
       "result": {
         "type": "large_number",
-        "value": "8.722154931128433e+46"
+        "value": "9.710652417437282e+46"
       }
     },
     "talent_112_bonus": {

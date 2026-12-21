@@ -267,7 +267,7 @@ export const initMapDataRepo = () => {
                 "enemy": "Godshard",
                 "world": "Blunder Hills",
                 "map": <MapNameModel>{"intName": "MininggF", "name": "Motherlode Pit", "id": 32},
-                "portalRequirements": [0],
+                "portalRequirements": [80],
                 "x": 318,
                 "y": 231
             }),

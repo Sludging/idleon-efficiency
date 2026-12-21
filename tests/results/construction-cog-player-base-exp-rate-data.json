@@ -2,47 +2,47 @@
   "extractions": {
     "player_base_exp_rate_player_0": {
       "expression": "idleon.getAttr(\"GetPlayersUsernames\").length > 0 ? idleon.callFunction(\"WorkbenchStuff\", \"PlayerConExp\", 0, 0) : null",
-      "result": 104686345898261.64
+      "result": 108629146392472.34
     },
     "player_base_exp_rate_player_1": {
       "expression": "idleon.getAttr(\"GetPlayersUsernames\").length > 1 ? idleon.callFunction(\"WorkbenchStuff\", \"PlayerConExp\", 1, 0) : null",
-      "result": 7404431713704.832
+      "result": 7860413563236.9
     },
     "player_base_exp_rate_player_2": {
       "expression": "idleon.getAttr(\"GetPlayersUsernames\").length > 2 ? idleon.callFunction(\"WorkbenchStuff\", \"PlayerConExp\", 2, 0) : null",
-      "result": 7343435979459.362
+      "result": 7756082217439.313
     },
     "player_base_exp_rate_player_3": {
       "expression": "idleon.getAttr(\"GetPlayersUsernames\").length > 3 ? idleon.callFunction(\"WorkbenchStuff\", \"PlayerConExp\", 3, 0) : null",
-      "result": 92193167048679.12
+      "result": 97551462816119.78
     },
     "player_base_exp_rate_player_4": {
       "expression": "idleon.getAttr(\"GetPlayersUsernames\").length > 4 ? idleon.callFunction(\"WorkbenchStuff\", \"PlayerConExp\", 4, 0) : null",
-      "result": 7343435979459.362
+      "result": 7756082217439.313
     },
     "player_base_exp_rate_player_5": {
       "expression": "idleon.getAttr(\"GetPlayersUsernames\").length > 5 ? idleon.callFunction(\"WorkbenchStuff\", \"PlayerConExp\", 5, 0) : null",
-      "result": 7382225146591.529
+      "result": 7790789541605.523
     },
     "player_base_exp_rate_player_6": {
       "expression": "idleon.getAttr(\"GetPlayersUsernames\").length > 6 ? idleon.callFunction(\"WorkbenchStuff\", \"PlayerConExp\", 6, 0) : null",
-      "result": 134096040188057.9
+      "result": 140590993201871.28
     },
     "player_base_exp_rate_player_7": {
       "expression": "idleon.getAttr(\"GetPlayersUsernames\").length > 7 ? idleon.callFunction(\"WorkbenchStuff\", \"PlayerConExp\", 7, 0) : null",
-      "result": 162243603852512.53
+      "result": 169950781327439.88
     },
     "player_base_exp_rate_player_8": {
       "expression": "idleon.getAttr(\"GetPlayersUsernames\").length > 8 ? idleon.callFunction(\"WorkbenchStuff\", \"PlayerConExp\", 8, 0) : null",
-      "result": 7376678200563.864
+      "result": 7785000139430.57
     },
     "player_base_exp_rate_player_9": {
       "expression": "idleon.getAttr(\"GetPlayersUsernames\").length > 9 ? idleon.callFunction(\"WorkbenchStuff\", \"PlayerConExp\", 9, 0) : null",
-      "result": 7365589944386.66
+      "result": 7773427152429.27
     },
     "player_base_exp_rate_player_10": {
       "expression": "idleon.getAttr(\"GetPlayersUsernames\").length > 10 ? idleon.callFunction(\"WorkbenchStuff\", \"PlayerConExp\", 10, 0) : null",
-      "result": 103545020462110.3
+      "result": 108633879135613.16
     }
   },
   "errors": {}

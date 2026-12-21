@@ -14,11 +14,11 @@
     },
     "jelly_dps_bloodcell_multiplier": {
       "expression": "idleon.callFunction('JellyOperation', 'DPSmulti', 23, 0)",
-      "result": 1.751989787471756
+      "result": 1.7519897874717563
     },
     "jelly_daily_bloodcells": {
       "expression": "idleon.callFunction('JellyOperation', 'BloodcellDaily', 0, 0)",
-      "result": 9426998443.110188
+      "result": 9426998443.110191
     },
     "jelly_xp_per_hit": {
       "expression": "idleon.callFunction('JellyOperation', 'CanLvUpUnits', 0, 0) === 1 ? idleon.callFunction('JellyOperation', 'EXPMulti', 0, 0) : 0",
@@ -116,7 +116,7 @@
     },
     "jelly_bloodcells_per_damage": {
       "expression": "idleon.callFunction('JellyOperation', 'CurrencyMulti', 0, 0)",
-      "result": 106.36090607856471
+      "result": 111.67895138249295
     },
     "jelly_research_daily_allowance": {
       "expression": "idleon.callFunction('ResearchStuff', 'Grid_Bonus', 186, 1)",
@@ -128,7 +128,7 @@
     },
     "jelly_arcade_bloodcell_bonus": {
       "expression": "idleon.callFunction('ArcadeBonus', 72, 0)",
-      "result": 0
+      "result": 5
     },
     "jelly_atom_bloodcell_bonus": {
       "expression": "idleon.callFunction('AtomCollider', 'AtomBonuses', 15, 0)",

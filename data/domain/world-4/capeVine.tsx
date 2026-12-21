@@ -3,6 +3,7 @@ import type { RawData } from '../base/domain';
 import { defineStep } from '../base/pipeline';
 import { getCompanionActiveBonus } from '../companions';
 import type { Companion } from '../companions';
+import type { EventShop } from '../eventShop';
 import type { ItemProperty } from '../equipment-effects';
 import { TypeGenEnum } from '../enum/typeGenEnum';
 import type { Item } from '../items';
@@ -41,6 +42,7 @@ export class CapeVine extends Domain {
     capes: CapeVineCape[] = [];
     claimedGoldenSlots = 0;
     premiumGoldenSlots = false;
+    eventShopGoldenSlot = false;
     eligibleClaimants: { name: string; level: number }[] = [];
     unlockedPlayers: string[] = [];
     private depositedCapes: string[] = [];
@@ -85,6 +87,7 @@ export class CapeVine extends Domain {
         const bundles = data.get('BundlesReceived') as Record<string, number> | undefined;
         capeVine.claimedGoldenSlots = Number(options[669] ?? 0);
         capeVine.premiumGoldenSlots = Number(bundles?.ban_o) === 1;
+        capeVine.eventShopGoldenSlot = false;
         const charCount = data.get('charCount') as number;
         capeVine.unlockKillsLeft = Array.from({ length: charCount }, (_, index) =>
             (data.get(`KLA_${index}`) as number[][] | undefined)?.[100]?.[0]);
@@ -117,7 +120,7 @@ export class CapeVine extends Domain {
     }
 
     getGoldenSlotCount(): number {
-        return Math.round(1 + this.claimedGoldenSlots + 3 * Number(this.premiumGoldenSlots));
+        return Math.round(1 + this.claimedGoldenSlots + 3 * Number(this.premiumGoldenSlots) + Number(this.eventShopGoldenSlot));
     }
 
     getDepositedCapes(): readonly CapeVineCape[] {
@@ -165,7 +168,9 @@ export class CapeVine extends Domain {
     updateContributions(data: Map<string, unknown>): void {
         const companions = data.get('companions') as Companion[];
         const players = data.get('players') as Player[];
+        const eventShop = data.get('eventShop') as EventShop | undefined;
         this.resetContributions();
+        this.eventShopGoldenSlot = eventShop?.isBonusOwned(69) ?? false;
         // Look up Catherine by her bonus ID, not her position in the companion list.
         this.bonusMultiplier = 1 + (this.depositedCapes.length + getCompanionActiveBonus(companions, 105)) / 100;
         this.eligibleClaimants = players.filter(player => player.level >= this.getNextClaimLevel())
@@ -210,11 +215,12 @@ declare module '../pipeline/capabilities' {
 export const capeVineCoreStep = defineStep({
     id: "capeVine.core",
     owner: "capeVine",
-    requires: ["companions.parsed", "players.parsed"],
+    requires: ["companions.parsed", "players.parsed", "eventShop.parsed"],
     run: (capeVine, deps) => {
         capeVine.updateContributions(new Map<string, unknown>([
             ["companions", deps.get("companions.parsed")],
             ["players", deps.get("players.parsed")],
+            ["eventShop", deps.get("eventShop.parsed")],
         ]));
         return capeVine;
     },

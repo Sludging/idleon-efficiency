@@ -55,7 +55,7 @@
         {
           "name": "Refinery3",
           "unlocked": true,
-          "progress": 799974,
+          "progress": 800000,
           "autoRefine": 0,
           "power": 147,
           "cap": 800000,
@@ -64,12 +64,12 @@
           "costs": [
             {
               "name": "DesertA1",
-              "quantity": 89293650,
+              "quantity": 89289200,
               "perCycle": 4450
             },
             {
               "name": "Fish1",
-              "quantity": 13440342,
+              "quantity": 13437672,
               "perCycle": 2670
             },
             {
@@ -79,7 +79,7 @@
             },
             {
               "name": "Refinery2",
-              "quantity": 59422970,
+              "quantity": 59422449,
               "perCycle": 98
             }
           ]
@@ -96,22 +96,22 @@
           "costs": [
             {
               "name": "SnowA1",
-              "quantity": 847782500,
+              "quantity": 714824600,
               "perCycle": 17460
             },
             {
               "name": "Soul2",
-              "quantity": 832613596,
+              "quantity": 806022016,
               "perCycle": 3492
             },
             {
               "name": "Critter3",
-              "quantity": 973394869,
+              "quantity": 960099079,
               "perCycle": 1746
             },
             {
               "name": "Refinery3",
-              "quantity": 20767373,
+              "quantity": 15855698,
               "perCycle": 645
             }
           ]
@@ -119,7 +119,7 @@
         {
           "name": "Refinery5",
           "unlocked": true,
-          "progress": 899924,
+          "progress": 899976,
           "autoRefine": 0,
           "power": 157,
           "cap": 900000,
@@ -128,27 +128,27 @@
           "costs": [
             {
               "name": "SnowB4",
-              "quantity": 572480729,
+              "quantity": 572478329,
               "perCycle": 2400
             },
             {
               "name": "Fish4",
-              "quantity": 910761469,
+              "quantity": 910760989,
               "perCycle": 480
             },
             {
               "name": "Bug3",
-              "quantity": 914567860,
+              "quantity": 914567380,
               "perCycle": 480
             },
             {
               "name": "Critter4",
-              "quantity": 897351960,
+              "quantity": 897351480,
               "perCycle": 480
             },
             {
               "name": "Refinery4",
-              "quantity": 44289109,
+              "quantity": 50993780,
               "perCycle": 104
             }
           ]
@@ -165,32 +165,32 @@
           "costs": [
             {
               "name": "SnowC4",
-              "quantity": 248162311,
+              "quantity": 174545811,
               "perCycle": 2900
             },
             {
               "name": "VoidBar",
-              "quantity": 7332493,
+              "quantity": 5925,
               "perCycle": 290
             },
             {
               "name": "Tree7",
-              "quantity": 1008544655,
+              "quantity": 1001183005,
               "perCycle": 290
             },
             {
               "name": "Bug6",
-              "quantity": 865536906,
+              "quantity": 858175256,
               "perCycle": 290
             },
             {
               "name": "Soul4",
-              "quantity": 1028485785,
+              "quantity": 1021124135,
               "perCycle": 290
             },
             {
               "name": "Refinery5",
-              "quantity": 25427696,
+              "quantity": 23752286,
               "perCycle": 66
             }
           ]
@@ -198,31 +198,31 @@
         {
           "name": "Refinery7",
           "unlocked": true,
-          "progress": 166272,
+          "progress": 245940,
           "autoRefine": 0,
           "power": 128,
           "cap": 600000,
-          "remainingCycles": 3389,
+          "remainingCycles": 2766,
           "meritApplies": false,
           "costs": [
             {
               "name": "SpiB2",
-              "quantity": 1047101760,
+              "quantity": 1045720840,
               "perCycle": 760
             },
             {
               "name": "Soul7",
-              "quantity": 869387236,
+              "quantity": 869111052,
               "perCycle": 152
             },
             {
               "name": "Critter11",
-              "quantity": 1049998556,
+              "quantity": 1050000000,
               "perCycle": 76
             },
             {
               "name": "Refinery6",
-              "quantity": 16668869,
+              "quantity": 17462996,
               "perCycle": 76
             }
           ]
@@ -239,12 +239,12 @@
           "costs": [
             {
               "name": "w7A1",
-              "quantity": 1551141,
+              "quantity": 1463141,
               "perCycle": 1600
             },
             {
               "name": "Fish12",
-              "quantity": 1048334220,
+              "quantity": 1048316620,
               "perCycle": 320
             },
             {
@@ -254,12 +254,12 @@
             },
             {
               "name": "PrehistriumBar",
-              "quantity": 6959,
+              "quantity": 2676,
               "perCycle": 320
             },
             {
               "name": "Refinery7",
-              "quantity": 333763,
+              "quantity": 326723,
               "perCycle": 128
             }
           ]
@@ -301,7 +301,7 @@
             },
             {
               "name": "Refinery8",
-              "quantity": 1033947,
+              "quantity": 1037555,
               "perCycle": 2
             }
           ]

@@ -148,6 +148,7 @@ import { initNinjaFloorRepo } from "./data/NinjaFloorRepo";
 import { initNinjaItemRepo } from "./data/NinjaItemRepo";
 import { initNinjaUpgradeRepo } from "./data/NinjaUpgradeRepo";
 import { initNpcRepo } from "./data/NpcRepo";
+import { initNumber2LetterRepo } from "./data/Number2LetterRepo";
 import { initOrbletMarketBonusRepo } from "./data/OrbletMarketBonusRepo";
 import { initOreMunchRepo } from "./data/OreMunchRepo";
 import { initOrionMegafeatherRepo } from "./data/OrionMegafeatherRepo";
@@ -388,6 +389,7 @@ export const repositoryFactories = {
     "NinjaItem": initNinjaItemRepo,
     "NinjaUpgrade": initNinjaUpgradeRepo,
     "Npc": initNpcRepo,
+    "Number2Letter": initNumber2LetterRepo,
     "OrbletMarketBonus": initOrbletMarketBonusRepo,
     "OreMunch": initOreMunchRepo,
     "OrionMegafeather": initOrionMegafeatherRepo,

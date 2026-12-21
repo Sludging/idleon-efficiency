@@ -90,11 +90,11 @@
     },
     "gear_monster_exp": {
       "expression": "idleon.callFunction('EtcBonuses','4')",
-      "result": 175.72601582472643
+      "result": 176.47601582472643
     },
     "gear_class_exp_multi": {
       "expression": "idleon.callFunction('EtcBonuses','78')",
-      "result": 318.1151069955541
+      "result": 303.1151069955541
     },
     "gear_bonus_class_exp": {
       "expression": "idleon.callFunction('EtcBonuses','84')",

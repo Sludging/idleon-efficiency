@@ -2,15 +2,15 @@
   "extractions": {
     "golden_food_base_damage": {
       "expression": "idleon.callFunction('GoldFoodBonuses','BaseDamage')",
-      "result": 346762.92942432757
+      "result": 346786.88856501906
     },
     "golden_food_damage_multiplier": {
       "expression": "idleon.callFunction('GoldFoodBonuses','Damage')",
-      "result": 160.10275576715998
+      "result": 160.11374876839042
     },
     "golden_food_class_experience_percent": {
       "expression": "idleon.callFunction('GoldFoodBonuses','ClassEXPz')",
-      "result": 66394.77905262941
+      "result": 66399.36651489115
     }
   },
   "errors": {}

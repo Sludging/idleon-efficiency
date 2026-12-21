@@ -284,7 +284,7 @@ describe('Phase 1 — Calculation Graph Engine and Pilot Slices', () => {
         it('settles Tome <-> Alchemy including all six Tome-scaled bubbles and modifiers without proxy leaks', () => {
             expect(summary.failedSteps).toEqual([]);
             expect(summary.tome.unlocked).toBe(true);
-            expect(summary.tome.highestScore).toBe(46779);
+            expect(summary.tome.highestScore).toBe(46838);
 
             const grimoire = snapshot.getDomain<Grimoire>('grimoire');
             const equipmentSets = snapshot.getDomain<EquipmentSets>('equipmentSets');
@@ -314,7 +314,7 @@ describe('Phase 1 — Calculation Graph Engine and Pilot Slices', () => {
         });
 
         it('settles Royal Armory early outputs for Master Classes and final production/upgrade costs', () => {
-            expect(summary.royalArmory.builtOutpostCount).toBe(53);
+            expect(summary.royalArmory.builtOutpostCount).toBe(50);
             expect(summary.royalArmory.totalResourceGrade).toBeGreaterThan(0);
             expect(summary.royalArmory.totalRoyalStatueLevels).toBeGreaterThan(0);
             expect(summary.royalArmory.selectedRoyalGuardian).toBeDefined();
@@ -343,13 +343,13 @@ describe('Phase 1 — Calculation Graph Engine and Pilot Slices', () => {
 
             // Arcade Reindeer bonus (evolved level 2 = 1.5 in latest.json) and rates settle cleanly.
             expect(summary.arcade.companion27Bonus).toBe(1.5);
-            expect(summary.arcade.goldBallGainMultiplier).toBeCloseTo(14.971909251357975, 10);
+            expect(summary.arcade.goldBallGainMultiplier).toBeCloseTo(13.556853270275365, 10);
             expect(summary.arcade.secondsPerBall).toBeGreaterThanOrEqual(1800);
             expect(summary.arcade.maxBalls).toBeGreaterThan(0);
 
-            // Level-1 Reindeer (bonus === 1) doubles Arcade bonuses via arcade.bonuses.
+            // Level-1 Reindeer (bonus === 1) doubles Arcade bonuses via arcade.bonuses (keeping Guppy Lv2 matched).
             const level1ReindeerSnapshot = buildLatestSnapshot({
-                companions: [{ id: 27, level: 1 }],
+                companions: [{ id: 27, level: 1 }, { id: 178, level: 2 }],
                 companionOverrides: [],
             });
             const level1Arcade = level1ReindeerSnapshot.getDomain<Arcade>('arcade');
@@ -963,7 +963,7 @@ describe('Phase 3A — World 7 & Modern Account', () => {
         const summary = extractSlice3ASummary(snapshot);
 
         expect(snapshot.failedSteps).toEqual([]);
-        expect(summary.menagerie.lumiPerHour).toBeCloseTo(1481.2006520640002, 10);
+        expect(summary.menagerie.lumiPerHour).toBeCloseTo(2098.110544635429, 10);
         expect(summary.menagerie.availableMissionCount).toBe(21);
         expect(summary.menagerie.missions.find(m => m.index === 12)?.progress).toBe(402);
         expect(summary.menagerie.missions.find(m => m.index === 13)?.progress).toBe(1362);
@@ -988,12 +988,12 @@ describe('Phase 3A — World 7 & Modern Account', () => {
 
         expect(summary.sushi.doubledIds).toEqual([21, 36]);
         expect(summary.sushi.dailyKnowledgeEnabled).toBe(true);
-        expect(summary.sushi.bucksPerHour).toBeCloseTo(1.9184973298188563e+32, -20);
-        expect(summary.sushi.fuelPerHour).toBeCloseTo(53154944344.49319, 4);
+        expect(summary.sushi.bucksPerHour).toBeCloseTo(1.9184978493699047e+32, -20);
+        expect(summary.sushi.fuelPerHour).toBeCloseTo(53178755849.15835, 4);
 
         expect(summary.jellyOperator.doubledIds).toEqual([17, 38]);
         expect(summary.jellyOperator.dailyAllowance).toBe(6);
-        expect(summary.jellyOperator.bloodcellGainPerDamage).toBeCloseTo(106.36090607856471, 10);
+        expect(summary.jellyOperator.bloodcellGainPerDamage).toBeCloseTo(111.67895138249295, 10);
         expect(summary.jellyOperator.xpPerHit).toBe(12.65);
 
         expect(summary.research.allBonusMultiplier).toBe(1.31);
@@ -1004,7 +1004,7 @@ describe('Phase 3A — World 7 & Modern Account', () => {
         expect(summary.button.bonusMultiplier).toBeCloseTo(2.0938749999999997, 10);
 
         expect(summary.meritocraty.bonusMultiplier).toBe(5.25);
-        expect(summary.meritocraty.currentBonus).toBe(525);
+        expect(summary.meritocraty.currentBonus).toBe(51975);
 
         expect(summary.legendTalents.pointsOwned).toBe(135);
         expect(summary.legendTalents.superTalentBonusLevels).toBe(117);
@@ -1021,10 +1021,10 @@ describe('Phase 3A — World 7 & Modern Account', () => {
         expect(summary.bigFish.familyLevel).toBe(15516);
         expect(summary.bigFish.unlockedCount).toBe(7);
 
-        expect(summary.spelunking.persistentPower).toBeCloseTo(1.3936336547886835e+27, -15);
+        expect(summary.spelunking.persistentPower).toBeCloseTo(5.640510678612938e+27, -15);
         expect(summary.spelunking.hourlyRecharge).toBeCloseTo(30.298675812975592, 10);
         expect(summary.spelunking.dailyReadLimit).toBe(8);
-        expect(summary.spelunking.char0Efficiency).toBeCloseTo(6153315904.342545, 4);
+        expect(summary.spelunking.char0Efficiency).toBeCloseTo(6165964836.95841, 4);
 
         expect(() => guardAndFreeze(snapshot.getData())).not.toThrow();
     });
@@ -1220,14 +1220,14 @@ describe('Phase 3B — World 5 & World 6', () => {
         expect('obtained' in slab.obtainableItems[0]).toBe(false);
 
         expect(summary.gaming.level).toBe(446);
-        expect(summary.gaming.paletteBonusLuck).toBeCloseTo(223.66732241357187, 10);
+        expect(summary.gaming.paletteBonusLuck).toBeCloseTo(223.68038430947206, 10);
         expect(summary.gaming.harvestBits).toBeCloseTo(2.181503154355122e+84, -73);
 
         expect(summary.summoning.allEssenceMultiplier).toBeCloseTo(4611091188412.299, 2);
         expect(summary.summoning.bonusesSample[3]).toBe(15);
         expect(summary.summoning.bonusesSample[4]).toBeCloseTo(251.784, 10);
 
-        expect(summary.slab.obtainedItemsCount).toBe(1653);
+        expect(summary.slab.obtainedItemsCount).toBe(1656);
         expect(summary.slab.slabBonusMultiplier).toBeCloseTo(1.56, 10);
         expect(summary.slab.trophy23Obtained).toBe(true);
 
@@ -1235,9 +1235,9 @@ describe('Phase 3B — World 5 & World 6', () => {
         expect(summary.sneaking.ninjas.length).toBeGreaterThan(0);
 
         expect(summary.sailing.captainExpMultiplier).toBeCloseTo(12158.222222222223, 6);
-        expect(summary.sailing.boat0.speedBaseMath).toBeCloseTo(942811.8176048425, 4);
+        expect(summary.sailing.boat0.speedBaseMath).toBeCloseTo(943065.3386858585, 4);
 
-        expect(summary.farming.cropEvolutionValue).toBeCloseTo(6.157359002520581e+104, -93);
+        expect(summary.farming.cropEvolutionValue).toBeCloseTo(2.2306371542935698e+105, -93);
         expect(summary.farming.stickerOddsMultiplier).toBeCloseTo(24670.73284549389, 6);
 
         expect(summary.hole.opalLedgerEarned).toBe(402);
@@ -1497,7 +1497,7 @@ describe('Phase 3C — World 3 & World 4', () => {
         });
 
         expect(summary.breeding.eggCapacity).toBe(15);
-        expect(summary.breeding.totalEggTime).toBeCloseTo(227.41997870162072, 8);
+        expect(summary.breeding.totalEggTime).toBeCloseTo(227.41823620466477, 8);
         expect(summary.breeding.petDamage).toBeCloseTo(893.0405456167396, 8);
         expect(summary.breeding.shinySpeedMulti).toBeCloseTo(20980.688229468302, 6);
         expect(summary.breeding.breedingSpeedMulti).toBeCloseTo(61241.31980267731, 6);
@@ -1515,11 +1515,11 @@ describe('Phase 3C — World 3 & World 4', () => {
         expect(summary.cooking.linePctBonus).toBeCloseTo(835.738877344, 8);
         expect(summary.cooking.pxLineBonus).toBe(502);
         expect(summary.cooking.ribbonsDailyCount).toBeCloseTo(11.764613309352516, 8);
-        expect(summary.cooking.noMealLeftBehindTarget).toBe(44);
+        expect(summary.cooking.noMealLeftBehindTarget).toBe(41);
 
         expect(summary.construction.trimmedSlotCount).toBe(6);
         expect(summary.construction.libraryMaxBookLevel).toBe(389);
-        expect(summary.construction.libraryVipMembership).toBeCloseTo(33774.379571196165, 6);
+        expect(summary.construction.libraryVipMembership).toBeCloseTo(33921.86290249216, 6);
         expect(summary.construction.player0BookableCount).toBe(77);
         expect(summary.construction.player0LibraryMaxSample).toBe(389);
 
@@ -1553,8 +1553,8 @@ describe('Phase 3C — World 3 & World 4', () => {
             eclipseSkullsBonus: 400,
         });
 
-        expect(summary.equinox.barRate).toBeCloseTo(218258.28272668485, 6);
-        expect(summary.equinox.barMax).toBe(907644);
+        expect(summary.equinox.barRate).toBeCloseTo(218333.97005705905, 6);
+        expect(summary.equinox.barMax).toBe(975548);
         expect(summary.equinox.upgrade4MaxLevel).toBe(48);
 
         expect(summary.traps.shinyCritterRewardMultiplier).toBe(1);
@@ -1799,13 +1799,13 @@ describe('Phase 3D — World 1-2, Characters & Alerts', () => {
             atomDiscount: 90,
             vialDiscount: 247.51999999999998,
             gildedAvailable: true,
-            gildedCount: 248,
+            gildedCount: 251,
             maxCarryAmount: 15198031044,
             canUpgradeWithMats: true,
             exaltedBonus: 226.53372434017595,
         });
         expect(summary.stampAutomaticProgression).toEqual({
-            gildedStampGainChancePercent: 184.69,
+            gildedStampGainChancePercent: 185.02,
             noStampLeftBehindLevelsPerDay: 11,
             noStampLeftBehindSources: { bundle: 5, eventShop: 0, summoning: 6 },
         });
@@ -1813,13 +1813,13 @@ describe('Phase 3D — World 1-2, Characters & Alerts', () => {
         expect(summary.obols.player0Luk).toBe(175);
         expect(summary.obols.player0WeaponPower).toBeCloseTo(24.96, 10);
         expect(summary.cards).toEqual({
-            passiveCount: 146,
+            passiveCount: 147,
             gameThresholdCount: 6,
-            player0Card0: { id: 'babaMummy', bonus: 126, legendTalentBoost: 75 },
+            player0Card0: { id: 'wolfB', bonus: 52.5, legendTalentBoost: 75 },
         });
         expect(summary.statues.player0Sample[0]).toBeCloseTo(2383723.3995729606, 6);
-        expect(summary.anvil.player0Speed).toBeCloseTo(191022354433.02823, 2);
-        expect(summary.anvil.player0XP).toBeCloseTo(6735.725321848906, 8);
+        expect(summary.anvil.player0Speed).toBeCloseTo(203498596498.0412, 2);
+        expect(summary.anvil.player0XP).toBeCloseTo(6736.647609887387, 8);
         expect(summary.anvil.player0Capacity).toBe(503006115);
         expect(summary.anvil.player0SmithingPoints).toBe(164);
         expect(summary.forge).toEqual({
@@ -1834,19 +1834,19 @@ describe('Phase 3D — World 1-2, Characters & Alerts', () => {
             unlockedCount: 80,
             infinityCount: 80,
         });
-        expect(summary.players[0].str).toBe(3726303);
-        expect(summary.players[0].maxHP).toBeCloseTo(328161880727.955, 2);
-        expect(summary.players[0].maxMP).toBe(2256039.5);
-        expect(summary.players[0].weaponPower).toBeCloseTo(3028.7233509470657, 8);
-        expect(summary.players[0].dropRate).toBeCloseTo(9193.042412887968, 8);
-        expect(summary.players[0].maxDamage).toBeCloseTo(3.306613640646072e+29, -18);
-        expect(summary.players[0].classExp).toBeCloseTo(17258640648985.398, 0);
-        expect(summary.players[0].talentPoints0).toEqual({ tab: 'Basics', spent: 4569, totalOwned: 16887 });
+        expect(summary.players[0].str).toBe(3740483);
+        expect(summary.players[0].maxHP).toBeCloseTo(329475484553.9678, 2);
+        expect(summary.players[0].maxMP).toBe(2264165.75);
+        expect(summary.players[0].weaponPower).toBeCloseTo(3046.8226192966467, 8);
+        expect(summary.players[0].dropRate).toBeCloseTo(8346.971197581222, 8);
+        expect(summary.players[0].maxDamage).toBeCloseTo(3.5028524273198905e+29, -18);
+        expect(summary.players[0].classExp).toBeCloseTo(18388490670881.3, 0);
+        expect(summary.players[0].talentPoints0).toEqual({ tab: 'Basics', spent: 4569, totalOwned: 16949 });
 
-        expect(summary.alerts.total).toBe(74);
-        expect(summary.alerts.general).toBe(33);
-        expect(summary.alerts.wasting).toBe(50);
-        expect(summary.alerts.ready).toBe(24);
+        expect(summary.alerts.total).toBe(67);
+        expect(summary.alerts.general).toBe(32);
+        expect(summary.alerts.wasting).toBe(40);
+        expect(summary.alerts.ready).toBe(27);
 
         // Stored player references on alerts must unwrap cleanly to real Player instances.
         const playerAlert = alerts.allAlerts.find(alert => alert.player !== undefined);
@@ -1878,7 +1878,7 @@ describe('Phase 3D — World 1-2, Characters & Alerts', () => {
         const cardsOnlySnapshot = buildLatestSnapshot({
             pipeline: compilePipeline(collectPipelineSubgraph(['cards.core']), parsedCapabilityIds),
         });
-        expect(cardsOnlySnapshot.getDomain<Card[]>('cards').filter(card => card.passive).length).toBe(146);
+        expect(cardsOnlySnapshot.getDomain<Card[]>('cards').filter(card => card.passive).length).toBe(147);
         expect(cardsOnlySnapshot.getDomain<Player[]>('players')[0].cardInfo.equippedCards[0].legendTalentBoost).toBe(0);
         expect(cardsOnlySnapshot.getDomain<Player[]>('players')[0].cardInfo.equippedCards[0].gameThresholdCount).toBe(4);
 

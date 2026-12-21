@@ -2,7 +2,7 @@
   "extractions": {
     "damage_tome_bonus_0": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomeBonus\", 0, 0)",
-      "result": 1551.4618866344342
+      "result": 1553.7866721037444
     },
     "damage_construction_mastery_1": {
       "expression": "idleon.callFunction(\"WorkbenchStuff\", \"ConstMasteryBonus\", 1, 0)",

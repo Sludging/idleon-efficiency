@@ -598,7 +598,7 @@ export const initMapTransitionsRepo = () => {
                 "destinationScene": "Miningz1",
                 "destinationMapId": 3,
                 "requirementIndex": 0,
-                "initialRequirement": 0
+                "initialRequirement": 80
             }),
         new MapTransitionBase(66, <MapTransitionModel>{
                 "sourceMapId": 33,

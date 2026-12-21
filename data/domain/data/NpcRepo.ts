@@ -2769,7 +2769,7 @@ export const initNpcRepo = () => {
                     <DialogueLineModel>{
                         "Type": QuestTypeEnum.NoQuest,
                         "DialogueText": "That's a great choice! I'm curious to see which class you pick on your next character... you'll see what I mean!",
-                        "NextIndex": 12,
+                        "NextIndex": 11,
                         "Name": ""
                     },
                     <DialogueLineModel>{

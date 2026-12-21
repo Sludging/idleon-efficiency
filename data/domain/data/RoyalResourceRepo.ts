@@ -37,8 +37,8 @@ export const initRoyalResourceRepo = () => {
                 "resourceId": 3,
                 "world": 0,
                 "order": 3,
-                "x": 343,
-                "y": 281,
+                "x": 352,
+                "y": 301,
                 "capacity": 50000,
                 "nodeType": 3
             }),
@@ -55,8 +55,8 @@ export const initRoyalResourceRepo = () => {
                 "resourceId": 5,
                 "world": 0,
                 "order": 5,
-                "x": 395,
-                "y": 198,
+                "x": 415,
+                "y": 193,
                 "capacity": 30000,
                 "nodeType": 0
             }),

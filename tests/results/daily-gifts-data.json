@@ -2,15 +2,15 @@
   "extractions": {
     "mining_eff_total": {
       "expression": "idleon.callFunction(\"DailyGifts\", \"BonusQtyTOTAL\", 0, 0)",
-      "result": 200
+      "result": 700
     },
     "mining_exp_total": {
       "expression": "idleon.callFunction(\"DailyGifts\", \"BonusQtyTOTAL\", 0, 1)",
-      "result": 100
+      "result": 450
     },
     "ore_cap_total": {
       "expression": "idleon.callFunction(\"DailyGifts\", \"BonusQtyTOTAL\", 0, 2)",
-      "result": 0
+      "result": 100
     },
     "mining_afk_total": {
       "expression": "idleon.callFunction(\"DailyGifts\", \"BonusQtyTOTAL\", 0, 3)",

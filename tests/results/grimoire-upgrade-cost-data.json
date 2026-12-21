@@ -2,15 +2,15 @@
   "extractions": {
     "grimoire_upgrade_cost_0": {
       "expression": "idleon.callFunction(\"Summoning\", \"GrimoireUpgCost\", 0, 0)",
-      "result": 8299419133.197935
+      "result": 8203325373.27575
     },
     "grimoire_upgrade_cost_25": {
       "expression": "idleon.callFunction(\"Summoning\", \"GrimoireUpgCost\", 25, 0)",
-      "result": 7571501904.706919
+      "result": 7483836241.049692
     },
     "grimoire_upgrade_cost_49": {
       "expression": "idleon.callFunction(\"Summoning\", \"GrimoireUpgCost\", 49, 0)",
-      "result": 29086951783.319065
+      "result": 28750172242.886642
     },
     "grimoire_masterclass_cost_multiplier": {
       "expression": "idleon.callFunction(\"Summoning\", \"AllMasterclassCostRedux\", 0, 0)",
@@ -18,7 +18,7 @@
     },
     "grimoire_first_three_cost_multiplier": {
       "expression": "idleon.callFunction(\"Summoning\", \"First3MC_CostRedux\", 0, 0)",
-      "result": 0.017075802904252552
+      "result": 0.016878092910525853
     }
   },
   "errors": {}

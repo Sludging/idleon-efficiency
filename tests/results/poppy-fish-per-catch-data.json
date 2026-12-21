@@ -4,7 +4,7 @@
       "expression": "idleon.callFunction(\"Summoning\",\"RooCatchFishQTY\",0,0)",
       "result": {
         "type": "large_number",
-        "value": "426442006060798440000"
+        "value": "2.2206967465616086e+23"
       }
     }
   },

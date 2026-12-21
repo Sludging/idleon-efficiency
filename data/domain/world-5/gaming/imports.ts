@@ -517,7 +517,7 @@ export class KingRatImport extends Import {
                         kind: "addPercent",
                         percentMode: "factor",
                         contributors: [
-                            percentContributor("kingTokens.palette34", "Gaming Palette — King Tokens", gaming.getPaletteBonus(34), { sourceDomain: "gaming" }),
+                            percentContributor("kingTokens.palette36", "Gaming Palette — King Tokens", gaming.getPaletteBonus(36), { sourceDomain: "gaming" }),
                             percentContributor("kingTokens.research108", "Research Grid — King Tokens", researchBonus, { sourceDomain: "research" }),
                         ],
                     },

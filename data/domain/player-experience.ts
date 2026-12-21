@@ -184,10 +184,12 @@ export const buildClassExperienceBreakdown = (data: Map<string, any>, player: Pl
         { transparent: true },
     );
 
-    const shimmerMultiplier = Math.max(1, Math.min(4, 1 + sailing.artifacts[31].getBonus()));
+    const shimmerMultiplier = Math.max(1, Math.min(10, 1 + sailing.artifacts[31].getBonus()));
     const springEventCard = player.cardInfo!.cards.find(card => card.id === 'springEvent1')!;
+    const xmasEventCard = player.cardInfo!.cards.find(card => card.id === 'xmasEvent5')!;
     const expGainLuck6Components: BreakdownContributor[] = [
         percentContributor('card-spring-event', `Card — ${springEventCard.displayName}`, 2 * Number(springEventCard.getLevels()), { sourceDomain: 'cards' }),
+        percentContributor('card-xmas-event', `Card — ${xmasEventCard.displayName}`, 2 * Number(xmasEventCard.getLevels()), { sourceDomain: 'cards' }),
         percentContributor('companion-3', `Companion — ${companionLabel(companions, 3)}`, getCompanionActiveBonus(companions, 3), { sourceDomain: 'companions' }),
         percentContributor('companion-50', `Companion — ${companionLabel(companions, 50)}`, getCompanionActiveBonus(companions, 50), { sourceDomain: 'companions' }),
         percentContributor('shimmer-class-exp', 'Shimmer Island — Class EXP', account.classExperienceShimmerCount * shimmerMultiplier, { sourceDomain: 'shimmer' }),
@@ -199,7 +201,6 @@ export const buildClassExperienceBreakdown = (data: Map<string, any>, player: Pl
         percentContributor('equipment-set-iron', 'Equipment Set — Iron Set', equipmentSets.getSetBonus('IRON_SET', true), { sourceDomain: 'equipmentSets' }),
         percentContributor('exotic-market-50', 'Farming Exotic Market — Class EXP', farming.getExoticMarketBonusValue(50), { sourceDomain: 'farming' }),
         percentContributor('account-class-exp-points', 'Account Bonus Points — Class EXP', account.classExperienceBonusPoints, { sourceDomain: 'account' }),
-        percentContributor('stamp-class-exp', 'Stamps — Class EXP', getStampBonusForKey(data.get('stamps') as Stamp[][], 'classxp'), { sourceDomain: 'stamps' }),
         percentContributor('friends-class-exp', 'Friends — Class EXP', friends.getFriendBonus(1), { sourceDomain: 'friends' }),
         percentContributor('companion-47', `Companion — ${companionLabel(companions, 47)}`, getCompanionActiveBonus(companions, 47), { sourceDomain: 'companions' }),
         percentContributor('companion-111', `Companion — ${companionLabel(companions, 111)}`, getCompanionActiveBonus(companions, 111), { sourceDomain: 'companions' }),
@@ -312,6 +313,7 @@ export const buildClassExperienceBreakdown = (data: Map<string, any>, player: Pl
                 multiplierContributor('card-set-12', 'Card Set — Bonus Class EXP', 1 + player.cardInfo!.getBonusForId(12) / 100, { sourceDomain: 'cards' }),
                 multiplierContributor('bubba-global-6', 'Bubba — Class EXP Multi', 1 + bubba.getGlobalBonus(6) / 100, { sourceDomain: 'bubba' }),
                 multiplierContributor('sushi-15', 'Sushi Station — Class EXP', 1 + sushi.getBonusFromIndex(15) / 100, { sourceDomain: 'sushi' }),
+                multiplierContributor('stamp-class-exp', 'Stamps — Class EXP', 1 + getStampBonusForKey(data.get('stamps') as Stamp[][], 'classxp') / 100, { sourceDomain: 'stamps' }),
                 multiplierContributor('dream-challenge-70', 'Equinox Dream Cloud — Class EXP', 1 + 5 * Number(account.weeklyBoss.isDreamChallengeCompleted(70)) / 100, { sourceDomain: 'equinox' }),
                 multiplierContributor('hole-fountain-16', 'Hole — Wishing Well Class EXP', 1 + hole.getFountainBonus(0, 16) / 100, { sourceDomain: 'hole' }),
                 multiplierContributor('royal-armory-statue-3', 'Royal Armory — Class EXP', 1 + royalArmory.statues.find(statue => statue.index === 3)!.getBonus() / 100, { sourceDomain: 'royalArmory' }),

@@ -207,7 +207,7 @@ export class LegendTalents extends Domain {
         const clamBonus4 = clamworks.isBonusUnlocked(4) ? 1 : 0;
         const companionBonus37 = getCompanionActiveBonus(companions, 37) * 10;
         const gemBonus42 = gemStore.purchases.find(purchase => purchase.no == 42)?.pucrhased ?? 0;
-        const artifactBonus34 = Math.min(6, sailing.artifacts.find(artifact => artifact.index == 34)?.getBonus() ?? 0);
+        const artifactBonus34 = Math.min(8, sailing.artifacts.find(artifact => artifact.index == 34)?.getBonus() ?? 0);
         const evenShopBonus32 = eventShop.isBonusOwned(32) ? 2 : 0;
         const sushiBonus = sushiStation.getUniqueSushi() > 19 ? 1 : 0;
 

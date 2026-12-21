@@ -2,11 +2,11 @@
   "extractions": {
     "worship_charge_rate": {
       "expression": "idleon.callFunction(\"skillstats2\", \"WorshipSpeed\")",
-      "result": 34.87877520511409
+      "result": 34.8942710172969
     },
     "worship_max_charge": {
       "expression": "idleon.callFunction(\"skillstats2\", \"WorshipChargeMax\")",
-      "result": 16832
+      "result": 16839
     },
     "worship_stamp_charge": {
       "expression": "idleon.callFunction(\"StampBonusOfTypeX\", \"WorshipCharge\")",
@@ -22,11 +22,11 @@
     },
     "worship_bubble_pope": {
       "expression": "(() => { const m = idleon.getDNSM(\"AlchBubbles\").h; return Object.prototype.hasOwnProperty.call(m, \"worshipACTIVE\") ? Number(m.worshipACTIVE) : 0; })()",
-      "result": 3.214159292035398
+      "result": 3.215587266739846
     },
     "worship_bubble_max_charge": {
       "expression": "(() => { const m = idleon.getDNSM(\"AlchBubbles\").h; return Object.prototype.hasOwnProperty.call(m, \"maxCharge\") ? Number(m.maxCharge) : 0; })()",
-      "result": 465.00305824144823
+      "result": 465.1387576372747
     },
     "worship_card_54_charge_rate": {
       "expression": "idleon.callFunction(\"CardBonusREAL\", 54)",

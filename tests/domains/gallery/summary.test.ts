@@ -1,3 +1,4 @@
+import { EventShop } from '../../../data/domain/eventShop';
 import { Player } from '../../../data/domain/player';
 import { Gallery } from '../../../data/domain/world-7/gallery';
 import { loadGameDataFromSave } from '../../utils/cloudsave-loader';
@@ -118,7 +119,8 @@ describe('Gallery Domain - Saved State and Character Bonuses', () => {
 
   it('matches deposited nametag counts and stack multipliers', () => {
     const counts = extractionResults.extractions.nametag_counts.result as number[];
-    const stackFactors = [1, 1.6, 2, 2.3, 2.5];
+    const eventShop = gameData.get('eventShop') as EventShop;
+    const stackFactors = [1, 1.6, 2, 2.3, eventShop.isBonusOwned(72) ? 3 : 2.5];
     for (const nametag of gallery.nametags) {
       const count = counts[nametag.index] ?? 0;
       const factor = count > 0 ? stackFactors[Math.min(4, Math.round(count - 1))] : 0;

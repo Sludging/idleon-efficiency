@@ -7,6 +7,7 @@ import { Gallery } from '../../../data/domain/world-7/gallery';
 import { HatRack } from '../../../data/domain/world-7/hatRack';
 import { ResearchGrid } from '../../../data/domain/world-7/research';
 import { ObolsData, ObolStats } from '../../../data/domain/world-2/obols';
+import type { Menagerie } from '../../../data/domain/menagerie';
 import { EquipmentBonus, getEquipmentEffect } from '../../../data/domain/equipment-effects';
 import { loadGameDataFromSave } from '../../utils/cloudsave-loader';
 import { ExtractionResults, getExtractedValue, loadExtractionResults, validateExtractionHealth } from '../../utils/live-game-data-loader';
@@ -73,6 +74,7 @@ describe('Player Domain - Equipment Bonuses - Parameters', () => {
     const gallery = gameData.get('gallery') as Gallery;
     const rack = gameData.get('hatRack') as HatRack;
     const obols = gameData.get('obols') as ObolsData;
+    const silverMultiplier = (gameData.get('menagerie') as Menagerie).silverJellyfish.miscMultiplier;
     const prepared = extractionResults.extractions.equipment_prepared_effects.result;
     const replacements = extractionResults.extractions.equipment_replacement_effects.result;
     const obolEffects = extractionResults.extractions.equipment_obol_effects.result;
@@ -86,7 +88,8 @@ describe('Player Domain - Equipment Bonuses - Parameters', () => {
       expect(rack.getBonus(effect, player)).toMatchLiveGame(replacements.hat[key] ?? 0, 0);
       const stats: ObolStats = obols.getStats(player.playerID);
       // Replacement and Obol stages add only matching own keys. A missing key contributes zero.
-      expect(stats.getBonus(bonus)).toMatchLiveGame(obolEffects[key] ?? 0, 0);
+      // Native TotalStats applies Silver Jellyfish to combined Obol ETC bonuses.
+      expect(stats.getBonus(bonus)).toMatchLiveGame((obolEffects[key] ?? 0) * silverMultiplier, 0);
     }
   });
 });

@@ -329,7 +329,7 @@ export const initMapPortalsRepo = () => {
             }),
         new MapInfoBase(32, <MapInfoModel>{
                 "id": 32,
-                "portalRequirements": [0],
+                "portalRequirements": [80],
                 "maxOnScreen": 15,
                 "movementDistance": 999,
                 "afkTarget": "Godshard",

@@ -317,7 +317,7 @@ export const buildPlayerDamageMultiplierPools = (data: Map<string, any>, player:
                 percentContributor('damage.multi.atom9', 'Atom Collider Damage', collider.atoms[9].getBonus(), { sourceDomain: 'collider' }),
                 percentContributor('damage.multi.shiny5', 'Shiny Pet Damage', breeding.shinyBonuses.find(bonus => bonus.data.index === 5)!.getBonus(), { sourceDomain: 'breeding' }),
                 percentContributor('damage.multi.totalizer', 'Worship Totalizer', worship.totalizer.getBonus(TotalizerBonus.Damage), { sourceDomain: 'worship' }),
-                percentContributor('damage.multi.shimmer', 'Shimmer Island Damage', account.damageShimmerCount * Math.max(1, Math.min(4, 1 + sailing.artifacts.find(artifact => artifact.index === 31)!.getBonus())), { sourceDomain: 'shimmer' }),
+                percentContributor('damage.multi.shimmer', 'Shimmer Island Damage', account.damageShimmerCount * Math.max(1, Math.min(10, 1 + sailing.artifacts.find(artifact => artifact.index === 31)!.getBonus())), { sourceDomain: 'shimmer' }),
                 percentContributor('damage.multi.cropScientist', 'Crop Scientist Damage', farming.cropScientist.getBonus(CropScientistBonusText.TotalDamage), { sourceDomain: 'farming' }),
                 percentContributor('damage.multi.vault41', 'Upgrade Vault Damage', upgradeVault.getBonusForId(41) * lavaLog(account.damageVaultProgress), { sourceDomain: 'upgradeVault' }),
             ],

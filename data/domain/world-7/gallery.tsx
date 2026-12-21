@@ -90,6 +90,7 @@ export class GalleryPodium {
 export class GalleryNametag {
     count = 0;
     hasPendingDeposit = false;
+    opusActive = false;
     constructor(
         public index: number,
         public internalName: string,
@@ -99,7 +100,9 @@ export class GalleryNametag {
 
     get stackMultiplier(): number {
         // Keep every deposited copy; only the first five improve its effect.
-        return this.count >= 1 ? nametagStackFactors[Math.min(4, Math.round(this.count - 1))] : 0;
+        if (this.count < 1) return 0;
+        const tierIndex = Math.min(4, Math.round(this.count - 1));
+        return tierIndex === 4 && this.opusActive ? 3 : nametagStackFactors[tierIndex];
     }
 }
 
@@ -542,7 +545,9 @@ export class Gallery extends Domain {
         for (const podium of this.podiums) {
             if (podium.trophy) this.addItemEffects(this.trophyBonuses, this.trophyItemBonuses, podium.trophy, podium.multiplier);
         }
+        const nametagOpusOwned = inputs.eventShop.isBonusOwned(72);
         for (const nametag of this.nametags) {
+            nametag.opusActive = nametagOpusOwned;
             if (nametag.count >= 1) this.addItemEffects(this.nametagBonuses, this.nametagItemBonuses, nametag, nametag.stackMultiplier);
         }
         this.galleryCoralLevel = coralLevel;

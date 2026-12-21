@@ -2,7 +2,7 @@
   "extractions": {
     "torches": {
       "expression": "Number(idleon.getAttr('Holes')[11][56])",
-      "result": 1230313727.248796
+      "result": 1230313727.2488
     },
     "layer": {
       "expression": "Math.round(Number(idleon.getAttr('Holes')[11][55]) + 1)",
@@ -38,7 +38,7 @@
     },
     "search_cost": {
       "expression": "idleon.callFunction('Holes2', 'TempleTorchCost', 1, 0)",
-      "result": 307578431.812199
+      "result": 307578431.8122
     },
     "amplify_level": {
       "expression": "Number(idleon.getAttr('Holes')[11][59])",

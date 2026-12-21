@@ -118,7 +118,7 @@
     },
     "mine_currency": {
       "expression": "idleon.getAttr(\"Research\")[7][5]",
-      "result": 19160340.344389096
+      "result": 19780990.22689752
     },
     "max_lives": {
       "expression": "idleon.callFunction(\"Minehead\", \"MaxHP_You\", 0, 0)",

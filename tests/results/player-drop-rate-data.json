@@ -2,7 +2,7 @@
   "extractions": {
     "player_drop_rate_multiplier": {
       "expression": "idleon.callFunction(\"Minehead\", \"Button_uHave\", 16, 0)",
-      "result": 9281.62366448647
+      "result": 9253.49316323403
     }
   },
   "errors": {}

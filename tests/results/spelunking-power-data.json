@@ -4,7 +4,7 @@
       "expression": "idleon.callFunction(\"Minehead\", \"Button_uHave\", 50, 0)",
       "result": {
         "type": "large_number",
-        "value": "1.3936336547886844e+27"
+        "value": "5.640510678612941e+27"
       }
     }
   },

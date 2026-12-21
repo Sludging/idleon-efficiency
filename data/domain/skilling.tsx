@@ -49,6 +49,7 @@ import { Orion } from "./world-1/orion";
 import type { OreMunchers } from "./world-1/oreMunchers";
 import type { ResourceFund } from "./resourceFund";
 import type { DailyGifts } from "./dailyGifts";
+import type { EventShop } from "./eventShop";
 import {
     baseContributor,
     compositeContributor,
@@ -125,6 +126,7 @@ export interface SkillEfficienciesInputs {
     readonly oreMunchers: Readonly<OreMunchers>;
     readonly resourceFund: Readonly<ResourceFund>;
     readonly dailyGifts: Readonly<DailyGifts>;
+    readonly eventShop: Readonly<EventShop>;
 }
 
 export interface AllSkillExperienceBonusesInputs {
@@ -536,6 +538,7 @@ export class Skilling extends Domain {
             oreMunchers,
             resourceFund,
             dailyGifts,
+            eventShop,
         } = inputs;
         const skillMastery = rift.bonuses.find(bonus => bonus.name === "Skill Mastery") as SkillMastery;
         const arcadeMiningEfficiency = arcade.bonuses.find(bonus => bonus.index === 75)?.getBonus() ?? 0;
@@ -547,6 +550,7 @@ export class Skilling extends Domain {
         const oreMuncherMining5 = oreMunchers.getUpgradeBonus(5, 0);
         const oreMuncherMining6 = oreMunchers.getUpgradeBonus(6, 0);
         const dailyGiftsMiningEfficiency = dailyGifts.getBonusTotal(0, 0);
+        const eventShopMiningMulti = Math.max(1, 1 + Number(eventShop.isBonusOwned(68)));
 
         const atomEfficiency = atomCollider.atoms.find(atom => atom.index === 1)!.getBonus();
         const fishingRooBonus = poppy.getGlobalBonus(0);
@@ -674,6 +678,7 @@ export class Skilling extends Domain {
                     kind: "multiply",
                     contributors: [
                         multiplierContributor("mining.level", "Mining Level", 1 + miningLevel / 200, { sourceDomain: "playerStats", note: `Lv ${miningLevel}` }),
+                        multiplierContributor("mining.eventShop68", "Event Shop — Sharp Pickaxe", eventShopMiningMulti, { sourceDomain: "eventShop" }),
                     ],
                 },
                 {
@@ -1570,6 +1575,7 @@ export const skillingSkillEfficienciesStep = defineStep({
         "oreMunchers.parsed",
         "resourceFund.parsed",
         "dailyGifts.parsed",
+        "eventShop.parsed",
     ],
     run: (skilling, deps) => {
         skilling.updateSkillEfficiencies({
@@ -1595,6 +1601,7 @@ export const skillingSkillEfficienciesStep = defineStep({
             oreMunchers: deps.get("oreMunchers.parsed"),
             resourceFund: deps.get("resourceFund.parsed"),
             dailyGifts: deps.get("dailyGifts.parsed"),
+            eventShop: deps.get("eventShop.parsed"),
         });
         return skilling;
     },

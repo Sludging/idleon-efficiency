@@ -2,11 +2,11 @@
   "extractions": {
     "boat_0_artifact_find_multiplier": {
       "expression": "idleon.callFunction(\"Sailing\", \"BoatArtiMulti\", 0, 0)",
-      "result": 18844495466.66636
+      "result": 49950620127.25179
     },
     "boat_1_artifact_find_multiplier": {
       "expression": "idleon.callFunction(\"Sailing\", \"BoatArtiMulti\", 1, 0)",
-      "result": 20636586214.5942
+      "result": 54700869044.32411
     },
     "sailing_artifact_bonus_3": {
       "expression": "idleon.callFunction(\"Sailing\", \"ArtifactBonus\", 3, 0)",
@@ -106,7 +106,7 @@
     },
     "tome_epilogue_bonus_3": {
       "expression": "idleon.callFunction(\"Thingies\", \"LoreEpiBon\", 3, 0)",
-      "result": 155.03999640780464
+      "result": 155.10489357501822
     },
     "voting_bonus_20": {
       "expression": "idleon.callFunction(\"Summoning\", \"VotingBonusz\", 20, 0)",
@@ -133,83 +133,83 @@
       "result": [
         {
           "index": 0,
-          "multiplier": 18844495466.66636
+          "multiplier": 49950620127.25179
         },
         {
           "index": 1,
-          "multiplier": 20636586214.5942
+          "multiplier": 54700869044.32411
         },
         {
           "index": 2,
-          "multiplier": 18844495466.66636
+          "multiplier": 49950620127.25179
         },
         {
           "index": 3,
-          "multiplier": 22272842984.441364
+          "multiplier": 59038052838.17277
         },
         {
           "index": 4,
-          "multiplier": 18844495466.66636
+          "multiplier": 49950620127.25179
         },
         {
           "index": 5,
-          "multiplier": 18844495466.66636
+          "multiplier": 49950620127.25179
         },
         {
           "index": 6,
-          "multiplier": 18844495466.66636
+          "multiplier": 49950620127.25179
         },
         {
           "index": 7,
-          "multiplier": 20387251849.66511
+          "multiplier": 54039964847.166245
         },
         {
           "index": 8,
-          "multiplier": 18844495466.66636
+          "multiplier": 49950620127.25179
         },
         {
           "index": 9,
-          "multiplier": 22249467887.72925
+          "multiplier": 58976093069.68921
         },
         {
           "index": 10,
-          "multiplier": 18844495466.66636
+          "multiplier": 49950620127.25179
         },
         {
           "index": 11,
-          "multiplier": 18844495466.66636
+          "multiplier": 49950620127.25179
         },
         {
           "index": 12,
-          "multiplier": 18844495466.66636
+          "multiplier": 49950620127.25179
         },
         {
           "index": 13,
-          "multiplier": 18844495466.66636
+          "multiplier": 49950620127.25179
         },
         {
           "index": 14,
-          "multiplier": 18844495466.66636
+          "multiplier": 49950620127.25179
         },
         {
           "index": 15,
-          "multiplier": 18844495466.66636
+          "multiplier": 49950620127.25179
         },
         {
           "index": 16,
-          "multiplier": 20098958990.21585
+          "multiplier": 53275794369.20243
         },
         {
           "index": 17,
-          "multiplier": 18844495466.66636
+          "multiplier": 49950620127.25179
         },
         {
           "index": 18,
-          "multiplier": 18844495466.66636
+          "multiplier": 49950620127.25179
         },
         {
           "index": 19,
-          "multiplier": 18844495466.66636
+          "multiplier": 49950620127.25179
         }
       ]
     }

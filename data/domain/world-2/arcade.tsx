@@ -79,6 +79,7 @@ export class ArcadeBonus {
 
     level: number = 0;
     companion27Bonus: number = 0;
+    companion178Bonus: number = 0;
 
     constructor(public index: number, data: ArcadeBonusModel) {
         this.effect = data.effect;
@@ -95,7 +96,7 @@ export class ArcadeBonus {
         if (level === 101) {
             multiplier *= 2;
         } else if (level === 102) {
-            multiplier *= 6;
+            multiplier *= this.companion178Bonus >= 1 ? Math.min(10, 6 + this.companion178Bonus) : 6;
         }
 
         // The game requires an active bonus exactly equal to 1; evolved 1.5 is deliberately excluded.
@@ -275,8 +276,10 @@ export class Arcade extends Domain {
 
     updateCompanionBonuses(companions: readonly Companion[]): ArcadeBonusesOutput {
         const companion27Bonus = getCompanionActiveBonus(companions, 27);
+        const companion178Bonus = getCompanionActiveBonus(companions, 178);
         this.bonuses.forEach(bonus => {
             bonus.companion27Bonus = companion27Bonus;
+            bonus.companion178Bonus = companion178Bonus;
         });
 
         return this.getBonusesOutput();

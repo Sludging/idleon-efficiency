@@ -2,7 +2,7 @@
   "extractions": {
     "lumi_rate": {
       "expression": "idleon.callFunction(\"MenagerieStuff\", \"LumiGainRate\", 0, 0)",
-      "result": 1481.2006520640002
+      "result": 2098.110544635429
     },
     "coral_kid_10": {
       "expression": "idleon.callFunction(\"Thingies\", \"CoralKidUpgBonus\", 10, 0)",

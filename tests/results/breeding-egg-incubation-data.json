@@ -2,7 +2,7 @@
   "extractions": {
     "total_time_for_egg": {
       "expression": "idleon.callFunction(\"Breeding\", \"TotalTimeForEgg\", \"0\", 0, 0)",
-      "result": 227.41997870162072
+      "result": 227.41823620466477
     },
     "egg_lab_jewel_11": {
       "expression": "idleon.callFunction(\"MainframeBonus\", 111)",
@@ -14,7 +14,7 @@
     },
     "egg_bubble_egg_inc": {
       "expression": "Number(idleon.getDNSM(\"AlchBubbles\").h.EggInc || 0)",
-      "result": 37.633136094674555
+      "result": 37.657393850658856
     },
     "egg_voting_16": {
       "expression": "idleon.callFunction(\"Summoning\", \"VotingBonusz\", 16, 0)",

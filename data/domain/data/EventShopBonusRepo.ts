@@ -205,7 +205,7 @@ export const initEventShopBonusRepo = () => {
             }),
         new EventShopBonusBase(41, <EventShopBonusModel>{
                 "name": "Golden Registrant",
-                "desc": "Registering for Grand Tournament gives 1000 Gold Balls",
+                "desc": "Registering for Tournament gives 1000 Gold Balls",
                 "price": 15
             }),
         new EventShopBonusBase(42, <EventShopBonusModel>{"name": "Glass Dice", "desc": "+50% total Crystal Mob Spawn Chance", "price": 35}),
@@ -227,7 +227,7 @@ export const initEventShopBonusRepo = () => {
         new EventShopBonusBase(46, <EventShopBonusModel>{
                 "name": "Research Registrant",
                 "desc": "Registering for Tournament gives 12hrs Research gains",
-                "price": 150
+                "price": 180
             }),
         new EventShopBonusBase(47, <EventShopBonusModel>{
                 "name": "Monumental Reverence",
@@ -321,6 +321,23 @@ export const initEventShopBonusRepo = () => {
                 "name": "Slot of Friendship",
                 "desc": "Adds +1 more slot for your Friend Bonuses",
                 "price": 200
+            }),
+        new EventShopBonusBase(68, <EventShopBonusModel>{"name": "Sharp Pickaxe", "desc": "Boosts Mining Efficiency by 2x", "price": 25}),
+        new EventShopBonusBase(69, <EventShopBonusModel>{
+                "name": "Golden Vine",
+                "desc": "+1 Golden Vine slot for the Cape Vine in W4",
+                "price": 60
+            }),
+        new EventShopBonusBase(70, <EventShopBonusModel>{"name": "Lil Sack", "desc": "All Ore Muncher costs are reduced by 3x", "price": 70}),
+        new EventShopBonusBase(71, <EventShopBonusModel>{
+                "name": "Omega Balls",
+                "desc": "Instantly get +10 Omega Balls for the Arcade",
+                "price": 200
+            }),
+        new EventShopBonusBase(72, <EventShopBonusModel>{
+                "name": "Nametag Opus",
+                "desc": "Having 5 of the same nametag now gives 3.00x bonus",
+                "price": 300
             })    
 ]
 }

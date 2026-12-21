@@ -240,7 +240,7 @@ export const initMenagerieMissionRepo = () => {
         new MenagerieMissionBase(33, <MenagerieMissionModel>{
                 "index": 33,
                 "description": "Claim { Celestial Skulls from the Rift",
-                "label": "",
+                "label": "total Celestial Skulls",
                 "initialRequirement": 10,
                 "requirementIncrement": 15
             })    

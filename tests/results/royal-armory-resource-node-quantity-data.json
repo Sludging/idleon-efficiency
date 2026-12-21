@@ -2,15 +2,15 @@
   "extractions": {
     "node_maximum_0": {
       "expression": "idleon.callFunction(\"RoyalG\", \"ResNodeQTYmax\", 0, 0)",
-      "result": 5000000
+      "result": 11250000
     },
     "node_maximum_2": {
       "expression": "idleon.callFunction(\"RoyalG\", \"ResNodeQTYmax\", 2, 0)",
-      "result": 54471805506567.445
+      "result": 81707708259851.16
     },
     "node_maximum_21": {
       "expression": "idleon.callFunction(\"RoyalG\", \"ResNodeQTYmax\", 21, 0)",
-      "result": 854296875
+      "result": 1922167968.75
     }
   },
   "errors": {}

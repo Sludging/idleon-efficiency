@@ -1,0 +1,9 @@
+{
+  "extractions": {
+    "forge_ore_capacity": {
+      "expression": "idleon.callFunction(\"ForgeStats\", 1)",
+      "result": 276628645.00687504
+    }
+  },
+  "errors": {}
+}

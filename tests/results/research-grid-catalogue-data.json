@@ -679,7 +679,7 @@
           3,
           3,
           8,
-          7,
+          8,
           0,
           9,
           0,
@@ -841,8 +841,8 @@
           0,
           0
         ],
-        "accumulatedReduction": 5756.240000000002,
-        "spelunkingReduction": 14390.6
+        "accumulatedReduction": 5824.84,
+        "spelunkingReduction": 14562.1
       }
     },
     "points_earned": {
@@ -1098,7 +1098,7 @@
           "cap": 4,
           "level": 4,
           "primary": 6.550000000000001,
-          "secondary": 1329.65,
+          "secondary": 1336.2,
           "reachable": 1,
           "canUpgrade": 0
         },
@@ -1340,7 +1340,7 @@
           "cap": 2,
           "level": 2,
           "primary": 65.5,
-          "secondary": 14390.6,
+          "secondary": 14562.1,
           "reachable": 1,
           "canUpgrade": 0
         },
@@ -1541,6 +1541,17 @@
           "secondary": 52.400000000000006,
           "reachable": 1,
           "canUpgrade": 0
+        },
+        {
+          "index": 210,
+          "name": "Oresome_Munchers",
+          "template": "All_of_Mining's_Ore_Munchers_now_earn_}x_more_EXP_for_Rank_up!_More_ranks,_lower_costs,_bigger_bonuses,_better_pizza_papa_jon",
+          "cap": 4,
+          "level": 0,
+          "primary": 0,
+          "secondary": 0,
+          "reachable": 1,
+          "canUpgrade": 1
         }
       ]
     },
@@ -1757,7 +1768,7 @@
         0,
         0,
         0,
-        0,
+        1,
         0,
         0,
         0,
@@ -1831,7 +1842,7 @@
     },
     "observation_levels": {
       "expression": "idleon.callFunction(\"ResearchStuff\",\"TotalObsLVs\",-1,0)",
-      "result": 203
+      "result": 204
     },
     "discoveries": {
       "expression": "idleon.callFunction(\"ResearchStuff\",\"TotalOccurrencesFound\",-1,0)",
@@ -2159,7 +2170,7 @@
         },
         {
           "index": 94,
-          "text": "Design_problem,_why_would_players_level_up_old_Observations?_How_about..._+6.6%_Research_EXP_per_TOTAL_Observation_LV!_@_Total_Bonus:1,330%"
+          "text": "Design_problem,_why_would_players_level_up_old_Observations?_How_about..._+6.6%_Research_EXP_per_TOTAL_Observation_LV!_@_Total_Bonus:1,336%"
         },
         {
           "index": 105,
@@ -2243,11 +2254,11 @@
         },
         {
           "index": 150,
-          "text": "Reduces_the_cost_of_all_OG_Masterclass_upgrades_(DB,_WW,_AC)_by_26.2%_every_day,_FOREVER!_Total_Reduction:-98.29%"
+          "text": "Reduces_the_cost_of_all_OG_Masterclass_upgrades_(DB,_WW,_AC)_by_26.2%_every_day,_FOREVER!_Total_Reduction:-98.31%"
         },
         {
           "index": 151,
-          "text": "Boosts_Spelunking_POW_by_+65.5%_every_day,_FOREVER!_@_Total_Boost:144.91x_POW"
+          "text": "Boosts_Spelunking_POW_by_+65.5%_every_day,_FOREVER!_@_Total_Boost:146.62x_POW"
         },
         {
           "index": 152,
@@ -2320,16 +2331,20 @@
         {
           "index": 191,
           "text": "Regal_Mobs_now_have_a_52.4%_chance_to_give_+3_kills_for_your_Royal_Guardian's_Orb_of_Virisimilitude_instead_of_simply_+2_kills"
+        },
+        {
+          "index": 210,
+          "text": "All_of_Mining's_Ore_Munchers_now_earn_1.00x_more_EXP_for_Rank_up!_More_ranks,_lower_costs,_bigger_bonuses,_better_pizza_papa_jon"
         }
       ]
     },
     "accumulated_reduction_percent": {
       "expression": "Math.floor(1e4*(1-1/(1+Number(idleon.getAttr(\"OptionsListAccount\")[499])/100)))/100",
-      "result": 98.29
+      "result": 98.31
     },
     "masterclass_cost_multiplier": {
       "expression": "1/(1+Number(idleon.getAttr(\"OptionsListAccount\")[499])/100)",
-      "result": 0.017075802904252552
+      "result": 0.016878092910525853
     },
     "pairing_after": {
       "expression": "(() => { const research = idleon.getAttr(\"Research\"); return { levels: research[0], owners: research[1], placements: research[6], found: research[2], insightLevels: research[4], crowns: research[11], trades: research[12], researchLevel: Number(idleon.getAttr(\"Lv0\")[20]), artifactStatus: Number(idleon.getAttr(\"Sailing\")[3][37]), researchMerit: Number(idleon.getAttr(\"Tasks\")[2][6][3]), rift: idleon.getAttr(\"Rift\"), accumulatedReduction: Number(idleon.getAttr(\"OptionsListAccount\")[499]), spelunkingReduction: Number(idleon.getAttr(\"OptionsListAccount\")[500]) }; })()",
@@ -3010,7 +3025,7 @@
           3,
           3,
           8,
-          7,
+          8,
           0,
           9,
           0,
@@ -3172,8 +3187,8 @@
           0,
           0
         ],
-        "accumulatedReduction": 5756.240000000002,
-        "spelunkingReduction": 14390.6
+        "accumulatedReduction": 5824.84,
+        "spelunkingReduction": 14562.1
       }
     }
   },
