@@ -31,6 +31,7 @@ export interface AccountPreferences {
 }
 
 export interface GlobalPreferences {
+    highlightStamps: boolean;
     lastSeenChangelogVersion: string | null;
     legacyChangelogMigrated?: boolean;
 }
@@ -44,7 +45,8 @@ export interface UserPreferencesState {
 
 export interface UserPreferencesActions {
     hydrate: (accountScope: string | null, options?: { isPublicProfile?: boolean }) => void;
-    // Global (changelog)
+    // Global preferences
+    setHighlightStamps: (enabled: boolean) => void;
     markChangelogsSeen: () => void;
     hasUnseenChangelogs: () => boolean;
     // Efficiency weights
@@ -196,10 +198,11 @@ function normalizeWeightsRecord(raw: unknown): Record<string, number> | undefine
 
 export function normalizeGlobalPreferences(raw: unknown): GlobalPreferences {
     if (!raw || typeof raw !== 'object') {
-        return { lastSeenChangelogVersion: null };
+        return { highlightStamps: false, lastSeenChangelogVersion: null };
     }
     const candidate = raw as Partial<GlobalPreferences>;
     return {
+        highlightStamps: candidate.highlightStamps === true,
         lastSeenChangelogVersion: typeof candidate.lastSeenChangelogVersion === 'string'
             ? candidate.lastSeenChangelogVersion
             : null,
@@ -267,6 +270,7 @@ function loadGlobalPreferences(storage: StateStorage): { prefs: GlobalPreference
     if (!prefs.legacyChangelogMigrated) {
         const legacyVersion = safeReadString(storage, LEGACY_CHANGELOG_KEY);
         const migrated: GlobalPreferences = {
+            ...prefs,
             lastSeenChangelogVersion: prefs.lastSeenChangelogVersion ?? legacyVersion,
             legacyChangelogMigrated: true,
         };
@@ -364,12 +368,21 @@ export const createUserPreferencesStore = (
         }
     };
 
-    return createStore<UserPreferencesStore>()((set, get) => ({
+    const updateGlobal = (changes: Partial<GlobalPreferences>) => {
+        const { global, isPublicProfile } = store.getState();
+        const saved = isPublicProfile ? undefined : safeReadEnvelope(storage, USER_PREFERENCES_GLOBAL_KEY);
+        const current = saved ? normalizeGlobalPreferences(saved.data) : global;
+        const nextGlobal = { ...current, ...changes };
+        store.setState({ global: nextGlobal });
+        if (!isPublicProfile) {
+            safeWriteEnvelope(storage, USER_PREFERENCES_GLOBAL_KEY, nextGlobal);
+        }
+    };
+
+    const store = createStore<UserPreferencesStore>()((set, get) => ({
         hydrated: false,
         isPublicProfile: false,
-        global: {
-            lastSeenChangelogVersion: null,
-        },
+        global: normalizeGlobalPreferences(null),
         byAccount: {},
 
         hydrate: (accountScope: string | null, options?: { isPublicProfile?: boolean }) => {
@@ -410,21 +423,14 @@ export const createUserPreferencesStore = (
             }));
         },
 
+        setHighlightStamps: (enabled) => updateGlobal({ highlightStamps: enabled }),
+
         markChangelogsSeen: () => {
             const latestVersion = getLatestChangelogVersion();
             if (!latestVersion) {
                 return;
             }
-            const isPublicProfile = get().isPublicProfile;
-            const nextGlobal: GlobalPreferences = {
-                ...get().global,
-                lastSeenChangelogVersion: latestVersion,
-                legacyChangelogMigrated: true,
-            };
-            set({ global: nextGlobal });
-            if (!isPublicProfile) {
-                safeWriteEnvelope(storage, USER_PREFERENCES_GLOBAL_KEY, nextGlobal);
-            }
+            updateGlobal({ lastSeenChangelogVersion: latestVersion, legacyChangelogMigrated: true });
         },
 
         hasUnseenChangelogs: () => {
@@ -570,4 +576,5 @@ export const createUserPreferencesStore = (
             }
         },
     }));
+    return store;
 };
