@@ -10,9 +10,8 @@ import type { FilterOptions } from '../../../components/account/shared/UpgradeTa
 import BreakdownDisplay from '../../../components/base/BreakdownDisplay';
 import IconImage from '../../../components/base/IconImage';
 import RoundedShadowBox from '../../../components/base/RoundedShadowBox';
-import TextAndLabel from '../../../components/base/TextAndLabel';
+import TextAndLabel, { ComponentAndLabel } from '../../../components/base/TextAndLabel';
 import TipDisplay from '../../../components/base/TipDisplay';
-import type { StatBreakdown } from '../../../data/domain/base/statBreakdown';
 import type { Storage } from '../../../data/domain/storage';
 import type { OreMuncher, OreMunchers as OreMunchersDomain, OreMunchUpgrade } from '../../../data/domain/world-1/oreMunchers';
 import { commaNotation, notateNumber } from '../../../data/utility';
@@ -71,10 +70,8 @@ const defaultFilters: FilterOptions = {
     sortBy: 'default',
 };
 
-const formatFeedDiscountPercent = (breakdown: StatBreakdown): string => {
-    const percent = Math.min(99.9, 100 * (1 - 1 / Math.max(1, breakdown.value)));
-    return percent > 0 ? `-${percent.toFixed(1)}%` : '0%';
-};
+const formatCostReduction = (value: number): string =>
+    `${notateNumber(value, 'MultiplierInfo').replace('#', '')}x`;
 
 function MuncherOverview({
     oreMunchers,
@@ -127,21 +124,23 @@ function MuncherOverview({
                         textSize="large"
                         labelSize="xsmall"
                     />
-                    <Box style={{ minWidth: 0 }}>
-                        <BreakdownDisplay
-                            breakdown={oreMunchers.sharedCostReductionBreakdown}
-                            formatDisplayValue={formatFeedDiscountPercent}
-                            trigger={
-                                <Text
-                                    size="large"
-                                    style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px' }}
-                                >
-                                    {formatFeedDiscountPercent(oreMunchers.sharedCostReductionBreakdown)}
-                                </Text>
-                            }
-                        />
-                        <Text size="xsmall" color="accent-2">Shared feed discount</Text>
-                    </Box>
+                    <ComponentAndLabel
+                        label="Shared feed cost reduction"
+                        labelSize="xsmall"
+                        component={
+                            <BreakdownDisplay
+                                breakdown={oreMunchers.sharedCostReductionBreakdown}
+                                trigger={
+                                    <Text
+                                        size="large"
+                                        style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px' }}
+                                    >
+                                        {formatCostReduction(oreMunchers.sharedCostReductionBreakdown.value)}
+                                    </Text>
+                                }
+                            />
+                        }
+                    />
                 </Box>
             </Box>
 
@@ -178,7 +177,6 @@ function MuncherProgressCard({
     const expPercent = expRequired > 0 ? Math.min(100, (muncher.exp / expRequired) * 100) : 0;
     const remainingExp = Math.max(0, expRequired - muncher.exp);
     const hoursToNextRank = oreMunchers.expPerHour > 0 ? remainingExp / oreMunchers.expPerHour : 0;
-    const costReduxPercent = oreMunchers.getCostReductionPercent(muncher.index);
     const costReductionBreakdown = oreMunchers.getCostReductionBreakdown(muncher.index);
     const activeUpgrades = muncher.getActiveUpgrades();
     const unlockedCount = activeUpgrades.filter(upgrade => upgrade.isUnlocked(muncher.rank)).length;
@@ -244,14 +242,13 @@ function MuncherProgressCard({
                 <Box direction="row" justify="between" gap="small">
                     <BreakdownDisplay
                         breakdown={costReductionBreakdown}
-                        formatDisplayValue={formatFeedDiscountPercent}
                         trigger={
                             <Text
                                 size="xsmall"
                                 color="accent-2"
                                 style={{ textDecoration: 'underline dotted', textUnderlineOffset: '3px' }}
                             >
-                                Feed cost: <Text size="xsmall" weight="bold">-{costReduxPercent.toFixed(1)}%</Text>
+                                Cost reduction: <Text size="xsmall" weight="bold">{formatCostReduction(costReductionBreakdown.value)}</Text>
                             </Text>
                         }
                     />

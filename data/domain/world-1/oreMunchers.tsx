@@ -217,7 +217,7 @@ export class OreMunchers extends Domain {
                     label: 'Cost Reduction',
                     kind: 'multiply',
                     contributors: [
-                        multiplierContributor(`ore-munchers-${muncherIndex}-cost-shared`, 'Shared Feed Discount', sharedDivisor, {
+                        multiplierContributor(`ore-munchers-${muncherIndex}-cost-shared`, 'Shared Feed Cost Reduction', sharedDivisor, {
                             sourceDomain: 'oreMunchers',
                         }),
                         multiplierContributor(`ore-munchers-${muncherIndex}-cost-rank`, 'Muncher Rank', rankDivisor, {
@@ -231,7 +231,7 @@ export class OreMunchers extends Domain {
                     label: 'Cap',
                     kind: 'clamp',
                     max: 1000,
-                    transformLabel: 'Maximum Cost Reduction (-99.9%)',
+                    transformLabel: 'Maximum Cost Reduction (1,000x)',
                     contributors: [],
                 },
             ],
