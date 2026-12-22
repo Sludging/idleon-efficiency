@@ -85,7 +85,7 @@ function MuncherOverview({
 
     return (
         <Grid
-            columns={small ? ['minmax(0, 1fr)'] : ['minmax(0, 1fr)', 'minmax(0, 1fr)', 'minmax(0, 1fr)']}
+            columns={small ? ['minmax(0, 1fr)'] : ['minmax(0, 1fr)', 'minmax(0, 2fr)', 'minmax(0, 1fr)']}
             gap={small ? 'medium' : undefined}
             pad={{ vertical: 'small' }}
             fill
@@ -125,7 +125,7 @@ function MuncherOverview({
                         labelSize="xsmall"
                     />
                     <ComponentAndLabel
-                        label="Shared feed cost reduction"
+                        label="Shared cost reduction"
                         labelSize="xsmall"
                         component={
                             <BreakdownDisplay
