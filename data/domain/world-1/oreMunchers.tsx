@@ -174,6 +174,44 @@ export class OreMunchers extends Domain {
         return 1 + this.getUpgradeBonus(1, 1);
     }
 
+    getCostReductionSources(muncherIndex: number): {
+        rank: number;
+        perRankPercent: number;
+        rankDivisor: number;
+        evermereUpgradeName: string;
+        evermereBonusPercent: number;
+        topaziumUpgradeName: string;
+        topaziumBonusPercent: number;
+        eventShopLilSackOwned: boolean;
+        eventShopDivisor: number;
+        cappedAtMinimum: boolean;
+    } {
+        const rank = this.munchers[muncherIndex]?.rank ?? 0;
+        const perRankPercent = this.getCostReductionPerRank();
+        const rankDivisor = 1 + (rank * perRankPercent) / 100;
+        const evermereUpgrade = this.munchers[3]?.getUpgrade(1);
+        const topaziumUpgrade = this.munchers[5]?.getUpgrade(1);
+        const evermereBonusPercent = evermereUpgrade?.getBonus() ?? 0;
+        const topaziumBonusPercent = topaziumUpgrade?.getBonus() ?? 0;
+        const eventShopDivisor = 1 + 2 * Number(this.eventShopCostReductionOwned);
+        const rawFactor = (1 / rankDivisor)
+            * (1 / (1 + evermereBonusPercent / 100))
+            * (1 / (1 + topaziumBonusPercent / 100))
+            * (1 / eventShopDivisor);
+        return {
+            rank,
+            perRankPercent,
+            rankDivisor,
+            evermereUpgradeName: evermereUpgrade?.data.name ?? 'Evermere Cost Upgrade',
+            evermereBonusPercent,
+            topaziumUpgradeName: topaziumUpgrade?.data.name ?? 'Topazium Cost Upgrade',
+            topaziumBonusPercent,
+            eventShopLilSackOwned: this.eventShopCostReductionOwned,
+            eventShopDivisor,
+            cappedAtMinimum: rawFactor < 0.001,
+        };
+    }
+
     getTotalCostReduction(muncherIndex: number): number {
         const rank = this.munchers[muncherIndex]?.rank ?? 0;
         const rankFactor = 1 / (1 + (rank * this.getCostReductionPerRank()) / 100);

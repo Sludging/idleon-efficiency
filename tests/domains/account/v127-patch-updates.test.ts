@@ -1,3 +1,4 @@
+import { buildArcadeBonusTableRows } from '../../../components/world-2/arcade/arcadeBonusTableData';
 import { buildSnapshot, defaultCompiledPipeline } from '../../../data/domain/idleonData';
 import { normalizeCompanionStates } from '../../../data/domain/companions/companionState';
 import { EventShop } from '../../../data/domain/eventShop';
@@ -130,6 +131,10 @@ describe('Game Patch v1.27 — Regression Coverage', () => {
       Math.max(0.001, baseOM.getTotalCostReduction(0) / 3),
       10,
     );
+    expect(baseOM.getCostReductionSources(0).eventShopLilSackOwned).toBe(false);
+    expect(baseOM.getCostReductionSources(0).eventShopDivisor).toBe(1);
+    expect(upgOM.getCostReductionSources(0).eventShopLilSackOwned).toBe(true);
+    expect(upgOM.getCostReductionSources(0).eventShopDivisor).toBe(3);
 
     // Mining Efficiency: Event Shop 68 adds a 2x multiplier in mining.levelMulti
     const basePlayer = getTargetPlayer(baseline.getDomain<Player[]>('players'));
@@ -151,8 +156,12 @@ describe('Game Patch v1.27 — Regression Coverage', () => {
     expect(upgCapeVine.eventShopGoldenSlot).toBe(true);
 
     // Gallery: Event Shop 72 lifts 5-copy nametag stack multiplier from 2.5 to 3.0
-    const baseNametag1 = baseline.getDomain<Gallery>('gallery').nametags.find(n => n.index === 1)!;
-    const upgNametag1 = upgraded.getDomain<Gallery>('gallery').nametags.find(n => n.index === 1)!;
+    const baseGallery = baseline.getDomain<Gallery>('gallery');
+    const upgGallery = upgraded.getDomain<Gallery>('gallery');
+    const baseNametag1 = baseGallery.nametags.find(n => n.index === 1)!;
+    const upgNametag1 = upgGallery.nametags.find(n => n.index === 1)!;
+    expect(baseGallery.nametagOpusOwned).toBe(false);
+    expect(upgGallery.nametagOpusOwned).toBe(true);
     expect(baseNametag1.stackMultiplier).toBe(2.5);
     expect(upgNametag1.stackMultiplier).toBe(3);
 
@@ -228,5 +237,53 @@ describe('Game Patch v1.27 — Regression Coverage', () => {
     const lv2 = getOmegaBonus(2);
     expect(lv1 / lv0).toBeCloseTo(7 / 6, 10);
     expect(lv2 / lv0).toBeCloseTo(8 / 6, 10);
+  });
+
+  it('parses Omega Balls from OptLacc[625] and builds Arcade table rows for gold, cosmic (101), and omega (102) steps', () => {
+    const snap = runSnapshot(save => {
+      const opt = cloneField<(number | string)[]>(save.get('OptLacc'));
+      opt[625] = 17;
+      setField(save, 'OptLacc', opt);
+
+      const arcadeUpg = cloneField<number[]>(save.get('ArcadeUpg'));
+      arcadeUpg[0] = 50;
+      arcadeUpg[1] = 100;
+      arcadeUpg[2] = 101;
+      arcadeUpg[3] = 102;
+      setField(save, 'ArcadeUpg', arcadeUpg);
+    });
+
+    const arcade = snap.getDomain<Arcade>('arcade');
+    expect(arcade.omegaBalls).toBe(17);
+
+    const rows = buildArcadeBonusTableRows(arcade.bonuses.slice(0, 4), 0, []);
+    expect(rows[0]).toMatchObject({
+      isMaxLevel: false,
+      nextStepCurrency: 'gold',
+      levelText: '50 / 100',
+      maxBonus: arcade.bonuses[0].getBonus(true, 100).toString(),
+    });
+    expect(rows[1]).toMatchObject({
+      isMaxLevel: false,
+      nextStepCurrency: 'cosmic',
+      levelText: '100 / 101',
+      cost: 5,
+      costToMax: 5,
+      maxBonus: arcade.bonuses[1].getBonus(true, 101).toString(),
+    });
+    expect(rows[2]).toMatchObject({
+      isMaxLevel: false,
+      nextStepCurrency: 'omega',
+      levelText: '101 / 102',
+      cost: 2,
+      costToMax: 2,
+      maxBonus: arcade.bonuses[2].getBonus(true, 102).toString(),
+    });
+    expect(rows[3]).toMatchObject({
+      isMaxLevel: true,
+      nextStepCurrency: 'omega',
+      levelText: '102 / 102',
+      maxBonus: arcade.bonuses[3].getBonus(true, 102).toString(),
+    });
   });
 });

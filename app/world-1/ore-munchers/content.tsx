@@ -121,6 +121,12 @@ function MuncherOverview({
                         textSize="large"
                         labelSize="xsmall"
                     />
+                    <TextAndLabel
+                        label="Event Shop — Lil Sack"
+                        text={oreMunchers.eventShopCostReductionOwned ? '3x cheaper' : 'Not owned'}
+                        textSize="large"
+                        labelSize="xsmall"
+                    />
                 </Box>
             </Box>
 
@@ -158,6 +164,7 @@ function MuncherProgressCard({
     const remainingExp = Math.max(0, expRequired - muncher.exp);
     const hoursToNextRank = oreMunchers.expPerHour > 0 ? remainingExp / oreMunchers.expPerHour : 0;
     const costReduxPercent = oreMunchers.getCostReductionPercent(muncher.index);
+    const costSources = oreMunchers.getCostReductionSources(muncher.index);
     const activeUpgrades = muncher.getActiveUpgrades();
     const unlockedCount = activeUpgrades.filter(upgrade => upgrade.isUnlocked(muncher.rank)).length;
     const oreImage = muncher.getPrimaryOreImageData();
@@ -220,9 +227,38 @@ function MuncherProgressCard({
                     />
                 </Box>
                 <Box direction="row" justify="between" gap="small">
-                    <Text size="xsmall" color="accent-2">
-                        Feed cost: <Text size="xsmall" weight="bold">-{costReduxPercent.toFixed(1)}%</Text>
-                    </Text>
+                    <TipDisplay
+                        heading={`${muncher.name} feed cost reduction`}
+                        size="small"
+                        maxWidth="medium"
+                        body={
+                            <Box gap="xxsmall">
+                                <Text size="small" style={{ opacity: costSources.rank > 0 ? 1 : 0.6 }}>
+                                    Rank {commaNotation(costSources.rank)} (+{commaNotation(costSources.perRankPercent)}%/rank): ÷{costSources.rankDivisor.toFixed(2)}
+                                </Text>
+                                <Text size="small" style={{ opacity: costSources.evermereBonusPercent > 0 ? 1 : 0.6 }}>
+                                    {costSources.evermereUpgradeName}: ÷{(1 + costSources.evermereBonusPercent / 100).toFixed(2)}
+                                </Text>
+                                <Text size="small" style={{ opacity: costSources.topaziumBonusPercent > 0 ? 1 : 0.6 }}>
+                                    {costSources.topaziumUpgradeName}: ÷{(1 + costSources.topaziumBonusPercent / 100).toFixed(2)}
+                                </Text>
+                                <Text size="small" style={{ opacity: costSources.eventShopLilSackOwned ? 1 : 0.6 }}>
+                                    Event Shop — Lil Sack: {costSources.eventShopLilSackOwned ? '÷3.00' : 'Not owned (÷3.00)'}
+                                </Text>
+                                {costSources.cappedAtMinimum && (
+                                    <Text size="small">Capped at -99.9% maximum reduction.</Text>
+                                )}
+                            </Box>
+                        }
+                    >
+                        <Text
+                            size="xsmall"
+                            color="accent-2"
+                            style={{ textDecoration: 'underline dotted', textUnderlineOffset: '3px', cursor: 'help' }}
+                        >
+                            Feed cost: <Text size="xsmall" weight="bold">-{costReduxPercent.toFixed(1)}%</Text>
+                        </Text>
+                    </TipDisplay>
                     <Text size="xsmall" color="accent-2">
                         {unlockedCount}/{activeUpgrades.length} upgrades
                     </Text>

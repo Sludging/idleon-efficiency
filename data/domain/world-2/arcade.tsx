@@ -42,6 +42,8 @@ import type { Farming } from "../world-6/farming";
 import type { CoralKid } from "../world-7/coralKid";
 
 export const ARCADE_MAX_LEVEL: number = 100
+export const ARCADE_COSMIC_LEVEL: number = 101
+export const ARCADE_OMEGA_LEVEL: number = 102
 const achivementsWithBallBonus: number[][] = [
     [40, 3],
     [46, 1],
@@ -151,6 +153,7 @@ export class Arcade extends Domain {
     balls: number = 0;
     goldBalls: number = 0;
     cosmicBalls: number = 0;
+    omegaBalls: number = 0;
 
     // Computed
 
@@ -347,6 +350,14 @@ export class Arcade extends Domain {
         }
     }
 
+    static omegaBallImageData = (): ImageData => {
+        return {
+            location: 'ArcBallOmega_x1',
+            width: 45,
+            height: 41
+        }
+    }
+
     getRawKeys(): RawData[] {
         return [
             { key: "ArcadeUpg", perPlayer: false, default: [] }
@@ -383,6 +394,7 @@ export class Arcade extends Domain {
         arcade.balls = optionList[74] as number || 0;
         arcade.goldBalls = optionList[75] as number || 0;
         arcade.cosmicBalls = optionList[324] as number || 0;
+        arcade.omegaBalls = optionList[625] as number || 0;
     }
 }
 

@@ -289,7 +289,10 @@ function NametagEntry({ nametag, item, gallery, silkrodeMotherboard }: {
                     <Text size="small" weight="bold" style={{ overflowWrap: 'anywhere' }}>{nametag.name}</Text>
                 </Box>
                 <Box direction="row" gap="xsmall" wrap align="center" justify="end" style={{ flex: '0 0 auto', minWidth: 0 }}>
-                    <PlacementStatus status={deposited ? 'equipped' : 'memorized'} label={`Lv. ${nametag.count}`} />
+                    <PlacementStatus
+                        status={deposited ? 'equipped' : 'memorized'}
+                        label={deposited ? `Lv. ${nametag.count} · ${nametag.stackMultiplier}x` : `Lv. ${nametag.count}`}
+                    />
                     {pending && <PlacementStatus status="memorized" label="Ready to deposit" />}
                 </Box>
             </GalleryCardHeader>
@@ -366,6 +369,9 @@ function CollectionTabs({
         </Box>
     ) : (
         <Box gap="medium">
+            <Text size="xsmall" color="accent-2">
+                5-copy stack multiplier: {gallery.nametagOpusOwned ? '3x (Event Shop — Nametag Opus)' : '2.5x (3x with Event Shop — Nametag Opus)'}
+            </Text>
             <Grid columns={columns} gap="small" style={{ rowGap: '12px', columnGap: '12px', gridAutoRows: '1fr' }}>
                 {sortedNametags.map(({ nametag }) => <NametagEntry key={nametag.internalName} nametag={nametag} item={itemByName.get(nametag.internalName)} gallery={gallery} silkrodeMotherboard={silkrodeMotherboard} />)}
             </Grid>

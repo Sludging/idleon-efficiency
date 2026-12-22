@@ -143,6 +143,7 @@ export class Gallery extends Domain {
     shelves: (GalleryTrophy | undefined)[] = [];
     podiums: GalleryPodium[] = [];
     nametags: GalleryNametag[] = [];
+    nametagOpusOwned = false;
     private unlockKillsLeft: (number | undefined)[] = [];
     private trophyBonuses = new Map<string, number>();
     private nametagBonuses = new Map<string, number>();
@@ -191,6 +192,7 @@ export class Gallery extends Domain {
         this.trophyItemBonuses.clear();
         this.nametagItemBonuses.clear();
         this.galleryCoralLevel = 0;
+        this.nametagOpusOwned = false;
         this.sharedScalingContributors = [];
         for (const item of allItems) {
             if (!item.internalName.startsWith('Trophy') && !item.internalName.startsWith('EquipmentNametag')) continue;
@@ -245,8 +247,10 @@ export class Gallery extends Domain {
         gallery.shelves = Array.from({ length: 48 }, (_, index) => depositedTrophy(index));
         gallery.podiums = Array.from({ length: Math.max(0, placements.length - 48) },
             (_, index) => new GalleryPodium(index, depositedTrophy(48 + index)));
+        gallery.nametagOpusOwned = false;
         const nametagsByIndex = new Map(gallery.nametags.map(nametag => {
             nametag.count = 0;
+            nametag.opusActive = false;
             return [nametag.index, nametag] as const;
         }));
         (spelunk[17] ?? []).forEach((count, index) => {
@@ -546,6 +550,7 @@ export class Gallery extends Domain {
             if (podium.trophy) this.addItemEffects(this.trophyBonuses, this.trophyItemBonuses, podium.trophy, podium.multiplier);
         }
         const nametagOpusOwned = inputs.eventShop.isBonusOwned(72);
+        this.nametagOpusOwned = nametagOpusOwned;
         for (const nametag of this.nametags) {
             nametag.opusActive = nametagOpusOwned;
             if (nametag.count >= 1) this.addItemEffects(this.nametagBonuses, this.nametagItemBonuses, nametag, nametag.stackMultiplier);

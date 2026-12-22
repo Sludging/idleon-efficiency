@@ -1,11 +1,18 @@
-import { ArcadeBonus, ARCADE_MAX_LEVEL } from "../../../data/domain/world-2/arcade";
+import {
+    ArcadeBonus,
+    ARCADE_COSMIC_LEVEL,
+    ARCADE_MAX_LEVEL,
+    ARCADE_OMEGA_LEVEL,
+} from "../../../data/domain/world-2/arcade";
+
+export type ArcadeCostCurrency = 'gold' | 'cosmic' | 'omega';
 
 export interface ArcadeBonusTableRow {
     id: number;
     bonus: ArcadeBonus;
     isOnRotation: boolean;
     isMaxLevel: boolean;
-    hasCosmicStepToMax: boolean;
+    nextStepCurrency: ArcadeCostCurrency;
     maxBonus: string;
     levelText: string;
     cost: number;
@@ -20,24 +27,32 @@ export function buildArcadeBonusTableRows(
     const activeBonusSet = activeArcadeBonuses.length === 0 ? null : new Set(activeArcadeBonuses);
 
     return bonuses.map((bonus) => {
-        // Currently max level is 101: 100 gold balls levels and 1 cosmic ball level
-        const isMaxLevel = bonus.level >= ARCADE_MAX_LEVEL + 1;
-        const hasCosmicStepToMax = bonus.level === ARCADE_MAX_LEVEL;
+        // Max level is 102: 100 gold ball levels, 1 cosmic ball level (101), and 1 omega ball level (102).
+        const isMaxLevel = bonus.level >= ARCADE_OMEGA_LEVEL;
+        const hasCosmicStep = bonus.level === ARCADE_MAX_LEVEL;
+        const hasOmegaStep = bonus.level === ARCADE_COSMIC_LEVEL;
+        const nextStepCurrency: ArcadeCostCurrency = hasOmegaStep || isMaxLevel
+            ? 'omega'
+            : hasCosmicStep
+                ? 'cosmic'
+                : 'gold';
+        const targetLevel = hasOmegaStep || isMaxLevel
+            ? ARCADE_OMEGA_LEVEL
+            : hasCosmicStep
+                ? ARCADE_COSMIC_LEVEL
+                : ARCADE_MAX_LEVEL;
 
         return {
             id: bonus.index,
             bonus,
             isOnRotation: activeBonusSet ? activeBonusSet.has(bonus.index) : true,
             isMaxLevel,
-            hasCosmicStepToMax,
-            // Max bonus is doubled if you upgrade from level 100 to 101
-            maxBonus: (hasCosmicStepToMax || isMaxLevel)
-                ? bonus.getBonus(true, ARCADE_MAX_LEVEL + 1).toString()
-                : bonus.getBonus(true, ARCADE_MAX_LEVEL).toString(),
-            levelText: `${bonus.level} / ${isMaxLevel ? ARCADE_MAX_LEVEL + 1 : ARCADE_MAX_LEVEL}`,
-            // Cost always 5 cosmic balls to get from level 100 to 101
-            cost: hasCosmicStepToMax ? 5 : bonus.getCost(goldenBallStampBonus),
-            costToMax: hasCosmicStepToMax ? 5 : bonus.getCostToMax(goldenBallStampBonus)
+            nextStepCurrency,
+            maxBonus: bonus.getBonus(true, targetLevel).toString(),
+            levelText: `${bonus.level} / ${targetLevel}`,
+            // Cost is 5 cosmic balls for 100 -> 101 and 2 omega balls for 101 -> 102.
+            cost: hasOmegaStep ? 2 : hasCosmicStep ? 5 : bonus.getCost(goldenBallStampBonus),
+            costToMax: hasOmegaStep ? 2 : hasCosmicStep ? 5 : bonus.getCostToMax(goldenBallStampBonus)
         };
     });
 }
