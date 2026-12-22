@@ -13,6 +13,28 @@ export interface ChangelogEntryData {
 
 export const changelogData: ChangelogEntryData[] = [
   {
+    version: "1.6.7",
+    title: "Idleon 1.27 Support",
+    date: "December 22, 2026",
+    changes: [
+      {
+        title: "Update 1.27",
+        changes: [
+          "Game Data: Updated game data, icons, and bundles for the Giftmas Event (including the Cozy Giftmas Pack).",
+          "Calculations: Added the new Giftmas Event Shop upgrades, Guppy companion, Giftmas card, and Oresome Munchers Research bonus across affected stats.",
+          "Scaling Updates: Updated Sailing artifact caps, Class EXP stamp scaling, and Silver Jellyfish bonuses on Obols to match 1.27.",
+          "Pages: Added Omega Balls and level-102 upgrade tracking in Arcade, nametag stack multipliers in Gallery, and shared vs. per-muncher feed cost reduction breakdowns in Ore Munchers.",
+        ],
+      },
+      {
+        title: "Bug Fixes",
+        changes: [
+          "Fixed bonus calculations for Royal Armory (Statewide Propaganda and purified Outpost EXP), Gaming King Tokens, and Coral Kid Minor Link.",
+        ],
+      },
+    ],
+  },
+  {
     version: "1.6.6",
     title: "1.26 Pages and Death Note Refresh",
     date: "December 14, 2026",
