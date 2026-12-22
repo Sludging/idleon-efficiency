@@ -42,7 +42,7 @@
     },
     "player_damage_meal_total_damage": {
       "expression": "idleon.callFunction(\"MealBonus\", \"TotDmg\")",
-      "result": 36722.23584305952
+      "result": 36877.09334092032
     },
     "player_damage_card_set_5": {
       "expression": "idleon.callFunction(\"CardSetBonuses\", 0, \"5\")",
@@ -60,14 +60,14 @@
       "expression": "(() => { idleon.callFunction(\"Minehead\", \"Button_uHave\", 49, 0); return idleon.engine.getGameAttribute(\"DummyNumbersStatManager\").h.DamageDealtLIST[2]; })()",
       "result": {
         "type": "large_number",
-        "value": "16985586658743058"
+        "value": "17034013244677330"
       }
     },
     "player_damage_native_maximum": {
       "expression": "idleon.callFunction(\"Minehead\", \"Button_uHave\", 49, 0)",
       "result": {
         "type": "large_number",
-        "value": "1.4153240170953255e+30"
+        "value": "1.3871797674548558e+30"
       }
     },
     "player_damage_pristine_charm_0": {
@@ -100,11 +100,11 @@
     },
     "player_damage_artifact_25_effective": {
       "expression": "idleon.callFunction(\"Sailing\", \"ArtifactBonus\", 25, 0)",
-      "result": 880872
+      "result": 871032
     },
     "player_damage_artifact_8_contextual": {
       "expression": "idleon.callFunction(\"Sailing\", \"ArtifactBonus\", 8, 0)",
-      "result": 479.5692257980562
+      "result": 480.14420257278493
     },
     "player_damage_exotic_market_41": {
       "expression": "idleon.callFunction(\"FarmingStuffs\", \"ExoticBonusQTY\", 41, 0)",

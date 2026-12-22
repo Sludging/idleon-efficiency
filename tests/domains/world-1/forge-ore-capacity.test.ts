@@ -3,6 +3,7 @@ import { normalizeCompanionStates } from '../../../data/domain/companions/compan
 import { Forge } from '../../../data/domain/world-1/forge';
 import { lavaFunc } from '../../../data/utility';
 import { loadGameDataFromSave, loadTestSave } from '../../utils/cloudsave-loader';
+import { getExtractedValue, loadExtractionResults, validateExtractionHealth } from '../../utils/live-game-data-loader';
 
 describe('Forge Domain - Ore Capacity (ForgeStats(1))', () => {
   const buildWithOverrides = (mutate: (save: ReturnType<typeof loadTestSave>) => void) => {
@@ -21,13 +22,20 @@ describe('Forge Domain - Ore Capacity (ForgeStats(1))', () => {
     }).getDomain<Forge>('forge');
   };
 
-  it('computes ore capacity matching the save slot capacity and capped at 2e9', () => {
+  it('computes ore capacity matching native ForgeStats(1) and capped at 2e9', () => {
+    const extractionResults = loadExtractionResults('forge-ore-capacity-data.json');
+    validateExtractionHealth(extractionResults);
+    const nativeOreCapacity = getExtractedValue(extractionResults, 'forge_ore_capacity');
+
     const gameData = loadGameDataFromSave('latest');
     const forge = gameData.get('forge') as Forge;
 
-    // On latest.json, Forge slot 0 holds a full 276,628,493 Copper Ore stack (~276,628,645 capacity).
-    expect(forge.oreCapacity).toBeGreaterThanOrEqual(forge.slots[0].ores.count);
-    expect(forge.oreCapacity / forge.slots[0].ores.count).toBeCloseTo(1, 3);
+    expect(forge.oreCapacity).toMatchLiveGameWithDetails(nativeOreCapacity, {
+      tolerance: 0,
+      context: 'Account-wide Forge ore capacity (ForgeStats(1))',
+    });
+    const maxSlotOreCount = Math.max(...forge.slots.map(slot => slot.ores.count));
+    expect(forge.oreCapacity).toBeGreaterThanOrEqual(maxSlotOreCount);
     expect(forge.oreCapacity).toBeLessThanOrEqual(2e9);
     expect(forge.oreCapacityBreakdown.value).toBe(forge.oreCapacity);
   });

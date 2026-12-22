@@ -807,6 +807,7 @@ export const initDetDropsRepo = () => {
                     <DetDropModel>{"source": "luckEvent2", "quantity": 69, "chance": 0.5},
                     <DetDropModel>{"source": "anni5Event1", "quantity": 69, "chance": 0.5},
                     <DetDropModel>{"source": "fallEvent2", "quantity": 69, "chance": 0.5},
+                    <DetDropModel>{"source": "xmasEvent5", "quantity": 69, "chance": 0.5},
                     <DetDropModel>{"source": "Copper", "quantity": 0, "chance": 0},
                     <DetDropModel>{"source": "Iron", "quantity": 0, "chance": 0},
                     <DetDropModel>{"source": "Gold", "quantity": 0, "chance": 0},
@@ -7078,11 +7079,36 @@ export const initDetDropsRepo = () => {
                     <DetDropModel>{"source": "xmasEvent", "quantity": 2, "chance": 0.25}
                 ]
             }),
-        new DetDropsBase("CardsY21", <DetDropsModel>{"sources": [<DetDropModel>{"source": "xmasEvent4", "quantity": 1, "chance": 0}]}),
-        new DetDropsBase("EquipmentNametag11", <DetDropsModel>{"sources": [<DetDropModel>{"source": "xmasEvent4", "quantity": 1, "chance": 0.001}]}),
-        new DetDropsBase("EquipmentNametag14", <DetDropsModel>{"sources": [<DetDropModel>{"source": "xmasEvent4", "quantity": 1, "chance": 0.001}]}),
-        new DetDropsBase("EquipmentHats125", <DetDropsModel>{"sources": [<DetDropModel>{"source": "xmasEvent4", "quantity": 1, "chance": 0.001}]}),
-        new DetDropsBase("EquipmentHats126", <DetDropsModel>{"sources": [<DetDropModel>{"source": "xmasEvent4", "quantity": 1, "chance": 0.001}]}),
+        new DetDropsBase("CardsY21", <DetDropsModel>{
+                "sources": [
+                    <DetDropModel>{"source": "xmasEvent4", "quantity": 1, "chance": 0},
+                    <DetDropModel>{"source": "xmasEvent5", "quantity": 1, "chance": 0}
+                ]
+            }),
+        new DetDropsBase("EquipmentNametag11", <DetDropsModel>{
+                "sources": [
+                    <DetDropModel>{"source": "xmasEvent4", "quantity": 1, "chance": 0.001},
+                    <DetDropModel>{"source": "xmasEvent5", "quantity": 1, "chance": 0.0005}
+                ]
+            }),
+        new DetDropsBase("EquipmentNametag14", <DetDropsModel>{
+                "sources": [
+                    <DetDropModel>{"source": "xmasEvent4", "quantity": 1, "chance": 0.001},
+                    <DetDropModel>{"source": "xmasEvent5", "quantity": 1, "chance": 0.0005}
+                ]
+            }),
+        new DetDropsBase("EquipmentHats125", <DetDropsModel>{
+                "sources": [
+                    <DetDropModel>{"source": "xmasEvent4", "quantity": 1, "chance": 0.001},
+                    <DetDropModel>{"source": "xmasEvent5", "quantity": 1, "chance": 0.001}
+                ]
+            }),
+        new DetDropsBase("EquipmentHats126", <DetDropsModel>{
+                "sources": [
+                    <DetDropModel>{"source": "xmasEvent4", "quantity": 1, "chance": 0.001},
+                    <DetDropModel>{"source": "xmasEvent5", "quantity": 1, "chance": 0.001}
+                ]
+            }),
         new DetDropsBase("EquipmentHats42", <DetDropsModel>{"sources": [<DetDropModel>{"source": "xmasEvent4", "quantity": 1, "chance": 0.001}]}),
         new DetDropsBase("EquipmentHats88", <DetDropsModel>{
                 "sources": [
@@ -7098,7 +7124,12 @@ export const initDetDropsRepo = () => {
                     <DetDropModel>{"source": "fallEvent2", "quantity": 1, "chance": 0.001}
                 ]
             }),
-        new DetDropsBase("EquipmentHats111", <DetDropsModel>{"sources": [<DetDropModel>{"source": "xmasEvent4", "quantity": 1, "chance": 0.001}]}),
+        new DetDropsBase("EquipmentHats111", <DetDropsModel>{
+                "sources": [
+                    <DetDropModel>{"source": "xmasEvent4", "quantity": 1, "chance": 0.001},
+                    <DetDropModel>{"source": "xmasEvent5", "quantity": 1, "chance": 0.001}
+                ]
+            }),
         new DetDropsBase("CardsY3", <DetDropsModel>{
                 "sources": [
                     <DetDropModel>{"source": "slimeR", "quantity": 1, "chance": 0.085},
@@ -7272,6 +7303,8 @@ export const initDetDropsRepo = () => {
         new DetDropsBase("EquipmentHats145", <DetDropsModel>{"sources": [<DetDropModel>{"source": "fallEvent2", "quantity": 1, "chance": 0.001}]}),
         new DetDropsBase("EquipmentHats146", <DetDropsModel>{"sources": [<DetDropModel>{"source": "fallEvent2", "quantity": 1, "chance": 0.001}]}),
         new DetDropsBase("EquipmentHats36", <DetDropsModel>{"sources": [<DetDropModel>{"source": "fallEvent2", "quantity": 1, "chance": 0.0005}]}),
+        new DetDropsBase("EquipmentHats153", <DetDropsModel>{"sources": [<DetDropModel>{"source": "xmasEvent5", "quantity": 1, "chance": 0.001}]}),
+        new DetDropsBase("EquipmentHats124", <DetDropsModel>{"sources": [<DetDropModel>{"source": "xmasEvent5", "quantity": 1, "chance": 0.001}]}),
         new DetDropsBase("CardsC1", <DetDropsModel>{"sources": [<DetDropModel>{"source": "Copper", "quantity": 1, "chance": 0.0002}]}),
         new DetDropsBase("CardsC2", <DetDropsModel>{"sources": [<DetDropModel>{"source": "Iron", "quantity": 1, "chance": 0.00013}]}),
         new DetDropsBase("CardsC3", <DetDropsModel>{"sources": [<DetDropModel>{"source": "Gold", "quantity": 1, "chance": 0.00011}]}),

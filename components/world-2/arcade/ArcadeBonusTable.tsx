@@ -6,7 +6,7 @@ import ShadowBox from "../../base/ShadowBox";
 import IconImage from "../../base/IconImage";
 import { Arcade as ArcadeData } from "../../../data/domain/world-2/arcade";
 import { nFormatter } from "../../../data/utility";
-import { ArcadeBonusTableRow } from "./arcadeBonusTableData";
+import { ArcadeBonusTableRow, type ArcadeCostCurrency } from "./arcadeBonusTableData";
 import { cosmicBallStyle, goldBallStyle } from "./ballStyles";
 
 // 'Tier' sorting will be implemented in next PR. Leaving some placeholder code for it as commented out
@@ -41,10 +41,12 @@ function RowCell({ isOnRotation, children }: { isOnRotation: boolean, children: 
     );
 }
 
-function ArcadeBallValue({ cost, style }: { cost: number, style: React.CSSProperties }) {
+function ArcadeBallValue({ cost, currency }: { cost: number, currency: ArcadeCostCurrency }) {
     return (
         <Box direction="row" gap="xsmall" align="center">
-            <IconImage data={ArcadeData.silverBallImageData()} scale={0.75} style={style} />
+            {currency === 'omega'
+                ? <IconImage data={ArcadeData.omegaBallImageData()} scale={0.55} />
+                : <IconImage data={ArcadeData.silverBallImageData()} scale={0.75} style={currency === 'cosmic' ? cosmicBallStyle : goldBallStyle} />}
             <Text size="xsmall">{nFormatter(cost)}</Text>
         </Box>
     );
@@ -120,7 +122,7 @@ export function ArcadeBonusTable({
                     {
                         data.isMaxLevel
                             ? <Text size="xsmall">Maxed</Text>
-                            : <ArcadeBallValue cost={data.cost} style={data.hasCosmicStepToMax ? cosmicBallStyle : goldBallStyle} />
+                            : <ArcadeBallValue cost={data.cost} currency={data.nextStepCurrency} />
                     }
                 </RowCell>
             )
@@ -133,7 +135,7 @@ export function ArcadeBonusTable({
                     {
                         data.isMaxLevel
                             ? <Text size="xsmall">Maxed</Text>
-                            : <ArcadeBallValue cost={data.costToMax} style={data.hasCosmicStepToMax ? cosmicBallStyle : goldBallStyle} />
+                            : <ArcadeBallValue cost={data.costToMax} currency={data.nextStepCurrency} />
                     }
                 </RowCell>
             )

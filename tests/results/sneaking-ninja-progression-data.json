@@ -61,17 +61,17 @@
         },
         {
           "index": 8,
-          "damageDone": 0,
+          "damageDone": 1.6385923579356185e+85,
           "maxHP": 4.096e+69,
-          "remainingHP": 4.096e+69,
-          "flowerStacks": 8338.5
+          "remainingHP": 0,
+          "flowerStacks": 10149
         },
         {
           "index": 9,
           "damageDone": 0,
           "maxHP": 8.192e+70,
           "remainingHP": 8.192e+70,
-          "flowerStacks": 0
+          "flowerStacks": 59.5
         },
         {
           "index": 10,

@@ -2458,6 +2458,19 @@ export const initEnemyTableRepo = () => {
                     <ItemDropModel>{"item": "EquipmentHats36", "quantity": 1, "chance": 0.0005, "questLink": "N/A"}
                 ]
             }),
+        new EnemyTableBase("xmasEvent5", <EnemyTableModel>{
+                "drops": [
+                    <CoinDropModel>{"item": "COIN", "quantity": 69, "chance": 0.5, "questLink": "N/A"},
+                    <CardDropModel>{"item": "CardsY21", "quantity": 1, "chance": 0, "questLink": "N/A"},
+                    <ItemDropModel>{"item": "EquipmentNametag11", "quantity": 1, "chance": 0.0005, "questLink": "N/A"},
+                    <ItemDropModel>{"item": "EquipmentNametag14", "quantity": 1, "chance": 0.0005, "questLink": "N/A"},
+                    <ItemDropModel>{"item": "EquipmentHats153", "quantity": 1, "chance": 0.001, "questLink": "N/A"},
+                    <ItemDropModel>{"item": "EquipmentHats111", "quantity": 1, "chance": 0.001, "questLink": "N/A"},
+                    <ItemDropModel>{"item": "EquipmentHats124", "quantity": 1, "chance": 0.001, "questLink": "N/A"},
+                    <ItemDropModel>{"item": "EquipmentHats125", "quantity": 1, "chance": 0.001, "questLink": "N/A"},
+                    <ItemDropModel>{"item": "EquipmentHats126", "quantity": 1, "chance": 0.001, "questLink": "N/A"}
+                ]
+            }),
         new EnemyTableBase("Copper", <EnemyTableModel>{
                 "drops": [
                     <CoinDropModel>{"item": "COIN", "quantity": 0, "chance": 0, "questLink": "N/A"},

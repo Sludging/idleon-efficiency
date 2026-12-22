@@ -368,14 +368,14 @@
     "exotic_native_current_ids": {
       "expression": "idleon.getAttr(\"PixelHelperActor\")[24].getValue(\"ActorEvents_623\",\"_GenINFO\")[181]",
       "result": [
-        36,
-        14,
-        2,
-        17,
-        52,
-        46,
-        11,
-        19
+        49,
+        4,
+        26,
+        42,
+        58,
+        59,
+        40,
+        9
       ]
     },
     "organic_labels_owned": {

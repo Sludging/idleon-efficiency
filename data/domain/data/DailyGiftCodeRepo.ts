@@ -22,6 +22,7 @@ export const initDailyGiftCodeRepo = () => {
                 "index": 4,
                 "code": "QPZRYUIOG",
                 "description": "Hey code digger lets keep these codes between us aight homie"
-            })    
+            }),
+        new DailyGiftCodeBase(5, <DailyGiftCodeModel>{"index": 5, "code": "MERRYXMAS", "description": "10 Event Plays"})    
 ]
 }

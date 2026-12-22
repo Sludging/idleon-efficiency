@@ -2,11 +2,11 @@
   "extractions": {
     "equipment_bonus_48": {
       "expression": "idleon.callFunction(\"EtcBonuses\", \"48\")",
-      "result": 69.8907255890903
+      "result": 70.3907255890903
     },
     "equipment_bonus_2": {
       "expression": "idleon.callFunction(\"EtcBonuses\", \"2\")",
-      "result": 4457.862062053524
+      "result": 4398.222062053524
     },
     "equipment_bonus_3": {
       "expression": "idleon.callFunction(\"EtcBonuses\", \"3\")",
@@ -52,30 +52,30 @@
       "expression": "idleon.engine.getGameAttribute(\"DNSM\").h.TotalStatsETCmap.h",
       "result": {
         "0": 0,
-        "%_DROP_RATE": 4457.862062053524,
-        "%_CLASS_EXP_MULTI": 318.1151069955541,
+        "%_ALL_AFK_GAIN": 351.5941981663817,
+        "%_CLASS_EXP_MULTI": 303.1151069955541,
         "%_DAMAGE_BONUS": 30,
-        "%_ALL_AFK_GAIN": 322.9441981663817,
         "%_MOB_RESPAWN": 40,
-        "%_ALL_STATS": 41.1,
+        "%_ALL_STATS": 41.900000000000006,
         "%_DAMAGE_MULTI": 482.1737935639536,
         "%_MINING_EFFICINCY": 35,
+        "%_DROP_RATE": 4398.222062053524,
         "%_CHOP_EFFICIENCY": 5,
         "%_MONEY": 95.56692465389878,
         "%_FISHIN_EFFICINCY": 5,
         "%_CATCH_EFFICINCY": 5,
         "%_TOTAL_DAMAGE": 215.26987538286602,
-        "%_XP_FROM_MONSTERS": 175.72601582472643,
-        "Weapon_Power": 285.0070805978797,
-        "STR": 721.2192585167923,
-        "AGI": 777.8065701515392,
-        "WIS": 699.8856026994188,
-        "LUK": 1307.908255821512,
-        "Defence": 1367.7601611263685,
+        "%_XP_FROM_MONSTERS": 176.47601582472643,
+        "Weapon_Power": 288.9070805978797,
+        "STR": 726.1192585167922,
+        "AGI": 782.7065701515392,
+        "WIS": 704.7856026994187,
+        "LUK": 1312.208255821512,
+        "Defence": 1375.0101611263685,
         "%_LUK": 22.613675166415877,
         "%_AFK_GAINS_MULTI": 97.74145117818061,
-        "%_SKILL_EXP": 341.104595397572,
-        "%_SKILL_EFFICIENCY": 69.8907255890903,
+        "%_SKILL_EXP": 343.104595397572,
+        "%_SKILL_EFFICIENCY": 70.3907255890903,
         "%_SKILL_AFK_GAIN": 39.893936378488384,
         "%_BOSS_DAMAGE": 38.40058047127224,
         "%_AGI": 16.0002418630301,
@@ -84,6 +84,7 @@
         "%_DROP_RATE_MULTI": 120.02837583207936,
         "%_FIGHT_AFK_GAIN": 23.893694515458282,
         "%_KILLS_IN_WORLD_7": 53.334139543433665,
+        "%_MINING_EFF_MULTI": 1962.6963351983586,
         "%_MULTIKILL": 26.1,
         "%_BONUS_MONEY": 43.5,
         "%_DIVINITY_EXP": 26.1,
@@ -91,8 +92,8 @@
         "%_EXTRA_BONES": 43.5,
         "%_DUST_MULTI": 43.5,
         "%_BONUS_KILLS": 5.22,
-        "%_DEFENCE": 2.75,
-        "%_BUILD_SPD": 98
+        "%_DEFENCE": 3.25,
+        "%_BUILD_SPD": 101.92
       }
     },
     "equipment_replacement_effects": {
@@ -136,7 +137,8 @@
           "%_FIGHT_AFK_GAIN": 23.893694515458282,
           "%_AFK_GAINS_MULTI": 42.66731163474694,
           "%_KILLS_IN_WORLD_7": 53.334139543433665,
-          "%_CLASS_EXP_MULTI": 117.33510699555407
+          "%_CLASS_EXP_MULTI": 117.33510699555407,
+          "%_MINING_EFF_MULTI": 1962.6963351983586
         },
         "hat": {
           "Weapon_Power": 15.66,

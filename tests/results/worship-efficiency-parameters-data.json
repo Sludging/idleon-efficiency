@@ -2,7 +2,7 @@
   "extractions": {
     "worship_efficiency": {
       "expression": "idleon.callFunction(\"skillstats2\", \"WorshipEfficiency\")",
-      "result": 106437781322.22154
+      "result": 106656041897.74161
     },
     "worship_talent_532": {
       "expression": "idleon.callFunction(\"GetTalentNumber\", 1, 532)",

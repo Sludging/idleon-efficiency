@@ -2,31 +2,31 @@
   "extractions": {
     "compass_upgrade_cost_14": {
       "expression": "idleon.callFunction(\"Windwalker\", \"CompassUpgCost\", 14, 0)",
-      "result": 5862847.289028564
+      "result": 5794965.063681154
     },
     "compass_upgrade_cost_45": {
       "expression": "idleon.callFunction(\"Windwalker\", \"CompassUpgCost\", 45, 0)",
-      "result": 17482819460.398033
+      "result": 17280396877.68132
     },
     "compass_upgrade_cost_48": {
       "expression": "idleon.callFunction(\"Windwalker\", \"CompassUpgCost\", 48, 0)",
-      "result": 944329952.1237711
+      "result": 933396148.896057
     },
     "compass_upgrade_cost_51": {
       "expression": "idleon.callFunction(\"Windwalker\", \"CompassUpgCost\", 51, 0)",
-      "result": 3327266872.9724383
+      "result": 3288742540.250221
     },
     "compass_upgrade_cost_54": {
       "expression": "idleon.callFunction(\"Windwalker\", \"CompassUpgCost\", 54, 0)",
-      "result": 428534242044.07526
+      "result": 423572513287.81805
     },
     "compass_upgrade_cost_57": {
       "expression": "idleon.callFunction(\"Windwalker\", \"CompassUpgCost\", 57, 0)",
-      "result": 5224831.272062054
+      "result": 5164336.233333
     },
     "compass_upgrade_cost_151": {
       "expression": "idleon.callFunction(\"Windwalker\", \"CompassUpgCost\", 151, 0)",
-      "result": 526466243.3855979
+      "result": 520370621.5128973
     },
     "masterclasses_upgrade_cost_multiplier": {
       "expression": "idleon.callFunction(\"Summoning\", \"AllMasterclassCostRedux\", 0, 0)",
@@ -34,7 +34,7 @@
     },
     "first_three_upgrade_cost_multiplier": {
       "expression": "idleon.callFunction(\"Summoning\", \"First3MC_CostRedux\", 0, 0)",
-      "result": 0.017075802904252552
+      "result": 0.016878092910525853
     },
     "compass_bonus_36": {
       "expression": "idleon.callFunction(\"Windwalker\", \"CompassBonus\", 36, 0)",

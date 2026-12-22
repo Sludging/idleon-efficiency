@@ -5,7 +5,7 @@
       "result": {
         "playerId": 3,
         "playerName": "Sludgev4",
-        "version": 404.1
+        "version": 412.1
       }
     },
     "native_jar_types_owned": {
@@ -62,7 +62,7 @@
     },
     "rupie_stamp_cavern_res": {
       "expression": "idleon.callFunction(\"StampBonusOfTypeX\", \"CavernRes\")",
-      "result": 50.98039215686274
+      "result": 52.01535508637236
     },
     "rupie_cove_upgrade_14": {
       "expression": "idleon.callFunction(\"Holes\", \"Cglunko_upgBon\", 14, 0)",
@@ -162,7 +162,7 @@
     },
     "jar_rupie_value": {
       "expression": "idleon.callFunction('Holes', 'JarRupieValue', 0, 0)",
-      "result": 47180931111.66446
+      "result": 47504354001.105545
     }
   },
   "errors": {}

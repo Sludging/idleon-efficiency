@@ -4,15 +4,18 @@ import { defineStep } from '../base/pipeline';
 import {
     baseContributor,
     createStatBreakdown,
+    multiplierContributor,
     percentContributor,
     type StatBreakdown,
 } from '../base/statBreakdown';
 import { getCompanionActiveBonus, type Companion } from '../companions';
+import type { EventShop } from '../eventShop';
 import type { ImageData } from '../imageData';
 import type { Item } from '../items';
 import type { OreMunchUpgradeModel } from '../model/oreMunchUpgradeModel';
 import type { DeepReadonly, StaticRepositories } from '../repositories';
 import type { ArcadeBonusesOutput } from '../world-2/arcade';
+import type { ResearchCoreOutput } from '../world-7/research';
 
 const ORE_MUNCHER_COUNT = 7;
 const UPGRADES_PER_MUNCHER = 5;
@@ -38,6 +41,21 @@ const createDefaultExpPerHourBreakdown = (): StatBreakdown => createStatBreakdow
             label: 'Base',
             kind: 'base',
             contributors: [baseContributor('ore-munchers-base-exp', 'Base EXP rate', 1, { sourceDomain: 'oreMunchers' })],
+        },
+    ],
+});
+
+const createDefaultSharedCostReductionBreakdown = (): StatBreakdown => createStatBreakdown({
+    id: 'oreMunchers.sharedCostReduction',
+    name: 'Shared Feed Cost Reduction',
+    format: 'multiplier',
+    suffix: 'x',
+    pools: [
+        {
+            id: 'base',
+            label: 'Base',
+            kind: 'base',
+            contributors: [baseContributor('ore-munchers-shared-cost-base', 'Base', 1, { maxed: true })],
         },
     ],
 });
@@ -115,6 +133,8 @@ export class OreMunchers extends Domain {
     upgrades: OreMunchUpgrade[] = [];
     expPerHour = 1;
     expPerHourBreakdown: StatBreakdown = createDefaultExpPerHourBreakdown();
+    sharedCostReductionBreakdown: StatBreakdown = createDefaultSharedCostReductionBreakdown();
+    eventShopCostReductionOwned = false;
 
     getRawKeys(): RawData[] {
         return [
@@ -139,6 +159,8 @@ export class OreMunchers extends Domain {
 
         this.expPerHour = 1;
         this.expPerHourBreakdown = createDefaultExpPerHourBreakdown();
+        this.sharedCostReductionBreakdown = createDefaultSharedCostReductionBreakdown();
+        this.eventShopCostReductionOwned = false;
         return this;
     }
 
@@ -150,6 +172,8 @@ export class OreMunchers extends Domain {
 
         oreMunchers.expPerHour = 1;
         oreMunchers.expPerHourBreakdown = createDefaultExpPerHourBreakdown();
+        oreMunchers.sharedCostReductionBreakdown = createDefaultSharedCostReductionBreakdown();
+        oreMunchers.eventShopCostReductionOwned = false;
         for (const muncher of oreMunchers.munchers) {
             muncher.reset();
             muncher.rank = Number(progressRow[2 * muncher.index] ?? 0);
@@ -169,12 +193,58 @@ export class OreMunchers extends Domain {
         return 1 + this.getUpgradeBonus(1, 1);
     }
 
+    getCostReductionBreakdown(muncherIndex: number): StatBreakdown {
+        const muncher = this.munchers[muncherIndex];
+        const rank = muncher?.rank ?? 0;
+        const perRankPercent = this.getCostReductionPerRank();
+        const rankDivisor = 1 + (rank * perRankPercent) / 100;
+        const sharedDivisor = this.sharedCostReductionBreakdown.value;
+
+        return createStatBreakdown({
+            id: `oreMunchers.muncher.${muncherIndex}.costReduction`,
+            name: `${muncher?.name ?? `Muncher ${muncherIndex + 1}`} Feed Cost Reduction`,
+            format: 'multiplier',
+            suffix: 'x',
+            pools: [
+                {
+                    id: 'base',
+                    label: 'Base',
+                    kind: 'base',
+                    contributors: [baseContributor(`ore-munchers-${muncherIndex}-cost-base`, 'Base', 1, { maxed: true })],
+                },
+                {
+                    id: 'reductions',
+                    label: 'Cost Reduction',
+                    kind: 'multiply',
+                    contributors: [
+                        multiplierContributor(`ore-munchers-${muncherIndex}-cost-shared`, 'Shared Feed Cost Reduction', sharedDivisor, {
+                            sourceDomain: 'oreMunchers',
+                        }),
+                        multiplierContributor(`ore-munchers-${muncherIndex}-cost-rank`, 'Muncher Rank', rankDivisor, {
+                            sourceDomain: 'oreMunchers',
+                            note: `Rank ${commaNotation(rank)} (+${commaNotation(perRankPercent)}%/rank)`,
+                        }),
+                    ],
+                },
+                {
+                    id: 'cap',
+                    label: 'Cap',
+                    kind: 'clamp',
+                    max: 1000,
+                    transformLabel: 'Maximum Cost Reduction (1,000x)',
+                    contributors: [],
+                },
+            ],
+        });
+    }
+
     getTotalCostReduction(muncherIndex: number): number {
         const rank = this.munchers[muncherIndex]?.rank ?? 0;
         const rankFactor = 1 / (1 + (rank * this.getCostReductionPerRank()) / 100);
         const upgrade3Factor = 1 / (1 + this.getUpgradeBonus(3, 1) / 100);
         const upgrade5Factor = 1 / (1 + this.getUpgradeBonus(5, 1) / 100);
-        return Math.max(0.001, rankFactor * upgrade3Factor * upgrade5Factor);
+        const eventShopFactor = 1 / (1 + 2 * Number(this.eventShopCostReductionOwned));
+        return Math.max(0.001, rankFactor * upgrade3Factor * upgrade5Factor * eventShopFactor);
     }
 
     getCostReductionPercent(muncherIndex: number): number {
@@ -225,9 +295,16 @@ export class OreMunchers extends Domain {
         return this.getFormattedUpgradeDescription(muncherIndex, upgradeIndex, 1);
     }
 
-    updateRates(arcade: Readonly<ArcadeBonusesOutput>, companions: readonly Companion[]): void {
+    updateRates(
+        arcade: Readonly<ArcadeBonusesOutput>,
+        companions: readonly Companion[],
+        research: Readonly<ResearchCoreOutput>,
+        eventShop: Readonly<EventShop>,
+    ): void {
         const companionBonus = getCompanionActiveBonus(companions, 179);
         const arcadeBonus = arcade.bonuses.find(bonus => bonus.index === 76)?.getBonus() ?? 0;
+        const researchBonus = research.getBonusForId(210);
+        this.eventShopCostReductionOwned = eventShop.isBonusOwned(70);
         const expUpgradeContributors = [0, 2, 4, 6].map(muncherIndex => {
             const muncher = this.munchers[muncherIndex];
             const upgrade = muncher?.getUpgrade(1);
@@ -273,6 +350,16 @@ export class OreMunchers extends Domain {
                     ],
                 },
                 {
+                    id: 'research',
+                    label: 'Research Grid',
+                    kind: 'addPercent',
+                    contributors: [
+                        percentContributor('research-grid-210', 'Research Grid — Oresome Munchers', researchBonus, {
+                            sourceDomain: 'research',
+                        }),
+                    ],
+                },
+                {
                     id: 'upgrades',
                     label: 'Muncher Upgrades',
                     kind: 'addPercent',
@@ -281,6 +368,61 @@ export class OreMunchers extends Domain {
             ],
         });
         this.expPerHour = this.expPerHourBreakdown.value;
+
+        const evermereUpgrade = this.munchers[3]?.getUpgrade(1);
+        const topaziumUpgrade = this.munchers[5]?.getUpgrade(1);
+        const evermereBonus = evermereUpgrade?.getBonus() ?? 0;
+        const topaziumBonus = topaziumUpgrade?.getBonus() ?? 0;
+        const eventShopDivisor = 1 + 2 * Number(this.eventShopCostReductionOwned);
+
+        this.sharedCostReductionBreakdown = createStatBreakdown({
+            id: 'oreMunchers.sharedCostReduction',
+            name: 'Shared Feed Cost Reduction',
+            format: 'multiplier',
+            suffix: 'x',
+            pools: [
+                {
+                    id: 'base',
+                    label: 'Base',
+                    kind: 'base',
+                    contributors: [baseContributor('ore-munchers-shared-cost-base', 'Base', 1, { maxed: true })],
+                },
+                {
+                    id: 'shared',
+                    label: 'Shared Cost Reductions',
+                    kind: 'multiply',
+                    contributors: [
+                        multiplierContributor(
+                            'ore-munchers-cost-upgrade-3',
+                            evermereUpgrade?.data.name ?? 'Evermere Cost Upgrade',
+                            1 + evermereBonus / 100,
+                            {
+                                sourceDomain: 'oreMunchers',
+                                note: evermereUpgrade && evermereUpgrade.level > 0 ? `Lv. ${commaNotation(evermereUpgrade.level)}` : undefined,
+                            },
+                        ),
+                        multiplierContributor(
+                            'ore-munchers-cost-upgrade-5',
+                            topaziumUpgrade?.data.name ?? 'Topazium Cost Upgrade',
+                            1 + topaziumBonus / 100,
+                            {
+                                sourceDomain: 'oreMunchers',
+                                note: topaziumUpgrade && topaziumUpgrade.level > 0 ? `Lv. ${commaNotation(topaziumUpgrade.level)}` : undefined,
+                            },
+                        ),
+                        multiplierContributor(
+                            'ore-munchers-event-shop-70',
+                            'Event Shop — Lil Sack',
+                            eventShopDivisor,
+                            {
+                                sourceDomain: 'eventShop',
+                                potentialValue: this.eventShopCostReductionOwned ? undefined : 3,
+                            },
+                        ),
+                    ],
+                },
+            ],
+        });
     }
 }
 
@@ -297,9 +439,14 @@ declare module '../pipeline/capabilities' {
 export const oreMunchersRatesStep = defineStep({
     id: 'oreMunchers.rates',
     owner: 'oreMunchers',
-    requires: ['arcade.bonuses', 'companions.parsed'],
+    requires: ['arcade.bonuses', 'companions.parsed', 'research.core', 'eventShop.parsed'],
     run: (oreMunchers, deps) => {
-        oreMunchers.updateRates(deps.get('arcade.bonuses'), deps.get('companions.parsed'));
+        oreMunchers.updateRates(
+            deps.get('arcade.bonuses'),
+            deps.get('companions.parsed'),
+            deps.get('research.core'),
+            deps.get('eventShop.parsed'),
+        );
         return oreMunchers;
     },
 });

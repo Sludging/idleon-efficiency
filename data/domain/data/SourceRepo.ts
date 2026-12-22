@@ -4211,6 +4211,7 @@ export const initSourceRepo = () => {
                     <SourceModel>{"wikiName": "[[Potluck]]", "txtName": "Potluck"},
                     <SourceModel>{"wikiName": "[[IdleOn 5th Anniversary]]", "txtName": "IdleOn 5th Anniversary"},
                     <SourceModel>{"wikiName": "[[Halloween Grave]]", "txtName": "Halloween Grave"},
+                    <SourceModel>{"wikiName": "[[Giftmas Snowman Friend]]", "txtName": "Giftmas Snowman Friend"},
                     <SourceModel>{"wikiName": "[[Copper]]", "txtName": "Copper"},
                     <SourceModel>{"wikiName": "[[Iron]]", "txtName": "Iron"},
                     <SourceModel>{"wikiName": "[[Gold]]", "txtName": "Gold"},
@@ -9588,27 +9589,42 @@ export const initSourceRepo = () => {
                 "questAss": []
             }),
         new SourcesBase("CardsY21", <SourcesModel>{
-                "sources": [<SourceModel>{"wikiName": "[[Big Ol Giftmas Box]]", "txtName": "Big Ol Giftmas Box"}],
+                "sources": [
+                    <SourceModel>{"wikiName": "[[Big Ol Giftmas Box]]", "txtName": "Big Ol Giftmas Box"},
+                    <SourceModel>{"wikiName": "[[Giftmas Snowman Friend]]", "txtName": "Giftmas Snowman Friend"}
+                ],
                 "recipeFrom": [],
                 "questAss": []
             }),
         new SourcesBase("EquipmentNametag11", <SourcesModel>{
-                "sources": [<SourceModel>{"wikiName": "[[Big Ol Giftmas Box]]", "txtName": "Big Ol Giftmas Box"}],
+                "sources": [
+                    <SourceModel>{"wikiName": "[[Big Ol Giftmas Box]]", "txtName": "Big Ol Giftmas Box"},
+                    <SourceModel>{"wikiName": "[[Giftmas Snowman Friend]]", "txtName": "Giftmas Snowman Friend"}
+                ],
                 "recipeFrom": [],
                 "questAss": []
             }),
         new SourcesBase("EquipmentNametag14", <SourcesModel>{
-                "sources": [<SourceModel>{"wikiName": "[[Big Ol Giftmas Box]]", "txtName": "Big Ol Giftmas Box"}],
+                "sources": [
+                    <SourceModel>{"wikiName": "[[Big Ol Giftmas Box]]", "txtName": "Big Ol Giftmas Box"},
+                    <SourceModel>{"wikiName": "[[Giftmas Snowman Friend]]", "txtName": "Giftmas Snowman Friend"}
+                ],
                 "recipeFrom": [],
                 "questAss": []
             }),
         new SourcesBase("EquipmentHats125", <SourcesModel>{
-                "sources": [<SourceModel>{"wikiName": "[[Big Ol Giftmas Box]]", "txtName": "Big Ol Giftmas Box"}],
+                "sources": [
+                    <SourceModel>{"wikiName": "[[Big Ol Giftmas Box]]", "txtName": "Big Ol Giftmas Box"},
+                    <SourceModel>{"wikiName": "[[Giftmas Snowman Friend]]", "txtName": "Giftmas Snowman Friend"}
+                ],
                 "recipeFrom": [],
                 "questAss": []
             }),
         new SourcesBase("EquipmentHats126", <SourcesModel>{
-                "sources": [<SourceModel>{"wikiName": "[[Big Ol Giftmas Box]]", "txtName": "Big Ol Giftmas Box"}],
+                "sources": [
+                    <SourceModel>{"wikiName": "[[Big Ol Giftmas Box]]", "txtName": "Big Ol Giftmas Box"},
+                    <SourceModel>{"wikiName": "[[Giftmas Snowman Friend]]", "txtName": "Giftmas Snowman Friend"}
+                ],
                 "recipeFrom": [],
                 "questAss": []
             }),
@@ -9639,7 +9655,10 @@ export const initSourceRepo = () => {
                 "questAss": []
             }),
         new SourcesBase("EquipmentHats111", <SourcesModel>{
-                "sources": [<SourceModel>{"wikiName": "[[Big Ol Giftmas Box]]", "txtName": "Big Ol Giftmas Box"}],
+                "sources": [
+                    <SourceModel>{"wikiName": "[[Big Ol Giftmas Box]]", "txtName": "Big Ol Giftmas Box"},
+                    <SourceModel>{"wikiName": "[[Giftmas Snowman Friend]]", "txtName": "Giftmas Snowman Friend"}
+                ],
                 "recipeFrom": [],
                 "questAss": []
             }),
@@ -10203,6 +10222,16 @@ export const initSourceRepo = () => {
                     <SourceModel>{"wikiName": "[[Halloween Grave]]", "txtName": "Halloween Grave"},
                     <SourceModel>{"wikiName": "[[Gem Shop]]", "txtName": "Gem Shop"}
                 ],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("EquipmentHats153", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Giftmas Snowman Friend]]", "txtName": "Giftmas Snowman Friend"}],
+                "recipeFrom": [],
+                "questAss": []
+            }),
+        new SourcesBase("EquipmentHats124", <SourcesModel>{
+                "sources": [<SourceModel>{"wikiName": "[[Giftmas Snowman Friend]]", "txtName": "Giftmas Snowman Friend"}],
                 "recipeFrom": [],
                 "questAss": []
             }),

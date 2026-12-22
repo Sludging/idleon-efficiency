@@ -2,7 +2,7 @@
   "extractions": {
     "skill_all_efficiencies": {
       "expression": "idleon.callFunction(\"SkillStats\", \"AllEfficiencies\")",
-      "result": 33158.628668858386
+      "result": 33227.460507853146
     },
     "all_eff_family_bonus_42": {
       "expression": "(() => { const map = idleon.getDNSM(\"FamBonusQTYs\").h; return Object.prototype.hasOwnProperty.call(map, 42) ? map[42] : 0; })()",
@@ -10,7 +10,7 @@
     },
     "all_eff_etc_bonus_48": {
       "expression": "idleon.callFunction(\"EtcBonuses\", \"48\")",
-      "result": 69.8907255890903
+      "result": 70.3907255890903
     },
     "all_eff_vial_6_skill_eff": {
       "expression": "idleon.getDNSM(\"AlchVials\").h[\"6SkillEff\"]",
@@ -38,7 +38,7 @@
     },
     "all_eff_tome_bonus_1": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomeBonus\", 1, 0)",
-      "result": 582.87952311637
+      "result": 583.8347279885306
     },
     "all_eff_palette_10": {
       "expression": "idleon.callFunction(\"GamingStatType\", \"PaletteBonus\", 10, 0)",
@@ -70,7 +70,7 @@
     },
     "all_eff_shimmer_skill_efficiency": {
       "expression": "Number(idleon.getAttr(\"OptionsListAccount\")[180]) * idleon.callFunction(\"Dreamstuff\", \"AllShimmerBonuses\", 0)",
-      "result": 52
+      "result": 78
     },
     "all_eff_card_bonus_84": {
       "expression": "idleon.callFunction(\"CardBonusREAL\", 84)",

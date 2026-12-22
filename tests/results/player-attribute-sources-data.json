@@ -2,19 +2,19 @@
   "extractions": {
     "bubble_TotalSTR": {
       "expression": "idleon.getDNSM(\"AlchBubbles\").h.TotalSTR",
-      "result": 469915.2875686734
+      "result": 473078.47873892816
     },
     "bubble_TotalAGI": {
       "expression": "idleon.getDNSM(\"AlchBubbles\").h.TotalAGI",
-      "result": 475505.83475039166
+      "result": 478565.1115300966
     },
     "bubble_TotalWIS": {
       "expression": "idleon.getDNSM(\"AlchBubbles\").h.TotalWIS",
-      "result": 477821.32672871323
+      "result": 480837.8452261173
     },
     "bubble_TotalLUK": {
       "expression": "idleon.getDNSM(\"AlchBubbles\").h.TotalLUK",
-      "result": 57427.001498569545
+      "result": 57841.957931895085
     },
     "bubble_W4": {
       "expression": "idleon.getDNSM(\"AlchBubbles\").h.W4",

@@ -218,7 +218,7 @@
     },
     "RatCurrencyGain": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"RatCurrencyGain\",0,0)",
-      "result": 21.47438671875
+      "result": 18.53004044117647
     },
     "MaxSnailLV": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"MaxSnailLV\",0,0)",
@@ -275,7 +275,7 @@
     },
     "PaletteLuck": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"PaletteLuck\",0,0)",
-      "result": 223.66732241357187
+      "result": 223.68038430947206
     },
     "TotalSelectorSlots": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"TotalSelectorSlots\",0,0)",
@@ -319,23 +319,23 @@
     },
     "palette_level_chance_0": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"LVupChance\",0,0)",
-      "result": 0.0019200489760229152
+      "result": 0.00192016110451615
     },
     "palette_unlock_chance_0": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"PalUnlockChance\",0,0)",
-      "result": 0.00010650824876836755
+      "result": 0.00010651446871879622
     },
     "palette_level_chance_3": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"LVupChance\",3,0)",
-      "result": 0.001408318755572067
+      "result": 0.0014084009996512693
     },
     "palette_unlock_chance_3": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"PalUnlockChance\",3,0)",
-      "result": 0.0037277887068928647
+      "result": 0.003728006405157868
     },
     "palette_level_chance_18": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"LVupChance\",18,0)",
-      "result": 0.002446281651649964
+      "result": 0.002446424511482735
     },
     "palette_unlock_chance_18": {
       "expression": "Math.min(1,idleon.callFunction(\"GamingStatType\",\"PalUnlockChance\",18,0))",
@@ -448,7 +448,7 @@
     },
     "dependency_Thingies_LoreEpiBon_5": {
       "expression": "idleon.callFunction(\"Thingies\",\"LoreEpiBon\",5,0)",
-      "result": 296.48652587169875
+      "result": 296.66208898863715
     },
     "dependency_Farming_ExoticBonusQTY_44": {
       "expression": "idleon.callFunction(\"FarmingStuffs\",\"ExoticBonusQTY\",44,0)",
@@ -611,10 +611,7 @@
     },
     "native_bits": {
       "expression": "idleon.getAttr(\"Gaming\")[0]",
-      "result": {
-        "type": "large_number",
-        "value": "1.182565684235457e+91"
-      }
+      "result": "1.182565684235457E91"
     },
     "library_gaming_contribution": {
       "expression": "idleon.callFunction(\"GamingStatType\",\"SuperBitType\",12,0)*idleon.getAttr(\"Lv0\")[15]",

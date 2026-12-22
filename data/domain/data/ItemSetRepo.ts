@@ -23,6 +23,7 @@ export const initItemSetRepo = () => {
         new ItemSetBase("EquipmentHats105", <ItemSetModel>{"set": "Marbiglass"}),
         new ItemSetBase("EquipmentHats119", <ItemSetModel>{"set": "Emperor"}),
         new ItemSetBase("EquipmentHats123", <ItemSetModel>{"set": "Prehistoric"}),
+        new ItemSetBase("EquipmentHats151", <ItemSetModel>{"set": "Brimstone"}),
         new ItemSetBase("EquipmentHats84", <ItemSetModel>{"set": "The"}),
         new ItemSetBase("EquipmentHats2", <ItemSetModel>{"set": "Royal"}),
         new ItemSetBase("EquipmentHats51", <ItemSetModel>{"set": "Big"}),
@@ -31,6 +32,7 @@ export const initItemSetRepo = () => {
         new ItemSetBase("EquipmentPunching3", <ItemSetModel>{"set": "Bandage"}),
         new ItemSetBase("EquipmentPunching4", <ItemSetModel>{"set": "Uninflated"}),
         new ItemSetBase("EquipmentPunching5", <ItemSetModel>{"set": "Eclectic"}),
+        new ItemSetBase("EquipmentPunching6", <ItemSetModel>{"set": "Knuckle"}),
         new ItemSetBase("EquipmentPunching7", <ItemSetModel>{"set": "Diabolical"}),
         new ItemSetBase("EquipmentPunching8", <ItemSetModel>{"set": "Molten"}),
         new ItemSetBase("EquipmentPunching13", <ItemSetModel>{"set": "Brimstone"}),
@@ -489,11 +491,11 @@ export const initItemSetRepo = () => {
         new ItemSetBase("DungWeaponPunchE3", <ItemSetModel>{"set": "Eclectic"}),
         new ItemSetBase("DungWeaponPunchE4", <ItemSetModel>{"set": "Eclectic"}),
         new ItemSetBase("DungWeaponPunchE5", <ItemSetModel>{"set": "Eclectic"}),
-        new ItemSetBase("DungWeaponPunchF1", <ItemSetModel>{"set": "Eclectic"}),
-        new ItemSetBase("DungWeaponPunchF2", <ItemSetModel>{"set": "Eclectic"}),
-        new ItemSetBase("DungWeaponPunchF3", <ItemSetModel>{"set": "Eclectic"}),
-        new ItemSetBase("DungWeaponPunchF4", <ItemSetModel>{"set": "Eclectic"}),
-        new ItemSetBase("DungWeaponPunchF5", <ItemSetModel>{"set": "Eclectic"}),
+        new ItemSetBase("DungWeaponPunchF1", <ItemSetModel>{"set": "Knuckle"}),
+        new ItemSetBase("DungWeaponPunchF2", <ItemSetModel>{"set": "Knuckle"}),
+        new ItemSetBase("DungWeaponPunchF3", <ItemSetModel>{"set": "Knuckle"}),
+        new ItemSetBase("DungWeaponPunchF4", <ItemSetModel>{"set": "Knuckle"}),
+        new ItemSetBase("DungWeaponPunchF5", <ItemSetModel>{"set": "Knuckle"}),
         new ItemSetBase("DungWeaponSwordA1", <ItemSetModel>{"set": "Wooden"}),
         new ItemSetBase("DungWeaponSwordA2", <ItemSetModel>{"set": "Wooden"}),
         new ItemSetBase("DungWeaponSwordA3", <ItemSetModel>{"set": "Wooden"}),
@@ -657,6 +659,9 @@ export const initItemSetRepo = () => {
         new ItemSetBase("EquipmentHats144", <ItemSetModel>{"set": "Gold"}),
         new ItemSetBase("EquipmentHats148", <ItemSetModel>{"set": "Bronze"}),
         new ItemSetBase("EquipmentHats149", <ItemSetModel>{"set": "Silver"}),
-        new ItemSetBase("EquipmentHats150", <ItemSetModel>{"set": "Gold"})    
+        new ItemSetBase("EquipmentHats150", <ItemSetModel>{"set": "Gold"}),
+        new ItemSetBase("EquipmentHats154", <ItemSetModel>{"set": "Bronze"}),
+        new ItemSetBase("EquipmentHats155", <ItemSetModel>{"set": "Silver"}),
+        new ItemSetBase("EquipmentHats156", <ItemSetModel>{"set": "Gold"})    
 ]
 }

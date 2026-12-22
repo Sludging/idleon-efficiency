@@ -54,7 +54,7 @@
     },
     "gear_bonus_etc_bonuses_30": {
       "expression": "idleon.callFunction(\"EtcBonuses\", \"30\")",
-      "result": 98
+      "result": 101.92
     }
   },
   "errors": {}

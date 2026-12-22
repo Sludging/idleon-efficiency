@@ -2,7 +2,7 @@
   "extractions": {
     "best_score": {
       "expression": "Number(idleon.getAttr('Holes')[11][8])",
-      "result": 568872384.8767966
+      "result": 568872384.876797
     },
     "next_opal_score": {
       "expression": "idleon.callFunction('Holes', 'HoundNextOpalScoreReq', 0, 0)",

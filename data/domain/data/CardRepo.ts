@@ -2325,6 +2325,14 @@ export const initCardRepo = () => {
                 "effect": "+{% Total Damage (Passive)",
                 "bonus": 1,
                 "order": 26
+            }),
+        new CardDataBase("xmasEvent5", <CardDataModel>{
+                "cardID": "Y26",
+                "category": "Event",
+                "perTier": 6,
+                "effect": "+{% Class EXP (Passive)",
+                "bonus": 2,
+                "order": 27
             })    
 ]
 }

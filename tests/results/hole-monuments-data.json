@@ -4,7 +4,7 @@
       "expression": "Array.from({length:3},(_,index)=>{const holes=idleon.getAttr('Holes');const removedBricks=Number(holes[14][2*index+1]);const hours=Number(holes[14][2*index]);const nextUpgradeIndex=removedBricks<8?removedBricks:null;const requiredHours=nextUpgradeIndex===null?0:Number(idleon.getAttr('CustomLists').h.HolesInfo[30][nextUpgradeIndex]);return {storedSeconds:Number(holes[11][11+index]),linearLimitSeconds:idleon.callFunction('Holes','MonumentRewardMulti_MaxLinearTime',index,0),removedBricks,nextUpgradeIndex,hoursRemaining:nextUpgradeIndex===null?0:Math.max(0,requiredHours-hours),claimable:nextUpgradeIndex!==null&&hours>=requiredHours};})",
       "result": [
         {
-          "storedSeconds": 22291347.186991837,
+          "storedSeconds": 22932264.2966017,
           "linearLimitSeconds": 2102400,
           "removedBricks": 7,
           "nextUpgradeIndex": 7,
@@ -12,7 +12,7 @@
           "claimable": false
         },
         {
-          "storedSeconds": 38008905.94900513,
+          "storedSeconds": 38649823.0586149,
           "linearLimitSeconds": 3312000,
           "removedBricks": 8,
           "nextUpgradeIndex": null,
@@ -20,7 +20,7 @@
           "claimable": false
         },
         {
-          "storedSeconds": 20911743.483026028,
+          "storedSeconds": 21552660.5926358,
           "linearLimitSeconds": 2102400,
           "removedBricks": 7,
           "nextUpgradeIndex": 7,
@@ -31,11 +31,11 @@
     },
     "bravery_minimum_damage": {
       "expression": "idleon.callFunction(\"Holes\", \"Bravery_MinDMG\", 0, 0)",
-      "result": 1981726.4502571523
+      "result": 2006626.5935358293
     },
     "bravery_maximum_damage": {
       "expression": "idleon.callFunction(\"Holes\", \"Bravery_MaxDMG\", 0, 0)",
-      "result": 6185038.907053601
+      "result": 6262851.854799466
     },
     "bravery_swords": {
       "expression": "idleon.callFunction(\"Holes\", \"Bravery_SwordsOwned\", 0, 0)",
@@ -87,7 +87,7 @@
     },
     "bravery_reward_multiplier": {
       "expression": "idleon.callFunction(\"Holes\", \"MonumentRewardMulti\", 0, 0)",
-      "result": 100.88993791625697
+      "result": 101.04284689438093
     },
     "bravery_opal_chance": {
       "expression": "100 * idleon.callFunction(\"Holes\", \"Bravery_OpalRewardChanceDEC\", 0, 0)",
@@ -115,7 +115,7 @@
     },
     "justice_reward_multiplier": {
       "expression": "idleon.callFunction(\"Holes\", \"MonumentRewardMulti\", 1, 0)",
-      "result": 154.15485255593282
+      "result": 154.26010421694235
     },
     "justice_opal_chance": {
       "expression": "100 * idleon.callFunction(\"Holes\", \"Justice_OpalRewardChanceDEC\", 0, 0)",
@@ -143,7 +143,7 @@
     },
     "wisdom_reward_multiplier": {
       "expression": "idleon.callFunction(\"Holes\", \"MonumentRewardMulti\", 2, 0)",
-      "result": 100.54892345280814
+      "result": 100.70944348108603
     },
     "wisdom_opal_chance": {
       "expression": "100 * idleon.callFunction(\"Holes2\", \"Wisdom_OpalRewardChanceDEC\", 0, 0)",

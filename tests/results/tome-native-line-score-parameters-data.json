@@ -2,7 +2,7 @@
   "extractions": {
     "tome_pts_0": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 0, 0)",
-      "result": 1071
+      "result": 1072
     },
     "tome_pts_1": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 1, 0)",
@@ -46,7 +46,7 @@
     },
     "tome_pts_11": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 11, 0)",
-      "result": 1528
+      "result": 1530
     },
     "tome_pts_12": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 12, 0)",
@@ -90,7 +90,7 @@
     },
     "tome_pts_22": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 22, 0)",
-      "result": 1560
+      "result": 1571
     },
     "tome_pts_23": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 23, 0)",
@@ -178,7 +178,7 @@
     },
     "tome_pts_44": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 44, 0)",
-      "result": 653
+      "result": 654
     },
     "tome_pts_45": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 45, 0)",
@@ -202,7 +202,7 @@
     },
     "tome_pts_50": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 50, 0)",
-      "result": 784
+      "result": 785
     },
     "tome_pts_51": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 51, 0)",
@@ -262,7 +262,7 @@
     },
     "tome_pts_65": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 65, 0)",
-      "result": 1196
+      "result": 1198
     },
     "tome_pts_66": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 66, 0)",
@@ -322,7 +322,7 @@
     },
     "tome_pts_80": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 80, 0)",
-      "result": 364
+      "result": 393
     },
     "tome_pts_81": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 81, 0)",
@@ -430,7 +430,7 @@
     },
     "tome_pts_107": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 107, 0)",
-      "result": 595
+      "result": 630
     },
     "tome_pts_108": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 108, 0)",
@@ -478,11 +478,11 @@
     },
     "tome_pts_119": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 119, 0)",
-      "result": 530
+      "result": 500
     },
     "tome_pts_120": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 120, 0)",
-      "result": 623
+      "result": 630
     },
     "tome_pts_121": {
       "expression": "idleon.callFunction(\"Summoning\", \"TomePTS\", 121, 0)",

@@ -193,6 +193,7 @@ export default function CapeVineContent() {
                         <Text size="small">You start with one golden slot. </Text>
                         <Text size="small">Level rewards: +{commaNotation(capeVine.claimedGoldenSlots)}</Text>
                         <Text size="small">Bundle slots: +{capeVine.premiumGoldenSlots ? 3 : 0}</Text>
+                        <Text size="small">Event shop: +{capeVine.eventShopGoldenSlot ? 1 : 0}</Text>
                     </Box>
                 )} />
                 <SummaryValue label="Next golden slot level" heading="Next Catherine claim" value={commaNotation(capeVine.getNextClaimLevel())}

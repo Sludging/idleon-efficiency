@@ -6,8 +6,8 @@
         "playerId": 3,
         "playerName": "Sludgev4",
         "version": {
-          "title": "Mining_Expansion",
-          "version": "1.26"
+          "title": "Giftmas_Event",
+          "version": "1.27"
         }
       }
     },
@@ -15,7 +15,7 @@
       "expression": "idleon.callFunction(\"Holes\", \"BucketFillRate\", 0, 0)",
       "result": {
         "type": "large_number",
-        "value": "119123519833596740"
+        "value": "119940105519321940"
       }
     },
     "lamp_wishes_per_day": {

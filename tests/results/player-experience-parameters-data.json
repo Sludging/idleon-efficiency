@@ -38,7 +38,7 @@
     },
     "native_active_exp_bubble": {
       "expression": "(() => { idleon.callFunction('Minehead','Button_uHave',15,0); const map = idleon.engine.getGameAttribute('DNSM').h.AlchBubbles.h; return Object.prototype.hasOwnProperty.call(map, 'expACTIVE') ? map['expACTIVE'] : 0; })()",
-      "result": 20993.5
+      "result": 21169
     }
   },
   "errors": {}

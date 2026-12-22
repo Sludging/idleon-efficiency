@@ -422,7 +422,7 @@ export class RoyalArmory extends Domain {
         this.rankExperienceBonuses = {
             orbletExperienceBonus: this.getOrbletMarketBonus(6),
             purityExperienceBonus: purityUpgrade?.unlocked ? spelunking.getUpgradeBonus(65) : 0,
-            selectedRankExperienceBonus: spelunking.getUpgradeBonus(77),
+            selectedRankExperienceBonus: this.getUpgradeBonus(77),
             selectedRank: this.selectedExperienceRank,
             rankEffects: {
                 [OutpostRank.Trading]: this.units.getRole(RoyalUnitRole.Trader).effect,
@@ -431,7 +431,7 @@ export class RoyalArmory extends Domain {
                 [OutpostRank.Military]: this.units.getRole(RoyalUnitRole.Knight).effect,
                 [OutpostRank.Purity]: this.units.getRole(RoyalUnitRole.Priest).effect,
             },
-            // The game looks up purification using the rank type, not the receiving map.
+            // Retained for map 0..4 purification diagnostics; BarExpRate uses each outpost's own purified state.
             purifiedRanks: {
                 [OutpostRank.Trading]: this.mapStates.get(OutpostRank.Trading)?.purified ?? false,
                 [OutpostRank.Intel]: this.mapStates.get(OutpostRank.Intel)?.purified ?? false,

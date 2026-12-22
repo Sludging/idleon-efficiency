@@ -58,12 +58,15 @@ describe('Obols - combined secondary contributions', () => {
     });
   });
   for (const effect of ['DropRate', 'BuildSpeed'] as const) {
-    it(`matches combined ${effect} without applying attribute modifiers`, () => {
+    it(`matches combined ${effect} with Silver Jellyfish multiplier applied`, () => {
       const obols = data.get('obols') as ObolsData;
       const stats: ObolStats = obols.getStats(player.playerID);
-      expect(stats.getBonus(EquipmentBonus[effect])).toMatchLiveGameWithDetails(getExtractedValue(results, `obol_effect_${effect}`), {
-        tolerance: 0, context: `Target player combined Obol ${effect}`,
-      });
+      expect(stats.getBonus(EquipmentBonus[effect])).toMatchLiveGameWithDetails(
+        getExtractedValue(results, `obol_effect_${effect}`) * silverMultiplier,
+        {
+          tolerance: 0, context: `Target player combined Obol ${effect}`,
+        },
+      );
     });
   }
 });

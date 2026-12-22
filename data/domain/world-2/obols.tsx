@@ -118,6 +118,7 @@ export class ObolStats {
     stats: ItemStat[] = [];
     private properties = new Map<string, number>();
     private effects = new Map<string, number>();
+    private miscMultiplier = 1;
 
     addStat = (newStat: ItemStat) => {
         const value = newStat.getValue();
@@ -138,10 +139,15 @@ export class ObolStats {
         if (equipmentEffect !== undefined) this.effects.set(equipmentEffect, (this.effects.get(equipmentEffect) ?? 0) + value);
     }
 
+    updateMiscMultiplier(miscMultiplier: number): void {
+        this.miscMultiplier = miscMultiplier;
+    }
+
     updateProperties(
         modifiers: Readonly<Record<PrimaryAttribute, AttributeObolModifier>>,
         miscMultiplier: number,
     ): void {
+        this.miscMultiplier = miscMultiplier;
         const properties = new Map<string, number>();
         for (const stat of this.stats) {
             if (stat.extra !== '') continue;
@@ -166,7 +172,7 @@ export class ObolStats {
 
     getBonus(bonus: EquipmentBonus): number {
         const effect = getEquipmentEffect(bonus);
-        return effect === undefined ? 0 : this.effects.get(effect) ?? 0;
+        return effect === undefined ? 0 : (this.effects.get(effect) ?? 0) * this.miscMultiplier;
     }
 }
 
@@ -183,7 +189,7 @@ export class ObolsData extends Domain {
         return this.combinedStats.get(playerID)!;
     }
 
-    updateCombinedStats(players: readonly Player[]): void {
+    updateCombinedStats(players: readonly Player[], miscMultiplier: number = 1): void {
         this.playerStats = this.playerObols.map(obols => this.calculateCollection(obols));
         this.familyStats = this.calculateCollection(this.familyObols);
         this.combinedStats.clear();
@@ -195,6 +201,7 @@ export class ObolsData extends Domain {
             // Personal collection comes first. Each row then adds the complete family collection total.
             for (const stat of this.playerStats[player.playerID].stats) combined.addStat(stat);
             for (const stat of this.familyStats.stats) combined.addStat(stat);
+            combined.updateMiscMultiplier(miscMultiplier);
         }
     }
 
@@ -317,9 +324,10 @@ declare module "../pipeline/capabilities" {
 export const obolsCombinedStatsStep = defineStep({
     id: "obols.combinedStats",
     owner: "obols",
-    requires: ["players.parsed"],
+    requires: ["players.parsed", "menagerie.prepared"],
     run: (obols, deps) => {
-        obols.updateCombinedStats(deps.get("players.parsed"));
+        const miscMultiplier = deps.get("menagerie.prepared").silverJellyfishMiscMultiplier;
+        obols.updateCombinedStats(deps.get("players.parsed"), miscMultiplier);
         return obols;
     },
 });

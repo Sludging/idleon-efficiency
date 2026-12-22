@@ -5,7 +5,7 @@
       "result": {
         "playerId": 3,
         "playerName": "Sludgev4",
-        "version": 404.1
+        "version": 412.1
       }
     },
     "camp_upgrade_100_25": {
@@ -146,20 +146,20 @@
     "currency_values": {
       "expression": "Array.from({ length: 9 }, (_, currencyId) => idleon.callFunction('Holes2', 'Fount_CurrencyTotValue', currencyId, 0))",
       "result": [
-        19540214024969.254,
-        72102355716462.8,
-        29993917858001.348,
-        41550577783538.01,
-        39331932997629.336,
-        36131325712645.43,
-        1033587.810013398,
-        449056.85015987593,
-        241920.0808184939
+        19605512096840.305,
+        72343302317193.06,
+        30094149399241.773,
+        41571263663181.56,
+        39351514328997.96,
+        36149313627493.38,
+        1033845.0629056471,
+        449168.6173192491,
+        241980.29306159582
       ]
     },
     "all_currency_multiplier": {
       "expression": "idleon.callFunction('Holes2', 'Fount_CurrencyALLmulti', 0, 0)",
-      "result": 12252566.25081021
+      "result": 12258666.168652732
     },
     "royal_multiplier": {
       "expression": "idleon.callFunction('Holes2', 'Fount_RoyalMulti', 0, 0)",

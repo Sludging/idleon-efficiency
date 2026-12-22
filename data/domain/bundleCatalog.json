@@ -3162,6 +3162,55 @@
     }
   },
   {
+    "nativeId": "ban_r",
+    "category": "bundle",
+    "name": "Cozy Giftmas Pack",
+    "price": {
+      "amount": 24.99,
+      "symbol": "$"
+    },
+    "gems": {
+      "amount": 5100,
+      "delivery": "unspecified"
+    },
+    "petCrystals": {
+      "amount": 3000
+    },
+    "otherCurrencies": [],
+    "contents": [
+      {
+        "name": "Wreath Nametag",
+        "quantity": 1,
+        "itemId": "EquipmentNametag46"
+      },
+      {
+        "name": "Giftmas Presents",
+        "quantity": 500,
+        "itemId": "Quest113"
+      },
+      {
+        "name": "Omega Balls",
+        "rewardCategories": [
+          "items"
+        ],
+        "quantity": 6
+      },
+      {
+        "name": "Event Plays",
+        "rewardCategories": [
+          "items"
+        ],
+        "quantity": 20
+      }
+    ],
+    "pets": [],
+    "artwork": {
+      "location": "ban_r",
+      "width": 711,
+      "height": 130
+    }
+  },
+  {
     "nativeId": "bon_w",
     "category": "starterOffer",
     "name": "Baby Troll",

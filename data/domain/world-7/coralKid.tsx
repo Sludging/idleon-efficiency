@@ -87,7 +87,7 @@ export class CoralKidBonus {
     }
 
     getMinorLinkSkillMultiplier(divinityLevel: number, level: number = this.level): number {
-        return 1 + ((1 + this.getBonus(level) / 100) * divinityLevel) / (60 + divinityLevel);
+        return ((1 + this.getBonus(level) / 100) * divinityLevel) / (60 + divinityLevel);
     }
 
     getUpgradeCost(): number {

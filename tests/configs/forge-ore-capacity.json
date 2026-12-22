@@ -1,0 +1,11 @@
+{
+  "description": "Compare website Forge ore capacity (ForgeStats(1)) with the native game result",
+  "target": "Account-wide Forge slot ore capacity",
+  "extractions": [
+    {
+      "label": "forge_ore_capacity",
+      "expression": "idleon.callFunction(\"ForgeStats\", 1)",
+      "description": "Native Forge ore capacity per slot (capped at 2e9)"
+    }
+  ]
+}

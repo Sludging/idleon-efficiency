@@ -10,7 +10,7 @@
     },
     "lore_epic_bonus_8": {
       "expression": "idleon.callFunction(\"Thingies\",\"LoreEpiBon\", 8, 0)",
-      "result": 338.1378619195096
+      "result": 338.2897988113897
     },
     "companion_15_bonus": {
       "expression": "idleon.callFunction(\"Companions\", 15)",
@@ -46,7 +46,7 @@
     },
     "equinox_bar_rate": {
       "expression": "idleon.callFunction(\"Dreamstuff\",\"BarFillRate\", 0)",
-      "result": 218258.28272668485
+      "result": 218333.97005705905
     }
   },
   "errors": {}

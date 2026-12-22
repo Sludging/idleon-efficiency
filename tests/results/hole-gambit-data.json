@@ -6,7 +6,7 @@
         649.100000000079,
         454.600000000035,
         149.599999999996,
-        988.2000000001561,
+        988.200000000156,
         541.400000000055,
         514.600000000048
       ]
@@ -17,11 +17,11 @@
     },
     "base_points": {
       "expression": "idleon.callFunction('Holes','GambitPts',99,0)",
-      "result": 864990.000000066
+      "result": 864990.0000000659
     },
     "final_points": {
       "expression": "idleon.callFunction('Holes','GambitPts',777,0)",
-      "result": 4452608.034637162
+      "result": 4452608.0346371615
     },
     "points_multiplier": {
       "expression": "idleon.callFunction('Holes','GambitPTSmulti',0,0)",

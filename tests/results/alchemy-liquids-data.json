@@ -3,10 +3,10 @@
     "liquid_capacities": {
       "expression": "[0,1,2,3].map(i=>idleon.callFunction(\"CauldronStats\",\"LiquidCap\",i,0,0))",
       "result": [
-        106059.49355422892,
-        108178.1094035729,
-        93618.98128688095,
-        85915.69405866617
+        106063.0092218654,
+        108181.6250712094,
+        93622.49695451744,
+        85919.20972630265
       ]
     },
     "liquid_upgrade_requirements": {
@@ -33,10 +33,10 @@
     "liquid_fill_percentages": {
       "expression": "(async()=>{const save=await (await fetch(\"/cloud-save\")).json();return [0,1,2,3].map(i=>100*Number(save.CauldronInfo[6][i])/idleon.callFunction(\"CauldronStats\",\"LiquidCap\",i,0,0));})()",
       "result": [
-        100,
-        100,
-        100,
-        100.00000000000001
+        76.89035846042601,
+        76.890358460426,
+        76.89035846042601,
+        76.890358460426
       ]
     }
   },

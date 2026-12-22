@@ -6,7 +6,7 @@
     },
     "arcade_shop_percent": {
       "expression": "idleon.callFunction('ArcadeBonus', 39)",
-      "result": 612
+      "result": 816
     },
     "spheres_of_gold_percent": {
       "expression": "idleon.callFunction('ArcaneType', 'ArcaneUpgBonus', 16, 0)",

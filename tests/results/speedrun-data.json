@@ -10,13 +10,7 @@
           "radiusLevel": 1,
           "bossingLevel": 1,
           "familyLevel": 329,
-          "buffs": [
-            [
-              40,
-              131,
-              600
-            ]
-          ]
+          "buffs": []
         }
       ]
     },

@@ -13,7 +13,7 @@
     "scurge_state": {
       "expression": "[idleon.engine.getGameAttribute(\"Menagerie\")[0][7], idleon.engine.getGameAttribute(\"Menagerie\")[0][8], idleon.callFunction(\"MenagerieStuff\", \"ScurgeUnlocked\", 0, 0), idleon.callFunction(\"MenagerieStuff\", \"ScurgeEXP_Req\", 0, 0), idleon.callFunction(\"MenagerieStuff\", \"ScurgePTS_Left\", 0, 0), idleon.callFunction(\"MenagerieStuff\", \"ScurgeEXPgain\", 0, 0), idleon.engine.getGameAttribute(\"Menagerie\")[5]]",
       "result": [
-        501554936.92220926,
+        501554936.922209,
         141,
         1,
         111739680.27157886,
@@ -47,7 +47,7 @@
         230,
         0.045454545454545456,
         100000000000000,
-        243710096724.6065,
+        "2.437100967246065E11",
         9
       ]
     },

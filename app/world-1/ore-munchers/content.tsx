@@ -10,7 +10,7 @@ import type { FilterOptions } from '../../../components/account/shared/UpgradeTa
 import BreakdownDisplay from '../../../components/base/BreakdownDisplay';
 import IconImage from '../../../components/base/IconImage';
 import RoundedShadowBox from '../../../components/base/RoundedShadowBox';
-import TextAndLabel from '../../../components/base/TextAndLabel';
+import TextAndLabel, { ComponentAndLabel } from '../../../components/base/TextAndLabel';
 import TipDisplay from '../../../components/base/TipDisplay';
 import type { Storage } from '../../../data/domain/storage';
 import type { OreMuncher, OreMunchers as OreMunchersDomain, OreMunchUpgrade } from '../../../data/domain/world-1/oreMunchers';
@@ -70,6 +70,9 @@ const defaultFilters: FilterOptions = {
     sortBy: 'default',
 };
 
+const formatCostReduction = (value: number): string =>
+    `${notateNumber(value, 'MultiplierInfo').replace('#', '')}x`;
+
 function MuncherOverview({
     oreMunchers,
     affordableCount,
@@ -82,7 +85,7 @@ function MuncherOverview({
 
     return (
         <Grid
-            columns={small ? ['minmax(0, 1fr)'] : ['minmax(0, 1fr)', 'minmax(0, 1fr)', 'minmax(0, 1fr)']}
+            columns={small ? ['minmax(0, 1fr)'] : ['minmax(0, 1fr)', 'minmax(0, 2fr)', 'minmax(0, 1fr)']}
             gap={small ? 'medium' : undefined}
             pad={{ vertical: 'small' }}
             fill
@@ -121,6 +124,23 @@ function MuncherOverview({
                         textSize="large"
                         labelSize="xsmall"
                     />
+                    <ComponentAndLabel
+                        label="Shared cost reduction"
+                        labelSize="xsmall"
+                        component={
+                            <BreakdownDisplay
+                                breakdown={oreMunchers.sharedCostReductionBreakdown}
+                                trigger={
+                                    <Text
+                                        size="large"
+                                        style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px' }}
+                                    >
+                                        {formatCostReduction(oreMunchers.sharedCostReductionBreakdown.value)}
+                                    </Text>
+                                }
+                            />
+                        }
+                    />
                 </Box>
             </Box>
 
@@ -157,7 +177,7 @@ function MuncherProgressCard({
     const expPercent = expRequired > 0 ? Math.min(100, (muncher.exp / expRequired) * 100) : 0;
     const remainingExp = Math.max(0, expRequired - muncher.exp);
     const hoursToNextRank = oreMunchers.expPerHour > 0 ? remainingExp / oreMunchers.expPerHour : 0;
-    const costReduxPercent = oreMunchers.getCostReductionPercent(muncher.index);
+    const costReductionBreakdown = oreMunchers.getCostReductionBreakdown(muncher.index);
     const activeUpgrades = muncher.getActiveUpgrades();
     const unlockedCount = activeUpgrades.filter(upgrade => upgrade.isUnlocked(muncher.rank)).length;
     const oreImage = muncher.getPrimaryOreImageData();
@@ -220,9 +240,18 @@ function MuncherProgressCard({
                     />
                 </Box>
                 <Box direction="row" justify="between" gap="small">
-                    <Text size="xsmall" color="accent-2">
-                        Feed cost: <Text size="xsmall" weight="bold">-{costReduxPercent.toFixed(1)}%</Text>
-                    </Text>
+                    <BreakdownDisplay
+                        breakdown={costReductionBreakdown}
+                        trigger={
+                            <Text
+                                size="xsmall"
+                                color="accent-2"
+                                style={{ textDecoration: 'underline dotted', textUnderlineOffset: '3px' }}
+                            >
+                                Cost reduction: <Text size="xsmall" weight="bold">{formatCostReduction(costReductionBreakdown.value)}</Text>
+                            </Text>
+                        }
+                    />
                     <Text size="xsmall" color="accent-2">
                         {unlockedCount}/{activeUpgrades.length} upgrades
                     </Text>

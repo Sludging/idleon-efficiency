@@ -90,6 +90,16 @@ function Arcade() {
                             </Box>
                         }
                     />
+                    <ComponentAndLabel
+                        label="Omega balls"
+                        margin={{ right: 'medium' }}
+                        component={
+                            <Box direction="row" align="center" gap="xsmall">
+                                <IconImage data={ArcadeData.omegaBallImageData()} scale={0.55} />
+                                <Text>{arcadeData.omegaBalls.toString()}</Text>
+                            </Box>
+                        }
+                    />
                     <ComponentAndLabel component={<StaticTime fromSeconds={arcadeData.secondsPerBall} size={TimeDisplaySize.Small} />} label="Time per ball" margin={{ right: 'medium' }} />
                     <ComponentAndLabel component={<StaticTime fromSeconds={arcadeData.maxClaimTime} size={TimeDisplaySize.Small} />} label="Max Claim time" margin={{ right: 'medium' }} />
                     <TextAndLabel text={`${arcadeData.ballsToClaim}/${arcadeData.maxBalls}`} label="Balls to claim" />

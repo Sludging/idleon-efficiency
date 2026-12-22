@@ -6,79 +6,79 @@
         {
           "playerIndex": 0,
           "name": "Sludgadin",
-          "stealth": 1.237918434274033e+46,
-          "jadeGain": 1.7668546267203088e+82,
-          "sneakingExp": 3.897282932602314e+62
+          "stealth": 9.651598187231713e+43,
+          "jadeGain": 9.140175508789185e+82,
+          "sneakingExp": 4.398159035136344e+63
         },
         {
           "playerIndex": 1,
           "name": "Sludgev2",
-          "stealth": 1.2434065978709786e+46,
-          "jadeGain": 1.7668546267203088e+82,
-          "sneakingExp": 3.897282932602314e+62
+          "stealth": 9.694387395597106e+43,
+          "jadeGain": 9.140175508789185e+82,
+          "sneakingExp": 4.398159035136344e+63
         },
         {
           "playerIndex": 2,
           "name": "Sludgev3",
-          "stealth": 1.2364753401845543e+46,
-          "jadeGain": 1.7668546267203088e+82,
-          "sneakingExp": 3.897282932602314e+62
+          "stealth": 9.640346909350722e+43,
+          "jadeGain": 9.140175508789185e+82,
+          "sneakingExp": 4.398159035136344e+63
         },
         {
           "playerIndex": 3,
           "name": "Sludgev4",
-          "stealth": 1.239143788240766e+46,
-          "jadeGain": 1.7651862597380034e+82,
-          "sneakingExp": 3.897282932602314e+62
+          "stealth": 9.661151824851603e+43,
+          "jadeGain": 9.131544814222147e+82,
+          "sneakingExp": 4.398159035136344e+63
         },
         {
           "playerIndex": 4,
           "name": "Sludgev5",
-          "stealth": 1.2382010370753543e+46,
-          "jadeGain": 1.7668546267203088e+82,
-          "sneakingExp": 3.897282932602314e+62
+          "stealth": 9.65380153812255e+43,
+          "jadeGain": 9.140175508789185e+82,
+          "sneakingExp": 4.398159035136344e+63
         },
         {
           "playerIndex": 5,
           "name": "Sludgev6",
-          "stealth": 1.2603582421745988e+46,
-          "jadeGain": 1.8328079061845127e+82,
-          "sneakingExp": 3.897282932602314e+62
+          "stealth": 9.82655317881962e+43,
+          "jadeGain": 9.481360823380898e+82,
+          "sneakingExp": 4.398159035136344e+63
         },
         {
           "playerIndex": 6,
           "name": "SludgeMan",
-          "stealth": 5.544496921535922e+37,
-          "jadeGain": 1.568374239754462e+82,
-          "sneakingExp": 3.897282932602314e+62
+          "stealth": 4.322841873535095e+35,
+          "jadeGain": 8.113409380890062e+82,
+          "sneakingExp": 4.398159035136344e+63
         },
         {
           "playerIndex": 7,
           "name": "Sludgev8",
-          "stealth": 5.543377167560206e+37,
-          "jadeGain": 1.568374239754462e+82,
-          "sneakingExp": 3.897282932602314e+62
+          "stealth": 4.321968842231663e+35,
+          "jadeGain": 8.113409380890062e+82,
+          "sneakingExp": 4.398159035136344e+63
         },
         {
           "playerIndex": 8,
           "name": "Sludgev9",
-          "stealth": 5.545345796696275e+37,
-          "jadeGain": 1.568374239754462e+82,
-          "sneakingExp": 3.897282932602314e+62
+          "stealth": 4.3235037105133656e+35,
+          "jadeGain": 8.113409380890062e+82,
+          "sneakingExp": 4.398159035136344e+63
         },
         {
           "playerIndex": 9,
           "name": "Sludgev10",
-          "stealth": 5.546690421804454e+37,
-          "jadeGain": 1.568374239754462e+82,
-          "sneakingExp": 3.897282932602314e+62
+          "stealth": 4.324552065630899e+35,
+          "jadeGain": 8.113409380890062e+82,
+          "sneakingExp": 4.398159035136344e+63
         },
         {
           "playerIndex": 10,
           "name": "Sludgev11",
-          "stealth": 4.8540785084696005e+37,
-          "jadeGain": 1.2068741882653056e+82,
-          "sneakingExp": 3.897282932602314e+62
+          "stealth": 3.784547837394487e+35,
+          "jadeGain": 6.243320376950698e+82,
+          "sneakingExp": 4.398159035136344e+63
         }
       ]
     },
@@ -88,7 +88,7 @@
     },
     "sneaking_upgrade_8": {
       "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 8, 0)",
-      "result": 3090
+      "result": 3197
     },
     "sneaking_upgrade_28": {
       "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 28, 0)",
@@ -96,7 +96,7 @@
     },
     "sneaking_upgrade_2": {
       "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 2, 0)",
-      "result": 7170
+      "result": 7191
     },
     "sneaking_upgrade_19": {
       "expression": "idleon.callFunction(\"Ninja\", \"NLbonuses\", 19, 0)",
@@ -128,7 +128,7 @@
     },
     "sneaking_stamp_exp": {
       "expression": "idleon.callFunction(\"StampBonusOfTypeX\", \"SneakExp\")",
-      "result": 61.224489795918366
+      "result": 63.52459016393443
     },
     "sneaking_crop_scientist_2": {
       "expression": "idleon.callFunction(\"FarmingStuffs\", \"CropSCbonus\", 2, 0)",

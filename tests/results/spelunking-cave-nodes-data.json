@@ -6,7 +6,7 @@
         "eligible": true,
         "harvestChance": 1,
         "pagesPerDrop": 235,
-        "efficiency": 6005660186.739825,
+        "efficiency": 6018119806.417796,
         "prowess": 0.1,
         "difficulty": 100
       }
@@ -17,7 +17,7 @@
         "eligible": true,
         "harvestChance": 1,
         "pagesPerDrop": 76,
-        "efficiency": 6005660186.739825,
+        "efficiency": 6018119806.417796,
         "prowess": 0.1,
         "difficulty": 2500
       }
@@ -28,7 +28,7 @@
         "eligible": true,
         "harvestChance": 1,
         "pagesPerDrop": 21,
-        "efficiency": 6005660186.739825,
+        "efficiency": 6018119806.417796,
         "prowess": 0.1,
         "difficulty": 100000
       }
@@ -39,7 +39,7 @@
         "eligible": true,
         "harvestChance": 1,
         "pagesPerDrop": 7,
-        "efficiency": 6005660186.739825,
+        "efficiency": 6018119806.417796,
         "prowess": 0.1,
         "difficulty": 2000000
       }
@@ -50,7 +50,7 @@
         "eligible": true,
         "harvestChance": 1,
         "pagesPerDrop": 3,
-        "efficiency": 6005660186.739825,
+        "efficiency": 6018119806.417796,
         "prowess": 0.1,
         "difficulty": 15000000
       }
@@ -61,7 +61,7 @@
         "eligible": true,
         "harvestChance": 1,
         "pagesPerDrop": 1,
-        "efficiency": 6005660186.739825,
+        "efficiency": 6018119806.417796,
         "prowess": 0.1,
         "difficulty": 500000000
       }
@@ -72,7 +72,7 @@
         "eligible": false,
         "harvestChance": 0,
         "pagesPerDrop": null,
-        "efficiency": 6005660186.739825,
+        "efficiency": 6018119806.417796,
         "prowess": 0.1,
         "difficulty": 100000000000
       }

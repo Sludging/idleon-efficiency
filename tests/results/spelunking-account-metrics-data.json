@@ -317,12 +317,12 @@
       "expression": "(() => { const g = idleon.getAttr(\"PixelHelperActor\")[26].behaviors.getBehavior(\"ActorEvents_713\")._GenINFO; if (g[70] == null || g[90] == null || Number(g[70]) !== 0 || Number(g[90]) !== 0 || !Array.isArray(g[107]) || g[107].length !== 13 || Array.from(g[107]).some(effect => effect == null || Number(effect) !== 0)) throw new Error(\"Saved Amber preview requires native depth zero, zero destroyed objects, and all 13 active effects zero\"); return idleon.callFunction(\"Spelunk\", \"AmberGain\", 0, 0); })()",
       "result": {
         "type": "large_number",
-        "value": "14435075613384673000"
+        "value": "14443419976708778000"
       }
     },
     "spelunking_efficiency_player_3": {
       "expression": "idleon.callFunction(\"Spelunk\", \"SpelunkingEfficiency\", 0, 0)",
-      "result": 6005660186.739825
+      "result": 6018119806.417796
     },
     "overstim_level": {
       "expression": "Number(idleon.getAttr(\"Spelunk\")[4][1])",

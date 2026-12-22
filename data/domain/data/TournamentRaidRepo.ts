@@ -52,7 +52,8 @@ export const initTournamentRaidRepo = () => {
                         "itemIds": ["EquipmentRingsChat13", "EquipmentRingsChat14", "EquipmentRingsChat15"]
                     },
                     <TournamentRewardTierModel>{"tier": 4, "itemIds": ["EquipmentHats142", "EquipmentHats143", "EquipmentHats144"]},
-                    <TournamentRewardTierModel>{"tier": 5, "itemIds": ["EquipmentHats148", "EquipmentHats149", "EquipmentHats150"]}
+                    <TournamentRewardTierModel>{"tier": 5, "itemIds": ["EquipmentHats148", "EquipmentHats149", "EquipmentHats150"]},
+                    <TournamentRewardTierModel>{"tier": 6, "itemIds": ["EquipmentHats154", "EquipmentHats155", "EquipmentHats156"]}
                 ]
             })    
 ]

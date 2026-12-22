@@ -42,6 +42,8 @@ import type { Farming } from "../world-6/farming";
 import type { CoralKid } from "../world-7/coralKid";
 
 export const ARCADE_MAX_LEVEL: number = 100
+export const ARCADE_COSMIC_LEVEL: number = 101
+export const ARCADE_OMEGA_LEVEL: number = 102
 const achivementsWithBallBonus: number[][] = [
     [40, 3],
     [46, 1],
@@ -79,6 +81,7 @@ export class ArcadeBonus {
 
     level: number = 0;
     companion27Bonus: number = 0;
+    companion178Bonus: number = 0;
 
     constructor(public index: number, data: ArcadeBonusModel) {
         this.effect = data.effect;
@@ -95,7 +98,7 @@ export class ArcadeBonus {
         if (level === 101) {
             multiplier *= 2;
         } else if (level === 102) {
-            multiplier *= 6;
+            multiplier *= this.companion178Bonus >= 1 ? Math.min(10, 6 + this.companion178Bonus) : 6;
         }
 
         // The game requires an active bonus exactly equal to 1; evolved 1.5 is deliberately excluded.
@@ -150,6 +153,7 @@ export class Arcade extends Domain {
     balls: number = 0;
     goldBalls: number = 0;
     cosmicBalls: number = 0;
+    omegaBalls: number = 0;
 
     // Computed
 
@@ -275,8 +279,10 @@ export class Arcade extends Domain {
 
     updateCompanionBonuses(companions: readonly Companion[]): ArcadeBonusesOutput {
         const companion27Bonus = getCompanionActiveBonus(companions, 27);
+        const companion178Bonus = getCompanionActiveBonus(companions, 178);
         this.bonuses.forEach(bonus => {
             bonus.companion27Bonus = companion27Bonus;
+            bonus.companion178Bonus = companion178Bonus;
         });
 
         return this.getBonusesOutput();
@@ -344,6 +350,14 @@ export class Arcade extends Domain {
         }
     }
 
+    static omegaBallImageData = (): ImageData => {
+        return {
+            location: 'ArcBallOmega_x1',
+            width: 45,
+            height: 41
+        }
+    }
+
     getRawKeys(): RawData[] {
         return [
             { key: "ArcadeUpg", perPlayer: false, default: [] }
@@ -380,6 +394,7 @@ export class Arcade extends Domain {
         arcade.balls = optionList[74] as number || 0;
         arcade.goldBalls = optionList[75] as number || 0;
         arcade.cosmicBalls = optionList[324] as number || 0;
+        arcade.omegaBalls = optionList[625] as number || 0;
     }
 }
 

@@ -90,6 +90,7 @@ export class GalleryPodium {
 export class GalleryNametag {
     count = 0;
     hasPendingDeposit = false;
+    opusActive = false;
     constructor(
         public index: number,
         public internalName: string,
@@ -99,7 +100,9 @@ export class GalleryNametag {
 
     get stackMultiplier(): number {
         // Keep every deposited copy; only the first five improve its effect.
-        return this.count >= 1 ? nametagStackFactors[Math.min(4, Math.round(this.count - 1))] : 0;
+        if (this.count < 1) return 0;
+        const tierIndex = Math.min(4, Math.round(this.count - 1));
+        return tierIndex === 4 && this.opusActive ? 3 : nametagStackFactors[tierIndex];
     }
 }
 
@@ -140,6 +143,7 @@ export class Gallery extends Domain {
     shelves: (GalleryTrophy | undefined)[] = [];
     podiums: GalleryPodium[] = [];
     nametags: GalleryNametag[] = [];
+    nametagOpusOwned = false;
     private unlockKillsLeft: (number | undefined)[] = [];
     private trophyBonuses = new Map<string, number>();
     private nametagBonuses = new Map<string, number>();
@@ -158,6 +162,10 @@ export class Gallery extends Domain {
             (count, podium) => count + Number(podium.available && podium.tier === tier),
             0,
         );
+    }
+
+    get maxNametagStackMultiplier(): number {
+        return this.nametagOpusOwned ? 3 : nametagStackFactors[4];
     }
 
     getRawKeys(): RawData[] {
@@ -188,6 +196,7 @@ export class Gallery extends Domain {
         this.trophyItemBonuses.clear();
         this.nametagItemBonuses.clear();
         this.galleryCoralLevel = 0;
+        this.nametagOpusOwned = false;
         this.sharedScalingContributors = [];
         for (const item of allItems) {
             if (!item.internalName.startsWith('Trophy') && !item.internalName.startsWith('EquipmentNametag')) continue;
@@ -242,8 +251,10 @@ export class Gallery extends Domain {
         gallery.shelves = Array.from({ length: 48 }, (_, index) => depositedTrophy(index));
         gallery.podiums = Array.from({ length: Math.max(0, placements.length - 48) },
             (_, index) => new GalleryPodium(index, depositedTrophy(48 + index)));
+        gallery.nametagOpusOwned = false;
         const nametagsByIndex = new Map(gallery.nametags.map(nametag => {
             nametag.count = 0;
+            nametag.opusActive = false;
             return [nametag.index, nametag] as const;
         }));
         (spelunk[17] ?? []).forEach((count, index) => {
@@ -542,7 +553,10 @@ export class Gallery extends Domain {
         for (const podium of this.podiums) {
             if (podium.trophy) this.addItemEffects(this.trophyBonuses, this.trophyItemBonuses, podium.trophy, podium.multiplier);
         }
+        const nametagOpusOwned = inputs.eventShop.isBonusOwned(72);
+        this.nametagOpusOwned = nametagOpusOwned;
         for (const nametag of this.nametags) {
+            nametag.opusActive = nametagOpusOwned;
             if (nametag.count >= 1) this.addItemEffects(this.nametagBonuses, this.nametagItemBonuses, nametag, nametag.stackMultiplier);
         }
         this.galleryCoralLevel = coralLevel;

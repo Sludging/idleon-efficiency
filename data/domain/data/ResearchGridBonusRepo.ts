@@ -1898,12 +1898,12 @@ export const initResearchGridBonusRepo = () => {
             }),
         new ResearchGridBonusBase(210, <ResearchGridBonusModel>{
                 "index": 210,
-                "name": "Name",
-                "maxLevel": 1,
-                "bonusPerLevel": 1,
+                "name": "Oresome Munchers",
+                "maxLevel": 4,
+                "bonusPerLevel": 25,
                 "x3": 0,
                 "x4": 0,
-                "description": "desc"
+                "description": "All of Mining's Ore Munchers now earn }x more EXP for Rank up! More ranks, lower costs, bigger bonuses, better pizza papa jon"
             }),
         new ResearchGridBonusBase(211, <ResearchGridBonusModel>{
                 "index": 211,

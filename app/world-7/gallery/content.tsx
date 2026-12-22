@@ -289,7 +289,10 @@ function NametagEntry({ nametag, item, gallery, silkrodeMotherboard }: {
                     <Text size="small" weight="bold" style={{ overflowWrap: 'anywhere' }}>{nametag.name}</Text>
                 </Box>
                 <Box direction="row" gap="xsmall" wrap align="center" justify="end" style={{ flex: '0 0 auto', minWidth: 0 }}>
-                    <PlacementStatus status={deposited ? 'equipped' : 'memorized'} label={`Lv. ${nametag.count}`} />
+                    <PlacementStatus
+                        status={deposited ? 'equipped' : 'memorized'}
+                        label={deposited ? `Lv. ${nametag.count} · ${nametag.stackMultiplier}x` : `Lv. ${nametag.count}`}
+                    />
                     {pending && <PlacementStatus status="memorized" label="Ready to deposit" />}
                 </Box>
             </GalleryCardHeader>
@@ -366,6 +369,23 @@ function CollectionTabs({
         </Box>
     ) : (
         <Box gap="medium">
+            <Box direction="row" wrap gap="medium">
+                <SummaryValue
+                    label="Max Nametag Stack"
+                    value={`${gallery.maxNametagStackMultiplier}x`}
+                    tooltip={
+                        <Box gap="xsmall" pad="small" background="white" style={{ position: 'relative', zIndex: 1, color: '#1e2127' }}>
+                            <Text size="small" color="#1e2127">Duplicate nametags boost their bonuses up to 5 copies:</Text>
+                            <Text size="small" color="#1e2127">
+                                Lv. 1: 1x · Lv. 2: 1.6x · Lv. 3: 2x · Lv. 4: 2.3x · Lv. 5: {gallery.maxNametagStackMultiplier}x
+                            </Text>
+                            <Text size="small" color="#1e2127" style={{ opacity: gallery.nametagOpusOwned ? 1 : 0.6 }}>
+                                Event Shop — Nametag Opus: boosts Lv. 5 to 3x
+                            </Text>
+                        </Box>
+                    }
+                />
+            </Box>
             <Grid columns={columns} gap="small" style={{ rowGap: '12px', columnGap: '12px', gridAutoRows: '1fr' }}>
                 {sortedNametags.map(({ nametag }) => <NametagEntry key={nametag.internalName} nametag={nametag} item={itemByName.get(nametag.internalName)} gallery={gallery} silkrodeMotherboard={silkrodeMotherboard} />)}
             </Grid>

@@ -8,19 +8,19 @@
       "expression": "idleon.callFunction(\"FarmingStuffs\", \"NextCropChance\", 99, 0)",
       "result": {
         "type": "large_number",
-        "value": "1.125462960175967e+110"
+        "value": "1.1278481693281861e+110"
       }
     },
     "farming_evo_chance_plot_0": {
       "expression": "idleon.callFunction(\"FarmingStuffs\", \"NextCropChance\", 0, 0)",
       "result": {
         "type": "large_number",
-        "value": "1.8992187452969443e+109"
+        "value": "1.9032437857413137e+109"
       }
     },
     "farming_og_chance_plot_0": {
       "expression": "idleon.callFunction(\"FarmingStuffs\", \"NextOGchance\", 0, 0)",
-      "result": 0.000007681384765824324
+      "result": 0.0000030725539063297303
     },
     "farming_crop_value_det_plot_0": {
       "expression": "idleon.callFunction(\"FarmingStuffs\", \"CropsBonusValue\", 0, 69420)",

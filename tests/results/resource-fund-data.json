@@ -2,11 +2,11 @@
   "extractions": {
     "mining_base_eff": {
       "expression": "idleon.callFunction(\"Stuff2\", \"ResFund_BonTOT\", 0, 0)",
-      "result": 5945700
+      "result": 24815700
     },
     "mining_pct_eff": {
       "expression": "idleon.callFunction(\"Stuff2\", \"ResFund_BonTOT\", 0, 1)",
-      "result": 3260
+      "result": 4425
     },
     "mining_multi_eff": {
       "expression": "idleon.callFunction(\"Stuff2\", \"ResFund_BonTOT\", 0, 2)",
@@ -14,7 +14,7 @@
     },
     "mining_ore_cap": {
       "expression": "idleon.callFunction(\"Stuff2\", \"ResFund_BonTOT\", 0, 3)",
-      "result": 1510
+      "result": 1830
     },
     "mining_forge_speed": {
       "expression": "idleon.callFunction(\"Stuff2\", \"ResFund_BonTOT\", 0, 4)",
@@ -26,7 +26,7 @@
     },
     "mining_exp": {
       "expression": "idleon.callFunction(\"Stuff2\", \"ResFund_BonTOT\", 0, 6)",
-      "result": 1920
+      "result": 2300
     },
     "mining_afk": {
       "expression": "idleon.callFunction(\"Stuff2\", \"ResFund_BonTOT\", 0, 7)",
@@ -34,7 +34,7 @@
     },
     "class_base_dmg": {
       "expression": "idleon.callFunction(\"Stuff2\", \"ResFund_BonTOT\", 4, 0)",
-      "result": 95335
+      "result": 340335
     },
     "class_pct_dmg": {
       "expression": "idleon.callFunction(\"Stuff2\", \"ResFund_BonTOT\", 4, 1)",

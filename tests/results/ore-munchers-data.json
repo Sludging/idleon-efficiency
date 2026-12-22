@@ -2,59 +2,59 @@
   "extractions": {
     "exp_per_hour": {
       "expression": "idleon.callFunction(\"OreMunch\", \"EXP_perHR\", 0, 0)",
-      "result": 4.655
+      "result": 8.161805555555556
     },
     "cost_redux_per_rank": {
       "expression": "idleon.callFunction(\"OreMunch\", \"CostReduxPerRank\", 0, 0)",
-      "result": 3
+      "result": 4
     },
     "total_cost_redux_0": {
       "expression": "idleon.callFunction(\"OreMunch\", \"TotalCostRedux\", 0, 0)",
-      "result": 0.970873786407767
+      "result": 0.4807692307692307
     },
     "total_cost_redux_1": {
       "expression": "idleon.callFunction(\"OreMunch\", \"TotalCostRedux\", 1, 0)",
-      "result": 0.970873786407767
+      "result": 0.5656108597285068
     },
     "exp_req_0": {
       "expression": "idleon.callFunction(\"OreMunch\", \"ExpReq\", 0, 0)",
-      "result": 9.600000000000001
+      "result": 297.3678287962852
     },
     "exp_req_3": {
       "expression": "idleon.callFunction(\"OreMunch\", \"ExpReq\", 3, 0)",
-      "result": 5
+      "result": 100.37981588147406
     },
     "cost_qty_0_0": {
       "expression": "idleon.callFunction(\"OreMunch\", \"CostQTY\", 0, 0)",
-      "result": 11243.184754950777
+      "result": 210769.17046429813
     },
     "cost_qty_1_0": {
       "expression": "idleon.callFunction(\"OreMunch\", \"CostQTY\", 1, 0)",
-      "result": 1044.7829130647738
+      "result": 758526.7190219772
     },
     "upg_bonus_0_0": {
       "expression": "idleon.callFunction(\"OreMunch\", \"UpgBonus\", 0, 0)",
-      "result": 170
+      "result": 300
     },
     "upg_bonus_0_1": {
       "expression": "idleon.callFunction(\"OreMunch\", \"UpgBonus\", 0, 1)",
-      "result": 27
+      "result": 71
     },
     "upg_bonus_1_0": {
       "expression": "idleon.callFunction(\"OreMunch\", \"UpgBonus\", 1, 0)",
-      "result": 170
+      "result": 680
     },
     "upg_bonus_1_1": {
       "expression": "idleon.callFunction(\"OreMunch\", \"UpgBonus\", 1, 1)",
-      "result": 2
+      "result": 3
     },
     "upg_bonus_2_0": {
       "expression": "idleon.callFunction(\"OreMunch\", \"UpgBonus\", 2, 0)",
-      "result": 20
+      "result": 190
     },
     "upg_bonus_2_1": {
       "expression": "idleon.callFunction(\"OreMunch\", \"UpgBonus\", 2, 1)",
-      "result": 6
+      "result": 48
     },
     "companion_179": {
       "expression": "idleon.callFunction(\"Companions\", 179)",
@@ -62,7 +62,7 @@
     },
     "arcade_76": {
       "expression": "idleon.callFunction(\"ArcadeBonus\", 76)",
-      "result": 0
+      "result": 6.481481481481482
     }
   },
   "errors": {}

@@ -4,9 +4,9 @@
       "expression": "({options:idleon.getAttr(\"OptionsListAccount\").slice(160,185),letters:idleon.getAttr(\"Number2Letter\").slice(0,6),bottleBonus:idleon.callFunction(\"RandomEvent\",\"BottleIslandBonus\",0,0),fractal:Array.from({length:8},(_,i)=>idleon.callFunction(\"RandomEvent\",\"FractalIslandBonus\",i,0)),shimmer:idleon.callFunction(\"Dreamstuff\",\"AllShimmerBonuses\",0)})",
       "result": {
         "options": [
-          5,
+          13,
           326.93168128,
-          334.0535166000001,
+          334.0535166,
           9,
           0,
           1,
@@ -14,8 +14,8 @@
           8,
           0,
           "_cdabe",
-          5,
-          5,
+          13,
+          13,
           1636646954665690000,
           0,
           11,
@@ -25,9 +25,9 @@
           6,
           1,
           13,
-          10,
           0,
-          21,
+          0,
+          0,
           2242
         ],
         "letters": [
@@ -49,7 +49,7 @@
           0,
           0
         ],
-        "shimmer": 4
+        "shimmer": 6
       }
     },
     "shimmer_shop_cache": {
@@ -89,7 +89,7 @@
           10,
           600
         ],
-        "trial": 21,
+        "trial": 0,
         "claimed": 0
       }
     }

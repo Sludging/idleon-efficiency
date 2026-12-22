@@ -26,11 +26,11 @@
     },
     "damage_maximum_hp": {
       "expression": "idleon.callFunction(\"PlayerHPmax\")",
-      "result": 1114975978166.7944
+      "result": 1102053862504.8503
     },
     "damage_maximum_mp": {
       "expression": "idleon.callFunction(\"PlayerMPmax\")",
-      "result": 3545696.825
+      "result": 3535723.95
     },
     "damage_bubble_w6": {
       "expression": "(() => { idleon.callFunction(\"Minehead\", \"Button_uHave\", 49, 0); return idleon.engine.getGameAttribute(\"DNSM\").h.AlchBubbles.h.W6; })()",
