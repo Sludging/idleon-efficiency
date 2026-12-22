@@ -369,9 +369,23 @@ function CollectionTabs({
         </Box>
     ) : (
         <Box gap="medium">
-            <Text size="xsmall" color="accent-2">
-                5-copy stack multiplier: {gallery.nametagOpusOwned ? '3x (Event Shop — Nametag Opus)' : '2.5x (3x with Event Shop — Nametag Opus)'}
-            </Text>
+            <Box direction="row" wrap gap="medium">
+                <SummaryValue
+                    label="Max Nametag Stack"
+                    value={`${gallery.maxNametagStackMultiplier}x`}
+                    tooltip={
+                        <Box gap="xsmall" pad="small" background="white" style={{ position: 'relative', zIndex: 1, color: '#1e2127' }}>
+                            <Text size="small" color="#1e2127">Duplicate nametags boost their bonuses up to 5 copies:</Text>
+                            <Text size="small" color="#1e2127">
+                                Lv. 1: 1x · Lv. 2: 1.6x · Lv. 3: 2x · Lv. 4: 2.3x · Lv. 5: {gallery.maxNametagStackMultiplier}x
+                            </Text>
+                            <Text size="small" color="#1e2127" style={{ opacity: gallery.nametagOpusOwned ? 1 : 0.6 }}>
+                                Event Shop — Nametag Opus: boosts Lv. 5 to 3x
+                            </Text>
+                        </Box>
+                    }
+                />
+            </Box>
             <Grid columns={columns} gap="small" style={{ rowGap: '12px', columnGap: '12px', gridAutoRows: '1fr' }}>
                 {sortedNametags.map(({ nametag }) => <NametagEntry key={nametag.internalName} nametag={nametag} item={itemByName.get(nametag.internalName)} gallery={gallery} silkrodeMotherboard={silkrodeMotherboard} />)}
             </Grid>

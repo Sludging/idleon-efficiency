@@ -164,6 +164,10 @@ export class Gallery extends Domain {
         );
     }
 
+    get maxNametagStackMultiplier(): number {
+        return this.nametagOpusOwned ? 3 : nametagStackFactors[4];
+    }
+
     getRawKeys(): RawData[] {
         return [
             { key: 'Spelunk', perPlayer: false, default: [] },

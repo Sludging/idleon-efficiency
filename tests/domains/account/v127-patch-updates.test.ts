@@ -131,10 +131,8 @@ describe('Game Patch v1.27 — Regression Coverage', () => {
       Math.max(0.001, baseOM.getTotalCostReduction(0) / 3),
       10,
     );
-    expect(baseOM.getCostReductionSources(0).eventShopLilSackOwned).toBe(false);
-    expect(baseOM.getCostReductionSources(0).eventShopDivisor).toBe(1);
-    expect(upgOM.getCostReductionSources(0).eventShopLilSackOwned).toBe(true);
-    expect(upgOM.getCostReductionSources(0).eventShopDivisor).toBe(3);
+    expect(upgOM.sharedCostReductionBreakdown.value / baseOM.sharedCostReductionBreakdown.value).toBeCloseTo(3, 10);
+    expect(1 / upgOM.getCostReductionBreakdown(0).value).toBeCloseTo(upgOM.getTotalCostReduction(0), 10);
 
     // Mining Efficiency: Event Shop 68 adds a 2x multiplier in mining.levelMulti
     const basePlayer = getTargetPlayer(baseline.getDomain<Player[]>('players'));

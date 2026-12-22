@@ -4,6 +4,7 @@ import { defineStep } from '../base/pipeline';
 import {
     baseContributor,
     createStatBreakdown,
+    multiplierContributor,
     percentContributor,
     type StatBreakdown,
 } from '../base/statBreakdown';
@@ -40,6 +41,21 @@ const createDefaultExpPerHourBreakdown = (): StatBreakdown => createStatBreakdow
             label: 'Base',
             kind: 'base',
             contributors: [baseContributor('ore-munchers-base-exp', 'Base EXP rate', 1, { sourceDomain: 'oreMunchers' })],
+        },
+    ],
+});
+
+const createDefaultSharedCostReductionBreakdown = (): StatBreakdown => createStatBreakdown({
+    id: 'oreMunchers.sharedCostReduction',
+    name: 'Shared Feed Cost Reduction',
+    format: 'multiplier',
+    suffix: 'x',
+    pools: [
+        {
+            id: 'base',
+            label: 'Base',
+            kind: 'base',
+            contributors: [baseContributor('ore-munchers-shared-cost-base', 'Base', 1, { maxed: true })],
         },
     ],
 });
@@ -117,6 +133,7 @@ export class OreMunchers extends Domain {
     upgrades: OreMunchUpgrade[] = [];
     expPerHour = 1;
     expPerHourBreakdown: StatBreakdown = createDefaultExpPerHourBreakdown();
+    sharedCostReductionBreakdown: StatBreakdown = createDefaultSharedCostReductionBreakdown();
     eventShopCostReductionOwned = false;
 
     getRawKeys(): RawData[] {
@@ -142,6 +159,7 @@ export class OreMunchers extends Domain {
 
         this.expPerHour = 1;
         this.expPerHourBreakdown = createDefaultExpPerHourBreakdown();
+        this.sharedCostReductionBreakdown = createDefaultSharedCostReductionBreakdown();
         this.eventShopCostReductionOwned = false;
         return this;
     }
@@ -154,6 +172,7 @@ export class OreMunchers extends Domain {
 
         oreMunchers.expPerHour = 1;
         oreMunchers.expPerHourBreakdown = createDefaultExpPerHourBreakdown();
+        oreMunchers.sharedCostReductionBreakdown = createDefaultSharedCostReductionBreakdown();
         oreMunchers.eventShopCostReductionOwned = false;
         for (const muncher of oreMunchers.munchers) {
             muncher.reset();
@@ -174,42 +193,49 @@ export class OreMunchers extends Domain {
         return 1 + this.getUpgradeBonus(1, 1);
     }
 
-    getCostReductionSources(muncherIndex: number): {
-        rank: number;
-        perRankPercent: number;
-        rankDivisor: number;
-        evermereUpgradeName: string;
-        evermereBonusPercent: number;
-        topaziumUpgradeName: string;
-        topaziumBonusPercent: number;
-        eventShopLilSackOwned: boolean;
-        eventShopDivisor: number;
-        cappedAtMinimum: boolean;
-    } {
-        const rank = this.munchers[muncherIndex]?.rank ?? 0;
+    getCostReductionBreakdown(muncherIndex: number): StatBreakdown {
+        const muncher = this.munchers[muncherIndex];
+        const rank = muncher?.rank ?? 0;
         const perRankPercent = this.getCostReductionPerRank();
         const rankDivisor = 1 + (rank * perRankPercent) / 100;
-        const evermereUpgrade = this.munchers[3]?.getUpgrade(1);
-        const topaziumUpgrade = this.munchers[5]?.getUpgrade(1);
-        const evermereBonusPercent = evermereUpgrade?.getBonus() ?? 0;
-        const topaziumBonusPercent = topaziumUpgrade?.getBonus() ?? 0;
-        const eventShopDivisor = 1 + 2 * Number(this.eventShopCostReductionOwned);
-        const rawFactor = (1 / rankDivisor)
-            * (1 / (1 + evermereBonusPercent / 100))
-            * (1 / (1 + topaziumBonusPercent / 100))
-            * (1 / eventShopDivisor);
-        return {
-            rank,
-            perRankPercent,
-            rankDivisor,
-            evermereUpgradeName: evermereUpgrade?.data.name ?? 'Evermere Cost Upgrade',
-            evermereBonusPercent,
-            topaziumUpgradeName: topaziumUpgrade?.data.name ?? 'Topazium Cost Upgrade',
-            topaziumBonusPercent,
-            eventShopLilSackOwned: this.eventShopCostReductionOwned,
-            eventShopDivisor,
-            cappedAtMinimum: rawFactor < 0.001,
-        };
+        const sharedDivisor = this.sharedCostReductionBreakdown.value;
+
+        return createStatBreakdown({
+            id: `oreMunchers.muncher.${muncherIndex}.costReduction`,
+            name: `${muncher?.name ?? `Muncher ${muncherIndex + 1}`} Feed Cost Reduction`,
+            format: 'multiplier',
+            suffix: 'x',
+            pools: [
+                {
+                    id: 'base',
+                    label: 'Base',
+                    kind: 'base',
+                    contributors: [baseContributor(`ore-munchers-${muncherIndex}-cost-base`, 'Base', 1, { maxed: true })],
+                },
+                {
+                    id: 'reductions',
+                    label: 'Cost Reduction',
+                    kind: 'multiply',
+                    contributors: [
+                        multiplierContributor(`ore-munchers-${muncherIndex}-cost-shared`, 'Shared Feed Discount', sharedDivisor, {
+                            sourceDomain: 'oreMunchers',
+                        }),
+                        multiplierContributor(`ore-munchers-${muncherIndex}-cost-rank`, 'Muncher Rank', rankDivisor, {
+                            sourceDomain: 'oreMunchers',
+                            note: `Rank ${commaNotation(rank)} (+${commaNotation(perRankPercent)}%/rank)`,
+                        }),
+                    ],
+                },
+                {
+                    id: 'cap',
+                    label: 'Cap',
+                    kind: 'clamp',
+                    max: 1000,
+                    transformLabel: 'Maximum Cost Reduction (-99.9%)',
+                    contributors: [],
+                },
+            ],
+        });
     }
 
     getTotalCostReduction(muncherIndex: number): number {
@@ -342,6 +368,61 @@ export class OreMunchers extends Domain {
             ],
         });
         this.expPerHour = this.expPerHourBreakdown.value;
+
+        const evermereUpgrade = this.munchers[3]?.getUpgrade(1);
+        const topaziumUpgrade = this.munchers[5]?.getUpgrade(1);
+        const evermereBonus = evermereUpgrade?.getBonus() ?? 0;
+        const topaziumBonus = topaziumUpgrade?.getBonus() ?? 0;
+        const eventShopDivisor = 1 + 2 * Number(this.eventShopCostReductionOwned);
+
+        this.sharedCostReductionBreakdown = createStatBreakdown({
+            id: 'oreMunchers.sharedCostReduction',
+            name: 'Shared Feed Cost Reduction',
+            format: 'multiplier',
+            suffix: 'x',
+            pools: [
+                {
+                    id: 'base',
+                    label: 'Base',
+                    kind: 'base',
+                    contributors: [baseContributor('ore-munchers-shared-cost-base', 'Base', 1, { maxed: true })],
+                },
+                {
+                    id: 'shared',
+                    label: 'Shared Cost Reductions',
+                    kind: 'multiply',
+                    contributors: [
+                        multiplierContributor(
+                            'ore-munchers-cost-upgrade-3',
+                            evermereUpgrade?.data.name ?? 'Evermere Cost Upgrade',
+                            1 + evermereBonus / 100,
+                            {
+                                sourceDomain: 'oreMunchers',
+                                note: evermereUpgrade && evermereUpgrade.level > 0 ? `Lv. ${commaNotation(evermereUpgrade.level)}` : undefined,
+                            },
+                        ),
+                        multiplierContributor(
+                            'ore-munchers-cost-upgrade-5',
+                            topaziumUpgrade?.data.name ?? 'Topazium Cost Upgrade',
+                            1 + topaziumBonus / 100,
+                            {
+                                sourceDomain: 'oreMunchers',
+                                note: topaziumUpgrade && topaziumUpgrade.level > 0 ? `Lv. ${commaNotation(topaziumUpgrade.level)}` : undefined,
+                            },
+                        ),
+                        multiplierContributor(
+                            'ore-munchers-event-shop-70',
+                            'Event Shop — Lil Sack',
+                            eventShopDivisor,
+                            {
+                                sourceDomain: 'eventShop',
+                                potentialValue: this.eventShopCostReductionOwned ? undefined : 3,
+                            },
+                        ),
+                    ],
+                },
+            ],
+        });
     }
 }
 

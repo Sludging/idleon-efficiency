@@ -12,6 +12,7 @@ import IconImage from '../../../components/base/IconImage';
 import RoundedShadowBox from '../../../components/base/RoundedShadowBox';
 import TextAndLabel from '../../../components/base/TextAndLabel';
 import TipDisplay from '../../../components/base/TipDisplay';
+import type { StatBreakdown } from '../../../data/domain/base/statBreakdown';
 import type { Storage } from '../../../data/domain/storage';
 import type { OreMuncher, OreMunchers as OreMunchersDomain, OreMunchUpgrade } from '../../../data/domain/world-1/oreMunchers';
 import { commaNotation, notateNumber } from '../../../data/utility';
@@ -70,6 +71,11 @@ const defaultFilters: FilterOptions = {
     sortBy: 'default',
 };
 
+const formatFeedDiscountPercent = (breakdown: StatBreakdown): string => {
+    const percent = Math.min(99.9, 100 * (1 - 1 / Math.max(1, breakdown.value)));
+    return percent > 0 ? `-${percent.toFixed(1)}%` : '0%';
+};
+
 function MuncherOverview({
     oreMunchers,
     affordableCount,
@@ -121,12 +127,21 @@ function MuncherOverview({
                         textSize="large"
                         labelSize="xsmall"
                     />
-                    <TextAndLabel
-                        label="Event Shop — Lil Sack"
-                        text={oreMunchers.eventShopCostReductionOwned ? '3x cheaper' : 'Not owned'}
-                        textSize="large"
-                        labelSize="xsmall"
-                    />
+                    <Box style={{ minWidth: 0 }}>
+                        <BreakdownDisplay
+                            breakdown={oreMunchers.sharedCostReductionBreakdown}
+                            formatDisplayValue={formatFeedDiscountPercent}
+                            trigger={
+                                <Text
+                                    size="large"
+                                    style={{ textDecoration: 'underline dotted', textUnderlineOffset: '4px' }}
+                                >
+                                    {formatFeedDiscountPercent(oreMunchers.sharedCostReductionBreakdown)}
+                                </Text>
+                            }
+                        />
+                        <Text size="xsmall" color="accent-2">Shared feed discount</Text>
+                    </Box>
                 </Box>
             </Box>
 
@@ -164,7 +179,7 @@ function MuncherProgressCard({
     const remainingExp = Math.max(0, expRequired - muncher.exp);
     const hoursToNextRank = oreMunchers.expPerHour > 0 ? remainingExp / oreMunchers.expPerHour : 0;
     const costReduxPercent = oreMunchers.getCostReductionPercent(muncher.index);
-    const costSources = oreMunchers.getCostReductionSources(muncher.index);
+    const costReductionBreakdown = oreMunchers.getCostReductionBreakdown(muncher.index);
     const activeUpgrades = muncher.getActiveUpgrades();
     const unlockedCount = activeUpgrades.filter(upgrade => upgrade.isUnlocked(muncher.rank)).length;
     const oreImage = muncher.getPrimaryOreImageData();
@@ -227,38 +242,19 @@ function MuncherProgressCard({
                     />
                 </Box>
                 <Box direction="row" justify="between" gap="small">
-                    <TipDisplay
-                        heading={`${muncher.name} feed cost reduction`}
-                        size="small"
-                        maxWidth="medium"
-                        body={
-                            <Box gap="xxsmall">
-                                <Text size="small" style={{ opacity: costSources.rank > 0 ? 1 : 0.6 }}>
-                                    Rank {commaNotation(costSources.rank)} (+{commaNotation(costSources.perRankPercent)}%/rank): ÷{costSources.rankDivisor.toFixed(2)}
-                                </Text>
-                                <Text size="small" style={{ opacity: costSources.evermereBonusPercent > 0 ? 1 : 0.6 }}>
-                                    {costSources.evermereUpgradeName}: ÷{(1 + costSources.evermereBonusPercent / 100).toFixed(2)}
-                                </Text>
-                                <Text size="small" style={{ opacity: costSources.topaziumBonusPercent > 0 ? 1 : 0.6 }}>
-                                    {costSources.topaziumUpgradeName}: ÷{(1 + costSources.topaziumBonusPercent / 100).toFixed(2)}
-                                </Text>
-                                <Text size="small" style={{ opacity: costSources.eventShopLilSackOwned ? 1 : 0.6 }}>
-                                    Event Shop — Lil Sack: {costSources.eventShopLilSackOwned ? '÷3.00' : 'Not owned (÷3.00)'}
-                                </Text>
-                                {costSources.cappedAtMinimum && (
-                                    <Text size="small">Capped at -99.9% maximum reduction.</Text>
-                                )}
-                            </Box>
+                    <BreakdownDisplay
+                        breakdown={costReductionBreakdown}
+                        formatDisplayValue={formatFeedDiscountPercent}
+                        trigger={
+                            <Text
+                                size="xsmall"
+                                color="accent-2"
+                                style={{ textDecoration: 'underline dotted', textUnderlineOffset: '3px' }}
+                            >
+                                Feed cost: <Text size="xsmall" weight="bold">-{costReduxPercent.toFixed(1)}%</Text>
+                            </Text>
                         }
-                    >
-                        <Text
-                            size="xsmall"
-                            color="accent-2"
-                            style={{ textDecoration: 'underline dotted', textUnderlineOffset: '3px', cursor: 'help' }}
-                        >
-                            Feed cost: <Text size="xsmall" weight="bold">-{costReduxPercent.toFixed(1)}%</Text>
-                        </Text>
-                    </TipDisplay>
+                    />
                     <Text size="xsmall" color="accent-2">
                         {unlockedCount}/{activeUpgrades.length} upgrades
                     </Text>
