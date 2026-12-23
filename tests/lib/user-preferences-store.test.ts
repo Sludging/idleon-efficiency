@@ -37,6 +37,44 @@ function createMemoryStorage(initial: Record<string, string> = {}): {
 }
 
 describe('userPreferencesStore', () => {
+    it('remembers Highlight Stamps across reloads and keeps public profile edits temporary', () => {
+        const mem = createMemoryStorage();
+        const store = createUserPreferencesStore(mem.storage);
+        store.getState().hydrate('first');
+        expect(store.getState().global.highlightStamps).toBe(false);
+        store.getState().setHighlightStamps(true);
+
+        const reloaded = createUserPreferencesStore(mem.storage);
+        reloaded.getState().hydrate('second');
+        expect(reloaded.getState().global.highlightStamps).toBe(true);
+
+        reloaded.getState().hydrate(null, { isPublicProfile: true });
+        const writes = mem.setCalls;
+        reloaded.getState().setHighlightStamps(false);
+        expect(reloaded.getState().global.highlightStamps).toBe(false);
+        expect(mem.setCalls).toBe(writes);
+
+        reloaded.getState().hydrate('second');
+        expect(reloaded.getState().global.highlightStamps).toBe(true);
+        reloaded.getState().setHighlightStamps(false);
+        store.getState().hydrate('first');
+        expect(store.getState().global.highlightStamps).toBe(false);
+    });
+
+    it('preserves Highlight Stamps when another tab marks the changelog as seen', () => {
+        const mem = createMemoryStorage();
+        const first = createUserPreferencesStore(mem.storage);
+        const second = createUserPreferencesStore(mem.storage);
+        first.getState().hydrate(null);
+        second.getState().hydrate(null);
+        first.getState().setHighlightStamps(true);
+        second.getState().markChangelogsSeen();
+        first.getState().hydrate(null);
+        expect(first.getState().global.highlightStamps).toBe(true);
+        expect(first.getState().hasUnseenChangelogs()).toBe(false);
+    });
+
+
     it('is SSR-safe before hydration and reports no unseen changelogs until hydrated', () => {
         const mem = createMemoryStorage();
         const store = createUserPreferencesStore(mem.storage);

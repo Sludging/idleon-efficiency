@@ -28,6 +28,7 @@ import { AtomCollider } from "../../../data/domain/world-3/construction/atomColl
 import { Storage } from "../../../data/domain/storage";
 import { CircleInformation, List, Grid as GridIcon } from "grommet-icons";
 import { normalizeColor } from "grommet/utils";
+import { useUserPreferencesStore } from "../../../lib/providers/userPreferencesStoreProvider";
 import { useAppDataStore } from "../../../lib/providers/appDataStoreProvider";
 import { useShallow } from "zustand/react/shallow";
 import ShadowBox, { HoverBox } from "../../../components/base/ShadowBox";
@@ -268,7 +269,8 @@ function StampTab({ tab, index, highlight }: { tab: Stamp[], index: number, high
 function Stamps() {
     const hydrated = useHydrated();
     const theme = useContext(ThemeContext);
-    const [highlight, setHighlight] = useState(false);
+    const highlight = useUserPreferencesStore(state => state.global.highlightStamps);
+    const setHighlight = useUserPreferencesStore(state => state.setHighlightStamps);
     const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
     const { theData } = useAppDataStore(useShallow(
         (state) => ({ theData: state.data.getData(), lastUpdated: state.lastUpdated })
