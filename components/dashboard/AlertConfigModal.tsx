@@ -1,7 +1,7 @@
 'use client'
 
-import { useMemo, useState } from 'react';
-import { Box, Button, Layer, Text, TextInput } from 'grommet';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Box, Button, Text, TextInput } from 'grommet';
 import { Close } from 'grommet-icons';
 import styled from 'styled-components';
 import {
@@ -16,10 +16,71 @@ import type { Player } from '../../data/domain/player';
 import ContentTabs from '../base/ContentTabs';
 import IconImage from '../base/IconImage';
 
+const PreferencesDialog = styled.dialog`
+    width: min(640px, 94vw);
+    max-width: none;
+    max-height: none;
+    padding: 0;
+    margin: auto;
+    border: 1px solid #30333A;
+    border-radius: 8px;
+    overflow: hidden;
+    background: #202329;
+    color: inherit;
+
+    html:has(&[open]) {
+        overflow: hidden;
+    }
+
+    &::backdrop {
+        background: rgba(0, 0, 0, 0.6);
+    }
+
+    > div {
+        max-height: 90vh;
+        max-height: 90dvh;
+    }
+
+    @media (max-width: 640px) {
+        input {
+            font-size: 16px;
+            min-height: 40px;
+        }
+
+        button {
+            min-height: 44px;
+            min-width: 44px;
+        }
+    }
+`;
+
+const PreferencesTabs = styled(Box)`
+    @media (max-width: 640px) {
+        padding: 0;
+
+        > div {
+            gap: 0;
+            justify-content: space-evenly;
+        }
+
+        button > div {
+            padding: 0 4px;
+            align-items: center;
+            height: 44px;
+        }
+
+        button span {
+            font-size: 13px;
+            text-align: center;
+        }
+    }
+`;
+
 const ScrollableBody = styled(Box)`
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
+    overscroll-behavior: contain;
     scrollbar-width: thin;
     scrollbar-color: #6B747F #1B1D24;
 
@@ -160,6 +221,21 @@ export default function AlertConfigModal({
     onResetDefaults,
     onClose,
 }: AlertConfigModalProps) {
+    const dialogRef = useRef<HTMLDialogElement>(null);
+
+    useLayoutEffect(() => {
+        // The browser places modal dialogs above floating ads and makes the page inert.
+        const dialog = dialogRef.current!;
+        dialog.showModal();
+        return () => dialog.close();
+    }, []);
+
+    const handleClose = () => {
+        // Escape can dismiss the dialog before the active threshold commits on blur.
+        dialogRef.current?.querySelector<HTMLInputElement>('input:focus')?.blur();
+        onClose();
+    };
+
     const [tab, setTab] = useState<ModalTab>('thresholds');
     const [thresholdDrafts, setThresholdDrafts] = useState<Record<string, string>>({});
 
@@ -254,20 +330,15 @@ export default function AlertConfigModal({
     };
 
     return (
-        <Layer
-            onEsc={onClose}
-            onClickOutside={onClose}
-            position="center"
-            responsive={false}
-            background="dark-1"
-            style={{ border: '1px solid #30333A', borderRadius: '8px', overflow: 'hidden' }}
+        <PreferencesDialog
+            ref={dialogRef}
+            aria-label="Dashboard Preferences"
+            onCancel={event => {
+                event.preventDefault();
+                handleClose();
+            }}
         >
-            <Box
-                width={{ width: '640px', max: '94vw' }}
-                height={{ max: '82vh' }}
-                background="dark-1"
-                style={{ display: 'flex', flexDirection: 'column' }}
-            >
+            <Box background="dark-1">
                 {/* Header */}
                 <Box
                     flex={false}
@@ -283,7 +354,7 @@ export default function AlertConfigModal({
                     <Button
                         plain
                         aria-label="Close Dashboard Preferences"
-                        onClick={onClose}
+                        onClick={handleClose}
                         icon={<Close size="small" color="accent-2" />}
                     />
                 </Box>
@@ -302,7 +373,7 @@ export default function AlertConfigModal({
                 )}
 
                 {/* Tabs */}
-                <Box flex={false} pad={{ horizontal: 'medium' }} border={{ side: 'bottom', color: 'grey-1' }}>
+                <PreferencesTabs flex={false} pad={{ horizontal: 'medium' }} border={{ side: 'bottom', color: 'grey-1' }}>
                     <ContentTabs<ModalTab>
                         options={[
                             { value: 'thresholds', label: `Thresholds (${thresholdRules.length})` },
@@ -312,7 +383,7 @@ export default function AlertConfigModal({
                         value={tab}
                         onChange={setTab}
                     />
-                </Box>
+                </PreferencesTabs>
 
                 {/* Scrollable Body */}
                 <ScrollableBody pad={{ horizontal: 'medium', vertical: 'xsmall' }}>
@@ -523,12 +594,12 @@ export default function AlertConfigModal({
                                 Reset defaults
                             </SecondaryAction>
                         )}
-                        <PrimaryAction type="button" onClick={onClose}>
+                        <PrimaryAction type="button" onClick={handleClose}>
                             Done
                         </PrimaryAction>
                     </Box>
                 </Box>
             </Box>
-        </Layer>
+        </PreferencesDialog>
     );
 }
