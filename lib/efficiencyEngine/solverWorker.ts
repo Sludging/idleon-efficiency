@@ -7,6 +7,7 @@ import {
 import { getCombinatorialSolver } from './solverRegistry';
 
 // This worker runs in an isolated module graph. Import concrete solver modules here so they register on startup.
+import '../../data/domain/world-7/researchLensSolver';
 
 /**
  * Minimal module-scoped worker scope contract so we do not add conflicting
