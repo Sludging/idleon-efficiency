@@ -924,13 +924,54 @@ function runBranchAndBound(
         }
 
         const adjacentEligible: number[] = [];
-        let neighborBaseSum = 0;
+        let neighborIndependentSum = 0;
         for (const neighbor of grid.neighbors[slot]) {
             if (eligibleSet[neighbor]) {
                 adjacentEligible.push(neighbor);
-                neighborBaseSum += maxSlotBaseValue[neighbor];
+                neighborIndependentSum += maxSlotBaseValue[neighbor];
             }
         }
+
+        // Tighten the per-perch bound by also respecting global Glass and Monocle inventory across the <= 4 neighbors.
+        // Taking min(independentSlotSum, globalGlassBound + globalMonocleBound) is strictly admissible for all objectives.
+        let maxNeighborGlassSum = 0;
+        if (grid.magnifyingGlasses > 0) {
+            const glassValues = adjacentEligible
+                .map((neighbor) => primaryGlass[neighbor])
+                .filter((value) => value > 0)
+                .sort((a, b) => b - a);
+            let remainingGlasses = grid.magnifyingGlasses;
+            for (const value of glassValues) {
+                const placed = Math.min(grid.capacity, remainingGlasses);
+                if (placed <= 0) {
+                    break;
+                }
+                maxNeighborGlassSum += placed * value;
+                remainingGlasses -= placed;
+            }
+        }
+
+        let maxNeighborMonocleSum = 0;
+        if (grid.opticalMonocles > 0) {
+            const monocleValues = adjacentEligible
+                .map((neighbor) => primaryMonocle[neighbor])
+                .filter((value) => value > 0)
+                .sort((a, b) => b - a);
+            let remainingMonocles = grid.opticalMonocles;
+            for (const value of monocleValues) {
+                const placed = Math.min(grid.capacity, remainingMonocles);
+                if (placed <= 0) {
+                    break;
+                }
+                maxNeighborMonocleSum += placed * value;
+                remainingMonocles -= placed;
+            }
+        }
+
+        const neighborBaseSum = Math.min(
+            neighborIndependentSum,
+            maxNeighborGlassSum + maxNeighborMonocleSum,
+        );
 
         const gain = grid.kaleidoscopeBoostFactor * neighborBaseSum;
         if (adjacentEligible.length > 0 && gain > 0) {
@@ -1164,26 +1205,42 @@ function runBranchAndBound(
 function getBalancedReferenceMaxima(
     input: ResearchLensSolverInput,
     grid: PreparedObservationGrid,
-    signal?: AbortSignal,
+    context?: Pick<SolverContext, 'signal' | 'timeBudgetMs' | 'maxIterations'>,
 ): BalancedReferenceMaxima | null {
     const cached = balancedReferenceCache.get(input);
     if (cached) {
         return cached;
     }
 
-    const referenceContext: SolverContext = {
-        signal,
-        maxIterations: grid.kaleidoscopes > LARGE_KALEIDOSCOPE_THRESHOLD
-            ? BALANCED_REFERENCE_MAX_ITERATIONS
-            : undefined,
+    const refStartMs = nowMs();
+    const totalBudgetMs = context?.timeBudgetMs !== undefined && context.timeBudgetMs > 0
+        ? context.timeBudgetMs
+        : undefined;
+    const perReferenceMaxIterations = context?.maxIterations !== undefined && context.maxIterations > 0
+        ? context.maxIterations
+        : (grid.kaleidoscopes > LARGE_KALEIDOSCOPE_THRESHOLD ? BALANCED_REFERENCE_MAX_ITERATIONS : undefined);
+
+    const expContext: SolverContext = {
+        signal: context?.signal,
+        maxIterations: perReferenceMaxIterations,
+        timeBudgetMs: totalBudgetMs !== undefined ? Math.max(10, Math.floor(totalBudgetMs / 3)) : undefined,
     };
 
-    const expSearch = runBranchAndBound(input, grid, 'max-exp', undefined, referenceContext);
+    const expSearch = runBranchAndBound(input, grid, 'max-exp', undefined, expContext);
     if (expSearch.cancelled) {
         return null;
     }
 
-    const insightSearch = runBranchAndBound(input, grid, 'max-insight', undefined, referenceContext);
+    const insightRemainingBudget = totalBudgetMs !== undefined
+        ? Math.max(10, Math.floor((totalBudgetMs - (nowMs() - refStartMs)) / 2))
+        : undefined;
+    const insightContext: SolverContext = {
+        signal: context?.signal,
+        maxIterations: perReferenceMaxIterations,
+        timeBudgetMs: insightRemainingBudget,
+    };
+
+    const insightSearch = runBranchAndBound(input, grid, 'max-insight', undefined, insightContext);
     if (insightSearch.cancelled) {
         return null;
     }
@@ -1208,7 +1265,9 @@ function getBalancedReferenceMaxima(
         maxInsightAccrualPerHour: insightRaw.insightAccrualPerHour,
     };
 
-    balancedReferenceCache.set(input, reference);
+    if (expSearch.converged && insightSearch.converged) {
+        balancedReferenceCache.set(input, reference);
+    }
     return reference;
 }
 
@@ -1460,7 +1519,7 @@ export class ResearchLensSolver implements CombinatorialSolver<ResearchLensSolve
 
         let balancedRef: BalancedReferenceMaxima | undefined;
         if (input.objective === 'balanced') {
-            const computed = getBalancedReferenceMaxima(input, grid, context?.signal);
+            const computed = getBalancedReferenceMaxima(input, grid, context);
             if (!computed) {
                 return {
                     solution: input.baselineLayout,
@@ -1475,18 +1534,42 @@ export class ResearchLensSolver implements CombinatorialSolver<ResearchLensSolve
             balancedRef = computed;
         }
 
-        const baselineEval = evaluateResearchLensLayout(input, input.baselineLayout);
-        const search = runBranchAndBound(input, grid, input.objective, balancedRef, context);
+        const remainingTimeBudgetMs = context?.timeBudgetMs !== undefined && context.timeBudgetMs > 0
+            ? Math.max(1, context.timeBudgetMs - (nowMs() - startMs))
+            : context?.timeBudgetMs;
+        const searchContext: SolverContext | undefined = context
+            ? { ...context, timeBudgetMs: remainingTimeBudgetMs }
+            : undefined;
+
+        const baselineRates = evaluateResearchLensRates(input, input.baselineLayout);
+        const baselineScore = scoreObjectiveFromRates(
+            input.objective,
+            baselineRates.expPerHour,
+            baselineRates.insightAccrualPerHour,
+            baselineRates.insightLevelsPerHour,
+            input.balancedExpWeight ?? 0.5,
+            balancedRef,
+        ).score;
+
+        const search = runBranchAndBound(input, grid, input.objective, balancedRef, searchContext);
 
         const solution = search.usedBaselineIncumbent
             ? input.baselineLayout
             : packLayoutCounts(grid.count, search.bestGlasses, search.bestMonocles, search.bestKCounts);
-        const finalEval = evaluateResearchLensLayout(input, solution);
+        const finalRates = evaluateResearchLensRates(input, solution);
+        const finalScore = scoreObjectiveFromRates(
+            input.objective,
+            finalRates.expPerHour,
+            finalRates.insightAccrualPerHour,
+            finalRates.insightLevelsPerHour,
+            input.balancedExpWeight ?? 0.5,
+            balancedRef,
+        ).score;
 
         return {
             solution,
-            score: finalEval.score,
-            baselineScore: baselineEval.score,
+            score: finalScore,
+            baselineScore,
             converged: search.converged,
             iterations: search.iterations,
             elapsedMs: Math.max(0, nowMs() - startMs),

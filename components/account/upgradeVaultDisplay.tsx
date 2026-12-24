@@ -33,6 +33,7 @@ export function UpgradeVaultDisplay() {
     const upgradeVault = theData.get("upgradeVault") as UpgradeVault;
 
     const upgradesToShow = useMemo(() => {
+        void lastUpdated;
         if (!upgradeVault) {
             return [];
         }

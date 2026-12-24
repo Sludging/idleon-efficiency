@@ -66,40 +66,44 @@ export const UpgradeVaultOptimizer = ({ upgradeVault, lastUpdated }: UpgradeVaul
     const currentBaseDamage = upgradeVault.calculateBaseDamageWithUpgrades();
     const currentClassExpPercent = upgradeVault.calculateClassExpPercentWithUpgrades();
 
+    const unlockPathOption: OptimizationType = {
+        id: "Unlock Path",
+        label: "Unlock Path",
+        showCountSelector: false,
+        showConsolidation: true,
+        currentValues: nextUnlock && levelsNeeded > 0 ? [
+            {
+                label: "Next Unlock",
+                value: (
+                    <Box direction="row" gap="small" align="center">
+                        <IconImage data={nextUnlock.getImageData()} scale={0.4} />
+                        <Text size="small">{nextUnlock.getName()}</Text>
+                    </Box>
+                ),
+            },
+            {
+                label: "Levels Needed",
+                value: <Text size="small">{levelsNeeded} more {levelsNeeded === 1 ? "level" : "levels"} to reach {nextUnlock.data.unlock_req}</Text>,
+            },
+        ] : undefined,
+    };
+
+    const damageMultiplierOption: OptimizationType = {
+        id: "Vault Damage Multiplier",
+        label: "Vault Damage Multiplier",
+        showCountSelector: true,
+        showConsolidation: true,
+        currentValues: [
+            {
+                label: "Vault Damage Multiplier",
+                value: <Text size="small">{notateNumber(currentDamageMultiplier, "MultiplierInfo")}x</Text>,
+            },
+        ],
+    };
+
+    // Show Unlock Path first while locked rows remain; otherwise lead with Vault Damage Multiplier.
     const optimizationTypes: OptimizationType[] = [
-        {
-            id: "Unlock Path",
-            label: "Unlock Path",
-            showCountSelector: false,
-            showConsolidation: true,
-            currentValues: nextUnlock && levelsNeeded > 0 ? [
-                {
-                    label: "Next Unlock",
-                    value: (
-                        <Box direction="row" gap="small" align="center">
-                            <IconImage data={nextUnlock.getImageData()} scale={0.4} />
-                            <Text size="small">{nextUnlock.getName()}</Text>
-                        </Box>
-                    ),
-                },
-                {
-                    label: "Levels Needed",
-                    value: <Text size="small">{levelsNeeded} more {levelsNeeded === 1 ? "level" : "levels"} to reach {nextUnlock.data.unlock_req}</Text>,
-                },
-            ] : undefined,
-        },
-        {
-            id: "Vault Damage Multiplier",
-            label: "Vault Damage Multiplier",
-            showCountSelector: true,
-            showConsolidation: true,
-            currentValues: [
-                {
-                    label: "Vault Damage Multiplier",
-                    value: <Text size="small">{notateNumber(currentDamageMultiplier, "MultiplierInfo")}x</Text>,
-                },
-            ],
-        },
+        ...(levelsNeeded > 0 ? [unlockPathOption, damageMultiplierOption] : [damageMultiplierOption, unlockPathOption]),
         {
             id: "Vault Base Damage",
             label: "Vault Base Damage",

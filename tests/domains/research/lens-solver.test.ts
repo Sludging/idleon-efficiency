@@ -442,6 +442,32 @@ describe('Research Observation Lens Placement Solver', () => {
             const obs1Assignment = lateGameResult.solution.assignments.find((entry) => entry.observationIndex === 1);
             expect(obs1Assignment?.opticalMonocles).toBe(2);
 
+            // Late-game 43-observation 'balanced' search honors timeBudgetMs cleanly instead of stalling.
+            const fullGridObs: ResearchLensObservationInput[] = Array.from({ length: 43 }, (_, idx) => ({
+                index: idx,
+                eligibleForStudy: true,
+                kaleidoscopeLegal: true,
+                baseExpPerGlassPerHour: (4 + (idx / 2 + Math.floor(idx / 4))) * (1 + Math.pow(idx, 1 + idx / 15 * 0.4) / 10),
+                localInsightFactor: 1 + (idx % 5) * 0.1,
+                remainingInsightExp: 100 + idx * 50,
+            }));
+            const fullBalancedInput = makeSyntheticGrid({
+                columns: 8,
+                capacityPerObservation: 4,
+                magnifyingGlasses: 20,
+                opticalMonocles: 4,
+                kaleidoscopes: 5,
+                observations: fullGridObs,
+                objective: 'balanced',
+            });
+            const startedAt = Date.now();
+            const budgetedResult = researchLensSolver.solve(fullBalancedInput, { timeBudgetMs: 500 });
+            const wallMs = Date.now() - startedAt;
+            expect(wallMs).toBeLessThan(1500);
+            expect(budgetedResult.cancelled).toBe(false);
+            expect(budgetedResult.score).toBeGreaterThan(0);
+            assertValidLayout(fullBalancedInput, budgetedResult.solution);
+
             // Build a uniform-value grid so many symmetric perches tie and B&B crosses multiple 256-node checkpoints.
             const wideObservations: ResearchLensObservationInput[] = Array.from({ length: 24 }, (_, idx) => ({
                 index: idx,

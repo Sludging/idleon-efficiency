@@ -98,11 +98,7 @@ export function useCombinatorialSolver<TInput, TSolution>(
             activeRunTokenRef.current += 1;
             abortControllerRef.current?.abort();
             abortControllerRef.current = null;
-            setRunState((previous) => (
-                previous.status === 'running'
-                    ? (INITIAL_RUN_STATE as ScopedRunState<TSolution>)
-                    : previous
-            ));
+            setRunState(INITIAL_RUN_STATE as ScopedRunState<TSolution>);
         };
     }, [runner, scopeKey]);
 

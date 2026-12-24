@@ -587,7 +587,7 @@ export default function ResearchLensOptimizer({ research }: { research: Research
             <ShadowBox background="dark-1" pad="medium" gap="medium">
                 <Box direction="row" wrap justify="between" align="end" gap="medium">
                     <Box direction="row" wrap align="end" gap="small">
-                        <Box width="260px">
+                        <Box width="300px">
                             <ComponentAndLabel
                                 label={
                                     <label htmlFor="research-optimizer-objective">
