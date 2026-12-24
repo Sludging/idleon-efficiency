@@ -1,13 +1,13 @@
+import { SOLVER_WORKER_URL } from './solverWorkerUrl.generated';
+
 /**
- * Creates a browser Web Worker for combinatorial solvers.
- * Isolated from solverRunner.ts so CommonJS Jest tests never compile import.meta.url.
+ * Creates a same-origin browser Web Worker for combinatorial solvers.
  *
- * Uses the static `new Worker(new URL(...))` form so Next.js Turbopack compiles
- * solverWorker.ts into a bundled JS worker chunk (`static/chunks/turbopack-worker-*.js`).
- * If a cross-origin CDN assetPrefix causes Worker construction to throw SecurityError,
- * solverRunner.ts catches it and falls back cleanly to main-thread execution.
+ * Loads the self-contained worker bundle emitted into `public/workers/` by
+ * `scripts/build-solver-worker.cjs`. Serving from `public/` keeps the worker
+ * on the page origin even when production or preview builds set a cross-origin
+ * CDN `assetPrefix`, avoiding browser `SecurityError` failures on `new Worker(...)`.
  */
 export function createBrowserSolverWorker(): Worker {
-    // @ts-expect-error TS1470: Next.js rewrites import.meta.url when bundling browser worker entries.
-    return new Worker(new URL('./solverWorker.ts', import.meta.url), { type: 'module' });
+    return new Worker(SOLVER_WORKER_URL);
 }

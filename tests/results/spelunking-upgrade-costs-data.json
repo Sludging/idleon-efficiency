@@ -1,0 +1,85 @@
+{
+  "extractions": {
+    "shop_upg_cost_0": {
+      "expression": "idleon.callFunction(\"Spelunk\", \"ShopUpgCost\", 0, 0)",
+      "result": {
+        "type": "large_number",
+        "value": "3.73311161739841e+30"
+      }
+    },
+    "shop_upg_cost_1": {
+      "expression": "idleon.callFunction(\"Spelunk\", \"ShopUpgCost\", 1, 0)",
+      "result": {
+        "type": "large_number",
+        "value": "3.8011446588362774e+28"
+      }
+    },
+    "shop_upg_cost_51": {
+      "expression": "idleon.callFunction(\"Spelunk\", \"ShopUpgCost\", 51, 0)",
+      "result": {
+        "type": "large_number",
+        "value": "9.33213158326188e+29"
+      }
+    },
+    "shop_upg_cost_52": {
+      "expression": "idleon.callFunction(\"Spelunk\", \"ShopUpgCost\", 52, 0)",
+      "result": {
+        "type": "large_number",
+        "value": "4.092139639425918e+30"
+      }
+    },
+    "shop_upg_cost_62": {
+      "expression": "idleon.callFunction(\"Spelunk\", \"ShopUpgCost\", 62, 0)",
+      "result": {
+        "type": "large_number",
+        "value": "5.6833640862589805e+32"
+      }
+    },
+    "shop_upg_cost_65": {
+      "expression": "idleon.callFunction(\"Spelunk\", \"ShopUpgCost\", 65, 0)",
+      "result": {
+        "type": "large_number",
+        "value": "1.7763851745959993e+37"
+      }
+    },
+    "shop_upg_cost_66": {
+      "expression": "idleon.callFunction(\"Spelunk\", \"ShopUpgCost\", 66, 0)",
+      "result": {
+        "type": "large_number",
+        "value": "5.399195881946031e+36"
+      }
+    },
+    "shop_upg_cost_67": {
+      "expression": "idleon.callFunction(\"Spelunk\", \"ShopUpgCost\", 67, 0)",
+      "result": {
+        "type": "large_number",
+        "value": "6.802986811252e+37"
+      }
+    },
+    "talent_235_bonus": {
+      "expression": "idleon.callFunction(\"getbonus2\", 1, 235, -1)",
+      "result": 0.24875621890547264
+    },
+    "royal_statue_total_levels": {
+      "expression": "idleon.getAttr(\"DNSM\").h.CalcTalentMAP.h[235]",
+      "result": 2
+    },
+    "meal_splkupg_bonus": {
+      "expression": "idleon.getAttr(\"DNSM\").h.MealBonusesS.h.SplkUpg",
+      "result": 62.975382463392
+    },
+    "sushi_rog_bonus_6": {
+      "expression": "idleon.callFunction(\"SushiStuff\", \"RoG_BonusQTY\", 6, 0)",
+      "result": 30
+    },
+    "sushi_rog_bonus_27": {
+      "expression": "idleon.callFunction(\"SushiStuff\", \"RoG_BonusQTY\", 27, 0)",
+      "result": 50
+    },
+    "jelly_obstruction_bonus_22": {
+      "expression": "idleon.callFunction(\"JellyOperation\", \"RoG_BonusQTY\", 22, 0)",
+      "result": 10
+    }
+  },
+  "errors": {}
+}

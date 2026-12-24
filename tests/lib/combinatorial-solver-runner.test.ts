@@ -1,9 +1,19 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
 import type {
     CombinatorialSolver,
     SolverContext,
     SolverProgress,
     SolverResult,
 } from '../../lib/efficiencyEngine/combinatorialSolver';
+import { SOLVER_WORKER_URL } from '../../lib/efficiencyEngine/solverWorkerUrl.generated';
+import {
+    RESEARCH_LENS_SOLVER_ID,
+    type ResearchLensLayout,
+    type ResearchLensSolverInput,
+} from '../../data/domain/world-7/researchLensSolver';
 import {
     canonicalJsonStringify,
     hashSolverInput,
@@ -737,6 +747,174 @@ describe('CombinatorialSolverRunner', () => {
                 thrown = error;
             }
             expect(isSolverCancelledError(thrown)).toBe(true);
+        });
+    });
+
+    describe('built same-origin worker bundle', () => {
+        const repoRoot = path.resolve(__dirname, '../..');
+        const workerFile = path.join(repoRoot, 'public/workers/combinatorial-solver.js');
+
+        it('serves a same-origin root-relative worker URL whose hash matches the up-to-date public bundle', () => {
+            expect(SOLVER_WORKER_URL).toMatch(/^\/workers\/combinatorial-solver\.js\?v=[0-9a-f]{8}$/);
+            expect(fs.existsSync(workerFile)).toBe(true);
+
+            const onDiskBytes = fs.readFileSync(workerFile);
+            const onDiskHash = crypto.createHash('sha256').update(onDiskBytes).digest('hex').slice(0, 8);
+            expect(SOLVER_WORKER_URL).toBe(`/workers/combinatorial-solver.js?v=${onDiskHash}`);
+
+            // eslint-disable-next-line @typescript-eslint/no-require-imports
+            const { bundleSolverWorker } = require('../../scripts/build-solver-worker.cjs') as {
+                bundleSolverWorker: (opts: { rootDir: string }) => {
+                    bundleBytes: Buffer;
+                    workerUrl: string;
+                };
+            };
+            const freshlyBundled = bundleSolverWorker({ rootDir: repoRoot });
+            expect(freshlyBundled.workerUrl).toBe(SOLVER_WORKER_URL);
+            expect(onDiskBytes.equals(freshlyBundled.bundleBytes)).toBe(true);
+        });
+
+        it('boots and solves a research.lensPlacement job inside an isolated worker global context', async () => {
+            const bundleSource = fs.readFileSync(workerFile, 'utf8');
+
+            const createIsolatedBundleWorker = (): WorkerLike => {
+                const hostListeners = new Set<(event: MessageEvent<WorkerResponseMessage>) => void>();
+                const workerListeners = new Set<(event: MessageEvent<WorkerRequestMessage>) => void>();
+                let terminated = false;
+
+                const workerScope: Record<string, unknown> = {
+                    AbortController,
+                    TextEncoder,
+                    BigInt,
+                    WeakMap,
+                    performance,
+                    console,
+                    setTimeout,
+                    clearTimeout,
+                    Date,
+                    Math,
+                    Number,
+                    String,
+                    Array,
+                    Object,
+                    Map,
+                    Set,
+                    Promise,
+                    Error,
+                    TypeError,
+                    RangeError,
+                    JSON,
+                    Float64Array,
+                    Int32Array,
+                    Uint8Array,
+                    postMessage(message: WorkerResponseMessage) {
+                        if (terminated) {
+                            return;
+                        }
+                        setTimeout(() => {
+                            if (terminated) {
+                                return;
+                            }
+                            const event = { data: message } as MessageEvent<WorkerResponseMessage>;
+                            for (const listener of hostListeners) {
+                                listener(event);
+                            }
+                        }, 0);
+                    },
+                    addEventListener(
+                        type: 'message',
+                        listener: (event: MessageEvent<WorkerRequestMessage>) => void,
+                    ) {
+                        if (type === 'message') {
+                            workerListeners.add(listener);
+                        }
+                    },
+                };
+                workerScope.self = workerScope;
+                workerScope.globalThis = workerScope;
+
+                vm.runInNewContext(bundleSource, workerScope, {
+                    filename: 'public/workers/combinatorial-solver.js',
+                });
+
+                return {
+                    postMessage(message: WorkerRequestMessage) {
+                        if (terminated) {
+                            return;
+                        }
+                        queueMicrotask(() => {
+                            if (terminated) {
+                                return;
+                            }
+                            const event = { data: message } as MessageEvent<WorkerRequestMessage>;
+                            for (const listener of workerListeners) {
+                                listener(event);
+                            }
+                        });
+                    },
+                    addEventListener(type, listener) {
+                        if (type === 'message') {
+                            hostListeners.add(listener as (event: MessageEvent<WorkerResponseMessage>) => void);
+                        }
+                    },
+                    removeEventListener(type, listener) {
+                        if (type === 'message') {
+                            hostListeners.delete(listener as (event: MessageEvent<WorkerResponseMessage>) => void);
+                        }
+                    },
+                    terminate() {
+                        terminated = true;
+                        hostListeners.clear();
+                        workerListeners.clear();
+                    },
+                };
+            };
+
+            const bundleRunner = createRunner({
+                workerFactory: createIsolatedBundleWorker,
+                readyTimeoutMs: 500,
+            });
+
+            const input: ResearchLensSolverInput = {
+                columns: 8,
+                objective: 'max-exp',
+                capacityPerObservation: 2,
+                magnifyingGlasses: 2,
+                opticalMonocles: 0,
+                kaleidoscopes: 1,
+                kaleidoscopeBoostPercent: 100,
+                sharedExpMultiplier: 1,
+                sharedInsightMultiplier: 1,
+                observations: [
+                    {
+                        index: 0,
+                        eligibleForStudy: true,
+                        kaleidoscopeLegal: true,
+                        baseExpPerGlassPerHour: 10,
+                        localInsightFactor: 1,
+                        remainingInsightExp: 100,
+                    },
+                    {
+                        index: 1,
+                        eligibleForStudy: true,
+                        kaleidoscopeLegal: true,
+                        baseExpPerGlassPerHour: 100,
+                        localInsightFactor: 1,
+                        remainingInsightExp: 100,
+                    },
+                ],
+                baselineLayout: { assignments: [] },
+            };
+
+            const outcome = await bundleRunner.run<ResearchLensSolverInput, ResearchLensLayout>({
+                solverId: RESEARCH_LENS_SOLVER_ID,
+                input,
+            });
+
+            expect(outcome.executionMode).toBe('worker');
+            expect(outcome.result.converged).toBe(true);
+            // 2 Glasses on obs 1 (base 100) + 1 Kaleidoscope on orthogonal neighbor obs 0 (+100%) => 2 * 100 * 2 = 400.
+            expect(outcome.result.score).toBe(400);
         });
     });
 });

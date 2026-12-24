@@ -1,0 +1,76 @@
+{
+  "description": "Spelunking shop upgrade cost core and parameter comparisons paired with the retained save on game version 1.27",
+  "target": "Spelunking Upgrade.getCost: ShopUpgCost(index, 0)",
+  "extractions": [
+    {
+      "label": "shop_upg_cost_0",
+      "expression": "idleon.callFunction(\"Spelunk\", \"ShopUpgCost\", 0, 0)",
+      "description": "Base-tier (index < 52) unlocked upgrade cost at index 0 (Power)"
+    },
+    {
+      "label": "shop_upg_cost_1",
+      "expression": "idleon.callFunction(\"Spelunk\", \"ShopUpgCost\", 1, 0)",
+      "description": "Base-tier (index < 52) unlocked high-level upgrade cost at index 1"
+    },
+    {
+      "label": "shop_upg_cost_51",
+      "expression": "idleon.callFunction(\"Spelunk\", \"ShopUpgCost\", 51, 0)",
+      "description": "Boundary base-tier (index < 52) unlocked upgrade cost at index 51"
+    },
+    {
+      "label": "shop_upg_cost_52",
+      "expression": "idleon.callFunction(\"Spelunk\", \"ShopUpgCost\", 52, 0)",
+      "description": "Mid-tier (52 <= index < 66, 1e7 scaling) unlocked upgrade cost at index 52"
+    },
+    {
+      "label": "shop_upg_cost_62",
+      "expression": "idleon.callFunction(\"Spelunk\", \"ShopUpgCost\", 62, 0)",
+      "description": "Mid-tier (52 <= index < 66) locked (level -1) upgrade unlock cost at index 62"
+    },
+    {
+      "label": "shop_upg_cost_65",
+      "expression": "idleon.callFunction(\"Spelunk\", \"ShopUpgCost\", 65, 0)",
+      "description": "Boundary mid-tier (52 <= index < 66) locked (level -1) upgrade unlock cost at index 65"
+    },
+    {
+      "label": "shop_upg_cost_66",
+      "expression": "idleon.callFunction(\"Spelunk\", \"ShopUpgCost\", 66, 0)",
+      "description": "High-tier (index >= 66, 1e7 * 1e9 scaling) locked (level -1) upgrade unlock cost at index 66"
+    },
+    {
+      "label": "shop_upg_cost_67",
+      "expression": "idleon.callFunction(\"Spelunk\", \"ShopUpgCost\", 67, 0)",
+      "description": "High-tier (index >= 66) locked (level -1) upgrade unlock cost at index 67 (Amber Supply Swap)"
+    },
+    {
+      "label": "talent_235_bonus",
+      "expression": "idleon.callFunction(\"getbonus2\", 1, 235, -1)",
+      "description": "Account-best talent 235 bonus used in the Spelunking shop cost talent discount"
+    },
+    {
+      "label": "royal_statue_total_levels",
+      "expression": "idleon.getAttr(\"DNSM\").h.CalcTalentMAP.h[235]",
+      "description": "Total Royal Statue levels from CalcTalentMAP[235] scaling talent 235"
+    },
+    {
+      "label": "meal_splkupg_bonus",
+      "expression": "idleon.getAttr(\"DNSM\").h.MealBonusesS.h.SplkUpg",
+      "description": "Cooking meal bonus for SplkUpg used in the Spelunking shop cost meal discount"
+    },
+    {
+      "label": "sushi_rog_bonus_6",
+      "expression": "idleon.callFunction(\"SushiStuff\", \"RoG_BonusQTY\", 6, 0)",
+      "description": "Sushi Station RoG bonus 6 used in Spelunking shop cost retention"
+    },
+    {
+      "label": "sushi_rog_bonus_27",
+      "expression": "idleon.callFunction(\"SushiStuff\", \"RoG_BonusQTY\", 27, 0)",
+      "description": "Sushi Station RoG bonus 27 used in Spelunking shop cost retention"
+    },
+    {
+      "label": "jelly_obstruction_bonus_22",
+      "expression": "idleon.callFunction(\"JellyOperation\", \"RoG_BonusQTY\", 22, 0)",
+      "description": "Jelly Operator obstruction bonus 22 used in Spelunking shop cost retention"
+    }
+  ]
+}
