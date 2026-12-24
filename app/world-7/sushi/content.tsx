@@ -8,15 +8,16 @@ import { useShallow } from 'zustand/react/shallow';
 import { SushiCollection } from '../../../components/world-7/sushi/sushiCollection';
 import type { SushiKnowledgeCategory } from '../../../components/world-7/sushi/sushiCollection';
 import { SushiUpgrades } from '../../../components/world-7/sushi/sushiUpgrades';
+import { SushiOptimizer } from '../../../components/world-7/sushi/sushiOptimizer';
 import { SushiOverview } from '../../../components/world-7/sushi/sushiOverview';
 import ContentTabs from '../../../components/base/ContentTabs';
 import useHydrated from '../../../lib/hooks/useHydrated';
 
-type SushiSection = 'collection' | 'upgrades';
+type SushiSection = 'collection' | 'upgrades' | 'optimizer';
 
 export default function SushiContent() {
     const hydrated = useHydrated();
-    const { theData } = useAppDataStore(useShallow(
+    const { theData, lastUpdated } = useAppDataStore(useShallow(
         (state) => ({ theData: state.data.getData(), lastUpdated: state.lastUpdated })
     ));
     const [section, setSection] = useState<SushiSection>('collection');
@@ -38,6 +39,7 @@ export default function SushiContent() {
                     options={[
                         { value: 'collection', label: `Collection (${discoveredCount}/${station.sushi.length})` },
                         { value: 'upgrades', label: 'Upgrades' },
+                        { value: 'optimizer', label: 'Optimizer' },
                     ]}
                     value={section}
                     onChange={setSection}
@@ -51,6 +53,7 @@ export default function SushiContent() {
                     sushiDoublersOwned={station.sushiDoublersOwned}
                     sushiDoublersRemaining={station.sushiDoublersRemaining}
                 />}
+                {section === 'optimizer' && <SushiOptimizer station={station} lastUpdated={lastUpdated} />}
             </Box>
         </Box>
     )

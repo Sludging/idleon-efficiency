@@ -1,17 +1,24 @@
-import { useState } from 'react';
+import React, { useState } from 'react';
 import { Box, Text } from 'grommet';
 import { EfficiencyControls, OptimizationType } from './EfficiencyControls';
-import { EfficiencyDisplay } from './EfficiencyDisplay';
+import { EfficiencyDisplay, ResourceCostRenderOptions } from './EfficiencyDisplay';
 import { EfficiencyPathInfo, ResourceKey } from '../../../lib/efficiencyEngine/efficiencyEngine';
 import { ImageData } from '../../../data/domain/imageData';
 import ShadowBox from '../../base/ShadowBox';
 import { ComponentAndLabel } from '../../base/TextAndLabel';
 
-interface EfficiencyAnalysisProps<R extends ResourceKey = number> {
+export type { ResourceCostRenderOptions };
+
+export interface EfficiencyAnalysisProps<R extends ResourceKey = number> {
     efficiencyResults: Map<string, EfficiencyPathInfo<R>>;
     optimizationTypes: OptimizationType[];
     getResourceImageData: (resourceType: R) => ImageData;
     canAffordResource: (resourceType: R, cost: number) => boolean;
+    renderResourceCost?: (
+        resourceType: R,
+        cost: number,
+        options: ResourceCostRenderOptions,
+    ) => React.ReactNode;
     valueConfigs: Record<string, {
         valueHeader: string;
         valueColor: string;
@@ -19,6 +26,7 @@ interface EfficiencyAnalysisProps<R extends ResourceKey = number> {
         noResultsText: string;
     }>;
     title?: string;
+    notice?: React.ReactNode;
 }
 
 export function EfficiencyAnalysis<R extends ResourceKey = number>({
@@ -26,8 +34,10 @@ export function EfficiencyAnalysis<R extends ResourceKey = number>({
     optimizationTypes,
     getResourceImageData,
     canAffordResource,
+    renderResourceCost,
     valueConfigs,
-    title = "Upgrade Efficiency Analysis"
+    title = "Upgrade Efficiency Analysis",
+    notice,
 }: EfficiencyAnalysisProps<R>) {
     const [selectedOptimization, setSelectedOptimization] = useState(optimizationTypes[0].id);
     const [upgradeCount, setUpgradeCount] = useState(50);
@@ -53,11 +63,11 @@ export function EfficiencyAnalysis<R extends ResourceKey = number>({
     return (
         <ShadowBox background="dark-1" pad="medium">
             <Box gap="medium">
-                <Box>
-                    <Box direction="row" gap="medium" justify="between" align="center">
+                <Box gap="small">
+                    <Box direction="row" gap="medium" justify="between" align="center" wrap>
                         <Text size="medium" weight="bold">{title}</Text>
                         {currentOptimization?.currentValues && (
-                            <Box direction="row" gap="medium" align="start">
+                            <Box direction="row" gap="medium" align="start" wrap>
                                 {currentOptimization.currentValues.map((currentValue, index) => (
                                     <ComponentAndLabel
                                         key={index}
@@ -69,7 +79,7 @@ export function EfficiencyAnalysis<R extends ResourceKey = number>({
                             </Box>
                         )}
                     </Box>
-                    
+
                     <EfficiencyControls
                         optimizationTypes={optimizationTypes}
                         selectedOptimization={selectedOptimization}
@@ -81,12 +91,15 @@ export function EfficiencyAnalysis<R extends ResourceKey = number>({
                         onCountChange={setUpgradeCount}
                         onConsolidationChange={setConsolidateUpgrades}
                     />
+
+                    {notice}
                 </Box>
 
                 <EfficiencyDisplay
                     efficiencyData={limitedEfficiencyData}
                     getResourceImageData={getResourceImageData}
                     canAffordResource={canAffordResource}
+                    renderResourceCost={renderResourceCost}
                     valueHeader={currentValueConfig.valueHeader}
                     valueColor={currentValueConfig.valueColor}
                     formatValue={currentValueConfig.formatValue}

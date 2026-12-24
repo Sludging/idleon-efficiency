@@ -11,10 +11,21 @@ import {
 import { ImageData } from '../../../data/domain/imageData';
 import { ResourceDisplay } from './ResourceDisplay';
 
-interface EfficiencyDisplayProps<R extends ResourceKey = number> {
+export interface ResourceCostRenderOptions {
+    canAfford?: boolean;
+    textSize?: string;
+    showTooltip?: boolean;
+}
+
+export interface EfficiencyDisplayProps<R extends ResourceKey = number> {
     efficiencyData: EfficiencyPathInfo<R>;
     getResourceImageData: (resourceType: R) => ImageData;
     canAffordResource: (resourceType: R, cost: number) => boolean;
+    renderResourceCost?: (
+        resourceType: R,
+        cost: number,
+        options: ResourceCostRenderOptions,
+    ) => React.ReactNode;
     valueHeader: string;
     valueColor: string;
     formatValue: (value: number) => string;
@@ -42,6 +53,7 @@ export function EfficiencyDisplay<R extends ResourceKey = number>({
     efficiencyData,
     getResourceImageData,
     canAffordResource,
+    renderResourceCost,
     valueHeader,
     valueColor,
     formatValue,
@@ -49,6 +61,25 @@ export function EfficiencyDisplay<R extends ResourceKey = number>({
     consolidateUpgrades = true,
     sortByResource = false
 }: EfficiencyDisplayProps<R>) {
+    const renderCost = (
+        resourceType: R,
+        cost: number,
+        options: ResourceCostRenderOptions = {},
+    ) => {
+        if (renderResourceCost) {
+            return renderResourceCost(resourceType, cost, options);
+        }
+
+        return (
+            <ResourceDisplay
+                cost={cost}
+                canAfford={options.canAfford}
+                resourceImageData={getResourceImageData(resourceType)}
+                textSize={options.textSize}
+                showTooltip={options.showTooltip}
+            />
+        );
+    };
     // Process the efficiency data based on consolidation setting
     const processedData = React.useMemo(() => {
         if (!consolidateUpgrades) {
@@ -118,7 +149,7 @@ export function EfficiencyDisplay<R extends ResourceKey = number>({
         if (sortByResource) {
             consolidatedArray.sort((a, b) => compareResourceKeys(a.upgrade.getCostType(), b.upgrade.getCostType()));
         } else {
-            consolidatedArray.sort((a, b) => b.efficiency - a.efficiency);
+            consolidatedArray.sort((a, b) => (a.efficiency === b.efficiency ? 0 : b.efficiency - a.efficiency));
         }
 
         return consolidatedArray;
@@ -154,7 +185,7 @@ export function EfficiencyDisplay<R extends ResourceKey = number>({
                     {
                         property: 'name',
                         header: 'Upgrade',
-                        render: (data: any) => (
+                        render: (data: DataTableUpgradeData<R>) => (
                             <Box direction="row" gap="small" align="center">
                                 <IconImage data={data.upgrade.getImageData()} scale={0.4} />
                                 <Text size="xsmall">{data.upgrade.getName()}</Text>
@@ -164,25 +195,21 @@ export function EfficiencyDisplay<R extends ResourceKey = number>({
                     {
                         property: 'targetLevel',
                         header: consolidateUpgrades ? 'Target Level' : 'Level',
-                        render: (data: any) => (
-                            <Text size="xsmall">
-                                {
-                                    consolidateUpgrades ? (
-                                        <Box direction="row" gap="xsmall">
-                                            <Text size="xsmall">+{data.targetLevel - data.currentLevel}</Text>
-                                            <Text size="xsmall">({data.currentLevel} → {data.targetLevel})</Text>
-                                        </Box>
-                                    ) : (
-                                        <Text size="xsmall">{data.currentLevel} → {data.targetLevel}</Text>
-                                    )
-                                }
-                            </Text>
+                        render: (data: DataTableUpgradeData<R>) => (
+                            consolidateUpgrades ? (
+                                <Box direction="row" gap="xsmall">
+                                    <Text size="xsmall">+{data.targetLevel - data.currentLevel}</Text>
+                                    <Text size="xsmall">({data.currentLevel} → {data.targetLevel})</Text>
+                                </Box>
+                            ) : (
+                                <Text size="xsmall">{data.currentLevel} → {data.targetLevel}</Text>
+                            )
                         )
                     },
                     {
                         property: 'totalValueIncrease',
                         header: valueHeader,
-                        render: (data: any) => (
+                        render: (data: DataTableUpgradeData<R>) => (
                             <Text size="xsmall" color={valueColor}>
                                 {formatValue(data.totalValueIncrease)}
                             </Text>
@@ -191,22 +218,22 @@ export function EfficiencyDisplay<R extends ResourceKey = number>({
                     {
                         property: 'totalCost',
                         header: consolidateUpgrades ? 'Total Cost' : 'Cost',
-                        render: (data: any) => (
-                            consolidateUpgrades ? (
+                        render: (data: DataTableUpgradeData<R>) => {
+                            const resourceType = data.upgrade.getCostType();
+                            const canAfford = canAffordResource(resourceType, data.totalResourceCost);
+                            return consolidateUpgrades ? (
                                 <TipDisplay
                                     heading="Individual Level Costs"
                                     body={
                                         <Box gap="xsmall">
-                                            {data.individualCosts.map((cost: any, index: number) => (
+                                            {data.individualCosts.map((cost, index) => (
                                                 <Box key={index} direction="row" justify="between" gap="medium" align="end">
                                                     <Text size="xsmall">{`Level ${cost.fromLevel} → ${cost.toLevel}:`}</Text>
                                                     <Box direction="row" gap="small" align="center">
-                                                        <ResourceDisplay
-                                                            cost={cost.cost}
-                                                            resourceImageData={getResourceImageData(data.upgrade.getCostType())}
-                                                            textSize="xsmall"
-                                                            showTooltip={false}
-                                                        />
+                                                        {renderCost(resourceType, cost.cost, {
+                                                            textSize: "xsmall",
+                                                            showTooltip: false,
+                                                        })}
                                                         { formatValue(cost.valueIncrease).length > 0 && (
                                                             <Text size="xsmall" color={valueColor}>
                                                                 ({formatValue(cost.valueIncrease)})
@@ -219,20 +246,12 @@ export function EfficiencyDisplay<R extends ResourceKey = number>({
                                     }
                                     direction={TipDirection.Down}
                                 >
-                                    <ResourceDisplay
-                                        cost={data.totalResourceCost}
-                                        canAfford={canAffordResource(data.upgrade.getCostType(), data.totalResourceCost)}
-                                        resourceImageData={getResourceImageData(data.upgrade.getCostType())}
-                                    />
+                                    {renderCost(resourceType, data.totalResourceCost, { canAfford, showTooltip: false })}
                                 </TipDisplay>
                             ) : (
-                                <ResourceDisplay
-                                    cost={data.totalResourceCost}
-                                    canAfford={canAffordResource(data.upgrade.getCostType(), data.totalResourceCost)}
-                                    resourceImageData={getResourceImageData(data.upgrade.getCostType())}
-                                />
-                            )
-                        )
+                                renderCost(resourceType, data.totalResourceCost, { canAfford })
+                            );
+                        }
                     }
                 ]}
                 data={processedData}
@@ -248,13 +267,12 @@ export function EfficiencyDisplay<R extends ResourceKey = number>({
                             if (cost === 0) return null;
                             const canAffordThis = canAffordResource(resourceTypeKey, cost);
                             return (
-                                <ResourceDisplay
-                                    key={String(resourceTypeKey)}
-                                    cost={cost}
-                                    canAfford={canAffordThis}
-                                    resourceImageData={getResourceImageData(resourceTypeKey)}
-                                    textSize="small"
-                                />
+                                <React.Fragment key={String(resourceTypeKey)}>
+                                    {renderCost(resourceTypeKey, cost, {
+                                        canAfford: canAffordThis,
+                                        textSize: "small",
+                                    })}
+                                </React.Fragment>
                             );
                         })}
                     </Box>

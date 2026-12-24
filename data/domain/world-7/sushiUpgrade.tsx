@@ -1,8 +1,11 @@
+import type { EfficiencyUpgrade } from "../../../lib/efficiencyEngine/efficiencyEngine";
 import { commaNotation, notateNumber } from "../../utility";
 import type { ImageData } from "../imageData";
 import { initSushiStationUpgradeRepo } from "../data/SushiStationUpgradeRepo";
 import type { SushiStationUpgradeBase } from "../data/SushiStationUpgradeRepo";
 import type { SushiStationUpgradeModel } from "../model/sushiStationUpgradeModel";
+
+export type SushiResourceType = "bucks";
 
 export type SushiUpgradeCostModifiers = {
     wholesaleQuantity: number;
@@ -50,7 +53,7 @@ const getDescriptionForUnlock = (upgrade: SushiUpgrade, level: number): string |
 };
 
 /** A Sushi Station upgrade backed by generated game metadata. */
-export class SushiUpgrade {
+export class SushiUpgrade implements EfficiencyUpgrade<SushiResourceType> {
     level: number = 0;
     unlocked: boolean = false;
     menagerieDoubled = false;
@@ -83,25 +86,83 @@ export class SushiUpgrade {
         return data.map(upgrade => new SushiUpgrade(upgrade.index, upgrade.data));
     }
 
+    getId(): number {
+        return this.index;
+    }
+
+    getLevel(): number {
+        return this.level;
+    }
+
+    setLevel(level: number): void {
+        this.level = level;
+    }
+
+    getName(): string {
+        return this.data.name;
+    }
+
+    getMaxLevel(): number {
+        // The game treats max levels above 998 as uncapped and max zero as unavailable.
+        return this.data.maxLevel > 998 ? Number.MAX_SAFE_INTEGER : this.data.maxLevel;
+    }
+
+    getCostType(): SushiResourceType {
+        return "bucks";
+    }
+
     getBonus(level: number = this.level): number {
         return this.data.bonusPerLevel * level * (this.menagerieDoubled ? 2 : 1);
     }
 
-    /** Returns the game's cost for purchasing this upgrade at the given level. */
-    getCost(level: number = this.level): number {
+    /** Returns the game's cost for purchasing this upgrade at the given level or simulated upgrade state. */
+    getCost(level?: number): number;
+    getCost(allUpgrades: EfficiencyUpgrade<SushiResourceType>[], ...args: any[]): number;
+    getCost(levelOrUpgrades?: number | EfficiencyUpgrade<SushiResourceType>[]): number {
+        const level = typeof levelOrUpgrades === "number" ? levelOrUpgrades : this.level;
         const displayOrder = this.data.displayOrder;
         const modifiers = this.costModifiers;
+
+        let wholesaleQuantity = modifiers.wholesaleQuantity;
+        if (Array.isArray(levelOrUpgrades)) {
+            const candidate = levelOrUpgrades[36]?.getId() === 36
+                ? levelOrUpgrades[36]
+                : levelOrUpgrades.find(upgrade => upgrade.getId() === 36);
+            if (candidate instanceof SushiUpgrade) {
+                wholesaleQuantity = candidate.getBonus();
+            }
+        }
 
         // Keep this multiplication in SushiStuff.UpgCost order to preserve its floating-point result.
         return Math.max(0.1, this.costMultiplier) *
             (5 + displayOrder + Math.pow(Math.max(0, displayOrder - 1), 2)) *
             Math.pow(1.5 + Math.max(0, displayOrder - 3) / 16, Math.max(0, displayOrder - 4)) *
             Math.pow(1.3, Math.max(0, displayOrder - 20)) *
-            (1 / (1 + modifiers.wholesaleQuantity / 100)) *
+            (1 / (1 + wholesaleQuantity / 100)) *
             Math.max(0.1, 1 - modifiers.unlockDiscountPercent / 100) *
             (1 / (1 + modifiers.knowledgeDiscountPercent / 100)) *
             (1 / (1 + modifiers.jellyDiscountPercent / 100)) *
             Math.pow(this.costExponent, level);
+    }
+
+    copyUpgrade(): SushiUpgrade {
+        const copy = new SushiUpgrade(this.index, this.data);
+        copy.level = this.level;
+        copy.unlocked = this.unlocked;
+        copy.menagerieDoubled = this.menagerieDoubled;
+        copy.costModifiers = { ...this.costModifiers };
+        copy.fuelPerHour = this.fuelPerHour;
+        copy.fuelCapacity = this.fuelCapacity;
+        copy.slotEffects = { ...this.slotEffects };
+        copy.fireplaceEffects = { ...this.fireplaceEffects };
+        copy.fireplaceSparks = this.fireplaceSparks;
+        copy.fuelOverflow = this.fuelOverflow;
+        copy.uniqueSushi = this.uniqueSushi;
+        copy.fireplaceSparkMultiplier = this.fireplaceSparkMultiplier;
+        copy.overtunedMultiplier = this.overtunedMultiplier;
+        copy.knowledgeExperienceBase = this.knowledgeExperienceBase;
+        copy.saffronHours = this.saffronHours;
+        return copy;
     }
 
     isMaxed(): boolean {
