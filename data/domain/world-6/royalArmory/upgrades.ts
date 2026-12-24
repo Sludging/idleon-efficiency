@@ -1,8 +1,9 @@
+import type { EfficiencyUpgrade } from "../../../../lib/efficiencyEngine/efficiencyEngine";
 import type { RoyalArmoryUpgradeBase } from "../../data/RoyalArmoryUpgradeRepo";
 import type { RoyalArmoryUpgradeModel } from "../../model/royalArmoryUpgradeModel";
 import type { ImageData } from "../../imageData";
 
-export class RoyalArmoryUpgrade {
+export class RoyalArmoryUpgrade implements EfficiencyUpgrade<number> {
     level: number = 0;
     private unlocked: boolean = false;
     readonly displayIndex: number | undefined;
@@ -46,6 +47,22 @@ export class RoyalArmoryUpgrade {
         this.resetUnlock();
     }
 
+    getId(): number {
+        return this.index;
+    }
+
+    getLevel(): number {
+        return this.level;
+    }
+
+    setLevel(level: number): void {
+        this.level = level;
+    }
+
+    getName(): string {
+        return this.data.name;
+    }
+
     getBonus(): number {
         return this.level * this.data.bonusPerLevel;
     }
@@ -58,12 +75,20 @@ export class RoyalArmoryUpgrade {
         return this.data.maxLevel;
     }
 
+    getUnlockRequirement(): number | undefined {
+        return this.data.requiredUpgrades;
+    }
+
     isMaxLevel(): boolean {
         return this.level >= this.getMaxLevel();
     }
 
     getPurchaseResourceType(): number | undefined {
         return this.purchaseResourceType;
+    }
+
+    getCostType(): number {
+        return this.purchaseResourceType ?? 0;
     }
 
     getImageData(): ImageData {
@@ -93,8 +118,11 @@ export class RoyalArmoryUpgrade {
         ) / 100);
     }
 
-    /** Raw one-purchase quote from the supplied owned level, using settled account discounts. */
-    getCost(level: number = this.level): number {
+    /** Raw one-purchase quote from the supplied owned level or simulated upgrade state. */
+    getCost(level?: number): number;
+    getCost(allUpgrades: EfficiencyUpgrade<number>[], ...args: any[]): number;
+    getCost(levelOrUpgrades?: number | EfficiencyUpgrade<number>[]): number {
+        const level = typeof levelOrUpgrades === "number" ? levelOrUpgrades : this.level;
         if (this.displayIndex === undefined) return 0;
 
         // Royal Talent Points I and Solo Militia Status have cheap opening purchases before ordinary discounts.
@@ -109,5 +137,17 @@ export class RoyalArmoryUpgrade {
             this.jellyCostMultiplier *
             this.data.costBase *
             Math.pow(this.data.costExponent, level);
+    }
+
+    copyUpgrade(): RoyalArmoryUpgrade {
+        const copy = new RoyalArmoryUpgrade(this.index, this.data);
+        copy.level = this.level;
+        copy.unlocked = this.unlocked;
+        copy.purchaseResourceType = this.purchaseResourceType;
+        copy.jellyObstruction11DiscountWeight = this.jellyObstruction11DiscountWeight;
+        copy.jellyObstruction26DiscountWeight = this.jellyObstruction26DiscountWeight;
+        copy.masterClassCostMultiplier = this.masterClassCostMultiplier;
+        copy.jellyCostMultiplier = this.jellyCostMultiplier;
+        return copy;
     }
 }

@@ -24,6 +24,7 @@ import SmallButton from "../base/SmallButton";
 import { UpgradeTable } from "./shared/UpgradeTable";
 import { FilterOptions } from "./shared/UpgradeTableFilters";
 import { ResourceDisplay } from "./shared/ResourceDisplay";
+import { RoyalArmoryOptimizer } from "./royalArmoryOptimizer";
 import { commaNotation, formatOneInChance, nFormatter, notateNumber, toTime } from "../../data/utility";
 
 function ResourceBar({ armory, resourceTypes }: { armory: RoyalArmory, resourceTypes: number[] }) {
@@ -619,7 +620,7 @@ function OutpostCards({ armory }: { armory: RoyalArmory }) {
 }
 
 export default function RoyalArmoryDisplay() {
-    const { theData } = useAppDataStore(useShallow(state => ({
+    const { theData, lastUpdated } = useAppDataStore(useShallow(state => ({
         theData: state.data.getData(),
         lastUpdated: state.lastUpdated
     })));
@@ -654,7 +655,8 @@ export default function RoyalArmoryDisplay() {
                         { value: 'Upgrades', label: 'Upgrades' },
                         { value: 'Orblets', label: 'Orblets' },
                         { value: 'Outposts', label: 'Outposts' },
-                        { value: 'Statues', label: 'Statues' }
+                        { value: 'Statues', label: 'Statues' },
+                        { value: 'Optimizer', label: 'Optimizer' }
                     ]}
                     value={tab}
                     onChange={setTab}
@@ -679,6 +681,8 @@ export default function RoyalArmoryDisplay() {
                 <OutpostCards armory={armory} />
             ) : tab === 'Statues' ? (
                 <StatueCards armory={armory} />
+            ) : tab === 'Optimizer' ? (
+                <RoyalArmoryOptimizer armory={armory} lastUpdated={lastUpdated} />
             ) : null}
         </Box>
     );

@@ -33,7 +33,7 @@ const renderBucksCost = (
             {options.showTooltip !== false ? (
                 <TipDisplay
                     heading="Exact Sushi Bucks Cost"
-                    body={<Text size="small">{commaNotation(Math.round(cost))}</Text>}
+                    body={<Text size="small">{cost.toLocaleString(undefined, { maximumFractionDigits: 0 })}</Text>}
                     direction={TipDirection.Down}
                 >
                     {amount}

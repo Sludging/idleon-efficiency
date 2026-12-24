@@ -155,7 +155,7 @@ import {
     holeUpgradeEffectsStep,
     holeWellStep,
 } from './world-5/hole/hole';
-import { UpgradeVault, upgradeVaultCoreStep } from './upgradeVault';
+import { UpgradeVault, upgradeVaultCoreStep, upgradeVaultEfficiencyStep } from './upgradeVault';
 import { Grimoire, grimoireCoreStep, grimoireEfficiencyStep } from './grimoire';
 import {
     Tesseract,
@@ -572,6 +572,7 @@ export const calculationPipelineSteps: readonly CalculationStep<any, any, any>[]
     compassEfficiencyStep,
     grimoireEfficiencyStep,
     tesseractEfficiencyStep,
+    upgradeVaultEfficiencyStep,
     zenithMarketCoreStep,
     sailingArtifactBuildSpeedStep,
     jellyOperatorPresentationStep,
