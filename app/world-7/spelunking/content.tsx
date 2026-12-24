@@ -8,12 +8,13 @@ import { useShallow } from 'zustand/react/shallow';
 import SpelunkingDisplay, { CollectionStatus } from '../../../components/world-7/spelunking/spelunkingDisplay';
 import { SpelunkingCharacters, SpelunkingJournal, SpelunkingSummary } from '../../../components/world-7/spelunking/spelunkingPart2';
 import { SpelunkingElixirs, SpelunkingManicModeDetail, SpelunkingPart3Summary, SpelunkingShop } from '../../../components/world-7/spelunking/spelunkingPart3';
+import { SpelunkingOptimizer } from '../../../components/world-7/spelunking/spelunkingOptimizer';
 import { Spelunking } from '../../../data/domain/world-7/spelunking';
 import type { Player } from '../../../data/domain/player';
 import { useAppDataStore } from '../../../lib/providers/appDataStoreProvider';
 import useHydrated from '../../../lib/hooks/useHydrated';
 
-type SpelunkingTab = 'Tunnels' | 'Journal & Pages' | 'Shop' | 'Elixirs';
+type SpelunkingTab = 'Tunnels' | 'Journal & Pages' | 'Shop' | 'Elixirs' | 'Optimizer';
 function scrollOwner(element: HTMLElement | null): HTMLElement {
     let owner = element?.parentElement ?? null;
     while (owner) {
@@ -25,7 +26,7 @@ function scrollOwner(element: HTMLElement | null): HTMLElement {
 
 export default function SpelunkingContent() {
     const hydrated = useHydrated();
-    const { theData } = useAppDataStore(useShallow(state => ({
+    const { theData, lastUpdated } = useAppDataStore(useShallow(state => ({
         theData: state.data.getData(),
         lastUpdated: state.lastUpdated,
     })));
@@ -76,6 +77,7 @@ export default function SpelunkingContent() {
                                 { value: 'Journal & Pages', label: 'Journal & Pages' },
                                 { value: 'Shop', label: 'Shop' },
                                 { value: 'Elixirs', label: 'Elixirs' },
+                                { value: 'Optimizer', label: 'Optimizer' },
                             ]}
                             value={tab}
                             onChange={nextTab => {
@@ -114,6 +116,9 @@ export default function SpelunkingContent() {
                         </Box>
                         <Box style={{ display: tab === 'Elixirs' ? undefined : 'none' }} data-spelunking-tab-panel="Elixirs">
                             <SpelunkingElixirs spelunking={spelunking} />
+                        </Box>
+                        <Box style={{ display: tab === 'Optimizer' ? undefined : 'none' }} data-spelunking-tab-panel="Optimizer">
+                            {tab === 'Optimizer' && <SpelunkingOptimizer spelunking={spelunking} lastUpdated={lastUpdated} />}
                         </Box>
                     </Box>
                 </Box>
