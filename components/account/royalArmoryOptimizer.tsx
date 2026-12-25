@@ -1,9 +1,8 @@
 "use client";
 
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { Box, Text } from "grommet";
 import IconImage from "../base/IconImage";
-import TipDisplay, { TipDirection } from "../base/TipDisplay";
 import { EfficiencyAnalysis, type ResourceCostRenderOptions } from "./shared/EfficiencyAnalysis";
 import type { OptimizationType } from "./shared/EfficiencyControls";
 import type { RoyalArmory } from "../../data/domain/world-6/royalArmory/royalArmory";
@@ -19,35 +18,24 @@ const renderMaterialCost = (
     resourceType: number,
     cost: number,
     options: ResourceCostRenderOptions,
-) => {
-    const amount = (
+) => (
+    <Box direction="row" gap="xsmall" align="center" style={{ whiteSpace: "nowrap" }}>
+        <IconImage data={armory.getResourceImageData(resourceType)} scale={0.65} />
         <Text size={options.textSize ?? "xsmall"} color={options.canAfford ? "green-1" : undefined}>
             {notateNumber(cost)}
         </Text>
-    );
-
-    return (
-        <Box direction="row" gap="xsmall" align="center" style={{ whiteSpace: "nowrap" }}>
-            <IconImage data={armory.getResourceImageData(resourceType)} scale={0.65} />
-            {options.showTooltip !== false ? (
-                <TipDisplay
-                    heading="Exact Material Cost"
-                    body={<Text size="small">{cost.toLocaleString(undefined, { maximumFractionDigits: 0 })}</Text>}
-                    direction={TipDirection.Down}
-                >
-                    {amount}
-                </TipDisplay>
-            ) : (
-                amount
-            )}
-        </Box>
-    );
-};
+    </Box>
+);
 
 export const RoyalArmoryOptimizer = ({ armory, lastUpdated }: RoyalArmoryOptimizerProps) => {
     const efficiencyResults = useMemo(() => {
         void lastUpdated;
         return armory.computeEfficiencyResults();
+    }, [armory, lastUpdated]);
+
+    const getAffordableResults = useCallback(() => {
+        void lastUpdated;
+        return armory.computeEfficiencyResults(200, { onlyAffordable: true });
     }, [armory, lastUpdated]);
 
     const nextUnlock = armory.getNextLockedUpgrade();
@@ -57,7 +45,6 @@ export const RoyalArmoryOptimizer = ({ armory, lastUpdated }: RoyalArmoryOptimiz
     const totalProduction = armory.getTotalOutpostProduction();
     const totalRankExp = armory.getTotalOutpostRankExpPerHour();
     const castleMaxDamage = armory.getRoyalCastleMaximumDamage();
-    const skippedUnminedCount = armory.getSkippedUnminedUpgradeCount();
 
     const optimizationTypes: OptimizationType[] = [
         {
@@ -84,36 +71,36 @@ export const RoyalArmoryOptimizer = ({ armory, lastUpdated }: RoyalArmoryOptimiz
         },
         {
             id: "Outpost Resource Rate",
-            label: "Outpost Resource Rate",
+            label: "Outpost Production / hr",
             showCountSelector: true,
             showConsolidation: true,
             currentValues: [
                 {
-                    label: "Total Outpost Production",
+                    label: "Outpost Production",
                     value: <Text size="small">{notateNumber(totalProduction, "Smaller")}/hr</Text>,
                 },
             ],
         },
         {
             id: "Outpost Rank EXP / Hour",
-            label: "Outpost Rank EXP / Hour",
+            label: "Outpost Rank EXP / hr",
             showCountSelector: true,
             showConsolidation: true,
             currentValues: [
                 {
-                    label: "Total Rank EXP / Hour",
+                    label: "Rank EXP / hr",
                     value: <Text size="small">{notateNumber(totalRankExp, "Smaller")}/hr</Text>,
                 },
             ],
         },
         {
             id: "Royal Castle Max Damage",
-            label: "Royal Castle Max Damage",
+            label: "Castle Damage",
             showCountSelector: true,
             showConsolidation: true,
             currentValues: [
                 {
-                    label: "Castle Max Damage",
+                    label: "Castle Damage",
                     value: <Text size="small">{notateNumber(castleMaxDamage)}</Text>,
                 },
             ],
@@ -126,8 +113,9 @@ export const RoyalArmoryOptimizer = ({ armory, lastUpdated }: RoyalArmoryOptimiz
             valueColor: "accent-2",
             formatValue: (_value: number) => "",
             noResultsText: nextUnlock
-                ? "No eligible upgrades found with active Outpost production or enough stockpile."
+                ? "No eligible upgrades found with active Outpost production or enough stored materials."
                 : "All Royal Armory upgrades are already unlocked.",
+            showPercentGain: false,
         },
         "Outpost Resource Rate": {
             valueHeader: "Production / hr +",
@@ -147,25 +135,26 @@ export const RoyalArmoryOptimizer = ({ armory, lastUpdated }: RoyalArmoryOptimiz
             valueHeader: "Castle DMG +",
             valueColor: "status-warning",
             formatValue: (value: number) => `+${notateNumber(value)}`,
-            noResultsText: "No efficient Royal Castle damage upgrades available.",
+            noResultsText: "No efficient Castle damage upgrades available.",
         },
     };
 
     const notice = (
         <Text size="xsmall" color="grey-2">
-            {skippedUnminedCount > 0
-                ? `Costs are weighted automatically by live Outpost production per hour. Resources with no active Outpost production are excluded unless you can already afford them (${skippedUnminedCount} unlocked ${skippedUnminedCount === 1 ? "upgrade" : "upgrades"} skipped).`
-                : "Costs are weighted automatically by live Outpost production per hour."}
+            Costs are weighted automatically by your live Outpost production per hour. Upgrades for materials with 0/hr production are hidden unless you can already afford them.
         </Text>
     );
 
     return (
         <EfficiencyAnalysis<number>
             efficiencyResults={efficiencyResults}
+            getAffordableResults={getAffordableResults}
             optimizationTypes={optimizationTypes}
             getResourceImageData={(resourceType) => armory.getResourceImageData(resourceType)}
             canAffordResource={(resourceType, cost) => (armory.getResource(resourceType)?.quantity ?? 0) >= cost}
             renderResourceCost={(resourceType, cost, options) => renderMaterialCost(armory, resourceType, cost, options)}
+            getResourceRatePerHour={(resourceType) => armory.totalResourceProduction.get(resourceType) ?? 0}
+            getResourceBalance={(resourceType) => armory.getResource(resourceType)?.quantity ?? 0}
             valueConfigs={valueConfigs}
             title="Royal Armory Optimizer"
             notice={notice}

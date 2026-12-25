@@ -1,6 +1,7 @@
 import { CheapestPathCalculator } from "../../../lib/efficiencyEngine/calculators";
 import {
     EfficiencyEngine,
+    type EfficiencyCalculateOptions,
     type EfficiencyCalculator,
     type EfficiencyDomain,
     type EfficiencyPathInfo,
@@ -1073,7 +1074,10 @@ export class SushiStation extends Domain implements EfficiencyDomain<SushiResour
         return [];
     }
 
-    computeEfficiencyResults(maxUpgrades: number = 100): Map<string, EfficiencyPathInfo<SushiResourceType>> {
+    computeEfficiencyResults(
+        maxUpgrades: number = 100,
+        options?: EfficiencyCalculateOptions,
+    ): Map<string, EfficiencyPathInfo<SushiResourceType>> {
         const engine = new EfficiencyEngine<SushiStation, SushiResourceType>();
         const results = new Map<string, EfficiencyPathInfo<SushiResourceType>>();
 
@@ -1101,12 +1105,12 @@ export class SushiStation extends Domain implements EfficiencyDomain<SushiResour
         ];
 
         for (const calculator of calculators) {
-            results.set(calculator.name, engine.calculateEfficiency(this, calculator, maxUpgrades));
+            results.set(calculator.name, engine.calculateEfficiency(this, calculator, maxUpgrades, undefined, options));
         }
 
         const cheapestCalculator = new CheapestPathCalculator<SushiStation, SushiResourceType>();
         cheapestCalculator.name = "Cheapest Levels";
-        results.set("Cheapest Levels", engine.calculateEfficiency(this, cheapestCalculator, maxUpgrades));
+        results.set("Cheapest Levels", engine.calculateEfficiency(this, cheapestCalculator, maxUpgrades, undefined, options));
 
         return results;
     }

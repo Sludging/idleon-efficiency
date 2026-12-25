@@ -1,7 +1,7 @@
 "use client"
 
 import { Box, Text } from "grommet";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { BoneType, Grimoire, GrimoireUpgrade } from "../../data/domain/grimoire";
 import ShadowBox from "../base/ShadowBox";
 import { ComponentAndLabel } from "../base/TextAndLabel";
@@ -32,6 +32,22 @@ function EfficiencySection({ weights }: { weights: Record<number, number> }) {
             return new Map();
         }
         return grimoire.computeEfficiencyResults(weights);
+    }, [grimoire, lastUpdated, weights]);
+
+    const getAffordableResults = useCallback(() => {
+        void lastUpdated;
+        if (!grimoire || grimoire.currentWraithDamage === 0) {
+            return new Map();
+        }
+        const affordable = grimoire.computeEfficiencyResults(weights, { onlyAffordable: true });
+        const empty = { goal: "", pathUpgrades: [], totalValue: 0, resourceCosts: {} };
+        return new Map([
+            ['Wraith Damage', affordable.get('Wraith Damage') || empty],
+            ['Bone Drop Rate', affordable.get('Bone Drop Rate') || empty],
+            ['Wraith Accuracy', affordable.get('Wraith Accuracy') || empty],
+            ['Wraith Defense', affordable.get('Wraith Defense') || empty],
+            ['Unlock Path', affordable.get('Cheapest Path') || empty],
+        ]);
     }, [grimoire, lastUpdated, weights]);
 
     // Early return if no grimoire data or no Death Bringer
@@ -155,6 +171,7 @@ function EfficiencySection({ weights }: { weights: Record<number, number> }) {
     return (
         <EfficiencyAnalysis
             efficiencyResults={efficiencyResults}
+            getAffordableResults={getAffordableResults}
             optimizationTypes={optimizationTypes}
             getResourceImageData={(resourceType) => grimoire.getBoneImageData(resourceType as BoneType)}
             canAffordResource={(resourceType, cost) => grimoire.getResourceCount(resourceType) >= cost}

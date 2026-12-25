@@ -1,9 +1,8 @@
 "use client";
 
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { Box, Text } from "grommet";
 import IconImage from "../../base/IconImage";
-import TipDisplay, { TipDirection } from "../../base/TipDisplay";
 import { EfficiencyAnalysis, type ResourceCostRenderOptions } from "../../account/shared/EfficiencyAnalysis";
 import type { OptimizationType } from "../../account/shared/EfficiencyControls";
 import type { Spelunking, SpelunkingResourceType } from "../../../data/domain/world-7/spelunking";
@@ -13,14 +12,6 @@ interface SpelunkingOptimizerProps {
     spelunking: Spelunking;
     lastUpdated: Date;
 }
-
-const TOOLTIP_EXACT_THRESHOLD = 1e21;
-
-const formatTooltipAmount = (value: number): string => (
-    value < TOOLTIP_EXACT_THRESHOLD
-        ? value.toLocaleString(undefined, { maximumFractionDigits: 0 })
-        : notateNumber(value, "Big")
-);
 
 const formatGrandChance = (chance: number): string => {
     if (chance <= 0) {
@@ -57,40 +48,12 @@ const renderAmberCost = (
     options: ResourceCostRenderOptions,
 ) => {
     const denomination = spelunking.currentAmberDenomination;
-    const amount = (
-        <Text size={options.textSize ?? "xsmall"} color={options.canAfford ? "green-1" : undefined}>
-            {denomination.formatAmount(cost)}
-        </Text>
-    );
-
-    const showTooltip = options.showTooltip !== false;
-    const denominationAmount = showTooltip ? cost / denomination.valueInBaseAmber : 0;
-
     return (
         <Box direction="row" gap="xxsmall" align="center" style={{ whiteSpace: "nowrap" }}>
             <IconImage data={spelunking.getResourceImageData(resourceType)} scale={0.42} />
-            {showTooltip ? (
-                <TipDisplay
-                    heading="Amber Cost"
-                    body={
-                        <Box gap="xxsmall">
-                            <Text size="small">
-                                {`${formatTooltipAmount(denominationAmount)} ${denomination.name}`}
-                            </Text>
-                            {denomination.tier > 0 && (
-                                <Text size="xsmall" color="accent-2">
-                                    {`${formatTooltipAmount(cost)} Orange Amber`}
-                                </Text>
-                            )}
-                        </Box>
-                    }
-                    direction={TipDirection.Down}
-                >
-                    {amount}
-                </TipDisplay>
-            ) : (
-                amount
-            )}
+            <Text size={options.textSize ?? "xsmall"} color={options.canAfford ? "green-1" : undefined}>
+                {denomination.formatAmount(cost)}
+            </Text>
         </Box>
     );
 };
@@ -101,30 +64,35 @@ export const SpelunkingOptimizer = ({ spelunking, lastUpdated }: SpelunkingOptim
         return spelunking.computeEfficiencyResults();
     }, [spelunking, lastUpdated]);
 
+    const getAffordableResults = useCallback(() => {
+        void lastUpdated;
+        return spelunking.computeEfficiencyResults(200, { onlyAffordable: true });
+    }, [spelunking, lastUpdated]);
+
     const currentMaxStamina = spelunking.calculateMaxStaminaWithUpgrades();
     const currentGrandChance = spelunking.calculateGrandDiscoveryChanceWithUpgrades();
 
     const optimizationTypes: OptimizationType[] = [
         {
             id: "Persistent POW",
-            label: "Persistent POW",
+            label: "POW",
             showCountSelector: true,
             showConsolidation: true,
             currentValues: [
                 {
-                    label: "Persistent POW",
+                    label: "POW",
                     value: <Text size="small">{notateNumber(spelunking.persistentPower, "Smaller")}</Text>,
                 },
             ],
         },
         {
             id: "Saved Amber Gain",
-            label: "Saved Amber Gain",
+            label: "Amber Gain",
             showCountSelector: true,
             showConsolidation: true,
             currentValues: [
                 {
-                    label: "Saved Amber Multiplier",
+                    label: "Amber Multiplier",
                     value: <Text size="small">{`${notateNumber(spelunking.savedAmberGainMultiplier, "Smaller")}×`}</Text>,
                 },
             ],
@@ -136,7 +104,7 @@ export const SpelunkingOptimizer = ({ spelunking, lastUpdated }: SpelunkingOptim
             showConsolidation: true,
             currentValues: [
                 {
-                    label: "Best Max Stamina",
+                    label: "Max Stamina",
                     value: <Text size="small">{commaNotation(currentMaxStamina)}</Text>,
                 },
             ],
@@ -160,7 +128,7 @@ export const SpelunkingOptimizer = ({ spelunking, lastUpdated }: SpelunkingOptim
             showConsolidation: true,
             currentValues: [
                 {
-                    label: "Best Next Grand Chance",
+                    label: "Grand Discovery Chance",
                     value: <Text size="small">{formatGrandChance(currentGrandChance)}</Text>,
                 },
             ],
@@ -172,13 +140,13 @@ export const SpelunkingOptimizer = ({ spelunking, lastUpdated }: SpelunkingOptim
             valueHeader: "POW +",
             valueColor: "status-ok",
             formatValue: (value: number) => `+${notateNumber(value, "Smaller")}`,
-            noResultsText: "No efficient Persistent POW upgrades available.",
+            noResultsText: "No efficient POW upgrades available.",
         },
         "Saved Amber Gain": {
             valueHeader: "Amber Multi +",
             valueColor: "status-warning",
             formatValue: (value: number) => `+${notateNumber(value, "Smaller")}×`,
-            noResultsText: "No efficient Saved Amber Gain upgrades available.",
+            noResultsText: "No efficient Amber Gain upgrades available.",
         },
         "Max Stamina": {
             valueHeader: "Max Stamina +",
@@ -202,13 +170,14 @@ export const SpelunkingOptimizer = ({ spelunking, lastUpdated }: SpelunkingOptim
 
     const notice = (
         <Text size="xsmall" color="grey-2">
-            Note: Amber Supply Swap is excluded from Saved Amber Gain. It gives 15× Amber value, but makes Amber drops 10× rarer. Leaving it out does not change the ranking order of other upgrades.
+            Note: Amber Supply Swap is excluded from Amber Gain because it reduces drop frequency while increasing Amber value.
         </Text>
     );
 
     return (
         <EfficiencyAnalysis<SpelunkingResourceType>
             efficiencyResults={efficiencyResults}
+            getAffordableResults={getAffordableResults}
             optimizationTypes={optimizationTypes}
             getResourceImageData={(resourceType) => spelunking.getResourceImageData(resourceType)}
             canAffordResource={(resourceType, cost) => spelunking.getResourceCount(resourceType) >= cost}

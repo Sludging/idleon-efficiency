@@ -9,6 +9,7 @@ import { Player } from "./player";
 import { EquipmentBonus } from "./equipment-effects";
 import { ClassIndex, Talent } from "./talents";
 import {
+ EfficiencyCalculateOptions,
  EfficiencyUpgrade,
  EfficiencyDomain,
  EfficiencyEngine,
@@ -865,6 +866,7 @@ export class Tesseract extends Domain implements EfficiencyDomain {
 
  computeEfficiencyResults(
   resourceWeights: Record<number, number> = this.getDefaultResourceWeights(),
+  options?: EfficiencyCalculateOptions,
  ): Map<string, EfficiencyPathInfo> {
   const engine = new EfficiencyEngine<Tesseract>();
   const calculators = [
@@ -877,17 +879,18 @@ export class Tesseract extends Domain implements EfficiencyDomain {
 
   const results = new Map<string, EfficiencyPathInfo>();
   calculators.forEach(calculator => {
-   let maxUpgrades = 100;
+   let maxUpgrades = options?.onlyAffordable ? 200 : 100;
    if (calculator instanceof CheapestPathCalculator) {
     const nextUnlock = this.getNextLockedUpgrade();
-    maxUpgrades = nextUnlock ? Math.max(0, (nextUnlock.getUnlockRequirement?.() || 0) - this.totalTesseractLevel) : 100;
+    maxUpgrades = nextUnlock ? Math.max(0, (nextUnlock.getUnlockRequirement?.() || 0) - this.totalTesseractLevel) : maxUpgrades;
    }
 
    const pathInfo = engine.calculateEfficiency(
     this,
     calculator,
     maxUpgrades,
-    resourceWeights
+    resourceWeights,
+    options,
    );
    results.set(calculator.name, pathInfo);
   });

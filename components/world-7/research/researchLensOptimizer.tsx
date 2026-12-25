@@ -37,13 +37,14 @@ type GridViewMode = "diff" | "recommended" | "current";
 interface ObjectiveOption {
     readonly value: ResearchLensObjective;
     readonly label: string;
+    readonly metricLabel: string;
 }
 
 const OBJECTIVE_OPTIONS: readonly ObjectiveOption[] = [
-    { value: "max-exp", label: "Max Research EXP/hr" },
-    { value: "max-insight", label: "Max Insight/hr" },
-    { value: "fastest-insight-levels", label: "Fastest Next Insight Levels" },
-    { value: "balanced", label: "Balanced EXP & Insight" },
+    { value: "max-exp", label: "Max Research EXP/hr", metricLabel: "Research EXP/hr" },
+    { value: "max-insight", label: "Max Insight/hr", metricLabel: "Insight/hr" },
+    { value: "fastest-insight-levels", label: "Fastest Next Insight Levels", metricLabel: "Insight levels/hr" },
+    { value: "balanced", label: "Balanced EXP & Insight", metricLabel: "Balanced EXP & Insight" },
 ];
 
 const VIEW_MODE_OPTIONS: readonly { readonly value: GridViewMode; readonly label: string }[] = [
@@ -680,8 +681,8 @@ export default function ResearchLensOptimizer({ research }: { research: Research
                                 ) : (
                                     <Text size="small" color="status-ok" data-optimizer-summary>
                                         {objectivePercentLabel
-                                            ? `Found ${objectivePercentLabel} improvement on selected objective.`
-                                            : "Found an improved layout for the selected objective."}
+                                            ? `${objectivePercentLabel} ${selectedObjectiveOption.metricLabel}.`
+                                            : `Improved ${selectedObjectiveOption.metricLabel}.`}
                                     </Text>
                                 )}
                                 {!result.converged && moves.length > 0 && (

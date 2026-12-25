@@ -1,11 +1,10 @@
 "use client";
 
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { Box, Text } from "grommet";
 import styled from "styled-components";
 import CoinsDisplay from "../coinsDisplay";
 import IconImage from "../base/IconImage";
-import TipDisplay, { TipDirection } from "../base/TipDisplay";
 import { EfficiencyAnalysis, type ResourceCostRenderOptions } from "./shared/EfficiencyAnalysis";
 import type { OptimizationType } from "./shared/EfficiencyControls";
 import type { UpgradeVault, UpgradeVaultResourceType } from "../../data/domain/upgradeVault";
@@ -24,38 +23,27 @@ const CompactCoins = styled(Box)`
 const renderCoinCost = (
     cost: number,
     options: ResourceCostRenderOptions,
-) => {
-    const coins = (
-        <CompactCoins>
-            <CoinsDisplay
-                coinMap={getCoinsArray(cost)}
-                maxCoins={3}
-                regularRow
-                coinScale={0.85}
-                textColor={options.canAfford ? "green-1" : undefined}
-            />
-        </CompactCoins>
-    );
-
-    if (options.showTooltip !== false) {
-        return (
-            <TipDisplay
-                heading="Exact Coin Cost"
-                body={<Text size="small">{cost.toLocaleString(undefined, { maximumFractionDigits: 0 })}</Text>}
-                direction={TipDirection.Down}
-            >
-                {coins}
-            </TipDisplay>
-        );
-    }
-
-    return coins;
-};
+) => (
+    <CompactCoins>
+        <CoinsDisplay
+            coinMap={getCoinsArray(cost)}
+            maxCoins={3}
+            regularRow
+            coinScale={0.85}
+            textColor={options.canAfford ? "green-1" : undefined}
+        />
+    </CompactCoins>
+);
 
 export const UpgradeVaultOptimizer = ({ upgradeVault, lastUpdated }: UpgradeVaultOptimizerProps) => {
     const efficiencyResults = useMemo(() => {
         void lastUpdated;
         return upgradeVault.computeEfficiencyResults();
+    }, [upgradeVault, lastUpdated]);
+
+    const getAffordableResults = useCallback(() => {
+        void lastUpdated;
+        return upgradeVault.computeEfficiencyResults(200, { onlyAffordable: true });
     }, [upgradeVault, lastUpdated]);
 
     const nextUnlock = upgradeVault.getNextLockedUpgrade();
@@ -90,40 +78,40 @@ export const UpgradeVaultOptimizer = ({ upgradeVault, lastUpdated }: UpgradeVaul
 
     const damageMultiplierOption: OptimizationType = {
         id: "Vault Damage Multiplier",
-        label: "Vault Damage Multiplier",
+        label: "Damage Multiplier",
         showCountSelector: true,
         showConsolidation: true,
         currentValues: [
             {
-                label: "Vault Damage Multiplier",
+                label: "Damage Multiplier",
                 value: <Text size="small">{notateNumber(currentDamageMultiplier, "MultiplierInfo")}x</Text>,
             },
         ],
     };
 
-    // Show Unlock Path first while locked rows remain; otherwise lead with Vault Damage Multiplier.
+    // Show Unlock Path first while locked rows remain; otherwise lead with Damage Multiplier.
     const optimizationTypes: OptimizationType[] = [
         ...(levelsNeeded > 0 ? [unlockPathOption, damageMultiplierOption] : [damageMultiplierOption, unlockPathOption]),
         {
             id: "Vault Base Damage",
-            label: "Vault Base Damage",
+            label: "Base Damage",
             showCountSelector: true,
             showConsolidation: true,
             currentValues: [
                 {
-                    label: "Vault Base Damage",
+                    label: "Base Damage",
                     value: <Text size="small">{notateNumber(currentBaseDamage)}</Text>,
                 },
             ],
         },
         {
             id: "Vault Class EXP Bonus %",
-            label: "Vault Class EXP Bonus %",
+            label: "Class EXP %",
             showCountSelector: true,
             showConsolidation: true,
             currentValues: [
                 {
-                    label: "Vault Class EXP",
+                    label: "Class EXP",
                     value: <Text size="small">+{notateNumber(currentClassExpPercent)}%</Text>,
                 },
             ],
@@ -138,36 +126,38 @@ export const UpgradeVaultOptimizer = ({ upgradeVault, lastUpdated }: UpgradeVaul
             noResultsText: nextUnlock
                 ? "No eligible Upgrade Vault upgrades available."
                 : "All Upgrade Vault upgrades are already unlocked.",
+            showPercentGain: false,
         },
         "Vault Damage Multiplier": {
             valueHeader: "Multiplier +",
             valueColor: "status-ok",
             formatValue: (value: number) => `+${notateNumber(value, "MultiplierInfo")}x`,
-            noResultsText: "No efficient Vault damage multiplier upgrades available.",
+            noResultsText: "No efficient damage multiplier upgrades available.",
         },
         "Vault Base Damage": {
             valueHeader: "Base DMG +",
             valueColor: "status-warning",
             formatValue: (value: number) => `+${notateNumber(value)}`,
-            noResultsText: "No efficient Vault base damage upgrades available.",
+            noResultsText: "No efficient base damage upgrades available.",
         },
         "Vault Class EXP Bonus %": {
             valueHeader: "Class EXP +",
             valueColor: "accent-2",
             formatValue: (value: number) => `+${notateNumber(value)}%`,
-            noResultsText: "No efficient Vault Class EXP upgrades available.",
+            noResultsText: "No efficient Class EXP upgrades available.",
         },
     };
 
     const notice = (
         <Text size="xsmall" color="grey-2">
-            Note: Major Discount lowers coin costs for Blue-band upgrades, so it does not appear in direct stat-gain goals. Level it alongside these goals or via Unlock Path.
+            Note: Major Discount reduces coin costs for early upgrades, so it does not appear in stat goals. Level it alongside these goals or in Unlock Path.
         </Text>
     );
 
     return (
         <EfficiencyAnalysis<UpgradeVaultResourceType>
             efficiencyResults={efficiencyResults}
+            getAffordableResults={getAffordableResults}
             optimizationTypes={optimizationTypes}
             getResourceImageData={(resourceType) => upgradeVault.getResourceImageData(resourceType)}
             canAffordResource={(resourceType, cost) => upgradeVault.getResourceCount(resourceType) >= cost}

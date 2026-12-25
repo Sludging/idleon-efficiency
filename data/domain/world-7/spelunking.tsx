@@ -1,5 +1,6 @@
 import {
     EfficiencyEngine,
+    type EfficiencyCalculateOptions,
     type EfficiencyCalculator,
     type EfficiencyDomain,
     type EfficiencyPathInfo,
@@ -2112,7 +2113,10 @@ export class Spelunking extends Domain implements EfficiencyDomain<SpelunkingRes
         return Math.max(0, ...this.calculateGrandDiscoveryChancesWithUpgrades(upgrades));
     }
 
-    computeEfficiencyResults(maxUpgrades: number = 100): Map<string, EfficiencyPathInfo<SpelunkingResourceType>> {
+    computeEfficiencyResults(
+        maxUpgrades: number = 100,
+        options?: EfficiencyCalculateOptions,
+    ): Map<string, EfficiencyPathInfo<SpelunkingResourceType>> {
         const engine = new EfficiencyEngine<Spelunking, SpelunkingResourceType>();
         const results = new Map<string, EfficiencyPathInfo<SpelunkingResourceType>>();
 
@@ -2145,7 +2149,7 @@ export class Spelunking extends Domain implements EfficiencyDomain<SpelunkingRes
         ];
 
         for (const calculator of calculators) {
-            results.set(calculator.name, engine.calculateEfficiency(this, calculator, maxUpgrades));
+            results.set(calculator.name, engine.calculateEfficiency(this, calculator, maxUpgrades, undefined, options));
         }
 
         return results;

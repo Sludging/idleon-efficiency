@@ -1,6 +1,7 @@
 import { CheapestPathCalculator } from "../../lib/efficiencyEngine/calculators";
 import {
     EfficiencyEngine,
+    type EfficiencyCalculateOptions,
     type EfficiencyCalculator,
     type EfficiencyDomain,
     type EfficiencyPathInfo,
@@ -584,7 +585,10 @@ export class UpgradeVault extends Domain implements EfficiencyDomain<UpgradeVaul
         return [];
     }
 
-    computeEfficiencyResults(maxUpgrades: number = 100): Map<string, EfficiencyPathInfo<UpgradeVaultResourceType>> {
+    computeEfficiencyResults(
+        maxUpgrades: number = 100,
+        options?: EfficiencyCalculateOptions,
+    ): Map<string, EfficiencyPathInfo<UpgradeVaultResourceType>> {
         const engine = new EfficiencyEngine<UpgradeVault, UpgradeVaultResourceType>();
         const results = new Map<string, EfficiencyPathInfo<UpgradeVaultResourceType>>();
 
@@ -594,7 +598,7 @@ export class UpgradeVault extends Domain implements EfficiencyDomain<UpgradeVaul
             : 0;
         const unlockCalculator = new CheapestPathCalculator<UpgradeVault, UpgradeVaultResourceType>();
         unlockCalculator.name = "Unlock Path";
-        results.set("Unlock Path", engine.calculateEfficiency(this, unlockCalculator, unlockMaxUpgrades));
+        results.set("Unlock Path", engine.calculateEfficiency(this, unlockCalculator, unlockMaxUpgrades, undefined, options));
 
         const calculators: EfficiencyCalculator<UpgradeVault, UpgradeVaultResourceType>[] = [
             new UpgradeVaultMetricCalculator(
@@ -615,7 +619,7 @@ export class UpgradeVault extends Domain implements EfficiencyDomain<UpgradeVaul
         ];
 
         for (const calculator of calculators) {
-            results.set(calculator.name, engine.calculateEfficiency(this, calculator, maxUpgrades));
+            results.set(calculator.name, engine.calculateEfficiency(this, calculator, maxUpgrades, undefined, options));
         }
 
         return results;

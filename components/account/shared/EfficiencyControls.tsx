@@ -22,10 +22,13 @@ interface EfficiencyControlsProps {
     onOptimizationChange: (type: string) => void;
     showCountSelector?: boolean;
     showConsolidation?: boolean;
+    showAffordableOnly?: boolean;
     upgradeCount?: number;
     consolidateUpgrades?: boolean;
+    onlyAffordable?: boolean;
     onCountChange?: (count: number) => void;
     onConsolidationChange?: (consolidate: boolean) => void;
+    onOnlyAffordableChange?: (onlyAffordable: boolean) => void;
 }
 
 export function EfficiencyControls({
@@ -34,17 +37,21 @@ export function EfficiencyControls({
     onOptimizationChange,
     showCountSelector = false,
     showConsolidation = false,
+    showAffordableOnly = false,
     upgradeCount = 50,
     consolidateUpgrades = true,
+    onlyAffordable = false,
     onCountChange,
-    onConsolidationChange
+    onConsolidationChange,
+    onOnlyAffordableChange,
 }: EfficiencyControlsProps) {
     const selectedType = optimizationTypes.find(type => type.id === selectedOptimization);
-    const shouldShowCountSelector = showCountSelector && selectedType?.showCountSelector;
-    const shouldShowConsolidation = showConsolidation && selectedType?.showConsolidation;
+    const shouldShowAffordableOnly = showAffordableOnly && Boolean(selectedType?.showCountSelector);
+    const shouldShowCountSelector = showCountSelector && Boolean(selectedType?.showCountSelector) && !onlyAffordable;
+    const shouldShowConsolidation = showConsolidation && Boolean(selectedType?.showConsolidation);
 
     return (
-        <Box direction="row" gap="medium" align="center">
+        <Box direction="row" gap="medium" align="center" wrap>
             <Box direction="row" gap="small" align="center">
                 <Text size="small">Optimize for:</Text>
                 <Select
@@ -55,7 +62,7 @@ export function EfficiencyControls({
                     onChange={({ value }) => onOptimizationChange(value)}
                 />
             </Box>
-            
+
             {shouldShowCountSelector && (
                 <Box direction="row" gap="small" align="center">
                     <Text size="small">Show top:</Text>
@@ -66,7 +73,15 @@ export function EfficiencyControls({
                     />
                 </Box>
             )}
-            
+
+            {shouldShowAffordableOnly && (
+                <CheckBox
+                    checked={onlyAffordable}
+                    label="Affordable only"
+                    onChange={(event) => onOnlyAffordableChange?.(event.target.checked)}
+                />
+            )}
+
             {shouldShowConsolidation && (
                 <Box direction="row" gap="xsmall" align="center">
                     <CheckBox
@@ -92,4 +107,4 @@ export function EfficiencyControls({
             )}
         </Box>
     );
-} 
+}

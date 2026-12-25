@@ -1,9 +1,8 @@
 "use client";
 
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { Box, Text } from "grommet";
 import IconImage from "../../base/IconImage";
-import TipDisplay, { TipDirection } from "../../base/TipDisplay";
 import { EfficiencyAnalysis, type ResourceCostRenderOptions } from "../../account/shared/EfficiencyAnalysis";
 import type { OptimizationType } from "../../account/shared/EfficiencyControls";
 import type { SushiStation } from "../../../data/domain/world-7/sushi";
@@ -20,35 +19,24 @@ const renderBucksCost = (
     resourceType: SushiResourceType,
     cost: number,
     options: ResourceCostRenderOptions,
-) => {
-    const amount = (
+) => (
+    <Box direction="row" gap="xsmall" align="center" style={{ whiteSpace: "nowrap" }}>
+        <IconImage data={station.getResourceImageData(resourceType)} scale={0.6} />
         <Text size={options.textSize ?? "xsmall"} color={options.canAfford ? "green-1" : undefined}>
             {notateNumber(cost, "Big")}
         </Text>
-    );
-
-    return (
-        <Box direction="row" gap="xsmall" align="center" style={{ whiteSpace: "nowrap" }}>
-            <IconImage data={station.getResourceImageData(resourceType)} scale={0.6} />
-            {options.showTooltip !== false ? (
-                <TipDisplay
-                    heading="Exact Sushi Bucks Cost"
-                    body={<Text size="small">{cost.toLocaleString(undefined, { maximumFractionDigits: 0 })}</Text>}
-                    direction={TipDirection.Down}
-                >
-                    {amount}
-                </TipDisplay>
-            ) : (
-                amount
-            )}
-        </Box>
-    );
-};
+    </Box>
+);
 
 export const SushiOptimizer = ({ station, lastUpdated }: SushiOptimizerProps) => {
     const efficiencyResults = useMemo(() => {
         void lastUpdated;
         return station.computeEfficiencyResults();
+    }, [station, lastUpdated]);
+
+    const getAffordableResults = useCallback(() => {
+        void lastUpdated;
+        return station.computeEfficiencyResults(200, { onlyAffordable: true });
     }, [station, lastUpdated]);
 
     const totalLevels = station.upgrades.reduce((sum, upgrade) => sum + upgrade.level, 0);
@@ -146,22 +134,26 @@ export const SushiOptimizer = ({ station, lastUpdated }: SushiOptimizerProps) =>
             valueColor: "accent-2",
             formatValue: (value: number) => `+${value}`,
             noResultsText: "No Sushi Station upgrades available to level.",
+            showPercentGain: false,
         },
     };
 
     const notice = (
         <Text size="xsmall" color="grey-2">
-            Note: Wholesale Pricing lowers Bucks costs for all upgrades, so it does not appear in stat-gain goals. Check Cheapest Levels or level it alongside these goals.
+            Note: Wholesale Pricing reduces Bucks costs for all upgrades, so it does not appear in stat goals. Level it alongside these goals or in Cheapest Levels.
         </Text>
     );
 
     return (
         <EfficiencyAnalysis<SushiResourceType>
             efficiencyResults={efficiencyResults}
+            getAffordableResults={getAffordableResults}
             optimizationTypes={optimizationTypes}
             getResourceImageData={(resourceType) => station.getResourceImageData(resourceType)}
             canAffordResource={(resourceType, cost) => station.getResourceCount(resourceType) >= cost}
             renderResourceCost={(resourceType, cost, options) => renderBucksCost(station, resourceType, cost, options)}
+            getResourceRatePerHour={() => station.getBucksPerHour()}
+            getResourceBalance={(resourceType) => station.getResourceCount(resourceType)}
             valueConfigs={valueConfigs}
             title="Sushi Station Optimizer"
             notice={notice}

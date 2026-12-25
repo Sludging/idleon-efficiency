@@ -1,5 +1,5 @@
 import { CheapestPathCalculator } from "../../lib/efficiencyEngine/calculators";
-import { EfficiencyDomain, EfficiencyEngine, EfficiencyPathInfo, EfficiencyUpgrade, EfficiencyCalculator } from "../../lib/efficiencyEngine/efficiencyEngine";
+import { EfficiencyCalculateOptions, EfficiencyDomain, EfficiencyEngine, EfficiencyPathInfo, EfficiencyUpgrade, EfficiencyCalculator } from "../../lib/efficiencyEngine/efficiencyEngine";
 import { nFormatter, lavaLog } from "../utility";
 import { Domain, RawData } from "./base/domain";
 import { defineStep } from "./base/pipeline";
@@ -748,6 +748,7 @@ export class Grimoire extends Domain implements EfficiencyDomain {
 
     computeEfficiencyResults(
         resourceWeights: Record<number, number> = this.getDefaultResourceWeights(),
+        options?: EfficiencyCalculateOptions,
     ): Map<string, EfficiencyPathInfo> {
         const engine = new EfficiencyEngine<Grimoire>();
         const calculators = [
@@ -760,10 +761,10 @@ export class Grimoire extends Domain implements EfficiencyDomain {
 
         const results = new Map<string, EfficiencyPathInfo>();
         calculators.forEach(calculator => {
-            let maxUpgrades = 100;
+            let maxUpgrades = options?.onlyAffordable ? 200 : 100;
             if (calculator instanceof CheapestPathCalculator) {
                 const nextUnlock = this.getNextLockedUpgrade();
-                maxUpgrades = nextUnlock ? Math.max(0, (nextUnlock.getUnlockRequirement?.() || 0) - this.totalGrimoireLevel) : 100;
+                maxUpgrades = nextUnlock ? Math.max(0, (nextUnlock.getUnlockRequirement?.() || 0) - this.totalGrimoireLevel) : maxUpgrades;
             }
 
             const pathInfo = engine.calculateEfficiency(
@@ -771,6 +772,7 @@ export class Grimoire extends Domain implements EfficiencyDomain {
                 calculator,
                 maxUpgrades,
                 resourceWeights,
+                options,
             );
             results.set(calculator.name, pathInfo);
         });

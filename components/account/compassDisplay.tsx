@@ -5,7 +5,7 @@ import {
     Text,
     Grid,
 } from "grommet";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import ShadowBox from "../base/ShadowBox";
 import TextAndLabel, { ComponentAndLabel } from "../base/TextAndLabel";
 import { useAppDataStore } from "../../lib/providers/appDataStoreProvider";
@@ -193,6 +193,14 @@ function EfficiencySection({ weights }: { weights: Record<number, number> }) {
         return compass.computeEfficiencyResults(weights);
     }, [compass, lastUpdated, weights]);
 
+    const getAffordableResults = useCallback(() => {
+        void lastUpdated;
+        if (!compass || compass.currentTempestDamage === 0) {
+            return new Map();
+        }
+        return compass.computeEfficiencyResults(weights, { onlyAffordable: true });
+    }, [compass, lastUpdated, weights]);
+
     // Early return if no compass data
     if (!compass || compass.currentTempestDamage === 0) {
         return null; // No Wind Walker or damage calculation failed
@@ -273,6 +281,7 @@ function EfficiencySection({ weights }: { weights: Record<number, number> }) {
     return (
         <EfficiencyAnalysis
             efficiencyResults={efficiencyResults}
+            getAffordableResults={getAffordableResults}
             optimizationTypes={optimizationTypes}
             getResourceImageData={(resourceType) => compass.getDustImageData(resourceType as DustType)}
             canAffordResource={(resourceType, cost) => compass.availableDust[resourceType as DustType] >= cost}

@@ -1,7 +1,7 @@
 "use client"
 
 import { Box, Text } from "grommet";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { PrismaBubbleTesseractUpgrade, Tesseract, TesseractType, TesseractUpgrade } from "../../data/domain/tesseract";
 import ShadowBox from "../base/ShadowBox";
 import { ComponentAndLabel } from "../base/TextAndLabel";
@@ -148,6 +148,22 @@ export function TesseractDisplay() {
         ['Arcane Defense', computedResults.get('Arcane Defense') || defaultPathInfo]
     ]);
 
+    const getAffordableResults = useCallback(() => {
+        void lastUpdated;
+        if (!tesseract) {
+            return new Map();
+        }
+        const affordable = tesseract.computeEfficiencyResults(currentWeights, { onlyAffordable: true });
+        const empty = { goal: "", pathUpgrades: [], totalValue: 0, resourceCosts: {} };
+        return new Map([
+            ['Unlock Path', affordable.get('Cheapest Path') || empty],
+            ['Arcane Damage', affordable.get('Arcane Damage') || empty],
+            ['Tachyon Drop Rate', affordable.get('Tachyon Drop Rate') || empty],
+            ['Arcane Accuracy', affordable.get('Arcane Accuracy') || empty],
+            ['Arcane Defense', affordable.get('Arcane Defense') || empty],
+        ]);
+    }, [tesseract, lastUpdated, currentWeights]);
+
     // Prepare data for filtering
     const upgradeData = tesseract.upgrades
         // Boundless Energy are filler upgrades, ignore them.
@@ -259,6 +275,7 @@ export function TesseractDisplay() {
             {/* Display the unlock path if enabled */}
             <EfficiencyAnalysis
                 efficiencyResults={efficiencyResults}
+                getAffordableResults={getAffordableResults}
                 optimizationTypes={optimizationTypes}
                 getResourceImageData={(resourceType: number) => tesseract.getTachyonImageData(resourceType)}
                 canAffordResource={(resourceType: number, cost: number) => tesseract.getResourceCount(resourceType) >= cost}

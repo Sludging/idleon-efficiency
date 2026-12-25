@@ -265,6 +265,40 @@ describe('EfficiencyEngine', () => {
         }
     });
 
+    it('restricts purchases to remaining simulated wallet when onlyAffordable is enabled and records initialValue', () => {
+        const upgrades = [
+            // Higher efficiency (500 / 100 = 5.0) but costs 100 (unaffordable with wallet = 35).
+            new MockUpgrade<string>(0, 'Expensive Best', 0, 5, true, 'gold', 100, 1, 500),
+            // Lower efficiency (10 / 10 = 1.0), costs 10, 20, 40... => wallet 35 affords 2 levels (10 + 20 = 30, 5 left).
+            new MockUpgrade<string>(1, 'Affordable Gold', 0, 5, true, 'gold', 10, 2, 10),
+            // Separate currency wallet (silver = 15) affords 1 level (cost 12, 3 left).
+            new MockUpgrade<string>(2, 'Affordable Silver', 0, 5, true, 'silver', 12, 2, 20),
+        ];
+        const domain = new MockDomain<string>(
+            upgrades,
+            { gold: 35, silver: 15 },
+            { Gold: 'gold', Silver: 'silver' },
+        );
+        const engine = new EfficiencyEngine<MockDomain<string>, string>();
+        const calc = new LinearValueCalculator<string>();
+
+        const fullPath = engine.calculateEfficiency(domain, calc, 5);
+        expect(fullPath.initialValue).toBe(0);
+        expect(fullPath.pathUpgrades[0].upgrade.getId()).toBe(0);
+
+        const affordablePath = engine.calculateEfficiency(domain, calc, 50, undefined, { onlyAffordable: true });
+        expect(affordablePath.initialValue).toBe(0);
+        expect(affordablePath.pathUpgrades.map(step => [step.upgrade.getId(), step.resourceCost])).toEqual([
+            [2, 12],
+            [1, 10],
+            [1, 20],
+        ]);
+        expect(affordablePath.resourceCosts).toEqual({ silver: 12, gold: 30 });
+        expect(affordablePath.totalValue).toBe(40);
+        // Live domain resources must remain untouched.
+        expect(domain.getResources()).toEqual({ gold: 35, silver: 15 });
+    });
+
     it('rejects mixed numeric and string resource keys within a single domain', () => {
         const upgrades = [
             new MockUpgrade<ResourceKey>(0, 'Numeric', 0, 2, true, 1, 10, 1, 5),

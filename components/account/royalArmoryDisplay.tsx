@@ -218,9 +218,7 @@ function OrbletCards({ offers, orbletsOwned }: { offers: RoyalArmoryOrbletMarket
 function StatueOwnedMaterial({ statue }: { statue: RoyalStatue }) {
     return (
         <ComponentAndLabel label="Owned" component={
-            <TipDisplay heading={commaNotation(statue.getOwnedMaterialQuantity())} body="Exact material quantity">
-                <Text size="small">{nFormatter(statue.getOwnedMaterialQuantity())}</Text>
-            </TipDisplay>
+            <Text size="small">{nFormatter(statue.getOwnedMaterialQuantity())}</Text>
         } />
     );
 }

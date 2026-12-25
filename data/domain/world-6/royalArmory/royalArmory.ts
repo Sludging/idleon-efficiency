@@ -1,6 +1,7 @@
 import { CheapestPathCalculator } from "../../../../lib/efficiencyEngine/calculators";
 import {
     EfficiencyEngine,
+    type EfficiencyCalculateOptions,
     type EfficiencyCalculator,
     type EfficiencyDomain,
     type EfficiencyPathInfo,
@@ -748,7 +749,10 @@ export class RoyalArmory extends Domain {
     }
 
     /** Computes all Royal Armory optimization paths using automatic live Outpost hourly production weights. */
-    computeEfficiencyResults(maxUpgrades: number = 100): Map<string, EfficiencyPathInfo<number>> {
+    computeEfficiencyResults(
+        maxUpgrades: number = 100,
+        options?: EfficiencyCalculateOptions,
+    ): Map<string, EfficiencyPathInfo<number>> {
         const adapter = new RoyalArmoryEfficiencyAdapter(this);
         const engine = new EfficiencyEngine<RoyalArmoryEfficiencyAdapter, number>();
         const resourceWeights = adapter.getAutomaticResourceWeights();
@@ -761,7 +765,7 @@ export class RoyalArmory extends Domain {
         const unlockCalculator = new RoyalArmoryUnlockPathCalculator();
         results.set(
             "Unlock Path",
-            engine.calculateEfficiency(adapter, unlockCalculator, unlockMaxUpgrades, resourceWeights),
+            engine.calculateEfficiency(adapter, unlockCalculator, unlockMaxUpgrades, resourceWeights, options),
         );
 
         const resourceRateCalculator = new RoyalArmoryMetricCalculator(
@@ -774,7 +778,7 @@ export class RoyalArmory extends Domain {
             "Outpost Resource Rate",
             this.selectedRoyalGuardian === undefined
                 ? { goal: "Outpost Resource Rate", pathUpgrades: [], totalValue: 0, resourceCosts: {} }
-                : engine.calculateEfficiency(adapter, resourceRateCalculator, maxUpgrades, resourceWeights),
+                : engine.calculateEfficiency(adapter, resourceRateCalculator, maxUpgrades, resourceWeights, options),
         );
 
         const rankExpCalculator = new RoyalArmoryMetricCalculator(
@@ -784,7 +788,7 @@ export class RoyalArmory extends Domain {
         );
         results.set(
             "Outpost Rank EXP / Hour",
-            engine.calculateEfficiency(adapter, rankExpCalculator, maxUpgrades, resourceWeights),
+            engine.calculateEfficiency(adapter, rankExpCalculator, maxUpgrades, resourceWeights, options),
         );
 
         const castleDamageCalculator = new RoyalArmoryMetricCalculator(
@@ -794,7 +798,7 @@ export class RoyalArmory extends Domain {
         );
         results.set(
             "Royal Castle Max Damage",
-            engine.calculateEfficiency(adapter, castleDamageCalculator, maxUpgrades, resourceWeights),
+            engine.calculateEfficiency(adapter, castleDamageCalculator, maxUpgrades, resourceWeights, options),
         );
 
         return results;
