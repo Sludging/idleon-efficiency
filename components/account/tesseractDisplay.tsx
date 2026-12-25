@@ -1,7 +1,7 @@
 "use client"
 
 import { Box, Text } from "grommet";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { PrismaBubbleTesseractUpgrade, Tesseract, TesseractType, TesseractUpgrade } from "../../data/domain/tesseract";
 import ShadowBox from "../base/ShadowBox";
 import { ComponentAndLabel } from "../base/TextAndLabel";
@@ -11,7 +11,7 @@ import { resolveNumericWeights, toStringKeyWeights } from "../../lib/stores/user
 import { useShallow } from "zustand/react/shallow";
 import IconImage from "../base/IconImage";
 import TipDisplay, { TipDirection } from "../base/TipDisplay";
-import { EfficiencyAnalysis } from "./shared/EfficiencyAnalysis";
+import { EfficiencyAnalysis, formatCompactMultiplier } from "./shared/EfficiencyAnalysis";
 import { ResourceDisplay } from "./shared/ResourceDisplay";
 import { EfficiencyUpgradeTable } from "./shared/EfficiencyUpgradeTable";
 import { nFormatter } from "../../data/utility";
@@ -89,7 +89,7 @@ export function TesseractDisplay() {
             showConsolidation: true,
             currentValues: [{
                 label: "Current Arcane Damage",
-                value: nFormatter(tesseract.currentArcaneDamage, "CommaNotation")
+                value: nFormatter(tesseract.currentArcaneDamage, "Smaller")
             }]
         },
         {
@@ -99,7 +99,7 @@ export function TesseractDisplay() {
             showConsolidation: true,
             currentValues: [{
                 label: "Current Tachyon Drop Rate",
-                value: `${tesseract.currentTachyonDropRate.toFixed(2)}x`
+                value: formatCompactMultiplier(tesseract.currentTachyonDropRate)
             }]
         },
         {
@@ -109,7 +109,7 @@ export function TesseractDisplay() {
             showConsolidation: true,
             currentValues: [{
                 label: "Current Arcane Accuracy",
-                value: nFormatter(tesseract.currentArcaneAccuracy, "CommaNotation")
+                value: nFormatter(tesseract.currentArcaneAccuracy, "Smaller")
             }]
         },
         {
@@ -119,7 +119,7 @@ export function TesseractDisplay() {
             showConsolidation: true,
             currentValues: [{
                 label: "Current Arcane Defense",
-                value: nFormatter(tesseract.currentArcaneDefense, "CommaNotation")
+                value: nFormatter(tesseract.currentArcaneDefense, "Smaller")
             }]
         }
     ];
@@ -132,10 +132,10 @@ export function TesseractDisplay() {
             formatValue: (_: number) => ``,
             noResultsText: 'No efficient upgrades available'
         },
-        'Arcane Damage': { valueHeader: 'Damage +', valueColor: 'accent-2', formatValue: (value: number) => `${nFormatter(value, "CommaNotation")}`, noResultsText: 'No efficient damage upgrades available' },
-        'Tachyon Drop Rate': { valueHeader: 'Multiplier +', valueColor: 'accent-2', formatValue: (value: number) => `${(value).toFixed(2)}x`, noResultsText: 'No efficient tachyon drop upgrades available' },
-        'Arcane Accuracy': { valueHeader: 'Accuracy +', valueColor: 'accent-2', formatValue: (value: number) => `${nFormatter(value, "CommaNotation")}`, noResultsText: 'No efficient accuracy upgrades available' },
-        'Arcane Defense': { valueHeader: 'Defense +', valueColor: 'accent-2', formatValue: (value: number) => `${nFormatter(value, "CommaNotation")}`, noResultsText: 'No efficient defense upgrades available' }
+        'Arcane Damage': { valueHeader: 'Damage +', valueColor: 'accent-2', formatValue: (value: number) => `+${nFormatter(value, "Smaller")}`, noResultsText: 'No efficient damage upgrades available' },
+        'Tachyon Drop Rate': { valueHeader: 'Multiplier +', valueColor: 'accent-2', formatValue: (value: number) => `+${formatCompactMultiplier(value)}`, noResultsText: 'No efficient tachyon drop upgrades available' },
+        'Arcane Accuracy': { valueHeader: 'Accuracy +', valueColor: 'accent-2', formatValue: (value: number) => `+${nFormatter(value, "Smaller")}`, noResultsText: 'No efficient accuracy upgrades available' },
+        'Arcane Defense': { valueHeader: 'Defense +', valueColor: 'accent-2', formatValue: (value: number) => `+${nFormatter(value, "Smaller")}`, noResultsText: 'No efficient defense upgrades available' }
     };
 
     // Create efficiency results map
@@ -147,6 +147,22 @@ export function TesseractDisplay() {
         ['Arcane Accuracy', computedResults.get('Arcane Accuracy') || defaultPathInfo],
         ['Arcane Defense', computedResults.get('Arcane Defense') || defaultPathInfo]
     ]);
+
+    const getAffordableResults = useCallback(() => {
+        void lastUpdated;
+        if (!tesseract) {
+            return new Map();
+        }
+        const affordable = tesseract.computeEfficiencyResults(currentWeights, { onlyAffordable: true });
+        const empty = { goal: "", pathUpgrades: [], totalValue: 0, resourceCosts: {} };
+        return new Map([
+            ['Unlock Path', affordable.get('Cheapest Path') || empty],
+            ['Arcane Damage', affordable.get('Arcane Damage') || empty],
+            ['Tachyon Drop Rate', affordable.get('Tachyon Drop Rate') || empty],
+            ['Arcane Accuracy', affordable.get('Arcane Accuracy') || empty],
+            ['Arcane Defense', affordable.get('Arcane Defense') || empty],
+        ]);
+    }, [tesseract, lastUpdated, currentWeights]);
 
     // Prepare data for filtering
     const upgradeData = tesseract.upgrades
@@ -181,6 +197,16 @@ export function TesseractDisplay() {
     if (!tesseract) {
         return <Text>Loading Tesseract data...</Text>;
     }
+
+    const hasCustomWeights = ephemeralWeights !== undefined
+        || (savedWeights !== undefined && Object.keys(savedWeights).length > 0);
+    const etaNotice = (
+        <Text size="xsmall" color="grey-2">
+            {hasCustomWeights
+                ? "Time estimates use your Resource Weights as hourly farming rates. If you entered relative weights or outdated rates, estimates may be inaccurate."
+                : "Set your hourly farming rates in Resource Weights to see time estimates."}
+        </Text>
+    );
 
     return (
         <Box gap="small">
@@ -259,11 +285,15 @@ export function TesseractDisplay() {
             {/* Display the unlock path if enabled */}
             <EfficiencyAnalysis
                 efficiencyResults={efficiencyResults}
+                getAffordableResults={getAffordableResults}
                 optimizationTypes={optimizationTypes}
                 getResourceImageData={(resourceType: number) => tesseract.getTachyonImageData(resourceType)}
                 canAffordResource={(resourceType: number, cost: number) => tesseract.getResourceCount(resourceType) >= cost}
+                getResourceRatePerHour={hasCustomWeights ? (resourceType: number) => currentWeights[resourceType] ?? 0 : undefined}
+                getResourceBalance={hasCustomWeights ? (resourceType: number) => tesseract.getResourceCount(resourceType) : undefined}
                 valueConfigs={valueConfigs}
                 title="Tesseract Efficiency Analysis"
+                notice={etaNotice}
             />
 
             <EfficiencyUpgradeTable

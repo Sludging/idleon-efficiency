@@ -1,3 +1,12 @@
+import { CheapestPathCalculator } from "../../../lib/efficiencyEngine/calculators";
+import {
+    EfficiencyEngine,
+    type EfficiencyCalculateOptions,
+    type EfficiencyCalculator,
+    type EfficiencyDomain,
+    type EfficiencyPathInfo,
+    type EfficiencyUpgrade,
+} from "../../../lib/efficiencyEngine/efficiencyEngine";
 import { lavaLog, lavaLog2, nFormatter, notateNumber } from "../../utility";
 import { initSushiRepo } from "../data/SushiRepo";
 import type { SushiBase } from "../data/SushiRepo";
@@ -27,7 +36,56 @@ import type { ButtonCoreOutput } from "./button";
 import type { JellyOperatorCoreOutput } from "./jellyOperator";
 import type { MineheadCoreOutput } from "./minehead";
 import type { ResearchCoreOutput } from "./research";
-import { SushiUpgrade } from "./sushiUpgrade";
+import { SushiUpgrade, type SushiResourceType } from "./sushiUpgrade";
+
+const SUSHI_BUCKS_IMAGE: ImageData = {
+    location: "SushiBucks",
+    width: 30,
+    height: 22,
+};
+
+const BUCKS_UPGRADE_IDS = [30, 31, 32, 33, 34, 40, 41, 43] as const;
+const FUEL_PER_HOUR_UPGRADE_IDS = [8, 9, 10, 11, 12] as const;
+const FUEL_CAPACITY_UPGRADE_IDS = [1, 2, 3, 4, 5] as const;
+const KNOWLEDGE_EXP_UPGRADE_IDS = [37, 38] as const;
+
+class SushiMetricCalculator implements EfficiencyCalculator<SushiStation, SushiResourceType> {
+    constructor(
+        public readonly name: string,
+        private readonly relevantUpgradeIds: readonly number[],
+        private readonly evaluate: (domain: SushiStation, upgrades: SushiUpgrade[]) => number,
+    ) { }
+
+    getRelevantUpgradeIds(_domain: SushiStation): number[] {
+        return [...this.relevantUpgradeIds];
+    }
+
+    calculateCurrentValue(domain: SushiStation): number {
+        return this.evaluate(domain, domain.upgrades);
+    }
+
+    calculateValueWithUpgrade(
+        domain: SushiStation,
+        simulatedUpgrades: EfficiencyUpgrade<SushiResourceType>[],
+        upgradeId: number,
+    ): number {
+        const sushiUpgrades = simulatedUpgrades as SushiUpgrade[];
+        const target = sushiUpgrades[upgradeId]?.index === upgradeId
+            ? sushiUpgrades[upgradeId]
+            : sushiUpgrades.find(upgrade => upgrade.index === upgradeId);
+        if (!target) {
+            return this.evaluate(domain, sushiUpgrades);
+        }
+
+        const originalLevel = target.level;
+        target.level = originalLevel + 1;
+        try {
+            return this.evaluate(domain, sushiUpgrades);
+        } finally {
+            target.level = originalLevel;
+        }
+    }
+}
 
 declare module "../pipeline/capabilities" {
     interface DomainRegistry {
@@ -187,7 +245,7 @@ export interface SushiShaker {
     remainingUses: number;
 }
 
-export class SushiStation extends Domain {
+export class SushiStation extends Domain implements EfficiencyDomain<SushiResourceType> {
     sushi: Sushi[] = [];
     upgrades: SushiUpgrade[] = [];
     board: SushiBoardSlot[] = [];
@@ -374,7 +432,21 @@ export class SushiStation extends Domain {
     }
 
     getUpgradeBonus(index: number): number {
-        return this.upgrades.find(upgrade => upgrade.index === index)?.getBonus() ?? 0;
+        return this.getUpgradeBonusFrom(this.upgrades, index);
+    }
+
+    private getUpgradeFrom(upgrades: SushiUpgrade[], index: number): SushiUpgrade | undefined {
+        return upgrades[index]?.index === index
+            ? upgrades[index]
+            : upgrades.find(upgrade => upgrade.index === index);
+    }
+
+    private getUpgradeBonusFrom(upgrades: SushiUpgrade[], index: number): number {
+        return this.getUpgradeFrom(upgrades, index)?.getBonus() ?? 0;
+    }
+
+    private getUpgradeLevelFrom(upgrades: SushiUpgrade[], index: number): number {
+        return this.getUpgradeFrom(upgrades, index)?.level ?? 0;
     }
 
     getKnowledgeBonusTotal(category: number): number {
@@ -534,10 +606,10 @@ export class SushiStation extends Domain {
                         multiplierContributor("sushi.fuel.knowledge27", `Sushi Knowledge — ${this.sushi[27].data.name}`, 1 + this.sushi[27].getKnowledgeBonus() / 100, { sourceDomain: "sushi" }),
                         multiplierContributor("sushi.fuel.knowledge36", `Sushi Knowledge — ${this.sushi[36].data.name}`, 1 + this.sushi[36].getKnowledgeBonus() / 100, { sourceDomain: "sushi" }),
                         multiplierContributor("sushi.fuel.knowledge45", `Sushi Knowledge — ${this.sushi[45].data.name}`, 1 + this.sushi[45].getKnowledgeBonus() / 100, { sourceDomain: "sushi" }),
-                        multiplierContributor("sushi.fuel.upg9Lvl", `Upgrade Level Bonus — ${this.upgradeLabel(9)}`, 1 + Number(this.upgradeLevels[9] ?? 0) / 100, { sourceDomain: "sushi" }),
-                        multiplierContributor("sushi.fuel.upg10Lvl", `Upgrade Level Bonus — ${this.upgradeLabel(10)}`, 1 + Number(this.upgradeLevels[10] ?? 0) / 100, { sourceDomain: "sushi" }),
-                        multiplierContributor("sushi.fuel.upg11Lvl", `Upgrade Level Bonus — ${this.upgradeLabel(11)}`, 1 + Number(this.upgradeLevels[11] ?? 0) / 100, { sourceDomain: "sushi" }),
-                        multiplierContributor("sushi.fuel.upg12Lvl", `Upgrade Level Bonus — ${this.upgradeLabel(12)}`, 1 + Number(this.upgradeLevels[12] ?? 0) / 100, { sourceDomain: "sushi" }),
+                        multiplierContributor("sushi.fuel.upg9Lvl", `Upgrade Level Bonus — ${this.upgradeLabel(9)}`, 1 + this.getUpgradeLevelFrom(this.upgrades, 9) / 100, { sourceDomain: "sushi" }),
+                        multiplierContributor("sushi.fuel.upg10Lvl", `Upgrade Level Bonus — ${this.upgradeLabel(10)}`, 1 + this.getUpgradeLevelFrom(this.upgrades, 10) / 100, { sourceDomain: "sushi" }),
+                        multiplierContributor("sushi.fuel.upg11Lvl", `Upgrade Level Bonus — ${this.upgradeLabel(11)}`, 1 + this.getUpgradeLevelFrom(this.upgrades, 11) / 100, { sourceDomain: "sushi" }),
+                        multiplierContributor("sushi.fuel.upg12Lvl", `Upgrade Level Bonus — ${this.upgradeLabel(12)}`, 1 + this.getUpgradeLevelFrom(this.upgrades, 12) / 100, { sourceDomain: "sushi" }),
                     ],
                 },
             ],
@@ -595,10 +667,10 @@ export class SushiStation extends Domain {
                     displayGroup: MULTI,
                     kind: "multiply",
                     contributors: [
-                        multiplierContributor("sushi.fuelCap.upg2Lvl", `Upgrade Level Bonus — ${this.upgradeLabel(2)}`, 1 + Number(this.upgradeLevels[2] ?? 0) / 100, { sourceDomain: "sushi" }),
-                        multiplierContributor("sushi.fuelCap.upg3Lvl", `Upgrade Level Bonus — ${this.upgradeLabel(3)}`, 1 + Number(this.upgradeLevels[3] ?? 0) / 100, { sourceDomain: "sushi" }),
-                        multiplierContributor("sushi.fuelCap.upg4Lvl", `Upgrade Level Bonus — ${this.upgradeLabel(4)}`, 1 + Number(this.upgradeLevels[4] ?? 0) / 100, { sourceDomain: "sushi" }),
-                        multiplierContributor("sushi.fuelCap.upg5Lvl", `Upgrade Level Bonus — ${this.upgradeLabel(5)}`, 1 + Number(this.upgradeLevels[5] ?? 0) / 100, { sourceDomain: "sushi" }),
+                        multiplierContributor("sushi.fuelCap.upg2Lvl", `Upgrade Level Bonus — ${this.upgradeLabel(2)}`, 1 + this.getUpgradeLevelFrom(this.upgrades, 2) / 100, { sourceDomain: "sushi" }),
+                        multiplierContributor("sushi.fuelCap.upg3Lvl", `Upgrade Level Bonus — ${this.upgradeLabel(3)}`, 1 + this.getUpgradeLevelFrom(this.upgrades, 3) / 100, { sourceDomain: "sushi" }),
+                        multiplierContributor("sushi.fuelCap.upg4Lvl", `Upgrade Level Bonus — ${this.upgradeLabel(4)}`, 1 + this.getUpgradeLevelFrom(this.upgrades, 4) / 100, { sourceDomain: "sushi" }),
+                        multiplierContributor("sushi.fuelCap.upg5Lvl", `Upgrade Level Bonus — ${this.upgradeLabel(5)}`, 1 + this.getUpgradeLevelFrom(this.upgrades, 5) / 100, { sourceDomain: "sushi" }),
                     ],
                 },
             ],
@@ -841,6 +913,206 @@ export class SushiStation extends Domain {
         this.upgrades.forEach(upgrade => {
             upgrade.menagerieDoubled = menagerie.isSushiUpgradeDoubled(upgrade.index);
         });
+    }
+
+    getKnowledgeExpPerCook(): number {
+        return this.calculateKnowledgeExpPerCookWithUpgrades(this.upgrades);
+    }
+
+    private getBoardBaseBucksTotal(): number {
+        let total = 0;
+        for (const slot of this.board) {
+            if (slot.sushi != null) {
+                total += this.getSlotBoardBaseBucks(slot).baseBucks;
+            }
+        }
+        return total;
+    }
+
+    /** Evaluates Bucks per hour against a simulated upgrade list without mutating station state. */
+    calculateBucksPerHourWithUpgrades(simulatedUpgrades: SushiUpgrade[]): number {
+        const boardBaseBucks = this.getBoardBaseBucksTotal();
+        if (boardBaseBucks === 0) {
+            return 0;
+        }
+
+        // Preserve exact left-to-right multiplication and right-nested sum order from getBucksPerHourBreakdown.
+        let total = boardBaseBucks;
+        total *= 1 + this.arcade67 / 100;
+        total *= 1 + (100 * this.eventShop45) / 100;
+        total *= this.getComboMultiplier();
+        total *= Math.pow(1.1, this.getUniqueSushi());
+        total *= 1 + Math.min(1, this.bundleBonus);
+
+        const additiveBucksUpgrades = this.getUpgradeBonusFrom(simulatedUpgrades, 30)
+            + (this.getUpgradeBonusFrom(simulatedUpgrades, 31)
+                + (this.getUpgradeBonusFrom(simulatedUpgrades, 32)
+                    + (this.getUpgradeBonusFrom(simulatedUpgrades, 33)
+                        + (this.getUpgradeBonusFrom(simulatedUpgrades, 34) + 100 * this.gaming67))));
+        total *= 1 + additiveBucksUpgrades / 100;
+
+        total *= 1 + this.getKnowledgeBonusTotal(0) / 100;
+        total *= 1 + this.oreMunch32 / 100;
+        total *= 1 + this.button2 / 100;
+        total *= 1 + this.bundleBanJ;
+        total *= 1 + this.research189 / 100;
+        total *= 1 + this.getUpgradeBonusFrom(simulatedUpgrades, 40) / 100;
+        total *= Math.max(1, Math.min(1.25, 1 + this.minehead11 / 100));
+
+        const lateBucksUpgrades = this.getUpgradeBonusFrom(simulatedUpgrades, 41)
+            + this.getUpgradeBonusFrom(simulatedUpgrades, 43);
+        total *= 1 + lateBucksUpgrades / 100;
+
+        total *= this.getOvertunedBucksFactor();
+        total *= 1 + this.atom14 / 100;
+        total *= 1 + this.sailingArtifact39;
+        return total;
+    }
+
+    /** Evaluates Fuel per hour against a simulated upgrade list without mutating station state. */
+    calculateFuelPerHourWithUpgrades(simulatedUpgrades: SushiUpgrade[]): number {
+        let total = 50;
+        total *= 1 + Math.min(1, this.bundleBonus);
+
+        const additiveFuelUpgrades = this.getUpgradeBonusFrom(simulatedUpgrades, 8)
+            + (this.getUpgradeBonusFrom(simulatedUpgrades, 9)
+                + (this.getUpgradeBonusFrom(simulatedUpgrades, 10)
+                    + (this.getUpgradeBonusFrom(simulatedUpgrades, 11)
+                        + this.getUpgradeBonusFrom(simulatedUpgrades, 12))));
+        total *= 1 + additiveFuelUpgrades / 100;
+
+        total *= 1 + this.getOrangeFireSum() / 100;
+        total *= 1 + this.getKnowledgeBonusTotal(4) / 100;
+        total *= 1 + this.sushi[27].getKnowledgeBonus() / 100;
+        total *= 1 + this.sushi[36].getKnowledgeBonus() / 100;
+        total *= 1 + this.sushi[45].getKnowledgeBonus() / 100;
+        total *= 1 + this.getUpgradeLevelFrom(simulatedUpgrades, 9) / 100;
+        total *= 1 + this.getUpgradeLevelFrom(simulatedUpgrades, 10) / 100;
+        total *= 1 + this.getUpgradeLevelFrom(simulatedUpgrades, 11) / 100;
+        total *= 1 + this.getUpgradeLevelFrom(simulatedUpgrades, 12) / 100;
+        return total;
+    }
+
+    /** Evaluates Fuel Capacity against a simulated upgrade list without mutating station state. */
+    calculateFuelCapacityWithUpgrades(simulatedUpgrades: SushiUpgrade[]): number {
+        let total = 200 + this.getKnowledgeBonusTotal(3);
+        total *= 1 + Math.min(1, this.bundleBonus);
+        total *= 1 + 9 * this.fullKitchenSimmerOwned;
+
+        const additiveCapacityUpgrades = this.getUpgradeBonusFrom(simulatedUpgrades, 1)
+            + (this.getUpgradeBonusFrom(simulatedUpgrades, 2)
+                + (this.getUpgradeBonusFrom(simulatedUpgrades, 3)
+                    + (this.getUpgradeBonusFrom(simulatedUpgrades, 4)
+                        + this.getUpgradeBonusFrom(simulatedUpgrades, 5))));
+        total *= 1 + additiveCapacityUpgrades / 100;
+
+        total *= 1 + this.getUpgradeLevelFrom(simulatedUpgrades, 2) / 100;
+        total *= 1 + this.getUpgradeLevelFrom(simulatedUpgrades, 3) / 100;
+        total *= 1 + this.getUpgradeLevelFrom(simulatedUpgrades, 4) / 100;
+        total *= 1 + this.getUpgradeLevelFrom(simulatedUpgrades, 5) / 100;
+        return total;
+    }
+
+    /** Evaluates base-slot Knowledge EXP per newly created Sushi without mutating station state. */
+    calculateKnowledgeExpPerCookWithUpgrades(simulatedUpgrades: SushiUpgrade[]): number {
+        const baseExp = 1 + this.getUpgradeBonusFrom(simulatedUpgrades, 37) / 10;
+        const searingMultiplier = 1 + this.getUpgradeBonusFrom(simulatedUpgrades, 38) / 100;
+        return baseExp * searingMultiplier * this.getKnowledgeExperienceCollectionMultiplier();
+    }
+
+    // EfficiencyDomain<'bucks'> implementation
+    getResourceCount(resourceType: SushiResourceType): number {
+        return resourceType === "bucks" ? this.bucks : 0;
+    }
+
+    getResourceImageData(_resourceType: SushiResourceType): ImageData {
+        return SUSHI_BUCKS_IMAGE;
+    }
+
+    canAffordUpgrade(upgrade: EfficiencyUpgrade<SushiResourceType>, cost?: number): boolean {
+        const upgradeCost = cost ?? upgrade.getCost(this.upgrades);
+        return this.bucks >= upgradeCost;
+    }
+
+    copyUpgrade(upgrade: EfficiencyUpgrade<SushiResourceType>): EfficiencyUpgrade<SushiResourceType> {
+        return upgrade.copyUpgrade();
+    }
+
+    recalculateUpgrades(upgrades: EfficiencyUpgrade<SushiResourceType>[]): void {
+        const sushiUpgrades = upgrades as SushiUpgrade[];
+        const wholesaleQuantity = this.getUpgradeBonusFrom(sushiUpgrades, 36);
+        const levelByDisplayOrder = new Map<number, number>();
+        for (const upgrade of sushiUpgrades) {
+            if (!levelByDisplayOrder.has(upgrade.data.displayOrder)) {
+                levelByDisplayOrder.set(upgrade.data.displayOrder, upgrade.level);
+            }
+        }
+
+        for (const upgrade of sushiUpgrades) {
+            upgrade.costModifiers = {
+                ...upgrade.costModifiers,
+                wholesaleQuantity,
+            };
+            upgrade.unlocked = upgrade.data.displayOrder === 0
+                || (levelByDisplayOrder.get(upgrade.data.displayOrder - 1) ?? 0) >= 1;
+        }
+    }
+
+    getResources(): Record<SushiResourceType, number> {
+        return { bucks: this.bucks };
+    }
+
+    getResourceTypes(): Record<string, SushiResourceType> {
+        return { "Sushi Bucks": "bucks" };
+    }
+
+    getResourceGeneralName(): string {
+        return "Sushi Bucks";
+    }
+
+    getAdditionalCostArgs(): any[] {
+        return [];
+    }
+
+    computeEfficiencyResults(
+        maxUpgrades: number = 100,
+        options?: EfficiencyCalculateOptions,
+    ): Map<string, EfficiencyPathInfo<SushiResourceType>> {
+        const engine = new EfficiencyEngine<SushiStation, SushiResourceType>();
+        const results = new Map<string, EfficiencyPathInfo<SushiResourceType>>();
+
+        const calculators: EfficiencyCalculator<SushiStation, SushiResourceType>[] = [
+            new SushiMetricCalculator(
+                "Bucks / Hour",
+                BUCKS_UPGRADE_IDS,
+                (domain, upgrades) => domain.calculateBucksPerHourWithUpgrades(upgrades),
+            ),
+            new SushiMetricCalculator(
+                "Fuel / Hour",
+                FUEL_PER_HOUR_UPGRADE_IDS,
+                (domain, upgrades) => domain.calculateFuelPerHourWithUpgrades(upgrades),
+            ),
+            new SushiMetricCalculator(
+                "Fuel Capacity",
+                FUEL_CAPACITY_UPGRADE_IDS,
+                (domain, upgrades) => domain.calculateFuelCapacityWithUpgrades(upgrades),
+            ),
+            new SushiMetricCalculator(
+                "Knowledge EXP / Cook",
+                KNOWLEDGE_EXP_UPGRADE_IDS,
+                (domain, upgrades) => domain.calculateKnowledgeExpPerCookWithUpgrades(upgrades),
+            ),
+        ];
+
+        for (const calculator of calculators) {
+            results.set(calculator.name, engine.calculateEfficiency(this, calculator, maxUpgrades, undefined, options));
+        }
+
+        const cheapestCalculator = new CheapestPathCalculator<SushiStation, SushiResourceType>();
+        cheapestCalculator.name = "Cheapest Levels";
+        results.set("Cheapest Levels", engine.calculateEfficiency(this, cheapestCalculator, maxUpgrades, undefined, options));
+
+        return results;
     }
 }
 

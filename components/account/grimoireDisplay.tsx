@@ -1,7 +1,7 @@
 "use client"
 
 import { Box, Text } from "grommet";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { BoneType, Grimoire, GrimoireUpgrade } from "../../data/domain/grimoire";
 import ShadowBox from "../base/ShadowBox";
 import { ComponentAndLabel } from "../base/TextAndLabel";
@@ -12,7 +12,7 @@ import { useShallow } from "zustand/react/shallow";
 import IconImage from "../base/IconImage";
 import { CircleInformation, Configure } from "grommet-icons";
 import TipDisplay, { TipDirection } from "../base/TipDisplay";
-import { EfficiencyAnalysis } from "./shared/EfficiencyAnalysis";
+import { EfficiencyAnalysis, formatCompactMultiplier } from "./shared/EfficiencyAnalysis";
 import { ResourceDisplay } from "./shared/ResourceDisplay";
 import { EfficiencyUpgradeTable } from "./shared/EfficiencyUpgradeTable";
 import { nFormatter } from "../../data/utility";
@@ -20,7 +20,13 @@ import ResourceWeightModal from "./shared/ResourceWeightModal";
 import SmallButton from "../base/SmallButton";
 
 // Efficiency Section with consolidated component
-function EfficiencySection({ weights }: { weights: Record<number, number> }) {
+function EfficiencySection({
+    weights,
+    hasCustomWeights,
+}: {
+    weights: Record<number, number>;
+    hasCustomWeights: boolean;
+}) {
     const { theData, lastUpdated } = useAppDataStore(useShallow(
         (state) => ({ theData: state.data.getData(), lastUpdated: state.lastUpdated })
     ));
@@ -32,6 +38,22 @@ function EfficiencySection({ weights }: { weights: Record<number, number> }) {
             return new Map();
         }
         return grimoire.computeEfficiencyResults(weights);
+    }, [grimoire, lastUpdated, weights]);
+
+    const getAffordableResults = useCallback(() => {
+        void lastUpdated;
+        if (!grimoire || grimoire.currentWraithDamage === 0) {
+            return new Map();
+        }
+        const affordable = grimoire.computeEfficiencyResults(weights, { onlyAffordable: true });
+        const empty = { goal: "", pathUpgrades: [], totalValue: 0, resourceCosts: {} };
+        return new Map([
+            ['Wraith Damage', affordable.get('Wraith Damage') || empty],
+            ['Bone Drop Rate', affordable.get('Bone Drop Rate') || empty],
+            ['Wraith Accuracy', affordable.get('Wraith Accuracy') || empty],
+            ['Wraith Defense', affordable.get('Wraith Defense') || empty],
+            ['Unlock Path', affordable.get('Cheapest Path') || empty],
+        ]);
     }, [grimoire, lastUpdated, weights]);
 
     // Early return if no grimoire data or no Death Bringer
@@ -52,7 +74,7 @@ function EfficiencySection({ weights }: { weights: Record<number, number> }) {
             showConsolidation: true,
             currentValues: [{
                 label: "Current Wraith Damage",
-                value: nFormatter(grimoire.currentWraithDamage, "CommaNotation")
+                value: nFormatter(grimoire.currentWraithDamage, "Smaller")
             }]
         },
         {
@@ -62,7 +84,7 @@ function EfficiencySection({ weights }: { weights: Record<number, number> }) {
             showConsolidation: true,
             currentValues: [{
                 label: "Current Bone Drop Rate",
-                value: `${grimoire.currentBoneDropRate.toFixed(2)}x`
+                value: formatCompactMultiplier(grimoire.currentBoneDropRate)
             }]
         },
         {
@@ -72,7 +94,7 @@ function EfficiencySection({ weights }: { weights: Record<number, number> }) {
             showConsolidation: true,
             currentValues: [{
                 label: "Current Wraith Accuracy",
-                value: nFormatter(grimoire.currentWraithAccuracy, "CommaNotation")
+                value: nFormatter(grimoire.currentWraithAccuracy, "Smaller")
             }]
         },
         {
@@ -82,7 +104,7 @@ function EfficiencySection({ weights }: { weights: Record<number, number> }) {
             showConsolidation: true,
             currentValues: [{
                 label: "Current Wraith Defense",
-                value: nFormatter(grimoire.currentWraithDefense, "CommaNotation")
+                value: nFormatter(grimoire.currentWraithDefense, "Smaller")
             }]
         },
         {
@@ -114,25 +136,25 @@ function EfficiencySection({ weights }: { weights: Record<number, number> }) {
         'Wraith Damage': {
             valueHeader: "Damage +",
             valueColor: "accent-2",
-            formatValue: (value: number) => `${nFormatter(value, "CommaNotation")}`,
+            formatValue: (value: number) => `+${nFormatter(value, "Smaller")}`,
             noResultsText: "No efficient damage upgrades available (insufficient bones, all upgrades maxed, or all locked)"
         },
         'Bone Drop Rate': {
             valueHeader: "Multiplier +",
             valueColor: "accent-2",
-            formatValue: (value: number) => `${value.toFixed(2)}x`,
+            formatValue: (value: number) => `+${formatCompactMultiplier(value)}`,
             noResultsText: "No efficient bone drop upgrades available (insufficient bones, all upgrades maxed, or all locked)"
         },
         'Wraith Accuracy': {
             valueHeader: "Accuracy +",
             valueColor: "accent-2",
-            formatValue: (value: number) => `${nFormatter(value, "CommaNotation")}`,
+            formatValue: (value: number) => `+${nFormatter(value, "Smaller")}`,
             noResultsText: "No efficient accuracy upgrades available (insufficient bones, all upgrades maxed, or all locked)"
         },
         'Wraith Defense': {
             valueHeader: "Defense +",
             valueColor: "accent-2",
-            formatValue: (value: number) => `${nFormatter(value, "CommaNotation")}`,
+            formatValue: (value: number) => `+${nFormatter(value, "Smaller")}`,
             noResultsText: "No efficient defense upgrades available (insufficient bones, all upgrades maxed, or all locked)"
         },
         "Unlock Path": {
@@ -152,13 +174,25 @@ function EfficiencySection({ weights }: { weights: Record<number, number> }) {
         ['Unlock Path', computedResults.get('Cheapest Path') || { goal: "", pathUpgrades: [], totalValue: 0, resourceCosts: {} }]
     ]);
 
+    const notice = (
+        <Text size="xsmall" color="grey-2">
+            {hasCustomWeights
+                ? "Time estimates use your Resource Weights as hourly farming rates. If you entered relative weights or outdated rates, estimates may be inaccurate."
+                : "Set your hourly farming rates in Resource Weights to see time estimates."}
+        </Text>
+    );
+
     return (
         <EfficiencyAnalysis
             efficiencyResults={efficiencyResults}
+            getAffordableResults={getAffordableResults}
             optimizationTypes={optimizationTypes}
             getResourceImageData={(resourceType) => grimoire.getBoneImageData(resourceType as BoneType)}
             canAffordResource={(resourceType, cost) => grimoire.getResourceCount(resourceType) >= cost}
+            getResourceRatePerHour={hasCustomWeights ? (resourceType) => weights[resourceType] ?? 0 : undefined}
+            getResourceBalance={hasCustomWeights ? (resourceType) => grimoire.getResourceCount(resourceType) : undefined}
             valueConfigs={valueConfigs}
+            notice={notice}
         />
     );
 }
@@ -317,7 +351,13 @@ export function GrimoireDisplay() {
                 </Box>
             </ShadowBox>
 
-            <EfficiencySection weights={currentWeights} />
+            <EfficiencySection
+                weights={currentWeights}
+                hasCustomWeights={
+                    ephemeralWeights !== undefined
+                    || (savedWeights !== undefined && Object.keys(savedWeights).length > 0)
+                }
+            />
 
             <EfficiencyUpgradeTable
                 upgradeData={upgradeData}

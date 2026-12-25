@@ -73,6 +73,13 @@ export interface EfficiencyPathInfo<R extends ResourceKey = number> {
     pathUpgrades: EfficientUpgrade<R>[];
     totalValue: number;
     resourceCosts: Partial<Record<R, number>>;
+    /** Metric value before applying any upgrades in pathUpgrades. */
+    initialValue?: number;
+}
+
+export interface EfficiencyCalculateOptions {
+    /** Restrict candidates to upgrades affordable with remaining simulated resources. */
+    onlyAffordable?: boolean;
 }
 
 export function compareResourceKeys<R extends ResourceKey>(left: R, right: R): number {
@@ -110,6 +117,7 @@ export class EfficiencyEngine<
         calculator: EfficiencyCalculator<T, R>,
         maxUpgrades: number = 100,
         resourceWeights?: Partial<Record<R, number>>,
+        options?: EfficiencyCalculateOptions,
     ): EfficiencyPathInfo<R> {
         assertUniformResourceKeys(domain);
         const currentValue = calculator.calculateCurrentValue(domain);
@@ -118,6 +126,7 @@ export class EfficiencyEngine<
             pathUpgrades: [],
             totalValue: 0,
             resourceCosts: {},
+            initialValue: currentValue,
         };
 
         if (maxUpgrades <= 0) {
@@ -159,6 +168,9 @@ export class EfficiencyEngine<
 
                 // Temporarily deduct resource cost to account for opportunity cost.
                 const originalResources = simulatedResources[resourceType] ?? 0;
+                if (options?.onlyAffordable && originalResources < resourceCost) {
+                    continue;
+                }
                 simulatedResources[resourceType] = Math.max(0, originalResources - resourceCost);
 
                 const newValue = calculator.calculateValueWithUpgrade(

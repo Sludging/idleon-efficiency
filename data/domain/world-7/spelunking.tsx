@@ -1,3 +1,11 @@
+import {
+    EfficiencyEngine,
+    type EfficiencyCalculateOptions,
+    type EfficiencyCalculator,
+    type EfficiencyDomain,
+    type EfficiencyPathInfo,
+    type EfficiencyUpgrade,
+} from "../../../lib/efficiencyEngine/efficiencyEngine";
 import { commaNotation, lavaFunc, lavaLog, notateNumber } from "../../utility";
 import { Domain, RawData } from "../base/domain";
 import { defineStep } from "../base/pipeline";
@@ -86,6 +94,56 @@ const ELIXIR_EFFECT_QUANTITIES = [25, 1, 30, 1, 20, 60, 25, 30, 1, 1, 1, 0];
 const GRAND_DISCOVERIES_PER_TUNNEL = 10;
 const GRAND_DISCOVERY_UPGRADE_INDEX = 43;
 const UNBOUNDED_UPGRADE_LEVEL = 99_999;
+
+export type SpelunkingResourceType = "amber";
+
+const PERSISTENT_POWER_UPGRADE_IDS = [0, 1, 2, 3, 14, 15, 16, 17, 46, 54] as const;
+// Exclude Amber Supply Swap [67]: it trades 10x fewer drops for 15x Amber value, and omitting its flat multiplier preserves all relative rankings.
+const SAVED_AMBER_UPGRADE_IDS = [6, 7, 8, 9, 10, 20, 21, 41, 44, 51, 60] as const;
+const MAX_STAMINA_UPGRADE_IDS = [4, 5, 61] as const;
+const STAMINA_RECHARGE_UPGRADE_IDS = [5] as const;
+const GRAND_DISCOVERY_UPGRADE_IDS = [43, 55] as const;
+
+class SpelunkingMetricCalculator implements EfficiencyCalculator<Spelunking, SpelunkingResourceType> {
+    constructor(
+        public readonly name: string,
+        private readonly relevantUpgradeIds: readonly number[],
+        private readonly evaluate: (domain: Spelunking, upgrades: readonly Upgrade[]) => number,
+    ) { }
+
+    getRelevantUpgradeIds(_domain: Spelunking): number[] {
+        return [...this.relevantUpgradeIds];
+    }
+
+    calculateCurrentValue(domain: Spelunking): number {
+        return this.evaluate(domain, domain.upgrades);
+    }
+
+    calculateValueWithUpgrade(
+        domain: Spelunking,
+        simulatedUpgrades: EfficiencyUpgrade<SpelunkingResourceType>[],
+        upgradeId: number,
+    ): number {
+        const shopUpgrades = simulatedUpgrades as Upgrade[];
+        const target = shopUpgrades[upgradeId]?.index === upgradeId
+            ? shopUpgrades[upgradeId]
+            : shopUpgrades.find(upgrade => upgrade.index === upgradeId);
+        if (!target) {
+            return this.evaluate(domain, shopUpgrades);
+        }
+
+        const originalLevel = target.level;
+        const originalSourceBonus = target.sourceBonus;
+        target.level = originalLevel + 1;
+        target.updateSourceBonus(domain.getSourceBonusInputs());
+        try {
+            return this.evaluate(domain, shopUpgrades);
+        } finally {
+            target.level = originalLevel;
+            target.sourceBonus = originalSourceBonus;
+        }
+    }
+}
 
 export interface SpelunkingUpgradeCostInputs {
     talentDiscount: number;
@@ -496,18 +554,57 @@ export class Chapter {
     }
 }
 
-interface StaminaMaximumInputs {
+export interface StaminaMaximumNonUpgradeInputs {
+    readonly meritStamina: number;
+    readonly companion: number;
+    readonly chapterStamina: number;
+    readonly masteryStamina: number;
+    readonly chapterSpecialty: number;
+    readonly highestSpecialty: number;
+    readonly fishAdvice: number;
+}
+
+interface StaminaMaximumInputs extends StaminaMaximumNonUpgradeInputs {
     upgrade4: number;
     upgrade5: number;
     trackometerStamina: number;
-    meritStamina: number;
-    companion: number;
-    chapterStamina: number;
-    masteryStamina: number;
-    chapterSpecialty: number;
-    highestSpecialty: number;
-    fishAdvice: number;
 }
+
+export const calculateStaminaMaximum = (
+    skillLevel: number,
+    inputs: StaminaMaximumInputs,
+): number => {
+    const level = Math.max(0, skillLevel);
+    // Journal Specialty and the talent add flat stamina despite their percentage descriptions.
+    const base = 14 + level + inputs.upgrade4 * Math.floor(level / 10)
+        + inputs.chapterStamina + inputs.masteryStamina
+        + inputs.upgrade5 + inputs.chapterSpecialty + inputs.highestSpecialty;
+    // Trackometer, merit and the companion's flat stamina stay outside both multipliers.
+    return Math.floor(
+        inputs.trackometerStamina + inputs.meritStamina + 10 * inputs.companion
+        + base * (1 + inputs.fishAdvice / 100) * (1 + inputs.companion / 100)
+    );
+};
+
+export const calculateGrandDiscoveryBaseChance = (
+    inputs: SpelunkingCharacterMetricInputs,
+    skillLevel: number,
+    upgrade43Bonus: number,
+    upgrade55Bonus: number,
+    chapter4Bonus0: number,
+    chapter6Bonus1: number,
+): number => (
+    0.00004
+    * (1 + upgrade43Bonus / 100)
+    * (1 + inputs.zenithMarketBonus / 100)
+    * (1 + chapter4Bonus0 / 100)
+    * (1 + inputs.jellyObstructionBonus / 100)
+    * (1 + skillLevel * (inputs.mineheadBonus + inputs.sushiBonus) / 100)
+    * (1 + inputs.coveBonus / 100)
+    * Math.max(1, inputs.grandTalentMultiplier)
+    * (1 + upgrade55Bonus / 100)
+    * Math.max(1, chapter6Bonus1)
+);
 
 export class SpelunkingStamina {
     current: number = 0;
@@ -524,16 +621,7 @@ export class SpelunkingStamina {
     }
 
     prepareMaximum(skillLevel: number, inputs: StaminaMaximumInputs): void {
-        const level = Math.max(0, skillLevel);
-        // Journal Specialty and the talent add flat stamina despite their percentage descriptions.
-        const base = 14 + level + inputs.upgrade4 * Math.floor(level / 10)
-            + inputs.chapterStamina + inputs.masteryStamina
-            + inputs.upgrade5 + inputs.chapterSpecialty + inputs.highestSpecialty;
-        // Trackometer, merit and the companion's flat stamina stay outside both multipliers.
-        this.maximum = Math.floor(
-            inputs.trackometerStamina + inputs.meritStamina + 10 * inputs.companion
-            + base * (1 + inputs.fishAdvice / 100) * (1 + inputs.companion / 100)
-        );
+        this.maximum = calculateStaminaMaximum(skillLevel, inputs);
     }
 
     getHoursUntilFull(hourlyRecharge: number): number {
@@ -554,13 +642,13 @@ export interface UpgradeSourceBonusInputs {
     trackometerLevel: number;
 }
 
-export class Upgrade {
+export class Upgrade implements EfficiencyUpgrade<SpelunkingResourceType> {
     public level: number = -1;
     public sourceBonus: number = 0;
     public nextCost!: number;
     public costToMax!: number | undefined;
     public costNext10!: number;
-    private costInputs!: SpelunkingUpgradeCostInputs;
+    private costInputs: SpelunkingUpgradeCostInputs = { talentDiscount: 1, mealDiscount: 1, retention: 1 };
 
     get remainingCap(): number | undefined {
         return this.data.maxLevel === UNBOUNDED_UPGRADE_LEVEL
@@ -579,6 +667,51 @@ export class Upgrade {
         return this.level !== -1;
     }
 
+    getId(): number {
+        return this.index;
+    }
+
+    getLevel(): number {
+        return this.purchasedLevel;
+    }
+
+    setLevel(level: number): void {
+        this.level = level;
+    }
+
+    isUnlocked(): boolean {
+        return this.unlocked;
+    }
+
+    getName(): string {
+        return this.data.name;
+    }
+
+    getMaxLevel(): number {
+        return this.data.maxLevel === UNBOUNDED_UPGRADE_LEVEL
+            ? Number.MAX_SAFE_INTEGER
+            : this.data.maxLevel;
+    }
+
+    getCostType(): SpelunkingResourceType {
+        return "amber";
+    }
+
+    getImageData(): ImageData {
+        return { location: `CaveShopUpg${this.index}`, width: 34, height: 34 };
+    }
+
+    copyUpgrade(): Upgrade {
+        const copy = new Upgrade(this.index, this.data);
+        copy.level = this.level;
+        copy.sourceBonus = this.sourceBonus;
+        copy.costInputs = { ...this.costInputs };
+        copy.nextCost = this.nextCost;
+        copy.costToMax = this.costToMax;
+        copy.costNext10 = this.costNext10;
+        return copy;
+    }
+
     parse(savedLevel: number | string | undefined): void {
         this.level = Number(savedLevel ?? -1);
         this.sourceBonus = this.getBonus();
@@ -594,13 +727,17 @@ export class Upgrade {
         this.costNext10 = this.getCostForNextNLevels();
     }
 
-    getCost(level: number = this.level): number {
+    getCost(level?: number): number;
+    getCost(allUpgrades: EfficiencyUpgrade<SpelunkingResourceType>[], ...args: any[]): number;
+    getCost(levelOrUpgrades?: number | EfficiencyUpgrade<SpelunkingResourceType>[]): number {
+        const level = typeof levelOrUpgrades === "number" ? levelOrUpgrades : this.level;
         const factor = this.getCostFactor(level, this.costInputs);
         if (level === -1) {
             return factor;
         }
+        // Preserve native ShopUpgCost grouping for exact floating-point parity.
         return 0.25 * factor * Math.pow(this.data.costIncrement, level)
-            + Math.pow(level, 2) + 5 * level;
+            + (Math.pow(level, 2) + 5 * level);
     }
 
     getCostForNextNLevels(levelCount: number = 10): number {
@@ -645,80 +782,72 @@ export class Upgrade {
     }
 
     private getCostFactor(level: number, inputs: SpelunkingUpgradeCostInputs): number {
-        let factor = inputs.talentDiscount * inputs.mealDiscount * (10 + level) * this.data.costBase
-            * inputs.retention * Math.pow(9.5, this.data.column) * Math.pow(6.3, this.data.x2);
+        // Preserve native ShopUpgCost multiplication order for exact floating-point parity.
+        let factor = inputs.talentDiscount * inputs.mealDiscount * (10 + level) * inputs.retention
+            * this.data.costBase * Math.pow(9.5, this.data.column) * Math.pow(6.3, this.data.x2);
         if (this.index >= 52) {
-            factor *= 1e7;
+            factor = 1e7 * factor;
         }
         if (this.index >= 66) {
-            factor *= 1e9;
+            factor = 1e9 * factor;
         }
         return factor;
     }
 
     private getCostBaseFactor(inputs: SpelunkingUpgradeCostInputs): number {
-        let factor = inputs.talentDiscount * inputs.mealDiscount * this.data.costBase * inputs.retention
+        let factor = inputs.talentDiscount * inputs.mealDiscount * inputs.retention * this.data.costBase
             * Math.pow(9.5, this.data.column) * Math.pow(6.3, this.data.x2);
         if (this.index >= 52) {
-            factor *= 1e7;
+            factor = 1e7 * factor;
         }
         if (this.index >= 66) {
-            factor *= 1e9;
+            factor = 1e9 * factor;
         }
         return factor;
     }
 
-    updateSourceBonus(inputs: UpgradeSourceBonusInputs): void {
+    getSourceBonus(inputs: UpgradeSourceBonusInputs): number {
         const ownedBonus = this.getBonus();
-        this.sourceBonus = ownedBonus;
         switch (this.index) {
             case 0:
-                this.sourceBonus = ownedBonus * inputs.spelunkingSkillLevelTotal;
-                break;
+                return ownedBonus * inputs.spelunkingSkillLevelTotal;
             case 1:
             case 10:
-                this.sourceBonus = ownedBonus * (1 + 5 * inputs.ordinaryDiscoveryCount / 100);
-                break;
+                return ownedBonus * (1 + 5 * inputs.ordinaryDiscoveryCount / 100);
             case 2:
-                this.sourceBonus = ownedBonus * (2 + inputs.bestDepthTotal / 100);
-                break;
+                return ownedBonus * (2 + inputs.bestDepthTotal / 100);
             case 3:
-                this.sourceBonus = ownedBonus * (1 + 3 * inputs.biggestHaulDigitTotal / 100);
-                break;
+                return ownedBonus * (1 + 3 * inputs.biggestHaulDigitTotal / 100);
             case 7:
-                this.sourceBonus = 15 + ownedBonus / (250 + ownedBonus) * 45;
-                break;
+                return 15 + ownedBonus / (250 + ownedBonus) * 45;
             case 8:
-                this.sourceBonus = ownedBonus * (1 + inputs.spelunkingSkillLevelTotal / 100);
-                break;
+                return ownedBonus * (1 + inputs.spelunkingSkillLevelTotal / 100);
             case 9:
-                this.sourceBonus = ownedBonus * (1 + inputs.bestDepthTotal / 100);
-                break;
+                return ownedBonus * (1 + inputs.bestDepthTotal / 100);
             case 19:
-                this.sourceBonus = Math.max(10, 50 - ownedBonus);
-                break;
+                return Math.max(10, 50 - ownedBonus);
             case 25:
-                this.sourceBonus = 1 + ownedBonus;
-                break;
+                return 1 + ownedBonus;
             case 38:
-                this.sourceBonus = 20 + ownedBonus;
-                break;
+                return 20 + ownedBonus;
             case 44:
             case 45:
             case 46:
-                this.sourceBonus = ownedBonus * inputs.grandDiscoveryCount;
-                break;
+                return ownedBonus * inputs.grandDiscoveryCount;
             case 54:
             case 55:
             case 56:
-                this.sourceBonus = this.getEffectiveBonus(inputs.manicTotalDepth, inputs.trackometerLevel);
-                break;
             case 59:
             case 60:
             case 61:
-                this.sourceBonus = this.getEffectiveBonus(inputs.manicTotalDepth, inputs.trackometerLevel);
-                break;
+                return this.getEffectiveBonus(inputs.manicTotalDepth, inputs.trackometerLevel);
+            default:
+                return ownedBonus;
         }
+    }
+
+    updateSourceBonus(inputs: UpgradeSourceBonusInputs): void {
+        this.sourceBonus = this.getSourceBonus(inputs);
     }
 
     getEffectiveBonus(manicTotalDepth: number, trackometerLevel: number): number {
@@ -883,7 +1012,13 @@ export class SpelunkingOverstim {
     }
 
     get amberMultiplier(): number {
-        return 1 + this.upgradeBonus * this.bonus / 100;
+        return this.getAmberMultiplierForUpgradeBonus(this.upgradeBonus);
+    }
+
+    getAmberMultiplierForUpgradeBonus(upgradeBonus: number): number {
+        const bonusPerLevel = 30 + upgradeBonus;
+        const bonus = bonusPerLevel * this.level;
+        return 1 + upgradeBonus * bonus / 100;
     }
 
     private upgradeBonus: number = 0;
@@ -1403,7 +1538,7 @@ export const buildHourlyRechargeBreakdown = (
     ],
 });
 
-export class Spelunking extends Domain {
+export class Spelunking extends Domain implements EfficiencyDomain<SpelunkingResourceType> {
     tunnels: Tunnel[] = []
     chapters: Chapter[] = []
     upgrades: Upgrade[] = []
@@ -1438,6 +1573,19 @@ export class Spelunking extends Domain {
     settledPowerInputs?: SpelunkingPowerInputs;
     settledAmberInputs?: SpelunkingAmberInputs;
     settledRechargeInputs?: SpelunkingRechargeNonUpgradeInputs;
+    private settledCharacterMetricInputs?: SpelunkingCharacterMetricInputs;
+    private settledGrandCharacterSkillLevel: number = 0;
+    private settledStaminaMaximumInputs?: StaminaMaximumNonUpgradeInputs;
+    private settledStaminaPlayers: readonly { playerID: number; skillLevel: number }[] = [];
+    private lastSourceBonusInputs: UpgradeSourceBonusInputs = {
+        spelunkingSkillLevelTotal: 0,
+        ordinaryDiscoveryCount: 0,
+        bestDepthTotal: 0,
+        biggestHaulDigitTotal: 0,
+        grandDiscoveryCount: 0,
+        manicTotalDepth: 0,
+        trackometerLevel: 0,
+    };
     hourlyRechargeBreakdown: StatBreakdown = createStatBreakdown({
         id: "spelunking.hourlyRecharge",
         name: "Stamina Recharge Rate",
@@ -1564,9 +1712,48 @@ export class Spelunking extends Domain {
         }
     }
 
-    canAffordUpgrade(upgrade: Upgrade, cost?: number): boolean {
-        const quote = cost ?? upgrade.nextCost;
+    canAffordUpgrade(upgrade: EfficiencyUpgrade<SpelunkingResourceType>, cost?: number): boolean {
+        const quote = cost ?? upgrade.getCost(this.upgrades);
         return this.ownedAmber >= quote;
+    }
+
+    getSourceBonusInputs(): Readonly<UpgradeSourceBonusInputs> {
+        return this.lastSourceBonusInputs;
+    }
+
+    getResourceCount(resourceType: SpelunkingResourceType): number {
+        return resourceType === "amber" ? this.ownedAmber : 0;
+    }
+
+    getResourceImageData(_resourceType: SpelunkingResourceType): ImageData {
+        return this.currentAmberDenomination.getImageData();
+    }
+
+    copyUpgrade(upgrade: EfficiencyUpgrade<SpelunkingResourceType>): EfficiencyUpgrade<SpelunkingResourceType> {
+        return upgrade.copyUpgrade();
+    }
+
+    recalculateUpgrades(upgrades: EfficiencyUpgrade<SpelunkingResourceType>[]): void {
+        const shopUpgrades = upgrades as Upgrade[];
+        for (const upgrade of shopUpgrades) {
+            upgrade.updateSourceBonus(this.lastSourceBonusInputs);
+        }
+    }
+
+    getResources(): Record<SpelunkingResourceType, number> {
+        return { amber: this.ownedAmber };
+    }
+
+    getResourceTypes(): Record<string, SpelunkingResourceType> {
+        return { Amber: "amber" };
+    }
+
+    getResourceGeneralName(): string {
+        return "Amber";
+    }
+
+    getAdditionalCostArgs(): any[] {
+        return [];
     }
 
     getTotalDiscoveries(): number {
@@ -1673,6 +1860,13 @@ export class Spelunking extends Domain {
         this.biggestHaulDigitTotal = 0;
         this.grandDiscoveryCount = 0;
         this.ownedEpilogueCount = 0;
+        this.settledPowerInputs = undefined;
+        this.settledAmberInputs = undefined;
+        this.settledRechargeInputs = undefined;
+        this.settledCharacterMetricInputs = undefined;
+        this.settledGrandCharacterSkillLevel = 0;
+        this.settledStaminaMaximumInputs = undefined;
+        this.settledStaminaPlayers = [];
         this.prepareUpgradeBonuses();
         this.prepareUpgradePrices({ talentDiscount: 1, mealDiscount: 1, retention: 1 });
         return this;
@@ -1741,6 +1935,57 @@ export class Spelunking extends Domain {
             / (1 + spelunking.getUpgradeBonus(28) / 100);
     }
 
+    private buildPowerUpgradeBonuses(upgrades: readonly Upgrade[]): SpelunkingPowerUpgradeBonuses {
+        const sourceInputs = this.lastSourceBonusInputs;
+        return {
+            upgrade0: upgrades[0].getSourceBonus(sourceInputs),
+            upgrade1: upgrades[1].getSourceBonus(sourceInputs),
+            upgrade2: upgrades[2].getSourceBonus(sourceInputs),
+            upgrade3: upgrades[3].getSourceBonus(sourceInputs),
+            upgrade14: upgrades[14].getSourceBonus(sourceInputs),
+            upgrade15: upgrades[15].getSourceBonus(sourceInputs),
+            upgrade16: upgrades[16].getSourceBonus(sourceInputs),
+            upgrade17: upgrades[17].getSourceBonus(sourceInputs),
+            upgrade46: upgrades[46].getSourceBonus(sourceInputs),
+            upgrade54: upgrades[54].getSourceBonus(sourceInputs),
+        };
+    }
+
+    private buildPowerChapterInputs(): SpelunkingPowerChapterInputs {
+        return {
+            chapter1Bonus2: this.chapters[1].bonuses[2].getBonus(),
+            chapter5Bonus0: this.chapters[5].bonuses[0].getBonus(),
+            chapter4Bonus2: this.chapters[4].bonuses[2].getBonus(),
+            chapter6Bonus2: this.chapters[6].bonuses[2].getBonus(),
+        };
+    }
+
+    private buildAmberUpgradeBonuses(upgrades: readonly Upgrade[]): SpelunkingAmberUpgradeBonuses {
+        const sourceInputs = this.lastSourceBonusInputs;
+        return {
+            upgrade7: upgrades[7].getBonus(),
+            upgrade8: upgrades[8].getSourceBonus(sourceInputs),
+            upgrade9: upgrades[9].getSourceBonus(sourceInputs),
+            upgrade10: upgrades[10].getSourceBonus(sourceInputs),
+            upgrade20: upgrades[20].getSourceBonus(sourceInputs),
+            upgrade21: upgrades[21].getSourceBonus(sourceInputs),
+            upgrade41: upgrades[41].getSourceBonus(sourceInputs),
+            upgrade44: upgrades[44].getSourceBonus(sourceInputs),
+            upgrade51: upgrades[51].getSourceBonus(sourceInputs),
+            upgrade60: upgrades[60].getSourceBonus(sourceInputs),
+            upgrade67: upgrades[67].getSourceBonus(sourceInputs),
+        };
+    }
+
+    private buildAmberChapterInputs(upgrades: readonly Upgrade[]): SpelunkingAmberChapterInputs {
+        return {
+            overstimAmberMultiplier: this.overstim.getAmberMultiplierForUpgradeBonus(upgrades[6].getBonus()),
+            chapter1Bonus3: this.chapters[1].bonuses[3].getBonus(),
+            chapter5Bonus1: this.chapters[5].bonuses[1].getBonus(),
+            chapter4Bonus1: this.chapters[4].bonuses[1].getBonus(),
+        };
+    }
+
     /**
      * Calculate normal-world account POW without tutorial overrides or active delve elixirs.
      * Equipped elixir slots do not establish active effects, so run-local multipliers stay neutral.
@@ -1749,26 +1994,22 @@ export class Spelunking extends Domain {
         this.settledPowerInputs = inputs;
         this.persistentPowerBreakdown = buildPersistentPowerBreakdown(
             inputs,
-            {
-                upgrade0: this.upgrades[0].sourceBonus,
-                upgrade1: this.upgrades[1].sourceBonus,
-                upgrade2: this.upgrades[2].sourceBonus,
-                upgrade3: this.upgrades[3].sourceBonus,
-                upgrade14: this.upgrades[14].sourceBonus,
-                upgrade15: this.upgrades[15].sourceBonus,
-                upgrade16: this.upgrades[16].sourceBonus,
-                upgrade17: this.upgrades[17].sourceBonus,
-                upgrade46: this.upgrades[46].sourceBonus,
-                upgrade54: this.upgrades[54].sourceBonus,
-            },
-            {
-                chapter1Bonus2: this.chapters[1].bonuses[2].getBonus(),
-                chapter5Bonus0: this.chapters[5].bonuses[0].getBonus(),
-                chapter4Bonus2: this.chapters[4].bonuses[2].getBonus(),
-                chapter6Bonus2: this.chapters[6].bonuses[2].getBonus(),
-            },
+            this.buildPowerUpgradeBonuses(this.upgrades),
+            this.buildPowerChapterInputs(),
         );
         this.persistentPower = this.persistentPowerBreakdown.value;
+    }
+
+    /** Evaluates persistent POW for a simulated upgrade list without mutating domain state. */
+    calculatePersistentPowerWithUpgrades(upgrades: readonly Upgrade[] = this.upgrades): number {
+        if (!this.settledPowerInputs) {
+            return this.persistentPower;
+        }
+        return buildPersistentPowerBreakdown(
+            this.settledPowerInputs,
+            this.buildPowerUpgradeBonuses(upgrades),
+            this.buildPowerChapterInputs(),
+        ).value;
     }
 
     prepareSavedAmberGain(inputs: SpelunkingAmberInputs): void {
@@ -1777,27 +2018,141 @@ export class Spelunking extends Domain {
         // Preserve native multiplication order and nested sums.
         this.savedAmberGainBreakdown = buildSavedAmberBreakdown(
             inputs,
-            {
-                upgrade7: this.upgrades[7].getBonus(),
-                upgrade8: this.upgrades[8].sourceBonus,
-                upgrade9: this.upgrades[9].sourceBonus,
-                upgrade10: this.upgrades[10].sourceBonus,
-                upgrade20: this.upgrades[20].sourceBonus,
-                upgrade21: this.upgrades[21].sourceBonus,
-                upgrade41: this.upgrades[41].sourceBonus,
-                upgrade44: this.upgrades[44].sourceBonus,
-                upgrade51: this.upgrades[51].sourceBonus,
-                upgrade60: this.upgrades[60].sourceBonus,
-                upgrade67: this.upgrades[67].sourceBonus,
-            },
-            {
-                overstimAmberMultiplier: this.overstim.amberMultiplier,
-                chapter1Bonus3: this.chapters[1].bonuses[3].getBonus(),
-                chapter5Bonus1: this.chapters[5].bonuses[1].getBonus(),
-                chapter4Bonus1: this.chapters[4].bonuses[1].getBonus(),
-            },
+            this.buildAmberUpgradeBonuses(this.upgrades),
+            this.buildAmberChapterInputs(this.upgrades),
         );
         this.savedAmberGainMultiplier = this.savedAmberGainBreakdown.value;
+    }
+
+    /** Evaluates saved Amber gain multiplier for a simulated upgrade list without mutating domain state. */
+    calculateSavedAmberGainWithUpgrades(upgrades: readonly Upgrade[] = this.upgrades): number {
+        if (!this.settledAmberInputs) {
+            return this.savedAmberGainMultiplier;
+        }
+        return buildSavedAmberBreakdown(
+            this.settledAmberInputs,
+            this.buildAmberUpgradeBonuses(upgrades),
+            this.buildAmberChapterInputs(upgrades),
+        ).value;
+    }
+
+    /** Evaluates hourly stamina recharge for a simulated upgrade list without mutating domain state. */
+    calculateHourlyRechargeWithUpgrades(upgrades: readonly Upgrade[] = this.upgrades): number {
+        if (!this.settledRechargeInputs) {
+            return this.hourlyRecharge;
+        }
+        return buildHourlyRechargeBreakdown(
+            this.settledRechargeInputs,
+            upgrades[5].getBonus(),
+            this.rechargeLabels,
+            this.baseHourlyRecharge,
+        ).value;
+    }
+
+    /** Evaluates max stamina for one character against a simulated upgrade list without mutating domain state. */
+    calculatePlayerMaxStaminaWithUpgrades(playerID: number, upgrades: readonly Upgrade[] = this.upgrades): number {
+        if (!this.settledStaminaMaximumInputs) {
+            return this.stamina[playerID]?.maximum ?? 0;
+        }
+        const player = this.settledStaminaPlayers.find(entry => entry.playerID === playerID);
+        if (!player) {
+            return this.stamina[playerID]?.maximum ?? 0;
+        }
+        return calculateStaminaMaximum(player.skillLevel, {
+            ...this.settledStaminaMaximumInputs,
+            upgrade4: upgrades[4].getBonus(),
+            upgrade5: upgrades[5].getBonus(),
+            trackometerStamina: upgrades[61].getSourceBonus(this.lastSourceBonusInputs),
+        });
+    }
+
+    /** Evaluates the highest character max stamina against a simulated upgrade list without mutating domain state. */
+    calculateMaxStaminaWithUpgrades(upgrades: readonly Upgrade[] = this.upgrades): number {
+        if (!this.settledStaminaMaximumInputs || this.settledStaminaPlayers.length === 0) {
+            return Math.max(0, ...this.stamina.map(entry => entry.maximum));
+        }
+        let highestSkillLevel = 0;
+        for (const player of this.settledStaminaPlayers) {
+            highestSkillLevel = Math.max(highestSkillLevel, player.skillLevel);
+        }
+        return calculateStaminaMaximum(highestSkillLevel, {
+            ...this.settledStaminaMaximumInputs,
+            upgrade4: upgrades[4].getBonus(),
+            upgrade5: upgrades[5].getBonus(),
+            trackometerStamina: upgrades[61].getSourceBonus(this.lastSourceBonusInputs),
+        });
+    }
+
+    /** Evaluates next eligible Grand Discovery chances per tunnel against a simulated upgrade list without mutating domain state. */
+    calculateGrandDiscoveryChancesWithUpgrades(upgrades: readonly Upgrade[] = this.upgrades): number[] {
+        if (!this.settledCharacterMetricInputs || this.grandDiscovery.playerName === "") {
+            return [...this.grandDiscovery.chances];
+        }
+        const sourceInputs = this.lastSourceBonusInputs;
+        const grandUpgrade = upgrades[GRAND_DISCOVERY_UPGRADE_INDEX];
+        const grandUnlocked = grandUpgrade.unlocked && grandUpgrade.getBonus() >= 1;
+        const grandBase = calculateGrandDiscoveryBaseChance(
+            this.settledCharacterMetricInputs,
+            this.settledGrandCharacterSkillLevel,
+            grandUpgrade.getSourceBonus(sourceInputs),
+            upgrades[55].getSourceBonus(sourceInputs),
+            this.chapters[4].bonuses[0].getBonus(),
+            this.chapters[6].bonuses[1].getBonus(),
+        );
+        return this.tunnels.map(tunnel => {
+            const eligible = tunnel.available
+                && grandUnlocked
+                && tunnel.finalDiscovery.found
+                && tunnel.grandSummary.missing > 0;
+            return eligible ? grandBase * Math.pow(2, -tunnel.grandSummary.found) : 0;
+        });
+    }
+
+    /** Evaluates the highest eligible tunnel Grand Discovery chance against a simulated upgrade list. */
+    calculateGrandDiscoveryChanceWithUpgrades(upgrades: readonly Upgrade[] = this.upgrades): number {
+        return Math.max(0, ...this.calculateGrandDiscoveryChancesWithUpgrades(upgrades));
+    }
+
+    computeEfficiencyResults(
+        maxUpgrades: number = 100,
+        options?: EfficiencyCalculateOptions,
+    ): Map<string, EfficiencyPathInfo<SpelunkingResourceType>> {
+        const engine = new EfficiencyEngine<Spelunking, SpelunkingResourceType>();
+        const results = new Map<string, EfficiencyPathInfo<SpelunkingResourceType>>();
+
+        const calculators: EfficiencyCalculator<Spelunking, SpelunkingResourceType>[] = [
+            new SpelunkingMetricCalculator(
+                "Persistent POW",
+                PERSISTENT_POWER_UPGRADE_IDS,
+                (domain, upgrades) => domain.calculatePersistentPowerWithUpgrades(upgrades),
+            ),
+            new SpelunkingMetricCalculator(
+                "Saved Amber Gain",
+                SAVED_AMBER_UPGRADE_IDS,
+                (domain, upgrades) => domain.calculateSavedAmberGainWithUpgrades(upgrades),
+            ),
+            new SpelunkingMetricCalculator(
+                "Max Stamina",
+                MAX_STAMINA_UPGRADE_IDS,
+                (domain, upgrades) => domain.calculateMaxStaminaWithUpgrades(upgrades),
+            ),
+            new SpelunkingMetricCalculator(
+                "Stamina Recharge / Hour",
+                STAMINA_RECHARGE_UPGRADE_IDS,
+                (domain, upgrades) => domain.calculateHourlyRechargeWithUpgrades(upgrades),
+            ),
+            new SpelunkingMetricCalculator(
+                "Grand Discovery Chance",
+                GRAND_DISCOVERY_UPGRADE_IDS,
+                (domain, upgrades) => domain.calculateGrandDiscoveryChanceWithUpgrades(upgrades),
+            ),
+        ];
+
+        for (const calculator of calculators) {
+            results.set(calculator.name, engine.calculateEfficiency(this, calculator, maxUpgrades, undefined, options));
+        }
+
+        return results;
     }
 
     private resetCharacterMetrics(): void {
@@ -1811,6 +2166,8 @@ export class Spelunking extends Domain {
         inputs: SpelunkingCharacterMetricInputs,
         players: readonly SpelunkingPlayerMetricInputs[]
     ): void {
+        this.settledCharacterMetricInputs = inputs;
+        this.settledGrandCharacterSkillLevel = 0;
         this.resetCharacterMetrics();
         let grandCharacter: SpelunkingCharacterResults | undefined;
         for (const player of players) {
@@ -1832,16 +2189,14 @@ export class Spelunking extends Domain {
                         + (inputs.efficiencyVialBonus + inputs.efficiencyBubbleBonus))) / 100);
             character.efficiency = efficiency;
 
-            const grandBase = 0.00004
-                * (1 + this.upgrades[43].sourceBonus / 100)
-                * (1 + inputs.zenithMarketBonus / 100)
-                * (1 + this.chapters[4].bonuses[0].getBonus() / 100)
-                * (1 + inputs.jellyObstructionBonus / 100)
-                * (1 + player.skillLevel * (inputs.mineheadBonus + inputs.sushiBonus) / 100)
-                * (1 + inputs.coveBonus / 100)
-                * Math.max(1, inputs.grandTalentMultiplier)
-                * (1 + this.upgrades[55].sourceBonus / 100)
-                * Math.max(1, this.chapters[6].bonuses[1].getBonus());
+            const grandBase = calculateGrandDiscoveryBaseChance(
+                inputs,
+                player.skillLevel,
+                this.upgrades[43].sourceBonus,
+                this.upgrades[55].sourceBonus,
+                this.chapters[4].bonuses[0].getBonus(),
+                this.chapters[6].bonuses[1].getBonus(),
+            );
             for (const tunnel of this.tunnels) {
                 character.grandDiscoveryChances[tunnel.index] = tunnel.grandEligible
                     ? grandBase * Math.pow(2, -tunnel.grandSummary.found)
@@ -1849,6 +2204,7 @@ export class Spelunking extends Domain {
             }
         }
         if (grandCharacter !== undefined) {
+            this.settledGrandCharacterSkillLevel = grandCharacter.skillLevel;
             this.grandDiscovery.playerName = grandCharacter.playerName;
             this.grandDiscovery.skillLevel = grandCharacter.skillLevel;
             for (const tunnel of this.tunnels) {
@@ -1900,6 +2256,7 @@ export class Spelunking extends Domain {
             manicTotalDepth: this.manic.totalDepth,
             trackometerLevel: this.trackometerLevel,
         };
+        this.lastSourceBonusInputs = sourceBonusInputs;
         for (const upgrade of this.upgrades) {
             upgrade.updateSourceBonus(sourceBonusInputs);
         }
@@ -2204,10 +2561,7 @@ export class Spelunking extends Domain {
         this.prepareUpgradePrices({ talentDiscount, mealDiscount, retention });
 
         const upgrade5 = this.getUpgradeBonus(5);
-        const maximumInputs: StaminaMaximumInputs = {
-            upgrade4: this.getUpgradeBonus(4),
-            upgrade5,
-            trackometerStamina: this.trackometer.maxStaminaBonus,
+        const staminaNonUpgradeInputs: StaminaMaximumNonUpgradeInputs = {
             meritStamina: taskBoard.merits.find(merit => merit.index === 50)!.getBonus(),
             companion: getCompanionActiveBonus(companions, 148),
             chapterStamina: this.chapters[2].bonuses[0].getBonus(),
@@ -2215,6 +2569,17 @@ export class Spelunking extends Domain {
             chapterSpecialty: this.chapters[3].bonuses[0].getBonus(),
             highestSpecialty,
             fishAdvice: bigFish.getBonusFromIndex(1),
+        };
+        this.settledStaminaMaximumInputs = staminaNonUpgradeInputs;
+        this.settledStaminaPlayers = players.map(player => ({
+            playerID: player.playerID,
+            skillLevel: player.skills.get(SkillsIndex.Spelunking)!.level,
+        }));
+        const maximumInputs: StaminaMaximumInputs = {
+            upgrade4: this.getUpgradeBonus(4),
+            upgrade5,
+            trackometerStamina: this.trackometer.maxStaminaBonus,
+            ...staminaNonUpgradeInputs,
         };
         // Mastery already returns the full reward amounts, not unlock indicators.
         this.dailyReadLimit = 5 + mastery.getSkillBonus(SkillsIndex.Spelunking, 4);

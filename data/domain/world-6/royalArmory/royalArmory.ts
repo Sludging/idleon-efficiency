@@ -1,5 +1,15 @@
+import { CheapestPathCalculator } from "../../../../lib/efficiencyEngine/calculators";
+import {
+    EfficiencyEngine,
+    type EfficiencyCalculateOptions,
+    type EfficiencyCalculator,
+    type EfficiencyDomain,
+    type EfficiencyPathInfo,
+    type EfficiencyUpgrade,
+} from "../../../../lib/efficiencyEngine/efficiencyEngine";
 import { Domain, RawData } from "../../base/domain";
 import { defineStep } from "../../base/pipeline";
+import type { ImageData } from "../../imageData";
 
 /** Read-only early Armory outputs published before Master Classes and Tome run. */
 export interface RoyalArmoryEarlyOutput {
@@ -46,7 +56,223 @@ import { RoyalArmoryOrbletMarketBonus } from "./orblets";
 import { RoyalStatue } from "./statues";
 import { RoyalResource, RoyalResourceNode, RoyalResourceNodes, royalArmoryAsNumber } from "./resourceNodes";
 import { RoyalUnits, RoyalUnitRole } from "./units";
-import { OUTPOST_RANKS, Outpost, OutpostRank, RankExperienceBonuses, RoyalMapSource, ResourceCollectionBonuses, RoyalGuardianContribution } from "./outposts";
+import { OUTPOST_RANKS, Outpost, OutpostKind, OutpostRank, RankExperienceBonuses, RoyalMapSource, ResourceCollectionBonuses, RoyalGuardianContribution } from "./outposts";
+
+const OUTPOST_RESOURCE_RATE_UPGRADE_IDS = [1, 18, 19, 43, 50, 51, 52, 53, 70, 73] as const;
+const OUTPOST_RANK_EXP_UPGRADE_IDS = [17, 20, 22, 24, 25, 26, 43, 72, 77] as const;
+const ROYAL_CASTLE_DAMAGE_UPGRADE_IDS = [35, 36] as const;
+
+/** Adapts displayed Royal Armory upgrades to EfficiencyDomain without altering the full 83-upgrade catalog. */
+export class RoyalArmoryEfficiencyAdapter implements EfficiencyDomain<number> {
+    readonly upgrades: RoyalArmoryUpgrade[];
+    private readonly initialLevelsById: ReadonlyMap<number, number>;
+    private readonly initialResources: Readonly<Record<number, number>>;
+    private readonly hiddenUpgradeLevelOffset: number;
+
+    constructor(readonly armory: RoyalArmory) {
+        const displayed: RoyalArmoryUpgrade[] = [];
+        let hiddenLevels = 0;
+
+        for (const upgrade of armory.upgrades) {
+            if (upgrade.displayIndex !== undefined && upgrade.getPurchaseResourceType() !== undefined) {
+                displayed.push(upgrade);
+            } else {
+                hiddenLevels += upgrade.level;
+            }
+        }
+
+        displayed.sort((left, right) => left.displayIndex! - right.displayIndex!);
+        this.upgrades = displayed;
+        this.hiddenUpgradeLevelOffset = hiddenLevels;
+        this.initialLevelsById = new Map(displayed.map(upgrade => [upgrade.index, upgrade.level]));
+
+        const resources: Record<number, number> = {};
+        for (const [resourceType, resource] of armory.resources.entries()) {
+            resources[resourceType] = resource.quantity;
+        }
+        this.initialResources = resources;
+    }
+
+    getResourceCount(resourceType: number): number {
+        return this.armory.getResource(resourceType)?.quantity ?? 0;
+    }
+
+    getResourceImageData(resourceType: number): ImageData {
+        return this.armory.getResourceImageData(resourceType);
+    }
+
+    canAffordUpgrade(upgrade: EfficiencyUpgrade<number>, cost?: number): boolean {
+        const resourceType = upgrade.getCostType();
+        const upgradeCost = cost ?? upgrade.getCost(this.upgrades);
+        return this.getResourceCount(resourceType) >= upgradeCost;
+    }
+
+    copyUpgrade(upgrade: EfficiencyUpgrade<number>): EfficiencyUpgrade<number> {
+        return upgrade.copyUpgrade();
+    }
+
+    recalculateUpgrades(upgrades: EfficiencyUpgrade<number>[]): void {
+        const royalUpgrades = upgrades as RoyalArmoryUpgrade[];
+        let totalUpgradeLevels = this.hiddenUpgradeLevelOffset;
+        for (const upgrade of royalUpgrades) {
+            totalUpgradeLevels += upgrade.level;
+        }
+
+        let unlockedUpgradeCount = 0;
+        for (const upgrade of royalUpgrades) {
+            if (
+                upgrade.displayIndex !== undefined
+                && upgrade.data.requiredUpgrades !== undefined
+                && totalUpgradeLevels >= upgrade.data.requiredUpgrades
+            ) {
+                unlockedUpgradeCount++;
+            }
+        }
+
+        for (const upgrade of royalUpgrades) {
+            upgrade.updateUnlock(unlockedUpgradeCount);
+        }
+    }
+
+    getResources(): Record<number, number> {
+        return { ...this.initialResources };
+    }
+
+    getResourceTypes(): Record<string, number> {
+        const types: Record<string, number> = {};
+        for (const upgrade of this.upgrades) {
+            const resourceType = upgrade.getCostType();
+            types[`Material ${resourceType}`] = resourceType;
+        }
+        return types;
+    }
+
+    getResourceGeneralName(): string {
+        return "Royal Material";
+    }
+
+    getAdditionalCostArgs(): any[] {
+        return [];
+    }
+
+    /**
+     * Builds resource weights automatically from active Outpost hourly production.
+     * Unmined resources with positive stockpile use a 24-hour equivalent rate so spending
+     * an irreplaceable stockpile is weighed conservatively against active production while
+     * `canAffordSimulatedStep` blocks any step that exceeds remaining stockpile.
+     */
+    getAutomaticResourceWeights(): Record<number, number> {
+        const STOCKPILE_EQUIVALENT_HOURS = 24;
+        const weights: Record<number, number> = {};
+
+        for (const upgrade of this.upgrades) {
+            const resourceType = upgrade.getCostType();
+            if (resourceType in weights) {
+                continue;
+            }
+
+            const productionRate = this.armory.totalResourceProduction.get(resourceType) ?? 0;
+            if (productionRate > 0) {
+                weights[resourceType] = productionRate;
+                continue;
+            }
+
+            const stockpile = this.getResourceCount(resourceType);
+            weights[resourceType] = stockpile > 0 ? stockpile / STOCKPILE_EQUIVALENT_HOURS : 0;
+        }
+
+        return weights;
+    }
+
+    /** Checks whether a simulated step using an unmined resource can still be paid from remaining stockpile. */
+    canAffordSimulatedStep(simulatedUpgrades: readonly RoyalArmoryUpgrade[], upgradeId: number): boolean {
+        const target = simulatedUpgrades.find(upgrade => upgrade.index === upgradeId);
+        if (!target) {
+            return false;
+        }
+
+        const resourceType = target.getCostType();
+        if ((this.armory.totalResourceProduction.get(resourceType) ?? 0) > 0) {
+            return true;
+        }
+
+        let spent = 0;
+        for (const upgrade of simulatedUpgrades) {
+            if (upgrade.getCostType() !== resourceType) {
+                continue;
+            }
+            const initialLevel = this.initialLevelsById.get(upgrade.index) ?? upgrade.level;
+            for (let level = initialLevel; level < upgrade.level; level++) {
+                spent += upgrade.getCost(level);
+            }
+        }
+
+        const remainingStockpile = (this.initialResources[resourceType] ?? 0) - spent;
+        return remainingStockpile >= target.getCost(target.level);
+    }
+}
+
+class RoyalArmoryUnlockPathCalculator extends CheapestPathCalculator<RoyalArmoryEfficiencyAdapter, number> {
+    name = "Unlock Path";
+
+    calculateValueWithUpgrade(
+        domain: RoyalArmoryEfficiencyAdapter,
+        simulatedUpgrades: EfficiencyUpgrade<number>[],
+        upgradeId: number,
+        simulatedResources: Record<number, number>,
+    ): number {
+        const royalUpgrades = simulatedUpgrades as RoyalArmoryUpgrade[];
+        if (!domain.canAffordSimulatedStep(royalUpgrades, upgradeId)) {
+            return Number.NEGATIVE_INFINITY;
+        }
+        return super.calculateValueWithUpgrade(domain, simulatedUpgrades, upgradeId, simulatedResources);
+    }
+}
+
+class RoyalArmoryMetricCalculator implements EfficiencyCalculator<RoyalArmoryEfficiencyAdapter, number> {
+    constructor(
+        public readonly name: string,
+        private readonly relevantUpgradeIds: readonly number[],
+        private readonly evaluate: (
+            armory: RoyalArmory,
+            simulatedUpgrades: readonly RoyalArmoryUpgrade[],
+            simulatedResources?: Readonly<Record<number, number>>,
+        ) => number,
+    ) { }
+
+    getRelevantUpgradeIds(_domain: RoyalArmoryEfficiencyAdapter): number[] {
+        return [...this.relevantUpgradeIds];
+    }
+
+    calculateCurrentValue(domain: RoyalArmoryEfficiencyAdapter): number {
+        return this.evaluate(domain.armory, domain.upgrades, domain.getResources());
+    }
+
+    calculateValueWithUpgrade(
+        domain: RoyalArmoryEfficiencyAdapter,
+        simulatedUpgrades: EfficiencyUpgrade<number>[],
+        upgradeId: number,
+        simulatedResources: Record<number, number>,
+    ): number {
+        const royalUpgrades = simulatedUpgrades as RoyalArmoryUpgrade[];
+        if (!domain.canAffordSimulatedStep(royalUpgrades, upgradeId)) {
+            return Number.NEGATIVE_INFINITY;
+        }
+
+        const target = royalUpgrades.find(upgrade => upgrade.index === upgradeId);
+        if (!target) {
+            return this.evaluate(domain.armory, royalUpgrades, simulatedResources);
+        }
+
+        const originalLevel = target.level;
+        target.level = originalLevel + 1;
+        try {
+            return this.evaluate(domain.armory, royalUpgrades, simulatedResources);
+        } finally {
+            target.level = originalLevel;
+        }
+    }
+}
 
 export type RoyalOutpostWorldUnlock = Readonly<{
     unlocked: boolean;
@@ -109,6 +335,8 @@ export class RoyalArmory extends Domain {
     private extraClearKills = 1;
     private companionParchmentBonus = 0;
     private jellyParchmentBonus = 0;
+    private supportJellyBonus = 0;
+    private readonly tradingProgressMapIds = new Set<number>();
 
     getRawKeys(): RawData[] {
         return [
@@ -140,6 +368,8 @@ export class RoyalArmory extends Domain {
         this.totalUpgradeLevels = this.unlockedUpgradeCount = this.orbletsOwned = 0;
         this.extraClearKills = 1;
         this.companionParchmentBonus = this.jellyParchmentBonus = 0;
+        this.supportJellyBonus = 0;
+        this.tradingProgressMapIds.clear();
     }
 
     private appendMissingEligibleMapSources(): void {
@@ -190,6 +420,9 @@ export class RoyalArmory extends Domain {
             if (row === undefined || row === null) return;
             const map = row.length < 3 ? new RoyalMapSource(mapId) : new Outpost(mapId);
             map.parse(row);
+            if (row.length > 3) {
+                armory.tradingProgressMapIds.add(mapId);
+            }
             armory.mapStates.set(mapId, map);
         });
         armory.appendMissingEligibleMapSources();
@@ -282,6 +515,294 @@ export class RoyalArmory extends Domain {
     }
 
     getResource(type: number): RoyalResource | undefined { return this.resources.get(type); }
+
+    getResourceImageData(type: number): ImageData {
+        return this.resources.get(type)?.getImageData()
+            ?? { location: `RGres${type}`, width: 28, height: 28 };
+    }
+
+    getNextLockedUpgrade(): RoyalArmoryUpgrade | null {
+        return this.upgrades
+            .filter(upgrade =>
+                upgrade.displayIndex !== undefined
+                && !upgrade.isUnlocked()
+                && upgrade.data.requiredUpgrades !== undefined
+            )
+            .sort((left, right) => (left.data.requiredUpgrades ?? 0) - (right.data.requiredUpgrades ?? 0))[0] ?? null;
+    }
+
+    getTotalOutpostProduction(): number {
+        let total = 0;
+        for (const production of this.totalResourceProduction.values()) {
+            total += production;
+        }
+        return total;
+    }
+
+    getTotalOutpostRankExpPerHour(): number {
+        let total = 0;
+        for (const map of this.mapStates.values()) {
+            for (const rank of OUTPOST_RANKS) {
+                total += map.getRankProgress(rank).experiencePerHour;
+            }
+        }
+        return total;
+    }
+
+    /** Counts unlocked, non-maxed upgrades whose purchase material has no active production and cannot be paid from stockpile. */
+    getSkippedUnminedUpgradeCount(): number {
+        let skipped = 0;
+        for (const upgrade of this.upgrades) {
+            if (upgrade.displayIndex === undefined || !upgrade.isUnlocked() || upgrade.isMaxLevel()) {
+                continue;
+            }
+            const resourceType = upgrade.getPurchaseResourceType();
+            if (resourceType === undefined) {
+                continue;
+            }
+            if ((this.totalResourceProduction.get(resourceType) ?? 0) > 0) {
+                continue;
+            }
+            if ((this.getResource(resourceType)?.quantity ?? 0) < upgrade.getCost()) {
+                skipped++;
+            }
+        }
+        return skipped;
+    }
+
+    private getSimulatedUpgradeBonus(simulatedUpgrades: readonly RoyalArmoryUpgrade[], index: number): number {
+        const direct = simulatedUpgrades[index];
+        if (direct && direct.index === index) {
+            return direct.getBonus();
+        }
+        const matched = simulatedUpgrades.find(upgrade => upgrade.index === index);
+        if (matched) {
+            return matched.getBonus();
+        }
+        return this.getUpgradeBonus(index);
+    }
+
+    /** Evaluates total hourly Outpost production across active Resource Depot links without mutating armory or map state. */
+    calculateTotalOutpostProductionWithUpgrades(
+        simulatedUpgrades: readonly RoyalArmoryUpgrade[],
+        simulatedResources?: Readonly<Record<number, number>>,
+    ): number {
+        if (!this.selectedRoyalGuardian) {
+            return 0;
+        }
+
+        let resourceQuantityLogTotal = this.resourceQuantityLogTotal;
+        if (simulatedResources !== undefined) {
+            resourceQuantityLogTotal = 0;
+            for (let index = 0; index < 8; index++) {
+                resourceQuantityLogTotal += lavaLog(simulatedResources[10 * index] ?? 0);
+            }
+        }
+
+        const bonuses: ResourceCollectionBonuses = {
+            ...this.resourceCollectionBonuses,
+            purificationBonus: 200 + this.getSimulatedUpgradeBonus(simulatedUpgrades, 1),
+            supportCollectionBonus: 200 * (1 + this.getSimulatedUpgradeBonus(simulatedUpgrades, 43) / 100) + this.supportJellyBonus,
+            resourceGradeBonus: this.getSimulatedUpgradeBonus(simulatedUpgrades, 18),
+            outpostUpgradeBonus: this.getSimulatedUpgradeBonus(simulatedUpgrades, 50),
+            purifiedOutpostBonus: this.getSimulatedUpgradeBonus(simulatedUpgrades, 51),
+            guardianLevelBonus: this.getSimulatedUpgradeBonus(simulatedUpgrades, 52),
+            stockpileBonus: this.getSimulatedUpgradeBonus(simulatedUpgrades, 53),
+            armoryCollectionBonus: this.getSimulatedUpgradeBonus(simulatedUpgrades, 70),
+            commandRankBonus: this.getSimulatedUpgradeBonus(simulatedUpgrades, 73),
+            resourceQuantityLogTotal,
+            workerCollectionBonus: 50 + this.getSimulatedUpgradeBonus(simulatedUpgrades, 19),
+        };
+
+        const perMaterial = new Map<number, number>();
+        for (const map of this.mapStates.values()) {
+            if (!map.isOutpost() || !map.outpostEligible || map.kind !== OutpostKind.ResourceDepot) {
+                continue;
+            }
+            const collectionRate = map.getResourceCollectionRate(bonuses, this.selectedRoyalGuardian);
+            for (let slot = 0; slot < 2; slot++) {
+                const connection = map.connections[slot];
+                if (connection?.kind !== "resource" || connection.resourceId < 0) {
+                    continue;
+                }
+                const node = this.resourceNodes.getNode(connection.resourceId);
+                if (!node || node.depleted || !(node.removedQuantity > -1)) {
+                    continue;
+                }
+                const productionPerHour = collectionRate * (1 + 25 * node.grade / 100);
+                if (productionPerHour === 0) {
+                    continue;
+                }
+                const materialId = node.resourceType;
+                perMaterial.set(materialId, (perMaterial.get(materialId) ?? 0) + productionPerHour);
+            }
+        }
+
+        let total = 0;
+        for (const production of perMaterial.values()) {
+            total += production;
+        }
+        return total;
+    }
+
+    private computeRankExperienceMultiplier(
+        map: RoyalMapSource,
+        rank: OutpostRank,
+        bonuses: RankExperienceBonuses,
+    ): number {
+        let educationMultiplier = 1;
+        if (map.isOutpost() && this.tradingProgressMapIds.has(map.mapId)) {
+            educationMultiplier += 10 * map.greaterEducationLevel / 100;
+            if (map.glorified) {
+                educationMultiplier *= 2;
+            }
+        }
+
+        let baseMultiplier = 1 + bonuses.orbletExperienceBonus / 100;
+        if (rank === OutpostRank.Purity) {
+            baseMultiplier *= 1 + bonuses.purityExperienceBonus / 100;
+        }
+        if (bonuses.selectedRankExperienceBonus >= 1 && rank === bonuses.selectedRank) {
+            baseMultiplier *= 1 + bonuses.selectedRankExperienceBonus / 100;
+        }
+
+        return (1 + bonuses.rankEffects[rank] / 100) * baseMultiplier *
+            educationMultiplier *
+            (1 + 200 * Number(map.purified) / 100) *
+            (1 + map.getRankProgress(OutpostRank.Intel).level * bonuses.intelRankBonus / 100) *
+            (1 + bonuses.supportExperienceBonus * map.totalSupports / 100) *
+            (1 + bonuses.jellyExperienceBonus / 100);
+    }
+
+    /** Evaluates total hourly Rank EXP across all outposts and movable units without mutating map state. */
+    calculateTotalRankExpPerHourWithUpgrades(simulatedUpgrades: readonly RoyalArmoryUpgrade[]): number {
+        const bonuses: RankExperienceBonuses = {
+            ...this.rankExperienceBonuses,
+            selectedRankExperienceBonus: this.getSimulatedUpgradeBonus(simulatedUpgrades, 77),
+            rankEffects: {
+                [OutpostRank.Trading]: this.getSimulatedUpgradeBonus(simulatedUpgrades, 20),
+                [OutpostRank.Intel]: this.getSimulatedUpgradeBonus(simulatedUpgrades, 22),
+                [OutpostRank.Command]: this.getSimulatedUpgradeBonus(simulatedUpgrades, 24),
+                [OutpostRank.Military]: this.getSimulatedUpgradeBonus(simulatedUpgrades, 25),
+                [OutpostRank.Purity]: this.getSimulatedUpgradeBonus(simulatedUpgrades, 26),
+            },
+            intelRankBonus: this.getSimulatedUpgradeBonus(simulatedUpgrades, 72),
+            supportExperienceBonus: 200 * (1 + this.getSimulatedUpgradeBonus(simulatedUpgrades, 43) / 100) + this.supportJellyBonus,
+            militiaExperienceEnabled: this.getSimulatedUpgradeBonus(simulatedUpgrades, 17) >= 1,
+        };
+
+        const rankExperienceByMap = new Map<number, Record<OutpostRank, number>>();
+        for (const map of this.mapStates.values()) {
+            const perRank: Record<OutpostRank, number> = {
+                [OutpostRank.Trading]: 0,
+                [OutpostRank.Intel]: 0,
+                [OutpostRank.Command]: 0,
+                [OutpostRank.Military]: 0,
+                [OutpostRank.Purity]: 0,
+            };
+            if (map.outpostEligible && map.isOutpost()) {
+                perRank[OutpostRank.Trading] = this.computeRankExperienceMultiplier(map, OutpostRank.Trading, bonuses)
+                    * map.units.getTotalCount(RoyalUnitRole.Trader);
+                perRank[OutpostRank.Intel] = this.computeRankExperienceMultiplier(map, OutpostRank.Intel, bonuses)
+                    * map.units.getTotalCount(RoyalUnitRole.Surveyor);
+            }
+            rankExperienceByMap.set(map.mapId, perRank);
+        }
+
+        for (const unit of this.units.roster) {
+            const map = this.mapStates.get(unit.stationedMapId);
+            if (!map) {
+                continue;
+            }
+            const perRank = rankExperienceByMap.get(map.mapId)!;
+            if (unit.role >= RoyalUnitRole.Commander) {
+                const rank = (unit.role - 3) as OutpostRank;
+                perRank[rank] += this.computeRankExperienceMultiplier(map, rank, bonuses);
+            } else if (bonuses.militiaExperienceEnabled && map.isOutpost()) {
+                let selectedRank = OutpostRank.Trading;
+                let highestLevel = -1;
+                for (const rank of OUTPOST_RANKS) {
+                    const level = map.getRankProgress(rank).level;
+                    if (level > highestLevel) {
+                        highestLevel = level;
+                        selectedRank = rank;
+                    }
+                }
+                perRank[selectedRank] += this.computeRankExperienceMultiplier(map, OutpostRank.Military, bonuses) / 2;
+            }
+        }
+
+        let total = 0;
+        for (const map of this.mapStates.values()) {
+            const perRank = rankExperienceByMap.get(map.mapId)!;
+            for (const rank of OUTPOST_RANKS) {
+                total += perRank[rank];
+            }
+        }
+        return total;
+    }
+
+    /** Evaluates Royal Castle maximum damage against simulated upgrades without mutating armory state. */
+    calculateRoyalCastleMaxDamageWithUpgrades(simulatedUpgrades: readonly RoyalArmoryUpgrade[]): number {
+        return (10 + this.getSimulatedUpgradeBonus(simulatedUpgrades, 35))
+            * (1 + this.getSimulatedUpgradeBonus(simulatedUpgrades, 36) / 100);
+    }
+
+    /** Computes all Royal Armory optimization paths using automatic live Outpost hourly production weights. */
+    computeEfficiencyResults(
+        maxUpgrades: number = 100,
+        options?: EfficiencyCalculateOptions,
+    ): Map<string, EfficiencyPathInfo<number>> {
+        const adapter = new RoyalArmoryEfficiencyAdapter(this);
+        const engine = new EfficiencyEngine<RoyalArmoryEfficiencyAdapter, number>();
+        const resourceWeights = adapter.getAutomaticResourceWeights();
+        const results = new Map<string, EfficiencyPathInfo<number>>();
+
+        const nextLocked = this.getNextLockedUpgrade();
+        const unlockMaxUpgrades = nextLocked?.data.requiredUpgrades !== undefined
+            ? Math.max(0, nextLocked.data.requiredUpgrades - this.totalUpgradeLevels)
+            : 0;
+        const unlockCalculator = new RoyalArmoryUnlockPathCalculator();
+        results.set(
+            "Unlock Path",
+            engine.calculateEfficiency(adapter, unlockCalculator, unlockMaxUpgrades, resourceWeights, options),
+        );
+
+        const resourceRateCalculator = new RoyalArmoryMetricCalculator(
+            "Outpost Resource Rate",
+            OUTPOST_RESOURCE_RATE_UPGRADE_IDS,
+            (armory, simulatedUpgrades, simulatedResources) =>
+                armory.calculateTotalOutpostProductionWithUpgrades(simulatedUpgrades, simulatedResources),
+        );
+        results.set(
+            "Outpost Resource Rate",
+            this.selectedRoyalGuardian === undefined
+                ? { goal: "Outpost Resource Rate", pathUpgrades: [], totalValue: 0, resourceCosts: {} }
+                : engine.calculateEfficiency(adapter, resourceRateCalculator, maxUpgrades, resourceWeights, options),
+        );
+
+        const rankExpCalculator = new RoyalArmoryMetricCalculator(
+            "Outpost Rank EXP / Hour",
+            OUTPOST_RANK_EXP_UPGRADE_IDS,
+            (armory, simulatedUpgrades) => armory.calculateTotalRankExpPerHourWithUpgrades(simulatedUpgrades),
+        );
+        results.set(
+            "Outpost Rank EXP / Hour",
+            engine.calculateEfficiency(adapter, rankExpCalculator, maxUpgrades, resourceWeights, options),
+        );
+
+        const castleDamageCalculator = new RoyalArmoryMetricCalculator(
+            "Royal Castle Max Damage",
+            ROYAL_CASTLE_DAMAGE_UPGRADE_IDS,
+            (armory, simulatedUpgrades) => armory.calculateRoyalCastleMaxDamageWithUpgrades(simulatedUpgrades),
+        );
+        results.set(
+            "Royal Castle Max Damage",
+            engine.calculateEfficiency(adapter, castleDamageCalculator, maxUpgrades, resourceWeights, options),
+        );
+
+        return results;
+    }
 
     canPurchaseUpgrade(upgrade: RoyalArmoryUpgrade): boolean {
         const resourceType = upgrade.getPurchaseResourceType();
@@ -376,6 +897,7 @@ export class RoyalArmory extends Domain {
     }
 
     updateOutpostResourceRateEarlyInputs(sushiCollectionBonus: number, zenithCollectionBonus: number, supportJellyBonus: number): void {
+        this.supportJellyBonus = supportJellyBonus;
         for (const map of this.mapStates.values()) map.totalSupports = this.getTotalSupports(map.mapId);
         this.selectedRoyalGuardian = undefined;
         this.resourceCollectionBonuses = {

@@ -3,6 +3,7 @@ import { lavaLog } from "../utility";
 import { Domain, RawData } from "./base/domain";
 import { defineStep } from "./base/pipeline";
 import { 
+    EfficiencyCalculateOptions,
     EfficiencyUpgrade, 
     EfficiencyDomain, 
     EfficiencyEngine, 
@@ -1222,6 +1223,7 @@ export class Compass extends Domain implements EfficiencyDomain {
 
     computeEfficiencyResults(
         resourceWeights: Record<number, number> = this.getDefaultResourceWeights(),
+        options?: EfficiencyCalculateOptions,
     ): Map<string, EfficiencyPathInfo> {
         const engine = new EfficiencyEngine<Compass>();
         const calculators = [
@@ -1231,13 +1233,15 @@ export class Compass extends Domain implements EfficiencyDomain {
             new DefenseEfficiencyCalculator(),
         ];
 
+        const maxUpgrades = options?.onlyAffordable ? 200 : 100;
         const results = new Map<string, EfficiencyPathInfo>();
         calculators.forEach(calculator => {
             const pathInfo = engine.calculateEfficiency(
                 this,
                 calculator,
-                100,
+                maxUpgrades,
                 resourceWeights,
+                options,
             );
             results.set(calculator.name, pathInfo);
         });

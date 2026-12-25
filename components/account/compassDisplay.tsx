@@ -5,7 +5,7 @@ import {
     Text,
     Grid,
 } from "grommet";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import ShadowBox from "../base/ShadowBox";
 import TextAndLabel, { ComponentAndLabel } from "../base/TextAndLabel";
 import { useAppDataStore } from "../../lib/providers/appDataStoreProvider";
@@ -14,7 +14,7 @@ import { resolveNumericWeights, toStringKeyWeights } from "../../lib/stores/user
 import { useShallow } from "zustand/react/shallow";
 import IconImage from "../base/IconImage";
 import { Compass, CompassUpgrade, DustType } from "../../data/domain/compass";
-import { EfficiencyAnalysis } from "./shared/EfficiencyAnalysis";
+import { EfficiencyAnalysis, formatCompactMultiplier } from "./shared/EfficiencyAnalysis";
 import { ResourceDisplay } from "./shared/ResourceDisplay";
 import { EfficiencyUpgradeTable } from "./shared/EfficiencyUpgradeTable";
 import { nFormatter } from "../../data/utility";
@@ -179,7 +179,13 @@ function PathUpgradesSection({ onOpenWeightModal }: { onOpenWeightModal: () => v
 }
 
 // Efficiency Section with consolidated component
-function EfficiencySection({ weights }: { weights: Record<number, number> }) {
+function EfficiencySection({
+    weights,
+    hasCustomWeights,
+}: {
+    weights: Record<number, number>;
+    hasCustomWeights: boolean;
+}) {
     const { theData, lastUpdated } = useAppDataStore(useShallow(
         (state) => ({ theData: state.data.getData(), lastUpdated: state.lastUpdated })
     ));
@@ -191,6 +197,14 @@ function EfficiencySection({ weights }: { weights: Record<number, number> }) {
             return new Map();
         }
         return compass.computeEfficiencyResults(weights);
+    }, [compass, lastUpdated, weights]);
+
+    const getAffordableResults = useCallback(() => {
+        void lastUpdated;
+        if (!compass || compass.currentTempestDamage === 0) {
+            return new Map();
+        }
+        return compass.computeEfficiencyResults(weights, { onlyAffordable: true });
     }, [compass, lastUpdated, weights]);
 
     // Early return if no compass data
@@ -207,7 +221,7 @@ function EfficiencySection({ weights }: { weights: Record<number, number> }) {
             showConsolidation: true,
             currentValues: [{
                 label: "Current Tempest Damage",
-                value: nFormatter(compass.currentTempestDamage, "CommaNotation")
+                value: nFormatter(compass.currentTempestDamage, "Smaller")
             }]
         },
         {
@@ -217,7 +231,7 @@ function EfficiencySection({ weights }: { weights: Record<number, number> }) {
             showConsolidation: true,
             currentValues: [{
                 label: "Current Dust Multiplier",
-                value: `${compass.currentDustMultiplier.toFixed(2)}x`
+                value: formatCompactMultiplier(compass.currentDustMultiplier)
             }]
         },
         {
@@ -227,7 +241,7 @@ function EfficiencySection({ weights }: { weights: Record<number, number> }) {
             showConsolidation: true,
             currentValues: [{
                 label: "Current Tempest Accuracy",
-                value: nFormatter(compass.currentTempestAccuracy, "CommaNotation")
+                value: nFormatter(compass.currentTempestAccuracy, "Smaller")
             }]
         },
         {
@@ -237,7 +251,7 @@ function EfficiencySection({ weights }: { weights: Record<number, number> }) {
             showConsolidation: true,
             currentValues: [{
                 label: "Current Tempest Defense",
-                value: nFormatter(compass.currentTempestDefense, "CommaNotation")
+                value: nFormatter(compass.currentTempestDefense, "Smaller")
             }]
         }
     ];
@@ -247,36 +261,48 @@ function EfficiencySection({ weights }: { weights: Record<number, number> }) {
         'Tempest Damage': {
             valueHeader: "Damage +",
             valueColor: "accent-1",
-            formatValue: (value: number) => nFormatter(value, "CommaNotation"),
+            formatValue: (value: number) => `+${nFormatter(value, "Smaller")}`,
             noResultsText: "No efficient damage upgrades available (insufficient dust, all upgrades maxed, or all locked)"
         },
         'Dust Multiplier': {
             valueHeader: "Multiplier +",
             valueColor: "accent-2",
-            formatValue: (value: number) => `+${value.toFixed(2)}x`,
+            formatValue: (value: number) => `+${formatCompactMultiplier(value)}`,
             noResultsText: "No efficient dust upgrades available (insufficient dust, all upgrades maxed, or all locked)"
         },
         'Tempest Accuracy': {
             valueHeader: "Accuracy +",
             valueColor: "accent-3",
-            formatValue: (value: number) => `+${nFormatter(value, "CommaNotation")}`,
+            formatValue: (value: number) => `+${nFormatter(value, "Smaller")}`,
             noResultsText: "No efficient accuracy upgrades available (insufficient dust, all upgrades maxed, or all locked)"
         },
         'Tempest Defense': {
             valueHeader: "Defense +",
             valueColor: "accent-4",
-            formatValue: (value: number) => `+${nFormatter(value, "CommaNotation")}`,
+            formatValue: (value: number) => `+${nFormatter(value, "Smaller")}`,
             noResultsText: "No efficient defense upgrades available (insufficient dust, all upgrades maxed, or all locked)"
         }
     };
 
+    const notice = (
+        <Text size="xsmall" color="grey-2">
+            {hasCustomWeights
+                ? "Time estimates use your Resource Weights as hourly farming rates. If you entered relative weights or outdated rates, estimates may be inaccurate."
+                : "Set your hourly farming rates in Resource Weights to see time estimates."}
+        </Text>
+    );
+
     return (
         <EfficiencyAnalysis
             efficiencyResults={efficiencyResults}
+            getAffordableResults={getAffordableResults}
             optimizationTypes={optimizationTypes}
             getResourceImageData={(resourceType) => compass.getDustImageData(resourceType as DustType)}
             canAffordResource={(resourceType, cost) => compass.availableDust[resourceType as DustType] >= cost}
+            getResourceRatePerHour={hasCustomWeights ? (resourceType) => weights[resourceType] ?? 0 : undefined}
+            getResourceBalance={hasCustomWeights ? (resourceType) => compass.availableDust[resourceType as DustType] ?? 0 : undefined}
             valueConfigs={valueConfigs}
+            notice={notice}
         />
     );
 }
@@ -346,10 +372,13 @@ function CompassDisplay() {
         return Object.keys(resourceTypes).sort((a, b) => resourceTypes[a] - resourceTypes[b]);
     }, [compass]);
 
+    const hasCustomWeights = ephemeralWeights !== undefined
+        || (savedWeights !== undefined && Object.keys(savedWeights).length > 0);
+
     return (
         <Box gap="medium">
             <PathUpgradesSection onOpenWeightModal={() => setIsWeightModalOpen(true)} />
-            <EfficiencySection weights={currentWeights} />
+            <EfficiencySection weights={currentWeights} hasCustomWeights={hasCustomWeights} />
             <EfficiencyUpgradeTable
                 upgradeData={upgradeData}
                 resourceFilterLabel={compass.getResourceGeneralName()}

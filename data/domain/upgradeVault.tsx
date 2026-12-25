@@ -1,4 +1,14 @@
-import { nFormatter } from "../utility";
+import { CheapestPathCalculator } from "../../lib/efficiencyEngine/calculators";
+import {
+    EfficiencyEngine,
+    type EfficiencyCalculateOptions,
+    type EfficiencyCalculator,
+    type EfficiencyDomain,
+    type EfficiencyPathInfo,
+    type EfficiencyUpgrade,
+} from "../../lib/efficiencyEngine/efficiencyEngine";
+import { lavaLog, nFormatter } from "../utility";
+import type { Account } from "./account";
 import { Domain, RawData } from "./base/domain";
 import { defineStep } from "./base/pipeline";
 import { UpgradeVaultBase, initUpgradeVaultRepo } from "./data/UpgradeVaultRepo";
@@ -6,9 +16,69 @@ import { ImageData } from "./imageData";
 import { Item } from "./items";
 import { UpgradeVaultModel } from "./model/upgradeVaultModel";
 import { EventShop } from "./eventShop";
+import type { Player } from "./player";
 import type { Glimbo, GlimboTrade } from "./world-7/glimbo";
 import { getCompanionActiveBonus, type Companion } from "./companions";
 import type { SushiStation } from "./world-7/sushi";
+
+export type UpgradeVaultResourceType = "coins";
+
+const VAULT_COIN_IMAGE: ImageData = {
+    location: "Coins1",
+    width: 21,
+    height: 21,
+};
+
+// Mastery IDs [32, 61, 89] are candidate upgrades only; their value comes solely from multiplying band rows.
+const VAULT_DAMAGE_MULTIPLIER_UPGRADE_IDS = [10, 15, 27, 41, 80, 32, 61, 89] as const;
+const VAULT_BASE_DAMAGE_UPGRADE_IDS = [0, 20, 32] as const;
+const VAULT_CLASS_EXP_UPGRADE_IDS = [3, 35, 32, 61] as const;
+
+const getVaultKillPow10 = (players: readonly Player[], mapId: number): number => {
+    let totalKills = 0;
+    for (const player of players) {
+        totalKills += player.killInfo.get(mapId) ?? 0;
+    }
+    return totalKills < 10 ? 0 : Math.floor(lavaLog(totalKills));
+};
+
+class UpgradeVaultMetricCalculator implements EfficiencyCalculator<UpgradeVault, UpgradeVaultResourceType> {
+    constructor(
+        public readonly name: string,
+        private readonly relevantUpgradeIds: readonly number[],
+        private readonly evaluate: (domain: UpgradeVault, simulatedUpgrades: VaultUpgBonus[]) => number,
+    ) { }
+
+    getRelevantUpgradeIds(_domain: UpgradeVault): number[] {
+        return [...this.relevantUpgradeIds];
+    }
+
+    calculateCurrentValue(domain: UpgradeVault): number {
+        return this.evaluate(domain, domain.bonuses);
+    }
+
+    calculateValueWithUpgrade(
+        domain: UpgradeVault,
+        simulatedUpgrades: EfficiencyUpgrade<UpgradeVaultResourceType>[],
+        upgradeId: number,
+    ): number {
+        const vaultUpgrades = simulatedUpgrades as VaultUpgBonus[];
+        const target = vaultUpgrades[upgradeId]?.id === upgradeId
+            ? vaultUpgrades[upgradeId]
+            : vaultUpgrades.find(upgrade => upgrade.id === upgradeId);
+        if (!target) {
+            return this.evaluate(domain, vaultUpgrades);
+        }
+
+        const originalLevel = target.level;
+        target.level = originalLevel + 1;
+        try {
+            return this.evaluate(domain, vaultUpgrades);
+        } finally {
+            target.level = originalLevel;
+        }
+    }
+}
 
 declare module "./pipeline/capabilities" {
     interface DomainRegistry {
@@ -16,10 +86,11 @@ declare module "./pipeline/capabilities" {
     }
     interface CapabilityMap {
         "upgradeVault.core": UpgradeVault;
+        "upgradeVault.efficiency": UpgradeVault;
     }
 }
 
-export class VaultUpgBonus {
+export class VaultUpgBonus implements EfficiencyUpgrade<UpgradeVaultResourceType> {
     public level: number = 0;
     public unlocked: boolean = false;
     public bonus: number = 0;
@@ -50,6 +121,34 @@ export class VaultUpgBonus {
             index,
             upgrade.data
         ));
+    }
+
+    getId = (): number => {
+        return this.id;
+    }
+
+    getLevel = (): number => {
+        return this.level;
+    }
+
+    setLevel = (level: number): void => {
+        this.level = level;
+    }
+
+    isUnlocked = (): boolean => {
+        return this.unlocked;
+    }
+
+    getName = (): string => {
+        return this.data.name;
+    }
+
+    getUnlockRequirement = (): number => {
+        return this.data.unlock_req;
+    }
+
+    getCostType = (): UpgradeVaultResourceType => {
+        return "coins";
     }
 
     getImageData = (): ImageData => {
@@ -164,12 +263,29 @@ export class VaultUpgBonus {
         this.sushiDiscountPercent = sushiDiscountPercent;
     }
 
-    getCost = (allUpgrades: VaultUpgBonus[]): number => {
+    getCost = (allUpgrades: EfficiencyUpgrade<UpgradeVaultResourceType>[]): number => {
         if (this.level >= this.getMaxLevel()) {
             return 0;
         }
 
-        return this.getRawCost(allUpgrades);
+        return this.getRawCost(allUpgrades as VaultUpgBonus[]);
+    }
+
+    copyUpgrade = (): VaultUpgBonus => {
+        const copy = new VaultUpgBonus(this.id, { ...this.data });
+        copy.level = this.level;
+        copy.unlocked = this.unlocked;
+        copy.bonus = this.bonus;
+        copy.cost = this.cost;
+        copy.costToMax = this.costToMax;
+        copy.reductionFromDarts = this.reductionFromDarts;
+        copy.companionDiscountPercent = this.companionDiscountPercent;
+        copy.sushiDiscountPercent = this.sushiDiscountPercent;
+        copy.gildedAwningsOwned = this.gildedAwningsOwned;
+        copy.bundleUpgradeCount = this.bundleUpgradeCount;
+        copy.glimboTrade = this.glimboTrade;
+        copy.enhancedMaximumIncrease = this.enhancedMaximumIncrease;
+        return copy;
     }
 
     // Native quotes remain available when the effective cap blocks a purchase.
@@ -231,12 +347,22 @@ export class VaultUpgBonus {
     }
 }
 
-export class UpgradeVault extends Domain {
+export class UpgradeVault extends Domain implements EfficiencyDomain<UpgradeVaultResourceType> {
     bonuses: VaultUpgBonus[] = [];
     totalVaultLevel: number = 0;
+    totalCoins: number = 0;
+    knockouts: number = 0;
+    branchKillPow10: number = 0;
+    carrotKillPow10: number = 0;
+    damageVaultProgressLog: number = 0;
+    lifetimeFishCaughtLog: number = 0;
     private dartsDiscountPercent: number = 0;
     private companionDiscountPercent: number = 0;
     private sushiDiscountPercent: number = 0;
+
+    get upgrades(): VaultUpgBonus[] {
+        return this.bonuses;
+    }
 
     private get dartsCostFactor(): number {
         return 1 / (1 + this.dartsDiscountPercent / 100);
@@ -293,6 +419,12 @@ export class UpgradeVault extends Domain {
         upgradeVault.dartsDiscountPercent = costReductionFromDarts;
         upgradeVault.companionDiscountPercent = 0;
         upgradeVault.sushiDiscountPercent = 0;
+        upgradeVault.totalCoins = 0;
+        upgradeVault.knockouts = 0;
+        upgradeVault.branchKillPow10 = 0;
+        upgradeVault.carrotKillPow10 = 0;
+        upgradeVault.damageVaultProgressLog = 0;
+        upgradeVault.lifetimeFishCaughtLog = 0;
     
         upgradesData.forEach((level, index) => {
             if (index < upgradeVault.bonuses.length) {
@@ -351,6 +483,147 @@ export class UpgradeVault extends Domain {
 
         return upgrade.getBonus(this.bonuses);
     }
+
+    private getSimulatedBonusForId(simulatedUpgrades: VaultUpgBonus[], id: number): number {
+        const upgrade = simulatedUpgrades[id]?.id === id
+            ? simulatedUpgrades[id]
+            : simulatedUpgrades.find(candidate => candidate.id === id);
+        return upgrade ? upgrade.getBonus(simulatedUpgrades) : 0;
+    }
+
+    prepareEfficiencyInputs(account: Readonly<Account>, players: readonly Player[]): void {
+        this.totalCoins = account.totalMoney;
+        this.knockouts = account.randomizerMonsterTargetsCompleted;
+        this.branchKillPow10 = getVaultKillPow10(players, 13);
+        this.carrotKillPow10 = getVaultKillPow10(players, 24);
+        this.damageVaultProgressLog = lavaLog(account.damageVaultProgress);
+        this.lifetimeFishCaughtLog = lavaLog(account.lifetimeFishCaught);
+    }
+
+    getNextLockedUpgrade(): VaultUpgBonus | null {
+        return this.bonuses
+            .filter(upgrade => !upgrade.unlocked)
+            .sort((left, right) => left.data.unlock_req - right.data.unlock_req)[0] ?? null;
+    }
+
+    calculateDamageMultiplierWithUpgrades(simulatedUpgrades: VaultUpgBonus[] = this.bonuses): number {
+        const percentDamageFactor = 1 + (
+            this.getSimulatedBonusForId(simulatedUpgrades, 15) * this.knockouts
+            + this.getSimulatedBonusForId(simulatedUpgrades, 27) * this.branchKillPow10
+            + 0.4 * this.getSimulatedBonusForId(simulatedUpgrades, 10)
+            + this.getSimulatedBonusForId(simulatedUpgrades, 80)
+        ) / 100;
+        const multiDamageFactor = 1 + (
+            this.getSimulatedBonusForId(simulatedUpgrades, 41) * this.damageVaultProgressLog
+        ) / 100;
+        return percentDamageFactor * multiDamageFactor;
+    }
+
+    calculateBaseDamageWithUpgrades(simulatedUpgrades: VaultUpgBonus[] = this.bonuses): number {
+        return this.getSimulatedBonusForId(simulatedUpgrades, 0)
+            + this.getSimulatedBonusForId(simulatedUpgrades, 20) * this.carrotKillPow10;
+    }
+
+    calculateClassExpPercentWithUpgrades(simulatedUpgrades: VaultUpgBonus[] = this.bonuses): number {
+        return this.getSimulatedBonusForId(simulatedUpgrades, 3)
+            + this.getSimulatedBonusForId(simulatedUpgrades, 35) * this.lifetimeFishCaughtLog;
+    }
+
+    // EfficiencyDomain<'coins'> implementation
+    getResourceCount(resourceType: UpgradeVaultResourceType): number {
+        return resourceType === "coins" ? this.totalCoins : 0;
+    }
+
+    getResourceImageData(_resourceType: UpgradeVaultResourceType): ImageData {
+        return VAULT_COIN_IMAGE;
+    }
+
+    canAffordUpgrade(upgrade: EfficiencyUpgrade<UpgradeVaultResourceType>, cost?: number): boolean {
+        const upgradeCost = cost ?? upgrade.getCost(this.bonuses);
+        return this.totalCoins >= upgradeCost;
+    }
+
+    copyUpgrade(upgrade: EfficiencyUpgrade<UpgradeVaultResourceType>): EfficiencyUpgrade<UpgradeVaultResourceType> {
+        return upgrade.copyUpgrade();
+    }
+
+    recalculateUpgrades(upgrades: EfficiencyUpgrade<UpgradeVaultResourceType>[]): void {
+        const vaultUpgrades = upgrades as VaultUpgBonus[];
+        const simulatedTotalVaultLevel = vaultUpgrades.reduce((sum, upgrade) => sum + upgrade.level, 0);
+
+        for (const upgrade of vaultUpgrades) {
+            upgrade.unlocked = simulatedTotalVaultLevel >= upgrade.data.unlock_req;
+        }
+
+        // Update Major Discount and Vault Mastery I-III before ordinary rows read them.
+        for (const specialId of [13, 32, 61, 89]) {
+            const specialUpgrade = vaultUpgrades[specialId];
+            if (specialUpgrade) {
+                specialUpgrade.bonus = specialUpgrade.getBonus(vaultUpgrades);
+            }
+        }
+
+        for (const upgrade of vaultUpgrades) {
+            upgrade.bonus = upgrade.getBonus(vaultUpgrades);
+            upgrade.cost = upgrade.getCost(vaultUpgrades);
+        }
+    }
+
+    getResources(): Record<UpgradeVaultResourceType, number> {
+        return { coins: this.totalCoins };
+    }
+
+    getResourceTypes(): Record<string, UpgradeVaultResourceType> {
+        return { Coins: "coins" };
+    }
+
+    getResourceGeneralName(): string {
+        return "Coins";
+    }
+
+    getAdditionalCostArgs(): any[] {
+        return [];
+    }
+
+    computeEfficiencyResults(
+        maxUpgrades: number = 100,
+        options?: EfficiencyCalculateOptions,
+    ): Map<string, EfficiencyPathInfo<UpgradeVaultResourceType>> {
+        const engine = new EfficiencyEngine<UpgradeVault, UpgradeVaultResourceType>();
+        const results = new Map<string, EfficiencyPathInfo<UpgradeVaultResourceType>>();
+
+        const nextLocked = this.getNextLockedUpgrade();
+        const unlockMaxUpgrades = nextLocked
+            ? Math.max(0, nextLocked.data.unlock_req - this.totalVaultLevel)
+            : 0;
+        const unlockCalculator = new CheapestPathCalculator<UpgradeVault, UpgradeVaultResourceType>();
+        unlockCalculator.name = "Unlock Path";
+        results.set("Unlock Path", engine.calculateEfficiency(this, unlockCalculator, unlockMaxUpgrades, undefined, options));
+
+        const calculators: EfficiencyCalculator<UpgradeVault, UpgradeVaultResourceType>[] = [
+            new UpgradeVaultMetricCalculator(
+                "Vault Damage Multiplier",
+                VAULT_DAMAGE_MULTIPLIER_UPGRADE_IDS,
+                (domain, simulatedUpgrades) => domain.calculateDamageMultiplierWithUpgrades(simulatedUpgrades),
+            ),
+            new UpgradeVaultMetricCalculator(
+                "Vault Base Damage",
+                VAULT_BASE_DAMAGE_UPGRADE_IDS,
+                (domain, simulatedUpgrades) => domain.calculateBaseDamageWithUpgrades(simulatedUpgrades),
+            ),
+            new UpgradeVaultMetricCalculator(
+                "Vault Class EXP Bonus %",
+                VAULT_CLASS_EXP_UPGRADE_IDS,
+                (domain, simulatedUpgrades) => domain.calculateClassExpPercentWithUpgrades(simulatedUpgrades),
+            ),
+        ];
+
+        for (const calculator of calculators) {
+            results.set(calculator.name, engine.calculateEfficiency(this, calculator, maxUpgrades, undefined, options));
+        }
+
+        return results;
+    }
 }
 
 export const upgradeVaultCoreStep = defineStep({
@@ -368,6 +641,23 @@ export const upgradeVaultCoreStep = defineStep({
             deps.get("glimbo.core"),
             deps.get("companions.parsed"),
             deps.get("sushi.parsed"),
+        );
+        return upgradeVault;
+    },
+});
+
+export const upgradeVaultEfficiencyStep = defineStep({
+    id: "upgradeVault.efficiency",
+    owner: "upgradeVault",
+    requires: [
+        "upgradeVault.core",
+        "account.core",
+        "players.final",
+    ],
+    run: (upgradeVault, deps) => {
+        upgradeVault.prepareEfficiencyInputs(
+            deps.get("account.core"),
+            deps.get("players.final"),
         );
         return upgradeVault;
     },

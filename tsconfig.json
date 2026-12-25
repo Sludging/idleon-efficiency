@@ -38,6 +38,7 @@
   ],
   "exclude": [
     "node_modules",
+    "out",
     ".ui-verification",
     "assets",
     "model_generation",
