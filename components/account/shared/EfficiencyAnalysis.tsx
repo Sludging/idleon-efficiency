@@ -4,10 +4,16 @@ import { EfficiencyControls, OptimizationType } from './EfficiencyControls';
 import { EfficiencyDisplay, ResourceCostRenderOptions } from './EfficiencyDisplay';
 import { EfficiencyPathInfo, ResourceKey } from '../../../lib/efficiencyEngine/efficiencyEngine';
 import { ImageData } from '../../../data/domain/imageData';
+import { nFormatter } from '../../../data/utility';
 import ShadowBox from '../../base/ShadowBox';
 import { ComponentAndLabel } from '../../base/TextAndLabel';
 
 export type { ResourceCostRenderOptions };
+
+/** Formats a multiplier cleanly as 2-decimal `Nx` below 1,000 and compact `K/M/B/T/Q/E` notation above. */
+export function formatCompactMultiplier(value: number): string {
+    return Math.abs(value) >= 1000 ? `${nFormatter(value, 'Smaller')}x` : `${value.toFixed(2)}x`;
+}
 
 export interface EfficiencyValueConfig {
     valueHeader: string;

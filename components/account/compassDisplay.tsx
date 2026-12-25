@@ -14,7 +14,7 @@ import { resolveNumericWeights, toStringKeyWeights } from "../../lib/stores/user
 import { useShallow } from "zustand/react/shallow";
 import IconImage from "../base/IconImage";
 import { Compass, CompassUpgrade, DustType } from "../../data/domain/compass";
-import { EfficiencyAnalysis } from "./shared/EfficiencyAnalysis";
+import { EfficiencyAnalysis, formatCompactMultiplier } from "./shared/EfficiencyAnalysis";
 import { ResourceDisplay } from "./shared/ResourceDisplay";
 import { EfficiencyUpgradeTable } from "./shared/EfficiencyUpgradeTable";
 import { nFormatter } from "../../data/utility";
@@ -221,7 +221,7 @@ function EfficiencySection({
             showConsolidation: true,
             currentValues: [{
                 label: "Current Tempest Damage",
-                value: nFormatter(compass.currentTempestDamage, "CommaNotation")
+                value: nFormatter(compass.currentTempestDamage, "Smaller")
             }]
         },
         {
@@ -231,7 +231,7 @@ function EfficiencySection({
             showConsolidation: true,
             currentValues: [{
                 label: "Current Dust Multiplier",
-                value: `${compass.currentDustMultiplier.toFixed(2)}x`
+                value: formatCompactMultiplier(compass.currentDustMultiplier)
             }]
         },
         {
@@ -241,7 +241,7 @@ function EfficiencySection({
             showConsolidation: true,
             currentValues: [{
                 label: "Current Tempest Accuracy",
-                value: nFormatter(compass.currentTempestAccuracy, "CommaNotation")
+                value: nFormatter(compass.currentTempestAccuracy, "Smaller")
             }]
         },
         {
@@ -251,7 +251,7 @@ function EfficiencySection({
             showConsolidation: true,
             currentValues: [{
                 label: "Current Tempest Defense",
-                value: nFormatter(compass.currentTempestDefense, "CommaNotation")
+                value: nFormatter(compass.currentTempestDefense, "Smaller")
             }]
         }
     ];
@@ -261,25 +261,25 @@ function EfficiencySection({
         'Tempest Damage': {
             valueHeader: "Damage +",
             valueColor: "accent-1",
-            formatValue: (value: number) => nFormatter(value, "CommaNotation"),
+            formatValue: (value: number) => `+${nFormatter(value, "Smaller")}`,
             noResultsText: "No efficient damage upgrades available (insufficient dust, all upgrades maxed, or all locked)"
         },
         'Dust Multiplier': {
             valueHeader: "Multiplier +",
             valueColor: "accent-2",
-            formatValue: (value: number) => `+${value.toFixed(2)}x`,
+            formatValue: (value: number) => `+${formatCompactMultiplier(value)}`,
             noResultsText: "No efficient dust upgrades available (insufficient dust, all upgrades maxed, or all locked)"
         },
         'Tempest Accuracy': {
             valueHeader: "Accuracy +",
             valueColor: "accent-3",
-            formatValue: (value: number) => `+${nFormatter(value, "CommaNotation")}`,
+            formatValue: (value: number) => `+${nFormatter(value, "Smaller")}`,
             noResultsText: "No efficient accuracy upgrades available (insufficient dust, all upgrades maxed, or all locked)"
         },
         'Tempest Defense': {
             valueHeader: "Defense +",
             valueColor: "accent-4",
-            formatValue: (value: number) => `+${nFormatter(value, "CommaNotation")}`,
+            formatValue: (value: number) => `+${nFormatter(value, "Smaller")}`,
             noResultsText: "No efficient defense upgrades available (insufficient dust, all upgrades maxed, or all locked)"
         }
     };

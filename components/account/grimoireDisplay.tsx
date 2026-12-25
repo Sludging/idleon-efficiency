@@ -12,7 +12,7 @@ import { useShallow } from "zustand/react/shallow";
 import IconImage from "../base/IconImage";
 import { CircleInformation, Configure } from "grommet-icons";
 import TipDisplay, { TipDirection } from "../base/TipDisplay";
-import { EfficiencyAnalysis } from "./shared/EfficiencyAnalysis";
+import { EfficiencyAnalysis, formatCompactMultiplier } from "./shared/EfficiencyAnalysis";
 import { ResourceDisplay } from "./shared/ResourceDisplay";
 import { EfficiencyUpgradeTable } from "./shared/EfficiencyUpgradeTable";
 import { nFormatter } from "../../data/utility";
@@ -74,7 +74,7 @@ function EfficiencySection({
             showConsolidation: true,
             currentValues: [{
                 label: "Current Wraith Damage",
-                value: nFormatter(grimoire.currentWraithDamage, "CommaNotation")
+                value: nFormatter(grimoire.currentWraithDamage, "Smaller")
             }]
         },
         {
@@ -84,7 +84,7 @@ function EfficiencySection({
             showConsolidation: true,
             currentValues: [{
                 label: "Current Bone Drop Rate",
-                value: `${grimoire.currentBoneDropRate.toFixed(2)}x`
+                value: formatCompactMultiplier(grimoire.currentBoneDropRate)
             }]
         },
         {
@@ -94,7 +94,7 @@ function EfficiencySection({
             showConsolidation: true,
             currentValues: [{
                 label: "Current Wraith Accuracy",
-                value: nFormatter(grimoire.currentWraithAccuracy, "CommaNotation")
+                value: nFormatter(grimoire.currentWraithAccuracy, "Smaller")
             }]
         },
         {
@@ -104,7 +104,7 @@ function EfficiencySection({
             showConsolidation: true,
             currentValues: [{
                 label: "Current Wraith Defense",
-                value: nFormatter(grimoire.currentWraithDefense, "CommaNotation")
+                value: nFormatter(grimoire.currentWraithDefense, "Smaller")
             }]
         },
         {
@@ -136,25 +136,25 @@ function EfficiencySection({
         'Wraith Damage': {
             valueHeader: "Damage +",
             valueColor: "accent-2",
-            formatValue: (value: number) => `${nFormatter(value, "CommaNotation")}`,
+            formatValue: (value: number) => `+${nFormatter(value, "Smaller")}`,
             noResultsText: "No efficient damage upgrades available (insufficient bones, all upgrades maxed, or all locked)"
         },
         'Bone Drop Rate': {
             valueHeader: "Multiplier +",
             valueColor: "accent-2",
-            formatValue: (value: number) => `${value.toFixed(2)}x`,
+            formatValue: (value: number) => `+${formatCompactMultiplier(value)}`,
             noResultsText: "No efficient bone drop upgrades available (insufficient bones, all upgrades maxed, or all locked)"
         },
         'Wraith Accuracy': {
             valueHeader: "Accuracy +",
             valueColor: "accent-2",
-            formatValue: (value: number) => `${nFormatter(value, "CommaNotation")}`,
+            formatValue: (value: number) => `+${nFormatter(value, "Smaller")}`,
             noResultsText: "No efficient accuracy upgrades available (insufficient bones, all upgrades maxed, or all locked)"
         },
         'Wraith Defense': {
             valueHeader: "Defense +",
             valueColor: "accent-2",
-            formatValue: (value: number) => `${nFormatter(value, "CommaNotation")}`,
+            formatValue: (value: number) => `+${nFormatter(value, "Smaller")}`,
             noResultsText: "No efficient defense upgrades available (insufficient bones, all upgrades maxed, or all locked)"
         },
         "Unlock Path": {

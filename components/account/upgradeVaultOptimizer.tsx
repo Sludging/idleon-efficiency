@@ -5,7 +5,7 @@ import { Box, Text } from "grommet";
 import styled from "styled-components";
 import CoinsDisplay from "../coinsDisplay";
 import IconImage from "../base/IconImage";
-import { EfficiencyAnalysis, type ResourceCostRenderOptions } from "./shared/EfficiencyAnalysis";
+import { EfficiencyAnalysis, formatCompactMultiplier, type ResourceCostRenderOptions } from "./shared/EfficiencyAnalysis";
 import type { OptimizationType } from "./shared/EfficiencyControls";
 import type { UpgradeVault, UpgradeVaultResourceType } from "../../data/domain/upgradeVault";
 import { getCoinsArray, notateNumber } from "../../data/utility";
@@ -84,7 +84,7 @@ export const UpgradeVaultOptimizer = ({ upgradeVault, lastUpdated }: UpgradeVaul
         currentValues: [
             {
                 label: "Damage Multiplier",
-                value: <Text size="small">{notateNumber(currentDamageMultiplier, "MultiplierInfo")}x</Text>,
+                value: <Text size="small">{formatCompactMultiplier(currentDamageMultiplier)}</Text>,
             },
         ],
     };
@@ -131,7 +131,7 @@ export const UpgradeVaultOptimizer = ({ upgradeVault, lastUpdated }: UpgradeVaul
         "Vault Damage Multiplier": {
             valueHeader: "Multiplier +",
             valueColor: "status-ok",
-            formatValue: (value: number) => `+${notateNumber(value, "MultiplierInfo")}x`,
+            formatValue: (value: number) => `+${formatCompactMultiplier(value)}`,
             noResultsText: "No efficient damage multiplier upgrades available.",
         },
         "Vault Base Damage": {

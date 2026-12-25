@@ -13,6 +13,14 @@ interface SpelunkingOptimizerProps {
     lastUpdated: Date;
 }
 
+const formatStamina = (value: number): string => (
+    Math.abs(value) >= 10000 ? notateNumber(value, "Smaller") : commaNotation(value)
+);
+
+const formatRechargeRate = (value: number): string => (
+    Math.abs(value) >= 1000 ? `${notateNumber(value, "Smaller")}/hr` : `${value.toFixed(2)}/hr`
+);
+
 const formatGrandChance = (chance: number): string => {
     if (chance <= 0) {
         return "Unavailable";
@@ -93,7 +101,7 @@ export const SpelunkingOptimizer = ({ spelunking, lastUpdated }: SpelunkingOptim
             currentValues: [
                 {
                     label: "Amber Multiplier",
-                    value: <Text size="small">{`${notateNumber(spelunking.savedAmberGainMultiplier, "Smaller")}×`}</Text>,
+                    value: <Text size="small">{`${notateNumber(spelunking.savedAmberGainMultiplier, "Smaller")}x`}</Text>,
                 },
             ],
         },
@@ -105,7 +113,7 @@ export const SpelunkingOptimizer = ({ spelunking, lastUpdated }: SpelunkingOptim
             currentValues: [
                 {
                     label: "Max Stamina",
-                    value: <Text size="small">{commaNotation(currentMaxStamina)}</Text>,
+                    value: <Text size="small">{formatStamina(currentMaxStamina)}</Text>,
                 },
             ],
         },
@@ -117,7 +125,7 @@ export const SpelunkingOptimizer = ({ spelunking, lastUpdated }: SpelunkingOptim
             currentValues: [
                 {
                     label: "Stamina Recharge",
-                    value: <Text size="small">{`${spelunking.hourlyRecharge.toFixed(2)}/hr`}</Text>,
+                    value: <Text size="small">{formatRechargeRate(spelunking.hourlyRecharge)}</Text>,
                 },
             ],
         },
@@ -145,19 +153,19 @@ export const SpelunkingOptimizer = ({ spelunking, lastUpdated }: SpelunkingOptim
         "Saved Amber Gain": {
             valueHeader: "Amber Multi +",
             valueColor: "status-warning",
-            formatValue: (value: number) => `+${notateNumber(value, "Smaller")}×`,
+            formatValue: (value: number) => `+${notateNumber(value, "Smaller")}x`,
             noResultsText: "No efficient Amber Gain upgrades available.",
         },
         "Max Stamina": {
             valueHeader: "Max Stamina +",
             valueColor: "accent-2",
-            formatValue: (value: number) => `+${commaNotation(value)}`,
+            formatValue: (value: number) => `+${formatStamina(value)}`,
             noResultsText: "No efficient Max Stamina upgrades available.",
         },
         "Stamina Recharge / Hour": {
             valueHeader: "Recharge +",
             valueColor: "accent-2",
-            formatValue: (value: number) => `+${value.toFixed(2)}/hr`,
+            formatValue: (value: number) => `+${formatRechargeRate(value)}`,
             noResultsText: "No Stamina Recharge shop upgrades available to level.",
         },
         "Grand Discovery Chance": {
