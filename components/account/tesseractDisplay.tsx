@@ -198,6 +198,16 @@ export function TesseractDisplay() {
         return <Text>Loading Tesseract data...</Text>;
     }
 
+    const hasCustomWeights = ephemeralWeights !== undefined
+        || (savedWeights !== undefined && Object.keys(savedWeights).length > 0);
+    const etaNotice = (
+        <Text size="xsmall" color="grey-2">
+            {hasCustomWeights
+                ? "Time estimates use your Resource Weights as hourly farming rates. If you entered relative weights or outdated rates, estimates may be inaccurate."
+                : "Set your hourly farming rates in Resource Weights to see time estimates."}
+        </Text>
+    );
+
     return (
         <Box gap="small">
             <ShadowBox background="dark-2" pad="medium" margin={{ bottom: 'medium' }}>
@@ -279,8 +289,11 @@ export function TesseractDisplay() {
                 optimizationTypes={optimizationTypes}
                 getResourceImageData={(resourceType: number) => tesseract.getTachyonImageData(resourceType)}
                 canAffordResource={(resourceType: number, cost: number) => tesseract.getResourceCount(resourceType) >= cost}
+                getResourceRatePerHour={hasCustomWeights ? (resourceType: number) => currentWeights[resourceType] ?? 0 : undefined}
+                getResourceBalance={hasCustomWeights ? (resourceType: number) => tesseract.getResourceCount(resourceType) : undefined}
                 valueConfigs={valueConfigs}
                 title="Tesseract Efficiency Analysis"
+                notice={etaNotice}
             />
 
             <EfficiencyUpgradeTable

@@ -20,7 +20,13 @@ import ResourceWeightModal from "./shared/ResourceWeightModal";
 import SmallButton from "../base/SmallButton";
 
 // Efficiency Section with consolidated component
-function EfficiencySection({ weights }: { weights: Record<number, number> }) {
+function EfficiencySection({
+    weights,
+    hasCustomWeights,
+}: {
+    weights: Record<number, number>;
+    hasCustomWeights: boolean;
+}) {
     const { theData, lastUpdated } = useAppDataStore(useShallow(
         (state) => ({ theData: state.data.getData(), lastUpdated: state.lastUpdated })
     ));
@@ -168,6 +174,14 @@ function EfficiencySection({ weights }: { weights: Record<number, number> }) {
         ['Unlock Path', computedResults.get('Cheapest Path') || { goal: "", pathUpgrades: [], totalValue: 0, resourceCosts: {} }]
     ]);
 
+    const notice = (
+        <Text size="xsmall" color="grey-2">
+            {hasCustomWeights
+                ? "Time estimates use your Resource Weights as hourly farming rates. If you entered relative weights or outdated rates, estimates may be inaccurate."
+                : "Set your hourly farming rates in Resource Weights to see time estimates."}
+        </Text>
+    );
+
     return (
         <EfficiencyAnalysis
             efficiencyResults={efficiencyResults}
@@ -175,7 +189,10 @@ function EfficiencySection({ weights }: { weights: Record<number, number> }) {
             optimizationTypes={optimizationTypes}
             getResourceImageData={(resourceType) => grimoire.getBoneImageData(resourceType as BoneType)}
             canAffordResource={(resourceType, cost) => grimoire.getResourceCount(resourceType) >= cost}
+            getResourceRatePerHour={hasCustomWeights ? (resourceType) => weights[resourceType] ?? 0 : undefined}
+            getResourceBalance={hasCustomWeights ? (resourceType) => grimoire.getResourceCount(resourceType) : undefined}
             valueConfigs={valueConfigs}
+            notice={notice}
         />
     );
 }
@@ -334,7 +351,13 @@ export function GrimoireDisplay() {
                 </Box>
             </ShadowBox>
 
-            <EfficiencySection weights={currentWeights} />
+            <EfficiencySection
+                weights={currentWeights}
+                hasCustomWeights={
+                    ephemeralWeights !== undefined
+                    || (savedWeights !== undefined && Object.keys(savedWeights).length > 0)
+                }
+            />
 
             <EfficiencyUpgradeTable
                 upgradeData={upgradeData}

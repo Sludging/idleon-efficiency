@@ -179,7 +179,13 @@ function PathUpgradesSection({ onOpenWeightModal }: { onOpenWeightModal: () => v
 }
 
 // Efficiency Section with consolidated component
-function EfficiencySection({ weights }: { weights: Record<number, number> }) {
+function EfficiencySection({
+    weights,
+    hasCustomWeights,
+}: {
+    weights: Record<number, number>;
+    hasCustomWeights: boolean;
+}) {
     const { theData, lastUpdated } = useAppDataStore(useShallow(
         (state) => ({ theData: state.data.getData(), lastUpdated: state.lastUpdated })
     ));
@@ -278,6 +284,14 @@ function EfficiencySection({ weights }: { weights: Record<number, number> }) {
         }
     };
 
+    const notice = (
+        <Text size="xsmall" color="grey-2">
+            {hasCustomWeights
+                ? "Time estimates use your Resource Weights as hourly farming rates. If you entered relative weights or outdated rates, estimates may be inaccurate."
+                : "Set your hourly farming rates in Resource Weights to see time estimates."}
+        </Text>
+    );
+
     return (
         <EfficiencyAnalysis
             efficiencyResults={efficiencyResults}
@@ -285,7 +299,10 @@ function EfficiencySection({ weights }: { weights: Record<number, number> }) {
             optimizationTypes={optimizationTypes}
             getResourceImageData={(resourceType) => compass.getDustImageData(resourceType as DustType)}
             canAffordResource={(resourceType, cost) => compass.availableDust[resourceType as DustType] >= cost}
+            getResourceRatePerHour={hasCustomWeights ? (resourceType) => weights[resourceType] ?? 0 : undefined}
+            getResourceBalance={hasCustomWeights ? (resourceType) => compass.availableDust[resourceType as DustType] ?? 0 : undefined}
             valueConfigs={valueConfigs}
+            notice={notice}
         />
     );
 }
@@ -355,10 +372,13 @@ function CompassDisplay() {
         return Object.keys(resourceTypes).sort((a, b) => resourceTypes[a] - resourceTypes[b]);
     }, [compass]);
 
+    const hasCustomWeights = ephemeralWeights !== undefined
+        || (savedWeights !== undefined && Object.keys(savedWeights).length > 0);
+
     return (
         <Box gap="medium">
             <PathUpgradesSection onOpenWeightModal={() => setIsWeightModalOpen(true)} />
-            <EfficiencySection weights={currentWeights} />
+            <EfficiencySection weights={currentWeights} hasCustomWeights={hasCustomWeights} />
             <EfficiencyUpgradeTable
                 upgradeData={upgradeData}
                 resourceFilterLabel={compass.getResourceGeneralName()}
