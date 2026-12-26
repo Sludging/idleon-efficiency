@@ -64,6 +64,7 @@ const OBJECTIVE_OPTIONS: readonly ObjectiveOption[] = [
 ];
 
 const BOAT_UPGRADE_TARGET_OPTIONS: readonly BoatUpgradeTargetOption[] = [
+    { value: "value-breakpoints", label: "Best Value (7/8 Breakpoints)" },
     { value: "most-levels", label: "Most Boat Levels / hr" },
     { value: "reach-400", label: "Reach Lv 400 (Undead Battalion)" },
     { value: "push-600", label: "Push Lv 600+ (Nightmariner)" },
@@ -320,7 +321,7 @@ export default function SailingOptimizer({
 
     const [objective, setObjective] = useState<SailingObjective>(defaultObjective);
     const [targetSelection, setTargetSelection] = useState<string>("auto");
-    const [boatUpgradeTarget, setBoatUpgradeTarget] = useState<SailingBoatUpgradeTarget>("most-levels");
+    const [boatUpgradeTarget, setBoatUpgradeTarget] = useState<SailingBoatUpgradeTarget>("value-breakpoints");
     const [viewMode, setViewMode] = useState<FleetViewMode>("diff");
 
     const targetOptions = useMemo<TargetSelectOption[]>(() => {
@@ -531,16 +532,27 @@ export default function SailingOptimizer({
     const hasRecommendation = recommendedEvaluation !== null && result !== null;
     const effectiveViewMode: FleetViewMode = hasRecommendation ? viewMode : "current";
     const isAlreadyOptimal = hasRecommendation && result !== null && result.converged && moves.length === 0;
+    const isBreakpointUpgradeMode = objective === "boat-upgrades" && boatUpgradeTarget === "value-breakpoints";
     const objectivePercentLabel = hasRecommendation && result !== null
         ? (objective === "boat-upgrades" && recommendedEvaluation
-            ? formatPercentDelta(currentEvaluation.boatLevelsPer24h, recommendedEvaluation.boatLevelsPer24h)
+            ? (isBreakpointUpgradeMode
+                ? formatPercentDelta(result.baselineScore, result.score)
+                : formatPercentDelta(currentEvaluation.boatLevelsPer24h, recommendedEvaluation.boatLevelsPer24h))
             : formatPercentDelta(result.baselineScore, result.score))
         : null;
     const objectiveSummaryText = hasRecommendation && result !== null
         ? (objective === "boat-upgrades" && recommendedEvaluation
-            ? (recommendedEvaluation.boatLevelsPer24h > currentEvaluation.boatLevelsPer24h
-                ? `+${commaNotation(recommendedEvaluation.boatLevelsPer24h - currentEvaluation.boatLevelsPer24h)} Farmed Boat Levels / 24h${objectivePercentLabel ? ` (${objectivePercentLabel})` : ""}.`
-                : "Improved progress toward next boat upgrades.")
+            ? (isBreakpointUpgradeMode
+                ? (() => {
+                    const bpCount = recommendedEvaluation.boatBreakpointsPer24h;
+                    const bpWord = bpCount === 1 ? "breakpoint" : "breakpoints";
+                    return objectivePercentLabel
+                        ? `${objectivePercentLabel} Breakpoint Upgrade Value / 24h (${commaNotation(bpCount)} ${bpWord}, ${commaNotation(recommendedEvaluation.boatLevelsPer24h)} lv).`
+                        : `Improved Breakpoint Upgrade Value (${commaNotation(bpCount)} ${bpWord}, ${commaNotation(recommendedEvaluation.boatLevelsPer24h)} lv).`;
+                })()
+                : (recommendedEvaluation.boatLevelsPer24h > currentEvaluation.boatLevelsPer24h
+                    ? `+${commaNotation(recommendedEvaluation.boatLevelsPer24h - currentEvaluation.boatLevelsPer24h)} Farmed Boat Levels / 24h${objectivePercentLabel ? ` (${objectivePercentLabel})` : ""}.`
+                    : "Improved progress toward next boat upgrades."))
             : (objectivePercentLabel
                 ? `${objectivePercentLabel} ${selectedObjectiveOption.metricLabel}.`
                 : `Improved ${selectedObjectiveOption.metricLabel}.`))
@@ -843,23 +855,45 @@ export default function SailingOptimizer({
 
                     {objective === "boat-upgrades" && (
                         <>
-                            {(() => {
-                                const delta = makeDeltaDisplay(
-                                    currentEvaluation.boatLevelsPer24h,
-                                    recommendedEvaluation?.boatLevelsPer24h,
-                                    " lv / 24h",
-                                );
-                                return (
-                                    <KpiComparisonCard
-                                        label="Farmed Boat Levels (24h)"
-                                        currentText={`${commaNotation(currentEvaluation.boatLevelsPer24h)} lv`}
-                                        recommendedText={recommendedEvaluation ? `${commaNotation(recommendedEvaluation.boatLevelsPer24h)} lv` : undefined}
-                                        deltaText={delta.text}
-                                        deltaColor={delta.color}
-                                        hasRecommendation={hasRecommendation}
-                                    />
-                                );
-                            })()}
+                            {isBreakpointUpgradeMode ? (
+                                (() => {
+                                    const delta = makeDeltaDisplay(
+                                        currentEvaluation.boatBreakpointsPer24h,
+                                        recommendedEvaluation?.boatBreakpointsPer24h,
+                                        " BPs / 24h",
+                                    );
+                                    return (
+                                        <KpiComparisonCard
+                                            label="Farmed Breakpoints (24h)"
+                                            currentText={`${commaNotation(currentEvaluation.boatBreakpointsPer24h)} BPs`}
+                                            recommendedText={recommendedEvaluation ? `${commaNotation(recommendedEvaluation.boatBreakpointsPer24h)} BPs` : undefined}
+                                            deltaText={hasRecommendation && recommendedEvaluation
+                                                ? `${commaNotation(currentEvaluation.boatLevelsPer24h)} → ${commaNotation(recommendedEvaluation.boatLevelsPer24h)} lv${objectivePercentLabel ? ` · ${objectivePercentLabel} value` : ""}`
+                                                : delta.text}
+                                            deltaColor={hasRecommendation && result && result.score > result.baselineScore ? "status-ok" : delta.color}
+                                            hasRecommendation={hasRecommendation}
+                                        />
+                                    );
+                                })()
+                            ) : (
+                                (() => {
+                                    const delta = makeDeltaDisplay(
+                                        currentEvaluation.boatLevelsPer24h,
+                                        recommendedEvaluation?.boatLevelsPer24h,
+                                        " lv / 24h",
+                                    );
+                                    return (
+                                        <KpiComparisonCard
+                                            label="Farmed Boat Levels (24h)"
+                                            currentText={`${commaNotation(currentEvaluation.boatLevelsPer24h)} lv`}
+                                            recommendedText={recommendedEvaluation ? `${commaNotation(recommendedEvaluation.boatLevelsPer24h)} lv` : undefined}
+                                            deltaText={delta.text}
+                                            deltaColor={delta.color}
+                                            hasRecommendation={hasRecommendation}
+                                        />
+                                    );
+                                })()
+                            )}
                             {boatUpgradePlan && (
                                 <KpiComparisonCard
                                     label="Affordable Right Now"
@@ -950,7 +984,14 @@ export default function SailingOptimizer({
 
             {objective === "boat-upgrades" && boatUpgradePlan && (
                 <ShadowBox background="dark-1" pad="medium" gap="small" data-sailing-upgrade-plan>
-                    <Text size="small" weight="bold">Next Boat Upgrades</Text>
+                    <Box gap="xxsmall">
+                        <Text size="small" weight="bold">Next Boat Upgrades</Text>
+                        {isBreakpointUpgradeMode && (
+                            <Text size="xsmall" color="accent-2">
+                                Weights every 8th Loot level and every 7th Speed level by stat value gained per treasure spent, finishing high-value breakpoints first.
+                            </Text>
+                        )}
+                    </Box>
                     <Grid columns={{ count: 2, size: "auto" }} gap="medium">
                         <Box gap="xsmall" background="dark-2" pad="small" border={{ color: "grey-1", size: "1px" }}>
                             <Text size="xsmall" weight="bold">
@@ -958,27 +999,35 @@ export default function SailingOptimizer({
                             </Text>
                             {boatUpgradePlan.affordableUpgrades.length === 0 ? (
                                 <Text size="xsmall" color="accent-2">
-                                    No eligible boat upgrades are affordable with your current treasures.
+                                    {isBreakpointUpgradeMode
+                                        ? "No full priority breakpoints are affordable yet with your current treasures."
+                                        : "No eligible boat upgrades are affordable with your current treasures."}
                                 </Text>
                             ) : (
                                 <Box gap="xxsmall">
-                                    {boatUpgradePlan.affordableUpgrades.slice(0, 10).map((entry) => (
-                                        <Box
-                                            key={`${entry.boatIndex}-${entry.upgradeType}`}
-                                            direction="row"
-                                            justify="between"
-                                            align="center"
-                                            gap="small"
-                                        >
-                                            <Text size="xsmall">
-                                                {`Boat ${entry.boatIndex + 1} ${entry.upgradeType === "loot" ? "Loot" : "Speed"}: ${entry.fromLevel} → ${entry.toLevel} (+${entry.toLevel - entry.fromLevel})`}
-                                            </Text>
-                                            <Box direction="row" align="center" gap="xxsmall">
-                                                <IconImage data={SailingDomain.getLootImageData(entry.treasureType)} scale={0.7} />
-                                                <Text size="xsmall" color="green-1">{formatCompact(entry.totalCost)}</Text>
+                                    {boatUpgradePlan.affordableUpgrades.slice(0, 10).map((entry) => {
+                                        const bpCount = entry.breakpointsHit ?? 0;
+                                        const bpLabel = bpCount > 0
+                                            ? ` · ${bpCount} ${bpCount === 1 ? "BP" : "BPs"}`
+                                            : "";
+                                        return (
+                                            <Box
+                                                key={`${entry.boatIndex}-${entry.upgradeType}`}
+                                                direction="row"
+                                                justify="between"
+                                                align="center"
+                                                gap="small"
+                                            >
+                                                <Text size="xsmall">
+                                                    {`Boat ${entry.boatIndex + 1} ${entry.upgradeType === "loot" ? "Loot" : "Speed"}: ${entry.fromLevel} → ${entry.toLevel} (+${entry.toLevel - entry.fromLevel}${bpLabel})`}
+                                                </Text>
+                                                <Box direction="row" align="center" gap="xxsmall">
+                                                    <IconImage data={SailingDomain.getLootImageData(entry.treasureType)} scale={0.7} />
+                                                    <Text size="xsmall" color="green-1">{formatCompact(entry.totalCost)}</Text>
+                                                </Box>
                                             </Box>
-                                        </Box>
-                                    ))}
+                                        );
+                                    })}
                                     {boatUpgradePlan.affordableUpgrades.length > 10 && (
                                         <Text size="xsmall" color="accent-2">
                                             {`+${boatUpgradePlan.affordableUpgrades.length - 10} more upgrade stacks`}
@@ -1000,6 +1049,10 @@ export default function SailingOptimizer({
                                         const sourceIsland = entry.islandIndex !== null
                                             ? islandByIndex.get(entry.islandIndex)
                                             : undefined;
+                                        const needMore = Math.max(0, entry.nextCost - entry.remainingBalance);
+                                        const costLabel = entry.isBreakpoint
+                                            ? `BP: ${formatCompact(entry.remainingBalance > 0 ? needMore : entry.nextCost)}${entry.remainingBalance > 0 ? " left" : ""}`
+                                            : `Next: ${formatCompact(entry.nextCost)}`;
                                         return (
                                             <Box
                                                 key={entry.treasureType}
@@ -1011,14 +1064,16 @@ export default function SailingOptimizer({
                                                 <Box direction="row" align="center" gap="xsmall">
                                                     <IconImage data={SailingDomain.getLootImageData(entry.treasureType)} scale={0.75} />
                                                     <Text size="xsmall">
-                                                        {`Boat ${entry.boatIndex + 1} ${entry.upgradeType === "loot" ? "Loot" : "Speed"}`}
+                                                        {entry.isBreakpoint
+                                                            ? `Boat ${entry.boatIndex + 1} ${entry.upgradeType === "loot" ? "Loot" : "Speed"} → Lv ${entry.targetLevel}`
+                                                            : `Boat ${entry.boatIndex + 1} ${entry.upgradeType === "loot" ? "Loot" : "Speed"}`}
                                                     </Text>
                                                     <Text size="xsmall" color="accent-2">
                                                         {sourceIsland ? `(${sourceIsland.data.name})` : "(Any island · Gold Bars)"}
                                                     </Text>
                                                 </Box>
                                                 <Text size="xsmall" color="accent-2">
-                                                    {`Next: ${formatCompact(entry.nextCost)}`}
+                                                    {costLabel}
                                                 </Text>
                                             </Box>
                                         );

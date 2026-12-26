@@ -12,6 +12,9 @@ const BOAT_UPGRADE_HORIZON_HOURS = 24;
 const BOAT_UPGRADE_MAX_ROUNDS = 30;
 const RARE_TREASURE_CHANCE = 0.05;
 const MAX_BOAT_UPGRADE_TREASURE_INDEX = 30;
+const LOOT_BREAKPOINT_STEP = 8;
+const SPEED_BREAKPOINT_STEP = 7;
+const CAPPED_SPEED_RESIDUAL_WEIGHT = 0.15;
 const CHEST_ARTIFACT_MULTIPLIERS: readonly number[] = [
     1,
     1.4,
@@ -37,7 +40,11 @@ export type SailingObjective =
 
 export type SailingTargetMode = 'auto' | 'single-island' | 'keep-current';
 
-export type SailingBoatUpgradeTarget = 'most-levels' | 'reach-400' | 'push-600';
+export type SailingBoatUpgradeTarget =
+    | 'value-breakpoints'
+    | 'most-levels'
+    | 'reach-400'
+    | 'push-600';
 
 export interface SailingSolverBoatInput {
     readonly index: number;
@@ -127,6 +134,7 @@ export interface SailingBoatUpgradeCandidateSummary {
     readonly toLevel: number;
     readonly treasureType: number;
     readonly totalCost: number;
+    readonly breakpointsHit?: number;
 }
 
 export interface SailingBoatUpgradePlanSummary {
@@ -142,6 +150,8 @@ export interface SailingBoatUpgradePlanSummary {
         readonly remainingBalance: number;
         readonly boatIndex: number;
         readonly upgradeType: 'loot' | 'speed';
+        readonly targetLevel: number;
+        readonly isBreakpoint: boolean;
     }[];
 }
 
@@ -151,6 +161,7 @@ export interface SailingFleetEvaluation {
     readonly expectedLootPerHour: number;
     readonly boatLevelsPerHour: number;
     readonly boatLevelsPer24h: number;
+    readonly boatBreakpointsPer24h: number;
     readonly score: number;
     readonly perBoat: readonly SailingBoatEvaluation[];
 }
@@ -184,6 +195,31 @@ export function calculateBoatUpgradeCost(treasureType: number, level: number): n
         return Math.round((5 + 2 * level) * Math.pow(1.15 - 0.1 * level / (level + 200), level));
     }
     return Math.round((2 + level) * Math.pow(1.12 - 0.07 * level / (level + 200), level));
+}
+
+/** Matches `Boat.getLootValue` base formula in `sailing.tsx` (steps every 8 levels). */
+export function calculateBoatBaseLoot(lootUpgrades: number): number {
+    const level = Math.max(0, lootUpgrades);
+    const tier = Math.floor(level / LOOT_BREAKPOINT_STEP);
+    return 5 + (2 + tier * tier) * level;
+}
+
+/** Matches `Boat.getSpeedBreakdown` base formula in `sailing.tsx` (steps every 7 levels). */
+export function calculateBoatBaseSpeed(speedUpgrades: number): number {
+    const level = Math.max(0, speedUpgrades);
+    const tier = Math.floor(level / SPEED_BREAKPOINT_STEP);
+    return 10 + (5 + tier * tier) * level;
+}
+
+/** Returns the next Loot (multiple of 8) or Speed (multiple of 7) breakpoint level strictly above `currentLevel`. */
+export function getNextBoatBreakpointLevel(upgradeType: 'loot' | 'speed', currentLevel: number): number {
+    const step = upgradeType === 'loot' ? LOOT_BREAKPOINT_STEP : SPEED_BREAKPOINT_STEP;
+    return (Math.floor(Math.max(0, currentLevel) / step) + 1) * step;
+}
+
+function countBreakpointsCrossed(upgradeType: 'loot' | 'speed', fromLevel: number, toLevel: number): number {
+    const step = upgradeType === 'loot' ? LOOT_BREAKPOINT_STEP : SPEED_BREAKPOINT_STEP;
+    return Math.max(0, Math.floor(Math.max(0, toLevel) / step) - Math.floor(Math.max(0, fromLevel) / step));
 }
 
 function computeChestTierProbabilities(
@@ -355,15 +391,113 @@ interface TreasureSlotRef {
     readonly type: 'loot' | 'speed';
 }
 
+interface BreakpointBundleContext {
+    readonly meanBaseLoot: number;
+    readonly meanBaseSpeed: number;
+    readonly speedCapBaseByBoat: Float64Array;
+}
+
+interface BreakpointBundleEvaluation {
+    readonly nextLevel: number;
+    readonly levels: number;
+    readonly cost: number;
+    readonly valueGain: number;
+    readonly valuePerResource: number;
+}
+
 interface PostWalletBoatState {
     readonly boats: SimulatedBoatLevels[];
     readonly balances: number[];
     readonly lootCosts: Float64Array;
     readonly speedCosts: Float64Array;
     readonly slotsByTreasure: readonly (readonly TreasureSlotRef[])[];
+    readonly breakpointContext: BreakpointBundleContext;
+    readonly walletBaselineProgress: number;
     readonly affordableLevelsNow: number;
     readonly affordableBoatsCount: number;
     readonly affordableUpgrades: SailingBoatUpgradeCandidateSummary[];
+}
+
+function buildBreakpointBundleContext(input: SailingSolverInput): BreakpointBundleContext {
+    const boatCount = input.boats.length;
+    if (boatCount === 0) {
+        return {
+            meanBaseLoot: 1,
+            meanBaseSpeed: 1,
+            speedCapBaseByBoat: new Float64Array(0),
+        };
+    }
+
+    let sumBaseLoot = 0;
+    let sumBaseSpeed = 0;
+    for (let i = 0; i < boatCount; i++) {
+        sumBaseLoot += calculateBoatBaseLoot(input.boats[i].lootUpgrades);
+        sumBaseSpeed += calculateBoatBaseSpeed(input.boats[i].speedUpgrades);
+    }
+
+    let maxDiscoveredDistance = 0;
+    for (let i = 0; i < input.islands.length; i++) {
+        const island = input.islands[i];
+        if (island.discovered && island.distance > maxDiscoveredDistance) {
+            maxDiscoveredDistance = island.distance;
+        }
+    }
+
+    const minHours = Math.max(1 / 60, input.minTravelTimeMinutes / 60);
+    const capFullSpeed = maxDiscoveredDistance > 0 ? maxDiscoveredDistance / minHours : Number.POSITIVE_INFINITY;
+    const speedCapBaseByBoat = new Float64Array(boatCount);
+
+    for (let i = 0; i < boatCount; i++) {
+        const boat = input.boats[i];
+        if (!Number.isFinite(capFullSpeed) || boat.baseSpeedWithoutCaptain <= 0) {
+            speedCapBaseByBoat[i] = Number.POSITIVE_INFINITY;
+        } else {
+            const curBase = calculateBoatBaseSpeed(boat.speedUpgrades);
+            speedCapBaseByBoat[i] = capFullSpeed * (curBase / boat.baseSpeedWithoutCaptain);
+        }
+    }
+
+    return {
+        meanBaseLoot: Math.max(1, sumBaseLoot / boatCount),
+        meanBaseSpeed: Math.max(1, sumBaseSpeed / boatCount),
+        speedCapBaseByBoat,
+    };
+}
+
+function evaluateBreakpointBundle(
+    upgradeType: 'loot' | 'speed',
+    currentLevel: number,
+    treasureType: number,
+    boatIdx: number,
+    ctx: BreakpointBundleContext,
+): BreakpointBundleEvaluation {
+    const nextLevel = getNextBoatBreakpointLevel(upgradeType, currentLevel);
+    const levels = nextLevel - currentLevel;
+    let cost = 0;
+    for (let lvl = currentLevel; lvl < nextLevel; lvl++) {
+        cost += calculateBoatUpgradeCost(treasureType, lvl);
+    }
+
+    let valueGain = 0;
+    if (upgradeType === 'loot') {
+        const rawDelta = Math.max(0, calculateBoatBaseLoot(nextLevel) - calculateBoatBaseLoot(currentLevel));
+        valueGain = rawDelta / ctx.meanBaseLoot;
+    } else {
+        const curBase = calculateBoatBaseSpeed(currentLevel);
+        const nextBase = calculateBoatBaseSpeed(nextLevel);
+        const rawDelta = Math.max(0, nextBase - curBase);
+        const capBase = ctx.speedCapBaseByBoat[boatIdx] ?? Number.POSITIVE_INFINITY;
+        const cappedDelta = Math.max(0, Math.min(nextBase, capBase) - Math.min(curBase, capBase));
+        valueGain = (cappedDelta + CAPPED_SPEED_RESIDUAL_WEIGHT * (rawDelta - cappedDelta)) / ctx.meanBaseSpeed;
+    }
+
+    return {
+        nextLevel,
+        levels,
+        cost,
+        valueGain,
+        valuePerResource: cost > 0 ? valueGain / cost : 0,
+    };
 }
 
 function isBoatEligibleForUpgradeTarget(
@@ -400,10 +534,12 @@ function simulateBoatUpgradePurchases(
     startBalances: readonly number[],
     target: SailingBoatUpgradeTarget,
     maxSteps: number,
+    breakpointContext: BreakpointBundleContext,
 ): {
     boats: SimulatedBoatLevels[];
     balances: number[];
     levelsBought: number;
+    breakpointsBought: number;
     weightedProgress: number;
     boughtBySlot: Map<string, SailingBoatUpgradeCandidateSummary>;
 } {
@@ -411,7 +547,9 @@ function simulateBoatUpgradePurchases(
     const balances = startBalances.map(v => Math.max(0, Number.isFinite(v) ? v : 0));
     const boughtBySlot = new Map<string, SailingBoatUpgradeCandidateSummary>();
     let levelsBought = 0;
+    let breakpointsBought = 0;
     let weightedLevels = 0;
+    let fractionalProgress = 0;
 
     // Cache next upgrade cost per boat slot to avoid recomputing Math.pow for untouched boats.
     const lootCosts = new Float64Array(boats.length);
@@ -429,6 +567,90 @@ function simulateBoatUpgradePurchases(
     for (let i = 0; i < boats.length; i++) {
         slotsByTreasure[boats[i].lootTreasure].push({ boatIdx: i, type: 'loot' });
         slotsByTreasure[boats[i].speedTreasure].push({ boatIdx: i, type: 'speed' });
+    }
+
+    if (target === 'value-breakpoints') {
+        // Value-per-resource breakpoint mode: evaluate whole Loot (x8) / Speed (x7) breakpoint bundles
+        // independently per treasure pool so shared treasures finish high-value jumps first.
+        for (let t = 0; t <= MAX_BOAT_UPGRADE_TREASURE_INDEX; t++) {
+            const slots = slotsByTreasure[t];
+            if (slots.length === 0 || balances[t] <= 0) {
+                continue;
+            }
+            let stepsForTreasure = 0;
+            while (stepsForTreasure < maxSteps) {
+                let bestSlotIdx = -1;
+                let bestBundle: BreakpointBundleEvaluation | null = null;
+
+                for (let s = 0; s < slots.length; s++) {
+                    const slot = slots[s];
+                    const boat = boats[slot.boatIdx];
+                    const curLvl = slot.type === 'loot' ? boat.lootUpgrades : boat.speedUpgrades;
+                    const bundle = evaluateBreakpointBundle(slot.type, curLvl, t, slot.boatIdx, breakpointContext);
+                    if (bundle.cost > 0 && (!bestBundle || bundle.valuePerResource > bestBundle.valuePerResource)) {
+                        bestBundle = bundle;
+                        bestSlotIdx = s;
+                    }
+                }
+
+                if (bestSlotIdx < 0 || !bestBundle || !Number.isFinite(bestBundle.cost)) {
+                    break;
+                }
+
+                if (balances[t] < bestBundle.cost) {
+                    fractionalProgress += Math.min(0.9999, balances[t] / bestBundle.cost) * bestBundle.valueGain;
+                    break;
+                }
+
+                const slot = slots[bestSlotIdx];
+                const boat = boats[slot.boatIdx];
+                const fromLevel = slot.type === 'loot' ? boat.lootUpgrades : boat.speedUpgrades;
+                balances[t] = Math.max(0, balances[t] - bestBundle.cost);
+
+                if (slot.type === 'loot') {
+                    boat.lootUpgrades = bestBundle.nextLevel;
+                    lootCosts[slot.boatIdx] = calculateBoatUpgradeCost(t, boat.lootUpgrades);
+                } else {
+                    boat.speedUpgrades = bestBundle.nextLevel;
+                    speedCosts[slot.boatIdx] = calculateBoatUpgradeCost(t, boat.speedUpgrades);
+                }
+
+                levelsBought += bestBundle.levels;
+                breakpointsBought += 1;
+                weightedLevels += bestBundle.valueGain;
+                stepsForTreasure += bestBundle.levels;
+
+                const key = `${boat.boatIndex}:${slot.type}`;
+                const existing = boughtBySlot.get(key);
+                if (existing) {
+                    boughtBySlot.set(key, {
+                        ...existing,
+                        toLevel: bestBundle.nextLevel,
+                        totalCost: existing.totalCost + bestBundle.cost,
+                        breakpointsHit: (existing.breakpointsHit ?? 0) + 1,
+                    });
+                } else {
+                    boughtBySlot.set(key, {
+                        boatIndex: boat.boatIndex,
+                        upgradeType: slot.type,
+                        fromLevel,
+                        toLevel: bestBundle.nextLevel,
+                        treasureType: t,
+                        totalCost: bestBundle.cost,
+                        breakpointsHit: 1,
+                    });
+                }
+            }
+        }
+
+        return {
+            boats,
+            balances,
+            levelsBought,
+            breakpointsBought,
+            weightedProgress: weightedLevels + fractionalProgress,
+            boughtBySlot,
+        };
     }
 
     if (target === 'reach-400') {
@@ -582,7 +804,6 @@ function simulateBoatUpgradePurchases(
 
     // Add smooth fractional progress toward the next unaffordable upgrade per treasure
     // so long upgrades (> 24h) still produce a clean, monotonic optimization gradient.
-    let fractionalProgress = 0;
     const bestNextEffByTreasure = new Float64Array(MAX_BOAT_UPGRADE_TREASURE_INDEX + 1);
     const bestNextCostByTreasure = new Float64Array(MAX_BOAT_UPGRADE_TREASURE_INDEX + 1);
     const bestNextPriorityByTreasure = new Float64Array(MAX_BOAT_UPGRADE_TREASURE_INDEX + 1);
@@ -621,10 +842,19 @@ function simulateBoatUpgradePurchases(
         }
     }
 
+    for (const [key, entry] of boughtBySlot.entries()) {
+        const bpHit = countBreakpointsCrossed(entry.upgradeType, entry.fromLevel, entry.toLevel);
+        if (bpHit > 0) {
+            boughtBySlot.set(key, { ...entry, breakpointsHit: bpHit });
+            breakpointsBought += bpHit;
+        }
+    }
+
     return {
         boats,
         balances,
         levelsBought,
+        breakpointsBought,
         weightedProgress: weightedLevels + fractionalProgress,
         boughtBySlot,
     };
@@ -642,8 +872,15 @@ function buildPostWalletBoatState(input: SailingSolverInput): PostWalletBoatStat
         { length: MAX_BOAT_UPGRADE_TREASURE_INDEX + 1 },
         (_, idx) => Math.max(0, input.treasureBalances[idx] ?? 0),
     );
+    const breakpointContext = buildBreakpointBundleContext(input);
 
-    const sim = simulateBoatUpgradePurchases(startBoats, startBalances, input.boatUpgradeTarget, 10000);
+    const sim = simulateBoatUpgradePurchases(
+        startBoats,
+        startBalances,
+        input.boatUpgradeTarget,
+        10000,
+        breakpointContext,
+    );
     const affordableUpgrades = Array.from(sim.boughtBySlot.values()).sort((a, b) => {
         if (a.boatIndex !== b.boatIndex) {
             return a.boatIndex - b.boatIndex;
@@ -665,31 +902,59 @@ function buildPostWalletBoatState(input: SailingSolverInput): PostWalletBoatStat
         slotsByTreasure[sim.boats[i].speedTreasure].push({ boatIdx: i, type: 'speed' });
     }
 
-    return {
+    const baseState: PostWalletBoatState = {
         boats: sim.boats,
         balances: sim.balances,
         lootCosts,
         speedCosts,
         slotsByTreasure,
+        breakpointContext,
+        walletBaselineProgress: 0,
         affordableLevelsNow: sim.levelsBought,
         affordableBoatsCount: touchedBoats.size,
         affordableUpgrades,
+    };
+
+    // Measure zero-income carryover from unspent post-wallet balances so 24h scores reflect purely farmed gains.
+    let walletBaselineProgress = 0;
+    if (input.boatUpgradeTarget === 'reach-400') {
+        walletBaselineProgress = simulateBoatUpgradePurchases(
+            sim.boats,
+            sim.balances,
+            input.boatUpgradeTarget,
+            4000,
+            breakpointContext,
+        ).weightedProgress;
+    } else {
+        for (let t = 0; t <= MAX_BOAT_UPGRADE_TREASURE_INDEX; t++) {
+            walletBaselineProgress += evaluateSingleTreasurePool(
+                baseState,
+                t,
+                sim.balances[t] ?? 0,
+                input.boatUpgradeTarget,
+            ).weightedProgress;
+        }
+    }
+
+    return {
+        ...baseState,
+        walletBaselineProgress,
     };
 }
 
 /**
  * Evaluates bought levels + fractional progress for a single independent treasure pool `t`.
- * Used for `most-levels` and `push-600`, where treasure pools do not interact.
+ * Used for `value-breakpoints`, `most-levels`, and `push-600`, where treasure pools do not interact.
  */
 function evaluateSingleTreasurePool(
     postWallet: PostWalletBoatState,
     treasureType: number,
     totalBalance: number,
     target: SailingBoatUpgradeTarget,
-): { levelsBought: number; weightedProgress: number } {
+): { levelsBought: number; breakpointsBought: number; weightedProgress: number } {
     const slots = postWallet.slotsByTreasure[treasureType];
     if (slots.length === 0) {
-        return { levelsBought: 0, weightedProgress: 0 };
+        return { levelsBought: 0, breakpointsBought: 0, weightedProgress: 0 };
     }
 
     const slotCount = slots.length;
@@ -709,7 +974,52 @@ function evaluateSingleTreasurePool(
 
     let balance = Math.max(0, Number.isFinite(totalBalance) ? totalBalance : 0);
     let levelsBought = 0;
+    let breakpointsBought = 0;
     let weightedLevels = 0;
+
+    if (target === 'value-breakpoints') {
+        const ctx = postWallet.breakpointContext;
+        let fractional = 0;
+        while (levelsBought < 4000) {
+            let bestS = -1;
+            let bestBundle: BreakpointBundleEvaluation | null = null;
+
+            for (let s = 0; s < slotCount; s++) {
+                if (!eligible[s]) {
+                    continue;
+                }
+                const ref = slots[s];
+                const bundle = evaluateBreakpointBundle(ref.type, levels[s], treasureType, ref.boatIdx, ctx);
+                if (bundle.cost > 0 && (!bestBundle || bundle.valuePerResource > bestBundle.valuePerResource)) {
+                    bestBundle = bundle;
+                    bestS = s;
+                }
+            }
+
+            if (bestS < 0 || !bestBundle || !Number.isFinite(bestBundle.cost)) {
+                break;
+            }
+
+            if (balance < bestBundle.cost) {
+                if (balance > 0) {
+                    fractional = Math.min(0.9999, balance / bestBundle.cost) * bestBundle.valueGain;
+                }
+                break;
+            }
+
+            balance = Math.max(0, balance - bestBundle.cost);
+            levels[bestS] = bestBundle.nextLevel;
+            levelsBought += bestBundle.levels;
+            breakpointsBought += 1;
+            weightedLevels += bestBundle.valueGain;
+        }
+
+        return {
+            levelsBought,
+            breakpointsBought,
+            weightedProgress: weightedLevels + fractional,
+        };
+    }
 
     while (levelsBought < 4000) {
         let bestS = -1;
@@ -741,6 +1051,7 @@ function evaluateSingleTreasurePool(
         }
 
         balance = Math.max(0, balance - bestCost);
+        const prevLevel = levels[bestS];
         levels[bestS] += 1;
         const upgradedBoatIdx = slots[bestS].boatIdx;
         for (let k = 0; k < slotCount; k++) {
@@ -750,6 +1061,7 @@ function evaluateSingleTreasurePool(
         }
         costs[bestS] = calculateBoatUpgradeCost(treasureType, levels[bestS]);
         levelsBought += 1;
+        breakpointsBought += countBreakpointsCrossed(slots[bestS].type, prevLevel, levels[bestS]);
         weightedLevels += bestPriority;
     }
 
@@ -776,6 +1088,7 @@ function evaluateSingleTreasurePool(
 
     return {
         levelsBought,
+        breakpointsBought,
         weightedProgress: weightedLevels + fractional,
     };
 }
@@ -809,17 +1122,19 @@ function evaluateBoatLevelsFromTreasureIncome(
     postWallet: PostWalletBoatState,
     treasureIncome: Float64Array,
     target: SailingBoatUpgradeTarget,
-): { levelsBought: number; weightedProgress: number } {
+): { levelsBought: number; breakpointsBought: number; weightedProgress: number } {
     if (target === 'reach-400') {
         const combinedBalances = postWallet.balances.map((bal, idx) => bal + (treasureIncome[idx] ?? 0));
-        const sim = simulateBoatUpgradePurchases(postWallet.boats, combinedBalances, target, 4000);
+        const sim = simulateBoatUpgradePurchases(postWallet.boats, combinedBalances, target, 4000, postWallet.breakpointContext);
         return {
             levelsBought: sim.levelsBought,
-            weightedProgress: sim.weightedProgress,
+            breakpointsBought: sim.breakpointsBought,
+            weightedProgress: Math.max(0, sim.weightedProgress - postWallet.walletBaselineProgress),
         };
     }
 
     let totalLevels = 0;
+    let totalBreakpoints = 0;
     let totalWeighted = 0;
     for (let t = 0; t <= MAX_BOAT_UPGRADE_TREASURE_INDEX; t++) {
         const res = evaluateSingleTreasurePool(
@@ -829,11 +1144,13 @@ function evaluateBoatLevelsFromTreasureIncome(
             target,
         );
         totalLevels += res.levelsBought;
+        totalBreakpoints += res.breakpointsBought;
         totalWeighted += res.weightedProgress;
     }
     return {
         levelsBought: totalLevels,
-        weightedProgress: totalWeighted,
+        breakpointsBought: totalBreakpoints,
+        weightedProgress: Math.max(0, totalWeighted - postWallet.walletBaselineProgress),
     };
 }
 
@@ -1067,6 +1384,7 @@ export function evaluateSailingMetrics(
     }
 
     let boatLevelsPer24h = 0;
+    let boatBreakpointsPer24h = 0;
     let boatLevelsPerHour = 0;
     let boatUpgradeScore = 0;
 
@@ -1090,6 +1408,7 @@ export function evaluateSailingMetrics(
             input.boatUpgradeTarget,
         );
         boatLevelsPer24h = upgradeEval.levelsBought;
+        boatBreakpointsPer24h = upgradeEval.breakpointsBought;
         boatLevelsPerHour = upgradeEval.weightedProgress / BOAT_UPGRADE_HORIZON_HOURS;
         boatUpgradeScore = boatLevelsPerHour;
     }
@@ -1116,6 +1435,7 @@ export function evaluateSailingMetrics(
         expectedLootPerHour,
         boatLevelsPerHour,
         boatLevelsPer24h,
+        boatBreakpointsPer24h,
         score,
         perBoat,
     };
@@ -1136,9 +1456,15 @@ export function summarizeBoatUpgradePlan(
         remainingBalance: number;
         boatIndex: number;
         upgradeType: 'loot' | 'speed';
+        targetLevel: number;
+        isBreakpoint: boolean;
+        sortMetric: number;
     }>();
 
-    for (const boat of postWallet.boats) {
+    const isBreakpointMode = input.boatUpgradeTarget === 'value-breakpoints';
+
+    for (let boatIdx = 0; boatIdx < postWallet.boats.length; boatIdx++) {
+        const boat = postWallet.boats[boatIdx];
         if (!isBoatEligibleForUpgradeTarget(boat, input.boatUpgradeTarget)) {
             continue;
         }
@@ -1147,24 +1473,57 @@ export function summarizeBoatUpgradePlan(
             { type: 'speed', treasure: boat.speedTreasure, level: boat.speedUpgrades },
         ];
         for (const pair of pairs) {
-            const nextCost = calculateBoatUpgradeCost(pair.treasure, pair.level);
-            const existing = bestByTreasure.get(pair.treasure);
-            if (!existing || nextCost < existing.nextCost) {
-                bestByTreasure.set(pair.treasure, {
-                    treasureType: pair.treasure,
-                    islandIndex: pair.treasure === 0 ? null : Math.floor((pair.treasure - 1) / 2),
-                    nextCost,
-                    remainingBalance: postWallet.balances[pair.treasure] ?? 0,
-                    boatIndex: boat.boatIndex,
-                    upgradeType: pair.type,
-                });
+            const remainingBalance = postWallet.balances[pair.treasure] ?? 0;
+            if (isBreakpointMode) {
+                const bundle = evaluateBreakpointBundle(
+                    pair.type,
+                    pair.level,
+                    pair.treasure,
+                    boatIdx,
+                    postWallet.breakpointContext,
+                );
+                const dropRate = pair.treasure === 0
+                    ? (input.sailingLevel < 5 ? 1 : 0.5)
+                    : (pair.treasure % 2 === 1 ? 0.5 * (1 - RARE_TREASURE_CHANCE) : 0.5 * RARE_TREASURE_CHANCE);
+                const weightedEff = bundle.valuePerResource * dropRate;
+                const existing = bestByTreasure.get(pair.treasure);
+                if (!existing || weightedEff > existing.sortMetric) {
+                    bestByTreasure.set(pair.treasure, {
+                        treasureType: pair.treasure,
+                        islandIndex: pair.treasure === 0 ? null : Math.floor((pair.treasure - 1) / 2),
+                        nextCost: bundle.cost,
+                        remainingBalance,
+                        boatIndex: boat.boatIndex,
+                        upgradeType: pair.type,
+                        targetLevel: bundle.nextLevel,
+                        isBreakpoint: true,
+                        sortMetric: weightedEff,
+                    });
+                }
+            } else {
+                const nextCost = calculateBoatUpgradeCost(pair.treasure, pair.level);
+                const existing = bestByTreasure.get(pair.treasure);
+                if (!existing || nextCost < existing.nextCost) {
+                    bestByTreasure.set(pair.treasure, {
+                        treasureType: pair.treasure,
+                        islandIndex: pair.treasure === 0 ? null : Math.floor((pair.treasure - 1) / 2),
+                        nextCost,
+                        remainingBalance,
+                        boatIndex: boat.boatIndex,
+                        upgradeType: pair.type,
+                        targetLevel: pair.level + 1,
+                        isBreakpoint: false,
+                        sortMetric: -nextCost,
+                    });
+                }
             }
         }
     }
 
     const bottleneckTreasures = Array.from(bestByTreasure.values())
-        .sort((a, b) => a.nextCost - b.nextCost)
-        .slice(0, 6);
+        .sort((a, b) => (isBreakpointMode ? b.sortMetric - a.sortMetric : a.nextCost - b.nextCost))
+        .slice(0, 6)
+        .map(({ sortMetric: _sortMetric, ...rest }) => rest);
 
     return {
         affordableLevelsNow: postWallet.affordableLevelsNow,
@@ -1602,7 +1961,7 @@ function solveBoatUpgradesObjective(
                                 }
                             }
                         }
-                        candidateScore = trialProgress / BOAT_UPGRADE_HORIZON_HOURS;
+                        candidateScore = Math.max(0, trialProgress - postWallet.walletBaselineProgress) / BOAT_UPGRADE_HORIZON_HOURS;
                     } else {
                         const trialIncome = new Float64Array(incomeWithoutBoat);
                         addIslandTreasureIncome(trialIncome, island.index, loot24h, input.sailingLevel);

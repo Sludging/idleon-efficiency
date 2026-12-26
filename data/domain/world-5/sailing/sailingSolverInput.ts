@@ -106,7 +106,7 @@ export function buildSailingSolverInput(
         objective: options.objective,
         targetMode: options.targetMode,
         targetIslandIndex: options.targetIslandIndex,
-        boatUpgradeTarget: options.boatUpgradeTarget ?? 'most-levels',
+        boatUpgradeTarget: options.boatUpgradeTarget ?? 'value-breakpoints',
         minTravelTimeMinutes: sailing.boats.length > 0 ? sailing.boats[0].minTravelTime : 120,
         arrowheadTierBonus: sailing.arrowheadTierBonus,
         extraChestStacks: sailing.achievement300Completed ? 1 : 0,

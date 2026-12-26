@@ -8,8 +8,12 @@ import {
 import type { Sailing } from '../../../data/domain/world-5/sailing/sailing';
 import {
     SAILING_SOLVER_ID,
+    calculateBoatBaseLoot,
+    calculateBoatBaseSpeed,
+    calculateBoatUpgradeCost,
     diffSailingAssignments,
     evaluateSailingMetrics,
+    getNextBoatBreakpointLevel,
     sailingAssignmentSolver,
     summarizeBoatUpgradePlan,
     type SailingAssignmentLayout,
@@ -128,6 +132,7 @@ describe('Sailing combinatorial solver', () => {
             { objective: 'island-discovery', targetMode: 'auto', targetIslandIndex: null },
             { objective: 'artifact-find', targetMode: 'auto', targetIslandIndex: null },
             { objective: 'artifact-find', targetMode: 'keep-current', targetIslandIndex: null },
+            { objective: 'boat-upgrades', targetMode: 'auto', targetIslandIndex: null, boatUpgradeTarget: 'value-breakpoints' },
             { objective: 'boat-upgrades', targetMode: 'auto', targetIslandIndex: null, boatUpgradeTarget: 'most-levels' },
             { objective: 'boat-upgrades', targetMode: 'auto', targetIslandIndex: null, boatUpgradeTarget: 'reach-400' },
             { objective: 'target-treasure', targetMode: 'single-island', targetIslandIndex: 14 },
@@ -470,5 +475,138 @@ describe('Sailing combinatorial solver', () => {
         expect(push600Result.converged).toBe(true);
         expect(push600Result.iterations).toBeLessThan(100);
         expect(push600Result.solution.assignments.some(a => a.islandIndex === 1)).toBe(true);
+    });
+
+    it('prioritizes 8-level Loot and 7-level Speed breakpoints by stat value per treasure spent', () => {
+        expect(getNextBoatBreakpointLevel('loot', 24)).toBe(32);
+        expect(getNextBoatBreakpointLevel('loot', 31)).toBe(32);
+        expect(getNextBoatBreakpointLevel('speed', 20)).toBe(21);
+        expect(getNextBoatBreakpointLevel('speed', 21)).toBe(28);
+        expect(calculateBoatBaseLoot(32)).toBeGreaterThan(calculateBoatBaseLoot(31) * 1.5);
+        expect(calculateBoatBaseSpeed(21)).toBeGreaterThan(calculateBoatBaseSpeed(20) * 1.5);
+
+        // Two boats sharing Gold Bars (T0):
+        // Boat 0 is at Loot Lv 24 (8 levels away from Lv 32 breakpoint, cheaper single level).
+        // Boat 1 is at Loot Lv 31 (1 level away from Lv 32 breakpoint, massive +68% loot jump).
+        // Give enough Gold Bars to afford Boat 1's Lv 31->32 breakpoint (or several cheap Lv 24 levels on Boat 0).
+        const costBoat1Bp = calculateBoatUpgradeCost(0, 31);
+        const sharedPoolInput: SailingSolverInput = {
+            objective: 'boat-upgrades',
+            targetMode: 'auto',
+            targetIslandIndex: null,
+            boatUpgradeTarget: 'value-breakpoints',
+            minTravelTimeMinutes: 120,
+            arrowheadTierBonus: 0,
+            extraChestStacks: 0,
+            sailingLevel: 50,
+            sharedArtifactAdditive: 0,
+            sharedArtifactMultiplier: 1,
+            treasureBalances: [costBoat1Bp, ...Array(30).fill(0)],
+            boats: [
+                {
+                    index: 0,
+                    baseSpeedWithoutCaptain: 10000,
+                    baseLootWithoutCaptain: calculateBoatBaseLoot(24),
+                    daveyJonesResearchBonus: 1,
+                    lootUpgrades: 24,
+                    speedUpgrades: 50,
+                    lootUpgradeTreasureType: 0,
+                    speedUpgradeTreasureType: 2,
+                    currentCaptainIndex: 0,
+                    currentIslandIndex: 0,
+                },
+                {
+                    index: 1,
+                    baseSpeedWithoutCaptain: 10000,
+                    baseLootWithoutCaptain: calculateBoatBaseLoot(31),
+                    daveyJonesResearchBonus: 1,
+                    lootUpgrades: 31,
+                    speedUpgrades: 50,
+                    lootUpgradeTreasureType: 0,
+                    speedUpgradeTreasureType: 4,
+                    currentCaptainIndex: 1,
+                    currentIslandIndex: 0,
+                },
+            ],
+            captains: [
+                { index: 0, label: 'A', level: 10, tier: 2, speedBonus: 0, lootBonus: 0, cloudBonus: 0, artifactBonus: 0, rareChestBonus: 0 },
+                { index: 1, label: 'B', level: 10, tier: 2, speedBonus: 0, lootBonus: 0, cloudBonus: 0, artifactBonus: 0, rareChestBonus: 0 },
+            ],
+            islands: [
+                { index: 0, name: 'Isle 0', distance: 1000, discovered: true, discoverProgress: -1, unlockQty: 1, eligibleArtifactDenominators: [] },
+            ],
+            baselineLayout: {
+                assignments: [
+                    { boatIndex: 0, captainIndex: 0, islandIndex: 0 },
+                    { boatIndex: 1, captainIndex: 1, islandIndex: 0 },
+                ],
+            },
+        };
+
+        // Under raw most-levels, Boat 0 (cheaper Lv 24) gets upgraded instead of Boat 1 (Lv 31).
+        const rawPlan = summarizeBoatUpgradePlan(
+            { ...sharedPoolInput, boatUpgradeTarget: 'most-levels' },
+            sharedPoolInput.baselineLayout,
+        );
+        expect(rawPlan.affordableUpgrades.some(u => u.boatIndex === 0 && u.upgradeType === 'loot')).toBe(true);
+
+        // Under value-breakpoints, Boat 1's Lv 31 -> 32 breakpoint wins first despite higher single-level cost!
+        const bpPlan = summarizeBoatUpgradePlan(sharedPoolInput, sharedPoolInput.baselineLayout);
+        expect(bpPlan.affordableUpgrades).toHaveLength(1);
+        expect(bpPlan.affordableUpgrades[0].boatIndex).toBe(1);
+        expect(bpPlan.affordableUpgrades[0].upgradeType).toBe('loot');
+        expect(bpPlan.affordableUpgrades[0].fromLevel).toBe(31);
+        expect(bpPlan.affordableUpgrades[0].toLevel).toBe(32);
+        expect(bpPlan.affordableUpgrades[0].breakpointsHit).toBe(1);
+
+        // Also verify min-time speed cap deprioritization:
+        // Boat 0 Speed (T0, Lv 20 -> 21) vs Boat 0 Loot (T0, Lv 23 -> 24):
+        // When Boat 0 ALREADY min-times Isle 0 (speed 10000 >> 1000/2h = 500), Loot breakpoint wins over Speed breakpoint.
+        const costSpeed20 = calculateBoatUpgradeCost(0, 20);
+        const costLoot23 = calculateBoatUpgradeCost(0, 23);
+        const capBudget = Math.max(costSpeed20, costLoot23);
+        const speedCappedInput: SailingSolverInput = {
+            ...sharedPoolInput,
+            treasureBalances: [capBudget, ...Array(30).fill(0)],
+            boats: [
+                {
+                    index: 0,
+                    baseSpeedWithoutCaptain: 10000,
+                    baseLootWithoutCaptain: calculateBoatBaseLoot(23),
+                    daveyJonesResearchBonus: 1,
+                    lootUpgrades: 23,
+                    speedUpgrades: 20,
+                    lootUpgradeTreasureType: 0,
+                    speedUpgradeTreasureType: 0,
+                    currentCaptainIndex: 0,
+                    currentIslandIndex: 0,
+                },
+            ],
+            captains: [sharedPoolInput.captains[0]],
+            baselineLayout: {
+                assignments: [{ boatIndex: 0, captainIndex: 0, islandIndex: 0 }],
+            },
+        };
+        const cappedPlan = summarizeBoatUpgradePlan(speedCappedInput, speedCappedInput.baselineLayout);
+        expect(cappedPlan.affordableUpgrades[0].upgradeType).toBe('loot');
+        expect(cappedPlan.affordableUpgrades[0].toLevel).toBe(24);
+
+        // Zero-income (all docked) fleet must score 0 even with leftover post-wallet treasure balances.
+        const latestBpInput = buildSailingSolverInput(gameData, bestPlayer, {
+            objective: 'boat-upgrades',
+            targetMode: 'auto',
+            targetIslandIndex: null,
+            boatUpgradeTarget: 'value-breakpoints',
+            starSignEquipped: true,
+            silkRodeEquipped: false,
+        });
+        const allDockedLayout: SailingAssignmentLayout = {
+            assignments: latestBpInput.boats.map(b => ({
+                boatIndex: b.index,
+                captainIndex: b.currentCaptainIndex,
+                islandIndex: null,
+            })),
+        };
+        expect(evaluateSailingMetrics(latestBpInput, allDockedLayout).score).toBe(0);
     });
 });
