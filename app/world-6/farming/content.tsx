@@ -24,6 +24,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { LandRankDisplay } from '../../../components/world-6/farming/landRank';
 import { ExoticMarketDisplay } from '../../../components/world-6/farming/exoticMarket';
 import { StickersDisplay } from '../../../components/world-6/farming/stickers';
+import { FarmingOptimizer } from '../../../components/world-6/farming/farmingOptimizer';
 import useHydrated from '../../../lib/hooks/useHydrated';
 
 function Farming() {
@@ -33,7 +34,7 @@ function Farming() {
     const [starSignEvoEquipped, setStarSignEvoEquipped] = useState(false);
     const [starSignOGEquipped, setStarSignOGEquipped] = useState(false);
 
-    const { theData } = useAppDataStore(useShallow(
+    const { theData, lastUpdated } = useAppDataStore(useShallow(
         (state) => ({ theData: state.data.getData(), lastUpdated: state.lastUpdated })
     ));
     const farming = theData.get("farming") as FarmingDomain;
@@ -53,7 +54,7 @@ function Farming() {
         if (farming.canLevelLandRank) {
             tabsToShow.push("Land Rank");
         }
-        tabsToShow.push("Exotic Market", "Stickers");
+        tabsToShow.push("Exotic Market", "Stickers", "Optimizer");
 
         return (
             <Box>
@@ -235,6 +236,15 @@ function Farming() {
                     {activeTab == "Land Rank" && <LandRankDisplay/>}
                     {activeTab == "Exotic Market" && <ExoticMarketDisplay farming={farming} />}
                     {activeTab == "Stickers" && <StickersDisplay farming={farming} />}
+                    {activeTab == "Optimizer" && (
+                        <FarmingOptimizer
+                            farming={farming}
+                            lastUpdated={lastUpdated}
+                            starSignEvoEquipped={isStarSignEvoActive}
+                            starSignOGEquipped={isStarSignOGActive}
+                            silkRodeChip={silkRodeChip}
+                        />
+                    )}
                 </Box>
             </Box>
         )

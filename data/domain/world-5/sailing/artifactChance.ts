@@ -16,6 +16,7 @@ import type { Button } from "../../world-7/button";
 import type { Gaming } from "../gaming";
 import type { Hole } from "../hole/hole";
 import type { Sailing } from "./sailing";
+import { ArtifactStatus, type Artifact } from "./artifacts";
 import type { Farming } from "../../world-6/farming";
 import type { Sneaking } from "../../world-6/sneaking";
 import type { Summoning } from "../../world-6/summoning";
@@ -327,3 +328,136 @@ export const getBoatArtifactFindMultiplier = (
     boatIndex: number,
     player: Player,
 ): number => buildBoatArtifactFindBreakdown(data, boatIndex, player).value;
+
+/** Returns the shared account-wide Artifact Find additive total and multiplier product. */
+export const getSharedArtifactFindTotals = (
+    data: Map<string, any>,
+    player: Player,
+): { sharedAdditiveTotal: number; sharedMultiplierTotal: number } => {
+    const { sharedAdditive, sharedMultipliers } = collectSharedArtifactFindParts(data, player);
+    return {
+        sharedAdditiveTotal: sumContributors(sharedAdditive),
+        sharedMultiplierTotal: multiplyContributors(sharedMultipliers),
+    };
+};
+
+/**
+ * Returns the game's artifact tier denominator for a given island index (`AncientChances`..`VerisimilitudeChances`).
+ */
+export const getIslandArtifactTierDenominator = (
+    sailing: Sailing,
+    islandIndex: number,
+    targetTier: ArtifactStatus,
+): number => {
+    const ancientOddPerIsland = sailing.ancientOddPerIsland;
+    const ancientArtiDivisor = 1 + sailing.ancientArtiPct / 100;
+
+    switch (targetTier) {
+        case ArtifactStatus.Ancient:
+            return islandIndex < 3
+                ? 850
+                : (1000 + (islandIndex - 3) * ancientOddPerIsland) / ancientArtiDivisor;
+        case ArtifactStatus.Eldritch:
+            return islandIndex < 3
+                ? 900 + 250 * islandIndex
+                : ((1000 + (islandIndex - 3) * ancientOddPerIsland) / ancientArtiDivisor) * 4;
+        case ArtifactStatus.Sovereign:
+            return islandIndex < 5
+                ? 9000 + 2000 * islandIndex
+                : ((1000 + 1.25 * (islandIndex - 3) * ancientOddPerIsland) / ancientArtiDivisor) * 180;
+        case ArtifactStatus.Omnipotent:
+            return islandIndex < 6
+                ? 120000 + 40000 * islandIndex
+                : 10000 * (1 + 50 * (islandIndex - 5) / 100)
+                    * ((3000 + 3 * (islandIndex - 5) * ancientOddPerIsland) / ancientArtiDivisor);
+        case ArtifactStatus.Transcendent:
+            return islandIndex < 6
+                ? 4e7 + 6e7 * islandIndex
+                : 1e6 * (1 + 100 * (islandIndex - 5) / 100)
+                    * Math.max(1, Math.pow(1.7, Math.max(0, islandIndex - 7)))
+                    * (1 + 50 * Math.max(0, islandIndex - 9) / 100)
+                    * ((10000 + 5000 * (islandIndex - 5) * (ancientOddPerIsland / 960)) / ancientArtiDivisor);
+        case ArtifactStatus.Verisimilitude:
+            return islandIndex < 6
+                ? 5e14 * Math.pow(3, islandIndex)
+                : 1e16 * (1 + 10 * (islandIndex - 5) / 100)
+                    * Math.max(1, Math.pow(1.4, Math.max(0, islandIndex - 7)))
+                    * (1 + 10 * Math.max(0, islandIndex - 9) / 100)
+                    * ((10000 + 1000 * (islandIndex - 5) * (ancientOddPerIsland / 960)) / ancientArtiDivisor);
+        default:
+            return 0;
+    }
+};
+
+/**
+ * Returns the next-tier find denominator for an artifact on an island, or `null` when
+ * the artifact is locked, maxed, or its next tier is not unlocked yet.
+ */
+export const getArtifactNextTierDenominator = (
+    sailing: Sailing,
+    islandIndex: number,
+    artifact: Artifact,
+): number | null => {
+    if (!artifact.unlocked) {
+        return null;
+    }
+
+    switch (artifact.status) {
+        case ArtifactStatus.Unobtained:
+            return artifact.data.baseFindChance;
+        case ArtifactStatus.Obtained:
+            return getIslandArtifactTierDenominator(sailing, islandIndex, ArtifactStatus.Ancient);
+        case ArtifactStatus.Ancient:
+            return sailing.eldritchUnlocked
+                ? getIslandArtifactTierDenominator(sailing, islandIndex, ArtifactStatus.Eldritch)
+                : null;
+        case ArtifactStatus.Eldritch:
+            return sailing.sovereignUnlocked
+                ? getIslandArtifactTierDenominator(sailing, islandIndex, ArtifactStatus.Sovereign)
+                : null;
+        case ArtifactStatus.Sovereign:
+            return sailing.omnipotentUnlocked
+                ? getIslandArtifactTierDenominator(sailing, islandIndex, ArtifactStatus.Omnipotent)
+                : null;
+        case ArtifactStatus.Omnipotent:
+            return sailing.transcendentUnlocked
+                ? getIslandArtifactTierDenominator(sailing, islandIndex, ArtifactStatus.Transcendent)
+                : null;
+        case ArtifactStatus.Transcendent:
+            return sailing.verisimilitudeUnlocked
+                ? getIslandArtifactTierDenominator(sailing, islandIndex, ArtifactStatus.Verisimilitude)
+                : null;
+        default:
+            return null;
+    }
+};
+
+/**
+ * Calculates the probability (0..1) that opening a single chest from `islandIndex`
+ * with effective `chestArtifactMultiplier` finds at least one artifact upgrade.
+ * Matches `_customBlock_Sailing("ArtifactChance", 1, 0) / 100`.
+ */
+export const getIslandChestArtifactChance = (
+    sailing: Sailing,
+    islandIndex: number,
+    chestArtifactMultiplier: number,
+): number => {
+    const island = sailing.islands[islandIndex];
+    if (!island) {
+        return 0;
+    }
+
+    let missProbability = 1;
+    let hasEligible = false;
+    for (const artifact of island.artifacts) {
+        const denom = getArtifactNextTierDenominator(sailing, islandIndex, artifact);
+        if (denom === null || denom <= 0) {
+            continue;
+        }
+        hasEligible = true;
+        const singleChance = Math.min(1, Math.max(0, chestArtifactMultiplier / denom));
+        missProbability *= 1 - singleChance;
+    }
+
+    return hasEligible ? Math.min(1, Math.max(0, 1 - missProbability)) : 0;
+};

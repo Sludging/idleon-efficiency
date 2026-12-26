@@ -121,6 +121,12 @@ export class Captain {
     getLootBonus = () => {
         return 0;
     }
+
+    getTraitBonus = (traitIndex: number): number => {
+        return this.traits
+            .filter(trait => trait.traitIndex === traitIndex)
+            .reduce((sum, trait) => sum + trait.currentBonus, 0);
+    }
 }
 
 // [1,1,0,10,89.07241619351657,10],
@@ -318,6 +324,11 @@ export class Boat {
     ) => {
         return this.getSpeedBreakdown({ starSignEquipped, silkRodeEquipped, speedUpgrades, includeCaptain, islandBound }).value;
     }
+
+    getCloudDiscoverBonus = (captain: Captain | undefined = this.captain): number => {
+        const cloudTrait = captain?.getTraitBonus(2) ?? 0;
+        return 1 + cloudTrait / 100;
+    }
 }
 
 export class Island {
@@ -398,6 +409,16 @@ export class Sailing extends Domain {
     highestSailingLevel: number = 0;
 
     enderCaptainUnlocked: boolean = false;
+    achievement300Completed: boolean = false;
+    arrowheadTierBonus: number = 0;
+    eldritchUnlocked: boolean = false;
+    sovereignUnlocked: boolean = false;
+    omnipotentUnlocked: boolean = false;
+    transcendentUnlocked: boolean = false;
+    verisimilitudeUnlocked: boolean = false;
+    unendingSearchBonus: number = 0;
+    ancientOddPerIsland: number = 960;
+    ancientArtiPct: number = 0;
     private researchExpSlabBonus: number = 0;
     private mineheadDamageSailingLevel = 0;
     private nightmarinerExcessLevels: number = 0;
@@ -462,6 +483,38 @@ export class Sailing extends Domain {
             qualifyingBoatCount: this.boats.reduce((count, boat) => count + Number(boat.isUndeadBattalionQualified()), 0),
             totalBoatCount: this.boats.length,
         };
+    }
+
+    /**
+     * Exact probability distribution across chest tiers 0..5 for a freshly delivered chest.
+     * Matches `_customBlock_AddChest`: `u = randomFloat() / (1 + (captainRareChest + ArtifactBonus(9, 1)) / 200)`.
+     */
+    getChestTierProbabilities = (captainRareChestBonus: number): readonly [number, number, number, number, number, number] => {
+        const rareDivisor = Math.max(1, 1 + (captainRareChestBonus + this.arrowheadTierBonus) / 200);
+        const p5 = Math.min(1, 1e-8 * rareDivisor);
+        const p4 = Math.max(0, Math.min(1, 23e-5 * rareDivisor) - p5);
+        const p3 = Math.max(0, Math.min(1, 0.006 * rareDivisor) - (p5 + p4));
+        const p2 = Math.max(0, Math.min(1, 0.04 * rareDivisor) - (p5 + p4 + p3));
+        const p1 = Math.max(0, Math.min(1, 0.2 * rareDivisor) - (p5 + p4 + p3 + p2));
+        const p0 = Math.max(0, 1 - (p5 + p4 + p3 + p2 + p1));
+        return [p0, p1, p2, p3, p4, p5];
+    }
+
+    /**
+     * Expected total loot multiplier per delivered chest (relative to `Boat.getLootValue()`),
+     * combining chest tier loot scaling (`1.85^t` for tiers 0..4, `20` for tier 5)
+     * with treasure stack rolls per chest (`1 + min(4, tier) + achievement300`).
+     */
+    getExpectedChestLootMultiplier = (captainRareChestBonus: number): number => {
+        const probs = this.getChestTierProbabilities(captainRareChestBonus);
+        const achStack = this.achievement300Completed ? 1 : 0;
+        let expected = 0;
+        for (let tier = 0; tier <= 5; tier++) {
+            const stacks = 1 + Math.min(4, tier) + achStack;
+            const valueMult = tier < 5 ? Math.pow(1.85, tier) : 20;
+            expected += probs[tier] * stacks * valueMult;
+        }
+        return expected;
     }
 
 
@@ -533,6 +586,7 @@ export class Sailing extends Domain {
         sailing.islands.forEach(island => {
             if (sailingData[0][island.index] == -1) {
                 island.status = IslandStatus.Discoverd;
+                island.unlocked = true;
                 island.artifacts.forEach(artifact => {
                     if (![30, 31, 32].find(number => number == artifact.index)) {
                         // unlock artifact if not one where you need to buy Jade Emporium upgrade (or maybe something else in the future)
@@ -545,6 +599,7 @@ export class Sailing extends Domain {
                 });
             }
             else {
+                island.status = IslandStatus.Hidden;
                 island.discoverProgress = sailingData[0][island.index];
             }
         });
@@ -584,6 +639,8 @@ export const sailingCoreStep = defineStep({
         "achievements.parsed",
         "starsigns.labChip",
         "sneaking.parsed",
+        "rift.parsed",
+        "spelunking.parsed",
         "arcade.bonuses",
         "hole.core",
         "legendTalents.core",
@@ -596,13 +653,15 @@ export const sailingCoreStep = defineStep({
         "companions.parsed",
         "sushi.core",
     ],
-    run: (sailing, deps) => {
+    run: (sailing, deps, context) => {
         const sigils = deps.get("sigils.core");
         const gemStore = deps.get("gems.parsed");
         const taskboard = deps.get("taskboard.parsed");
         const achievements = deps.get("achievements.parsed");
         const starSigns = deps.get("starsigns.labChip");
         const sneaking = deps.get("sneaking.parsed");
+        const rift = deps.get("rift.parsed");
+        const spelunking = deps.get("spelunking.parsed");
         const arcade = deps.get("arcade.bonuses");
         const hole = deps.get("hole.core");
         const legendTalents = deps.get("legendTalents.core");
@@ -614,6 +673,16 @@ export const sailingCoreStep = defineStep({
         const upgradeVault = deps.get("upgradeVault.parsed");
         const companions = deps.get("companions.parsed");
         const sushi = deps.get("sushi.core");
+
+        sailing.ancientOddPerIsland = Number(context.serverVars.AncientOddPerIsland ?? 960);
+        sailing.ancientArtiPct = Number(context.serverVars.AncientArtiPCT ?? 0);
+        sailing.achievement300Completed = achievements[300].completed;
+        sailing.arrowheadTierBonus = sailing.artifacts[9].getTierBonusQty();
+        sailing.eldritchUnlocked = rift.level > 29;
+        sailing.sovereignUnlocked = sneaking.jadeUpgrades.find(upgrade => upgrade.index === 35)?.purchased ?? false;
+        sailing.omnipotentUnlocked = spelunking.tunnels[0].loreCompleted;
+        sailing.transcendentUnlocked = research.getBonusForId(109) >= 1;
+        sailing.verisimilitudeUnlocked = menagerie.unlocks[0].owned;
 
         // Slab's multiplier and Lab's mainframe bonuses are ready before Sailing.
         sailing.updateResearchInputs(slab, gaming, lab);
@@ -882,6 +951,7 @@ export const sailingCaptainExperienceStep = defineStep({
             unendingSearchBonus = Math.max(unendingSearchBonus, Talent.getAccountTalentBonus(players as Player[], 325, player.finalTalentInputs));
             captainExpTalentBonus = Math.max(captainExpTalentBonus, Talent.getAccountTalentBonus(players as Player[], 327, player.finalTalentInputs));
         }
+        sailing.unendingSearchBonus = unendingSearchBonus;
         sailing.boats.forEach(boat => {
             boat.unendingSearchBonus = unendingSearchBonus;
         });

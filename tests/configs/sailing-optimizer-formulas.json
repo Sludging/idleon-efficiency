@@ -1,0 +1,51 @@
+{
+  "description": "Extract Sailing optimizer formulas (CloudDiscoverBonus, tier chances, and tier unlock flags) from the offline game client",
+  "target": "Sailing optimizer formulas",
+  "extractions": [
+    {
+      "label": "cloud_discover_bonuses",
+      "expression": "Array.from({ length: Math.round(1 + idleon.getAttr('Sailing')[2][1]) }, (_, index) => ({ index, bonus: idleon.callFunction('Sailing', 'CloudDiscoverBonus', index, 0) }))",
+      "description": "CloudDiscoverBonus for every owned Sailing boat"
+    },
+    {
+      "label": "arrowhead_tier_bonus",
+      "expression": "idleon.callFunction('Sailing', 'ArtifactBonus', 9, 1)",
+      "description": "Arrowhead artifact rare chest tier bonus (ArtifactBonus(9, 1))"
+    },
+    {
+      "label": "artifact_tier_unlocks",
+      "expression": "({ eldritch: idleon.getAttr('Rift')[0] > 29, sovereign: idleon.callFunction('Ninja', 'EmporiumBonus', 35, 0) === 1, omnipotent: idleon.callFunction('Spelunk', 'OmnipotentArtifactsUnlocked', 0, 0) === 1, transcendent: idleon.callFunction('ResearchStuff', 'TranscendentArtifactsUnlocked', 0, 0) === 1, verisimilitude: idleon.callFunction('Sailing', 'VerisimilitudeUnlocked', 0, 0) === 1 })",
+      "description": "Unlock booleans for Eldritch through Verisimilitude artifact tiers"
+    },
+    {
+      "label": "ancient_chances",
+      "expression": "[0, 2, 3, 5, 10, 15, 16].map(island => ({ island, value: idleon.callFunction('Sailing', 'AncientChances', island, 0) }))",
+      "description": "Ancient artifact tier denominators across early, mid, and late islands"
+    },
+    {
+      "label": "eldritch_chances",
+      "expression": "[0, 2, 3, 5, 10, 15, 16].map(island => ({ island, value: idleon.callFunction('Sailing', 'EldritchChances', island, 0) }))",
+      "description": "Eldritch artifact tier denominators across early, mid, and late islands"
+    },
+    {
+      "label": "sovereign_chances",
+      "expression": "[0, 4, 5, 10, 15, 16].map(island => ({ island, value: idleon.callFunction('Sailing', 'SovereignChances', island, 0) }))",
+      "description": "Sovereign artifact tier denominators across early, mid, and late islands"
+    },
+    {
+      "label": "omnipotent_chances",
+      "expression": "[0, 5, 6, 10, 15, 16].map(island => ({ island, value: idleon.callFunction('Sailing', 'OmnipotentChances', island, 0) }))",
+      "description": "Omnipotent artifact tier denominators across early, mid, and late islands"
+    },
+    {
+      "label": "transcendent_chances",
+      "expression": "[0, 5, 6, 8, 10, 15, 16].map(island => ({ island, value: idleon.callFunction('Sailing', 'TranscendentChances', island, 0) }))",
+      "description": "Transcendent artifact tier denominators across early, mid, and late islands"
+    },
+    {
+      "label": "verisimilitude_chances",
+      "expression": "[0, 5, 6, 8, 10, 15, 16].map(island => ({ island, value: idleon.callFunction('Sailing', 'VerisimilitudeChances', island, 0) }))",
+      "description": "Verisimilitude artifact tier denominators across early, mid, and late islands"
+    }
+  ]
+}

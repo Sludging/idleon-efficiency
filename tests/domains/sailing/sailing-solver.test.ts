@@ -1,0 +1,474 @@
+import { loadGameDataFromSave } from '../../utils/cloudsave-loader';
+import type { Player } from '../../../data/domain/player';
+import {
+    getBoatArtifactFindMultiplier,
+    getIslandChestArtifactChance,
+    selectBestArtifactFindPlayer,
+} from '../../../data/domain/world-5/sailing/artifactChance';
+import type { Sailing } from '../../../data/domain/world-5/sailing/sailing';
+import {
+    SAILING_SOLVER_ID,
+    diffSailingAssignments,
+    evaluateSailingMetrics,
+    sailingAssignmentSolver,
+    summarizeBoatUpgradePlan,
+    type SailingAssignmentLayout,
+    type SailingSolverInput,
+} from '../../../data/domain/world-5/sailing/sailingSolver';
+import { buildSailingSolverInput } from '../../../data/domain/world-5/sailing/sailingSolverInput';
+
+function permute<T>(items: readonly T[]): T[][] {
+    if (items.length <= 1) {
+        return [items.slice()];
+    }
+    const result: T[][] = [];
+    for (let i = 0; i < items.length; i++) {
+        const rest = items.slice(0, i).concat(items.slice(i + 1));
+        for (const sub of permute(rest)) {
+            result.push([items[i], ...sub]);
+        }
+    }
+    return result;
+}
+
+describe('Sailing combinatorial solver', () => {
+    let gameData: Map<string, any>;
+    let sailing: Sailing;
+    let bestPlayer: Player | undefined;
+
+    beforeAll(() => {
+        gameData = loadGameDataFromSave('latest');
+        sailing = gameData.get('sailing') as Sailing;
+        bestPlayer = selectBestArtifactFindPlayer((gameData.get('players') as Player[]) ?? []);
+    });
+
+    it('matches live Sailing domain calculations with zero drift on latest.json', () => {
+        const input = buildSailingSolverInput(gameData, bestPlayer, {
+            objective: 'artifact-find',
+            targetMode: 'keep-current',
+            targetIslandIndex: null,
+            starSignEquipped: true,
+            silkRodeEquipped: false,
+        });
+
+        const evaluated = evaluateSailingMetrics(input, input.baselineLayout);
+        const discoveryInput = buildSailingSolverInput(gameData, bestPlayer, {
+            objective: 'island-discovery',
+            targetMode: 'auto',
+            targetIslandIndex: null,
+            starSignEquipped: true,
+            silkRodeEquipped: false,
+        });
+        const discoveryEvaluated = evaluateSailingMetrics(discoveryInput, discoveryInput.baselineLayout);
+        expect(evaluated.perBoat).toHaveLength(sailing.boats.length);
+
+        for (const boat of sailing.boats) {
+            const row = evaluated.perBoat.find(entry => entry.boatIndex === boat.index);
+            const discoveryRow = discoveryEvaluated.perBoat.find(entry => entry.boatIndex === boat.index);
+            if (!row || !discoveryRow) {
+                throw new Error(`Missing solver evaluation row for boat ${boat.index}`);
+            }
+
+            const liveRawSpeed = boat.getSpeedValue({
+                starSignEquipped: true,
+                silkRodeEquipped: false,
+                includeCaptain: true,
+                islandBound: false,
+            });
+            const liveClampedSpeed = boat.getSpeedValue({
+                starSignEquipped: true,
+                silkRodeEquipped: false,
+                includeCaptain: true,
+                islandBound: true,
+            });
+            const liveLoot = boat.getLootValue({ includeCaptain: true });
+            const liveCloudRate = liveRawSpeed * boat.getCloudDiscoverBonus();
+            const liveArtiMult = bestPlayer
+                ? getBoatArtifactFindMultiplier(gameData, boat.index, bestPlayer)
+                : 1;
+            const liveExpectedLootPerChest = liveLoot * sailing.getExpectedChestLootMultiplier(
+                boat.captain?.getTraitBonus(4) ?? 0,
+            );
+
+            const expectRelativeMatch = (actual: number, expected: number) => {
+                const denom = Math.max(1, Math.abs(expected));
+                expect(Math.abs(actual - expected) / denom).toBeLessThan(1e-12);
+            };
+
+            expectRelativeMatch(row.rawSpeed, liveRawSpeed);
+            expectRelativeMatch(row.clampedSpeed, liveClampedSpeed);
+            expectRelativeMatch(row.boatLootValue, liveLoot);
+            expectRelativeMatch(discoveryRow.cloudDiscoverPerHour, liveCloudRate);
+            expectRelativeMatch(row.boatArtifactMultiplier, liveArtiMult);
+            expectRelativeMatch(row.expectedLootPerChest, liveExpectedLootPerChest);
+
+            if (boat.assignIsland) {
+                const probs = sailing.getChestTierProbabilities(boat.captain?.getTraitBonus(4) ?? 0);
+                const artiMults = [1, 1.4, 1.4 ** 2, 1.4 ** 3, 1.4 ** 4, 30];
+                let expectedArtiPerChest = 0;
+                for (let tier = 0; tier <= 5; tier++) {
+                    expectedArtiPerChest += probs[tier] * getIslandChestArtifactChance(
+                        sailing,
+                        boat.assignIsland.index,
+                        liveArtiMult * artiMults[tier],
+                    );
+                }
+                expect(row.expectedArtifactChancePerChest).toBeCloseTo(expectedArtiPerChest, 10);
+            }
+        }
+    });
+
+    it('finds non-decreasing valid assignments across all 4 objectives on latest.json', () => {
+        const cases: Array<{
+            objective: SailingSolverInput['objective'];
+            targetMode: SailingSolverInput['targetMode'];
+            targetIslandIndex: number | null;
+            boatUpgradeTarget?: SailingSolverInput['boatUpgradeTarget'];
+        }> = [
+            { objective: 'island-discovery', targetMode: 'auto', targetIslandIndex: null },
+            { objective: 'artifact-find', targetMode: 'auto', targetIslandIndex: null },
+            { objective: 'artifact-find', targetMode: 'keep-current', targetIslandIndex: null },
+            { objective: 'boat-upgrades', targetMode: 'auto', targetIslandIndex: null, boatUpgradeTarget: 'most-levels' },
+            { objective: 'boat-upgrades', targetMode: 'auto', targetIslandIndex: null, boatUpgradeTarget: 'reach-400' },
+            { objective: 'target-treasure', targetMode: 'single-island', targetIslandIndex: 14 },
+        ];
+
+        for (const testCase of cases) {
+            const input = buildSailingSolverInput(gameData, bestPlayer, {
+                ...testCase,
+                starSignEquipped: true,
+                silkRodeEquipped: false,
+            });
+
+            const result = sailingAssignmentSolver.solve(input);
+            expect(result.cancelled).toBe(false);
+            expect(result.converged).toBe(true);
+            expect(result.score).toBeGreaterThanOrEqual(result.baselineScore - 1e-12);
+            expect(sailingAssignmentSolver.evaluate(input, result.solution)).toBeCloseTo(result.score, 10);
+
+            // Verify 1-to-1 captain assignment uniqueness.
+            const usedCaptains = new Set<number>();
+            for (const entry of result.solution.assignments) {
+                if (entry.captainIndex !== null) {
+                    expect(usedCaptains.has(entry.captainIndex)).toBe(false);
+                    usedCaptains.add(entry.captainIndex);
+                }
+            }
+
+            if (testCase.objective === 'boat-upgrades') {
+                const summary = summarizeBoatUpgradePlan(input, result.solution);
+                expect(summary.affordableLevelsNow).toBeGreaterThanOrEqual(0);
+            }
+        }
+    });
+
+    it('matches brute-force optimum on small synthetic fleets including B < C, B === C, and B > C', () => {
+        const makeSyntheticInput = (boatCount: number, captainCount: number): SailingSolverInput => {
+            const boats = Array.from({ length: boatCount }, (_, idx) => ({
+                index: idx,
+                baseSpeedWithoutCaptain: 100 * (idx + 1),
+                baseLootWithoutCaptain: 50 * (boatCount - idx + 1),
+                daveyJonesResearchBonus: idx === 0 ? 3 : 1,
+                lootUpgrades: 100,
+                speedUpgrades: 100,
+                lootUpgradeTreasureType: 0,
+                speedUpgradeTreasureType: 1,
+                currentCaptainIndex: idx < captainCount ? idx : null,
+                currentIslandIndex: 0,
+            }));
+
+            const captains = Array.from({ length: captainCount }, (_, idx) => ({
+                index: idx,
+                label: String.fromCharCode(65 + idx),
+                level: 10,
+                tier: 3,
+                speedBonus: idx % 2 === 0 ? 150 : 10,
+                lootBonus: idx % 2 === 1 ? 200 : 20,
+                cloudBonus: 40 * idx,
+                artifactBonus: idx === 1 ? 180 : 30 * idx,
+                rareChestBonus: idx === 2 ? 120 : 10,
+            }));
+
+            const islands = [
+                {
+                    index: 0,
+                    name: 'Near Isle',
+                    distance: 200,
+                    discovered: true,
+                    discoverProgress: -1,
+                    unlockQty: 10,
+                    eligibleArtifactDenominators: [5000],
+                },
+                {
+                    index: 1,
+                    name: 'Far Isle',
+                    distance: 1500,
+                    discovered: true,
+                    discoverProgress: -1,
+                    unlockQty: 100,
+                    eligibleArtifactDenominators: [2500],
+                },
+            ];
+
+            return {
+                objective: 'artifact-find',
+                targetMode: 'auto',
+                targetIslandIndex: null,
+                boatUpgradeTarget: 'most-levels',
+                minTravelTimeMinutes: 120,
+                arrowheadTierBonus: 50,
+                extraChestStacks: 1,
+                sailingLevel: 50,
+                sharedArtifactAdditive: 100,
+                sharedArtifactMultiplier: 10,
+                treasureBalances: Array(31).fill(0),
+                boats,
+                captains,
+                islands,
+                baselineLayout: {
+                    assignments: boats.map(b => ({
+                        boatIndex: b.index,
+                        captainIndex: b.currentCaptainIndex,
+                        islandIndex: b.currentIslandIndex,
+                    })),
+                },
+            };
+        };
+
+        for (const [bCount, cCount] of [[3, 4], [4, 4], [4, 3]]) {
+            const input = makeSyntheticInput(bCount, cCount);
+            const result = sailingAssignmentSolver.solve(input);
+
+            // Brute-force all valid 1-to-1 captain assignments and island choices.
+            const captainPool: (number | null)[] = Array.from({ length: cCount }, (_, i) => i);
+            while (captainPool.length < bCount) {
+                captainPool.push(null);
+            }
+
+            let bestBruteScore = -1;
+            const islandChoices = [0, 1];
+            const totalIslandCombos = Math.pow(islandChoices.length, bCount);
+
+            for (const perm of permute(captainPool)) {
+                const chosenCaptains = perm.slice(0, bCount);
+                for (let mask = 0; mask < totalIslandCombos; mask++) {
+                    const layout: SailingAssignmentLayout = {
+                        assignments: input.boats.map((boat, bIdx) => ({
+                            boatIndex: boat.index,
+                            captainIndex: chosenCaptains[bIdx],
+                            islandIndex: (mask >> bIdx) & 1,
+                        })),
+                    };
+                    const score = sailingAssignmentSolver.evaluate(input, layout);
+                    if (score > bestBruteScore) {
+                        bestBruteScore = score;
+                    }
+                }
+            }
+
+            expect(result.score).toBeCloseTo(bestBruteScore, 10);
+        }
+    });
+
+    it('preserves baseline when already optimal and honors pre-aborted AbortSignal', () => {
+        const input = buildSailingSolverInput(gameData, bestPlayer, {
+            objective: 'target-treasure',
+            targetMode: 'single-island',
+            targetIslandIndex: 0,
+            starSignEquipped: true,
+            silkRodeEquipped: false,
+        });
+
+        const first = sailingAssignmentSolver.solve(input);
+        const alreadyOptimalInput: SailingSolverInput = {
+            ...input,
+            boats: input.boats.map(boat => {
+                const assigned = first.solution.assignments.find(a => a.boatIndex === boat.index)!;
+                return {
+                    ...boat,
+                    currentCaptainIndex: assigned.captainIndex,
+                    currentIslandIndex: assigned.islandIndex,
+                };
+            }),
+            baselineLayout: first.solution,
+        };
+
+        const second = sailingAssignmentSolver.solve(alreadyOptimalInput);
+        expect(diffSailingAssignments(alreadyOptimalInput.baselineLayout, second.solution)).toHaveLength(0);
+
+        const controller = new AbortController();
+        controller.abort();
+        const aborted = sailingAssignmentSolver.solve(input, { signal: controller.signal });
+        expect(aborted.cancelled).toBe(true);
+        expect(SAILING_SOLVER_ID).toBe('sailing-assignment');
+    });
+
+    it('scopes single-island treasure and hidden-island discovery metrics strictly to the target', () => {
+        // Single-island target-treasure on an island nobody currently farms (e.g. Sahara / index 1):
+        const saharaInput = buildSailingSolverInput(gameData, bestPlayer, {
+            objective: 'target-treasure',
+            targetMode: 'single-island',
+            targetIslandIndex: 1,
+            starSignEquipped: true,
+            silkRodeEquipped: false,
+        });
+        const saharaResult = sailingAssignmentSolver.solve(saharaInput);
+        expect(saharaResult.score).toBeGreaterThanOrEqual(saharaResult.baselineScore);
+        expect(saharaResult.score).toBeGreaterThan(0);
+
+        // Hidden-island discovery: boats on discovered islands must contribute 0 cloud discovery.
+        const hiddenDiscoveryInput: SailingSolverInput = {
+            objective: 'island-discovery',
+            targetMode: 'single-island',
+            targetIslandIndex: 1,
+            boatUpgradeTarget: 'most-levels',
+            minTravelTimeMinutes: 120,
+            arrowheadTierBonus: 0,
+            extraChestStacks: 0,
+            sailingLevel: 20,
+            sharedArtifactAdditive: 0,
+            sharedArtifactMultiplier: 1,
+            treasureBalances: Array(31).fill(0),
+            boats: [
+                {
+                    index: 0,
+                    baseSpeedWithoutCaptain: 100,
+                    baseLootWithoutCaptain: 50,
+                    daveyJonesResearchBonus: 1,
+                    lootUpgrades: 10,
+                    speedUpgrades: 10,
+                    lootUpgradeTreasureType: 0,
+                    speedUpgradeTreasureType: 1,
+                    currentCaptainIndex: 0,
+                    currentIslandIndex: 0,
+                },
+            ],
+            captains: [
+                {
+                    index: 0,
+                    label: 'A',
+                    level: 5,
+                    tier: 1,
+                    speedBonus: 20,
+                    lootBonus: 0,
+                    cloudBonus: 50,
+                    artifactBonus: 0,
+                    rareChestBonus: 0,
+                },
+            ],
+            islands: [
+                {
+                    index: 0,
+                    name: 'Discovered Isle',
+                    distance: 100,
+                    discovered: true,
+                    discoverProgress: -1,
+                    unlockQty: 10,
+                    eligibleArtifactDenominators: [],
+                },
+                {
+                    index: 1,
+                    name: 'Hidden Isle',
+                    distance: 500,
+                    discovered: false,
+                    discoverProgress: 10,
+                    unlockQty: 1000,
+                    eligibleArtifactDenominators: [],
+                },
+            ],
+            baselineLayout: {
+                assignments: [{ boatIndex: 0, captainIndex: 0, islandIndex: 0 }],
+            },
+        };
+
+        const baselineDiscovery = evaluateSailingMetrics(hiddenDiscoveryInput, hiddenDiscoveryInput.baselineLayout);
+        expect(baselineDiscovery.cloudDiscoverPerHour).toBe(0);
+
+        const solvedDiscovery = sailingAssignmentSolver.solve(hiddenDiscoveryInput);
+        expect(solvedDiscovery.solution.assignments[0].islandIndex).toBe(1);
+        expect(solvedDiscovery.score).toBeCloseTo(100 * 1.2 * 1.5, 10);
+    });
+
+    it('converges cleanly in boat-upgrades without oscillation and prioritizes push-600 across distinct treasures', () => {
+        const input: SailingSolverInput = {
+            objective: 'boat-upgrades',
+            targetMode: 'auto',
+            targetIslandIndex: null,
+            boatUpgradeTarget: 'push-600',
+            minTravelTimeMinutes: 120,
+            arrowheadTierBonus: 0,
+            extraChestStacks: 0,
+            sailingLevel: 50,
+            sharedArtifactAdditive: 0,
+            sharedArtifactMultiplier: 1,
+            treasureBalances: Array(31).fill(0),
+            boats: [
+                {
+                    index: 0,
+                    baseSpeedWithoutCaptain: 500,
+                    baseLootWithoutCaptain: 1000,
+                    daveyJonesResearchBonus: 1,
+                    // Total lv 50 (low priority under push-600), needs T1 (island 0 common)
+                    lootUpgrades: 25,
+                    speedUpgrades: 25,
+                    lootUpgradeTreasureType: 1,
+                    speedUpgradeTreasureType: 1,
+                    currentCaptainIndex: 0,
+                    currentIslandIndex: 0,
+                },
+                {
+                    index: 1,
+                    baseSpeedWithoutCaptain: 500,
+                    baseLootWithoutCaptain: 1000,
+                    daveyJonesResearchBonus: 1,
+                    // Total lv 620 (2x priority under push-600), needs T3 (island 1 common)
+                    lootUpgrades: 310,
+                    speedUpgrades: 310,
+                    lootUpgradeTreasureType: 3,
+                    speedUpgradeTreasureType: 3,
+                    currentCaptainIndex: 1,
+                    currentIslandIndex: 0,
+                },
+            ],
+            captains: [
+                { index: 0, label: 'A', level: 10, tier: 2, speedBonus: 0, lootBonus: 0, cloudBonus: 0, artifactBonus: 0, rareChestBonus: 0 },
+                { index: 1, label: 'B', level: 10, tier: 2, speedBonus: 0, lootBonus: 0, cloudBonus: 0, artifactBonus: 0, rareChestBonus: 0 },
+            ],
+            islands: [
+                { index: 0, name: 'Isle 0', distance: 1000, discovered: true, discoverProgress: -1, unlockQty: 1, eligibleArtifactDenominators: [] },
+                { index: 1, name: 'Isle 1', distance: 1000, discovered: true, discoverProgress: -1, unlockQty: 1, eligibleArtifactDenominators: [] },
+            ],
+            baselineLayout: {
+                assignments: [
+                    { boatIndex: 0, captainIndex: 0, islandIndex: 0 },
+                    { boatIndex: 1, captainIndex: 1, islandIndex: 0 },
+                ],
+            },
+        };
+
+        const mostLevelsResult = sailingAssignmentSolver.solve({
+            ...input,
+            boatUpgradeTarget: 'most-levels',
+        });
+        expect(mostLevelsResult.converged).toBe(true);
+        // Without oscillation, a 2-boat/2-island solve finishes well under 100 iterations.
+        expect(mostLevelsResult.iterations).toBeLessThan(100);
+
+        // Under push-600 with equal upgrade costs, farming the Lv 620 boat's island (Isle 1) must outrank Isle 0.
+        const equalCostPush600: SailingSolverInput = {
+            ...input,
+            boats: [
+                { ...input.boats[0], lootUpgrades: 20, speedUpgrades: 20, lootUpgradeTreasureType: 1, speedUpgradeTreasureType: 1 },
+                { ...input.boats[1], lootUpgrades: 20, speedUpgrades: 580, lootUpgradeTreasureType: 3, speedUpgradeTreasureType: 5 },
+            ],
+            islands: [
+                { index: 0, name: 'Isle 0', distance: 1000, discovered: true, discoverProgress: -1, unlockQty: 1, eligibleArtifactDenominators: [] },
+                { index: 1, name: 'Isle 1', distance: 1000, discovered: true, discoverProgress: -1, unlockQty: 1, eligibleArtifactDenominators: [] },
+            ],
+        };
+        const push600Result = sailingAssignmentSolver.solve(equalCostPush600);
+        expect(push600Result.converged).toBe(true);
+        expect(push600Result.iterations).toBeLessThan(100);
+        expect(push600Result.solution.assignments.some(a => a.islandIndex === 1)).toBe(true);
+    });
+});
