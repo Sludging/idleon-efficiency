@@ -127,12 +127,12 @@ function NightMarketOptimizer({
         },
         {
             id: "Farming EXP (GMO)",
-            label: "Farming EXP (GMO)",
+            label: "Farming EXP",
             showCountSelector: true,
             showConsolidation: true,
             currentValues: [
                 {
-                    label: "EXP GMO Multiplier",
+                    label: "EXP GMO Bonus",
                     value: <Text size="small">{formatCompactMultiplier(currentExpGmo)}</Text>,
                 },
             ],
@@ -144,31 +144,31 @@ function NightMarketOptimizer({
             valueHeader: "Evolution +",
             valueColor: "status-ok",
             formatValue: (value: number) => `+${formatCompactMultiplier(value)}`,
-            noResultsText: "No efficient Crop Evolution GMO upgrades available. Unlock Evolution GMO or Super GMO, or build crop stocks to 200+ / 100K+.",
+            noResultsText: "No upgrades found for Crop Evolution. Unlock Evolution GMO or Super GMO and reach at least 200 (or 100K) of a crop.",
         },
         "Crop Growth Speed": {
             valueHeader: "Growth Speed +",
             valueColor: "status-ok",
             formatValue: (value: number) => `+${formatCompactMultiplier(value)}`,
-            noResultsText: "No efficient Growth Speed GMO upgrades available. Unlock Speed GMO or Super GMO, or build crop stocks to 1K+ / 100K+.",
+            noResultsText: "No upgrades found for Growth Speed. Unlock Speed GMO or Super GMO and reach at least 1K (or 100K) of a crop.",
         },
         "Crop Value": {
             valueHeader: "Crop Value +",
             valueColor: "status-warning",
             formatValue: (value: number) => `+${formatCompactMultiplier(value)}`,
-            noResultsText: "No efficient Crop Value GMO upgrades available. Either Value GMO is maxed, crop stocks are below 10K, or Account Crop Value is already at its cap.",
+            noResultsText: "No upgrades found for Crop Value. Value GMO may be maxed, no crops have 10K+ stock yet, or Crop Value is already at its cap.",
         },
         "Farming EXP (GMO)": {
-            valueHeader: "EXP Multi +",
+            valueHeader: "EXP Bonus +",
             valueColor: "accent-2",
             formatValue: (value: number) => `+${formatCompactMultiplier(value)}`,
-            noResultsText: "No efficient Farming EXP GMO upgrades available. Unlock EXP GMO or Super GMO, or build crop stocks to 2.5K+ / 100K+.",
+            noResultsText: "No upgrades found for Farming EXP. Unlock EXP GMO or Super GMO and reach at least 2.5K (or 100K) of a crop.",
         },
     };
 
     const notice = (
         <Text size="xsmall" color="grey-2">
-            {`Note: Compares GMO upgrades against Super GMO using your owned Magic Beans (${nFormatter(farming.magicBeansOwned, "Smaller")}; +${nFormatter(farming.magicBeansFromDepot, "Smaller")} available from trading crops). One-level unlocks (Overgrowth, Land Rank) and standalone OG Fertilizer are excluded.`}
+            {`Compares GMO upgrades against Super GMO using the Magic Beans you have (${nFormatter(farming.magicBeansOwned, "Smaller")} on hand, +${nFormatter(farming.magicBeansFromDepot, "Smaller")} from trading crops). One-time unlocks and OG Fertilizer are not included.`}
         </Text>
     );
 
@@ -237,7 +237,7 @@ function LandRankOptimizer({
             showConsolidation: true,
             currentValues: [
                 {
-                    label: "Avg Plot Evolution",
+                    label: "Average Plot Evolution",
                     value: <Text size="small">{formatCompactMultiplier(currentEvo)}</Text>,
                 },
                 {
@@ -253,7 +253,7 @@ function LandRankOptimizer({
             showConsolidation: true,
             currentValues: [
                 {
-                    label: "Avg Plot Crop Value",
+                    label: "Average Plot Crop Value",
                     value: <Text size="small">{formatCompactMultiplier(currentValue)}</Text>,
                 },
                 {
@@ -269,7 +269,7 @@ function LandRankOptimizer({
             showConsolidation: true,
             currentValues: [
                 {
-                    label: "Avg Plot Rank EXP",
+                    label: "Average Plot Rank EXP",
                     value: <Text size="small">{formatCompactMultiplier(currentRankExp)}</Text>,
                 },
                 {
@@ -285,7 +285,7 @@ function LandRankOptimizer({
             showConsolidation: true,
             currentValues: [
                 {
-                    label: "Account OG Chance",
+                    label: "Overgrowth Chance",
                     value: <Text size="small">{formatCompactMultiplier(currentOg)}</Text>,
                 },
                 {
@@ -301,7 +301,7 @@ function LandRankOptimizer({
             showConsolidation: true,
             currentValues: [
                 {
-                    label: "Land Rank EXP Multi",
+                    label: "Farming EXP Bonus",
                     value: <Text size="small">{formatCompactMultiplier(currentFarmExp)}</Text>,
                 },
                 {
@@ -314,40 +314,40 @@ function LandRankOptimizer({
 
     const valueConfigs = {
         "Crop Evolution": {
-            valueHeader: "Avg Evolution +",
+            valueHeader: "Evolution +",
             valueColor: "status-ok",
             formatValue: (value: number) => `+${formatCompactMultiplier(value)}`,
-            noResultsText: "No unlocked Crop Evolution Land Rank upgrades available.",
+            noResultsText: "No Crop Evolution upgrades are unlocked yet.",
         },
         "Crop Value": {
-            valueHeader: "Avg Value +",
+            valueHeader: "Crop Value +",
             valueColor: "status-warning",
             formatValue: (value: number) => `+${formatCompactMultiplier(value)}`,
-            noResultsText: "No efficient Crop Value Land Rank upgrades available. All active plots may already be at the Crop Value cap.",
+            noResultsText: "No Crop Value upgrades help right now — all your active plots may already be at the cap.",
         },
         "Land Rank EXP": {
-            valueHeader: "Avg Rank EXP +",
+            valueHeader: "Rank EXP +",
             valueColor: "status-ok",
             formatValue: (value: number) => `+${formatCompactMultiplier(value)}`,
-            noResultsText: "No unlocked Land Rank EXP upgrades available.",
+            noResultsText: "No Land Rank EXP upgrades are unlocked yet.",
         },
         "Overgrowth Chance": {
-            valueHeader: "OG Multi +",
+            valueHeader: "Overgrowth +",
             valueColor: "accent-2",
             formatValue: (value: number) => `+${formatCompactMultiplier(value)}`,
-            noResultsText: "No unlocked Overgrowth Land Rank upgrades available.",
+            noResultsText: "No Overgrowth upgrades are unlocked yet.",
         },
         "Farming Skill EXP": {
-            valueHeader: "EXP Multi +",
+            valueHeader: "Farming EXP +",
             valueColor: "accent-2",
             formatValue: (value: number) => `+${formatCompactMultiplier(value)}`,
-            noResultsText: "No unlocked Farming Skill EXP Land Rank upgrades available.",
+            noResultsText: "No Farming EXP upgrades are unlocked yet.",
         },
     };
 
     const notice = (
         <Text size="xsmall" color="grey-2">
-            Note: Balances diminishing-return Land Rank upgrades across your active plot ranks. Fifth-column account bonuses (Seed of Stealth, Seed of Loot, Seed of Damage, Seed of Stats) scale linearly to their cap and are excluded.
+            Finds the best mix of Land Rank upgrades for your current plots. Account-wide Seed bonuses (Stealth, Loot, Damage, Stats) are not included because every point gives the same flat bonus.
         </Text>
     );
 
