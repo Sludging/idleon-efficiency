@@ -653,6 +653,228 @@ export function computeNightMarketEfficiencyResults(
     return results;
 }
 
+export type LandRankGoalId =
+    | 'Crop Evolution'
+    | 'Crop Value'
+    | 'Land Rank EXP'
+    | 'Overgrowth Chance'
+    | 'Farming Skill EXP';
+
+export interface LandRankResetAllocationRow {
+    readonly upgradeId: number;
+    readonly name: string;
+    readonly unlocked: boolean;
+    readonly currentLevel: number;
+    readonly targetLevel: number;
+    readonly levelDelta: number;
+    readonly currentBonus: number;
+    readonly targetBonus: number;
+}
+
+export interface LandRankResetAllocationResult {
+    readonly goal: LandRankGoalId;
+    readonly pointBudget: number;
+    readonly pointsUsed: number;
+    readonly pointsRemaining: number;
+    readonly currentValue: number;
+    readonly resetValue: number;
+    readonly rows: readonly LandRankResetAllocationRow[];
+}
+
+const LAND_RANK_GOAL_UPGRADE_IDS: Record<LandRankGoalId, readonly number[]> = {
+    'Crop Evolution': [0, 3, 10, 15],
+    'Crop Value': [1, 8, 17],
+    'Land Rank EXP': [2, 6, 13],
+    'Overgrowth Chance': [7, 11, 18],
+    'Farming Skill EXP': [5, 12, 16],
+};
+
+function evaluateLandRankGoalExact(
+    domain: LandRankEfficiencyDomain,
+    goal: LandRankGoalId,
+    upgrades: EfficiencyUpgrade<LandRankResourceType>[],
+): number {
+    switch (goal) {
+        case 'Crop Evolution':
+            return domain.evaluateMeanPlotEvolution(upgrades);
+        case 'Crop Value':
+            return domain.evaluateMeanPlotCropValue(upgrades);
+        case 'Land Rank EXP':
+            return domain.evaluateMeanPlotLandRankExp(upgrades);
+        case 'Overgrowth Chance':
+            return domain.evaluateOgMultiplier(upgrades);
+        case 'Farming Skill EXP':
+            return domain.evaluateFarmingSkillExpMultiplier(upgrades);
+    }
+}
+
+/**
+ * Computes the optimal point allocation starting from a full Land Rank reset (all levels 0)
+ * for a given goal and point budget, without mutating the live Farming domain.
+ */
+export function computeLandRankFromResetAllocation(
+    farming: Farming,
+    goal: LandRankGoalId,
+    pointBudget: number = farming.landRankPointsTotal,
+    options?: FarmingOptimizerStarSignOptions,
+): LandRankResetAllocationResult {
+    const domain = new LandRankEfficiencyDomain(farming, options);
+    const budget = Math.max(0, Math.floor(Number.isFinite(pointBudget) ? pointBudget : 0));
+    const currentValue = evaluateLandRankGoalExact(domain, goal, domain.upgrades);
+
+    const relevantIds = LAND_RANK_GOAL_UPGRADE_IDS[goal];
+    const rawUpgrades = relevantIds.map(id => farming.landrankDatabase.upgrades.find(u => u.index === id)!);
+    const unlockedIndices: number[] = [];
+    for (let i = 0; i < rawUpgrades.length; i++) {
+        if (rawUpgrades[i].unlocked) {
+            unlockedIndices.push(i);
+        }
+    }
+
+    const allocatedLevels = new Array<number>(rawUpgrades.length).fill(0);
+
+    // Build a fast zero-allocation evaluator matching `evaluateLandRankGoalExact` to machine precision.
+    const zeroedUpgrades = domain.upgrades.map(u => {
+        const copy = u.copyUpgrade();
+        copy.setLevel(0);
+        return copy;
+    });
+    const baseAtZero = evaluateLandRankGoalExact(domain, goal, zeroedUpgrades);
+
+    const bonusAt = (slotIdx: number, level: number): number =>
+        rawUpgrades[slotIdx].getUpgradeBonus(undefined, level);
+
+    let fastEvaluate: (levels: readonly number[]) => number;
+
+    if (goal === 'Crop Evolution') {
+        // Exact linearity in b0: meanPlotEvo = (val0 + slope * b0) * (1 + b3/100) * (1 + b10/100) * (1 + b15/100).
+        const probe0 = zeroedUpgrades.map(u => u.copyUpgrade());
+        const u0 = probe0.find(u => u.getId() === 0)!;
+        u0.setLevel(80);
+        const b0At80 = bonusAt(0, 80);
+        const valAt80 = domain.evaluateMeanPlotEvolution(probe0);
+        const slopePerB0 = b0At80 > 0 ? (valAt80 - baseAtZero) / b0At80 : 0;
+
+        fastEvaluate = (levels) => {
+            const b0 = bonusAt(0, levels[0]);
+            const b3 = bonusAt(1, levels[1]);
+            const b10 = bonusAt(2, levels[2]);
+            const b15 = bonusAt(3, levels[3]);
+            return (baseAtZero + slopePerB0 * b0) * (1 + b3 / 100) * (1 + b10 / 100) * (1 + b15 / 100);
+        };
+    } else if (goal === 'Crop Value') {
+        fastEvaluate = (levels) => {
+            const b1 = bonusAt(0, levels[0]);
+            const totalHarvest = bonusAt(1, levels[1]) + bonusAt(2, levels[2]);
+            if (domain.activePlotIndices.length === 0) {
+                return farming.calculateAccountCropQuantityWithOverrides({
+                    landRankBonusTotal: totalHarvest,
+                    rounded: false,
+                });
+            }
+            let sum = 0;
+            for (let i = 0; i < domain.activePlotIndices.length; i++) {
+                sum += farming.calculatePlotCropQuantityWithOverrides(domain.activePlotIndices[i], {
+                    landRankBonusTotal: totalHarvest,
+                    landRankBonusCurrentRank: b1,
+                    rounded: false,
+                });
+            }
+            return sum / domain.activePlotIndices.length;
+        };
+    } else if (goal === 'Land Rank EXP') {
+        const globalMult = Math.max(1, farming.getLandRankExpMultiplier());
+        const meanPrevRank = domain.activePlotIndices.length === 0
+            ? 0
+            : domain.activePlotIndices.reduce((sum, plotIndex) => {
+                const prevPlot = farming.farmPlots[Math.max(0, plotIndex - 1)];
+                return sum + (prevPlot?.landRank ?? 0);
+            }, 0) / domain.activePlotIndices.length;
+
+        fastEvaluate = (levels) => {
+            const b2 = bonusAt(0, levels[0]);
+            const totalSoil = 1 + (bonusAt(1, levels[1]) + bonusAt(2, levels[2])) / 100;
+            return (1 + (b2 * meanPrevRank) / 100) * totalSoil * globalMult;
+        };
+    } else if (goal === 'Overgrowth Chance') {
+        fastEvaluate = (levels) => {
+            const totalOg = bonusAt(0, levels[0]) + bonusAt(1, levels[1]) + bonusAt(2, levels[2]);
+            return baseAtZero * (1 + totalOg / 100);
+        };
+    } else {
+        fastEvaluate = (levels) => {
+            const totalExp = bonusAt(0, levels[0]) + bonusAt(1, levels[1]) + bonusAt(2, levels[2]);
+            return 1 + totalExp / 100;
+        };
+    }
+
+    let pointsUsed = 0;
+    let currentFastValue = fastEvaluate(allocatedLevels);
+    const trialLevels = allocatedLevels.slice();
+
+    while (pointsUsed < budget && unlockedIndices.length > 0) {
+        const remaining = budget - pointsUsed;
+        // Use exact 1-point steps up to 15,000 points; chunk gracefully only for extreme custom inputs.
+        const step = remaining > 15_000 ? Math.max(1, Math.floor(remaining / 5_000)) : 1;
+
+        let bestIdx = -1;
+        let bestGain = 0;
+
+        for (let k = 0; k < unlockedIndices.length; k++) {
+            const slotIdx = unlockedIndices[k];
+            trialLevels[slotIdx] = allocatedLevels[slotIdx] + step;
+            const nextVal = fastEvaluate(trialLevels);
+            const gain = nextVal - currentFastValue;
+            trialLevels[slotIdx] = allocatedLevels[slotIdx];
+
+            if (gain > bestGain) {
+                bestGain = gain;
+                bestIdx = slotIdx;
+            }
+        }
+
+        if (bestIdx < 0 || bestGain <= 0) {
+            break;
+        }
+
+        allocatedLevels[bestIdx] += step;
+        trialLevels[bestIdx] = allocatedLevels[bestIdx];
+        pointsUsed += step;
+        currentFastValue += bestGain;
+    }
+
+    // Re-evaluate final stat with the exact domain method for guaranteed zero drift.
+    const finalUpgrades = zeroedUpgrades.map(u => u.copyUpgrade());
+    for (let i = 0; i < relevantIds.length; i++) {
+        const target = finalUpgrades.find(u => u.getId() === relevantIds[i]);
+        if (target) {
+            target.setLevel(allocatedLevels[i]);
+        }
+    }
+    const resetValue = evaluateLandRankGoalExact(domain, goal, finalUpgrades);
+
+    const rows: LandRankResetAllocationRow[] = rawUpgrades.map((raw, i) => ({
+        upgradeId: raw.index,
+        name: raw.name,
+        unlocked: raw.unlocked,
+        currentLevel: raw.level,
+        targetLevel: allocatedLevels[i],
+        levelDelta: allocatedLevels[i] - raw.level,
+        currentBonus: raw.getUpgradeBonus(undefined, raw.level),
+        targetBonus: raw.getUpgradeBonus(undefined, allocatedLevels[i]),
+    }));
+
+    return {
+        goal,
+        pointBudget: budget,
+        pointsUsed,
+        pointsRemaining: Math.max(0, budget - pointsUsed),
+        currentValue,
+        resetValue,
+        rows,
+    };
+}
+
 export function computeLandRankEfficiencyResults(
     farming: Farming,
     maxUpgrades: number = 100,

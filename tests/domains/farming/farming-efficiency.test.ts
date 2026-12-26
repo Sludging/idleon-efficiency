@@ -4,7 +4,9 @@ import {
     LandRankEfficiencyDomain,
     NightMarketEfficiencyDomain,
     computeLandRankEfficiencyResults,
+    computeLandRankFromResetAllocation,
     computeNightMarketEfficiencyResults,
+    type LandRankGoalId,
 } from '../../../data/domain/world-6/farmingEfficiency';
 
 describe('Farming Efficiency Optimizers (Night Market & Land Ranks)', () => {
@@ -161,6 +163,46 @@ describe('Farming Efficiency Optimizers (Night Market & Land Ranks)', () => {
             expect(cropValuePath).toBeDefined();
             expect(cropValuePath!.pathUpgrades.length).toBeGreaterThan(0);
             expect(cropValuePath!.totalValue).toBeGreaterThan(0);
+        });
+
+        it('computes exact from-reset Land Rank allocations across all goals without mutating live state', () => {
+            const snapshotLevels = farming.landrankDatabase.upgrades.map(u => u.level);
+            const goals: readonly LandRankGoalId[] = [
+                'Crop Evolution',
+                'Crop Value',
+                'Land Rank EXP',
+                'Overgrowth Chance',
+                'Farming Skill EXP',
+            ];
+
+            for (const goal of goals) {
+                const res = computeLandRankFromResetAllocation(farming, goal, farming.landRankPointsTotal, {
+                    starSignEvoEquipped: farming.starSignEvoInfinity,
+                    starSignOGEquipped: farming.starSignOGInfinity,
+                    silkRodeChip: false,
+                });
+
+                const sumAllocated = res.rows.reduce((sum, row) => sum + row.targetLevel, 0);
+                expect(sumAllocated).toBe(res.pointsUsed);
+                expect(res.pointsUsed + res.pointsRemaining).toBe(farming.landRankPointsTotal);
+                expect(res.pointsUsed).toBeLessThanOrEqual(farming.landRankPointsTotal);
+
+                // With all account points available for one goal, reset allocation must be >= current stat.
+                expect(res.resetValue).toBeGreaterThanOrEqual(res.currentValue * (1 - 1e-12));
+
+                // Custom smaller budget is respected exactly.
+                const smallRes = computeLandRankFromResetAllocation(farming, goal, 25);
+                expect(smallRes.pointsUsed).toBeLessThanOrEqual(25);
+                expect(smallRes.rows.reduce((sum, r) => sum + r.targetLevel, 0)).toBe(smallRes.pointsUsed);
+
+                // Zero budget yields 0 points used and 0 target levels.
+                const zeroRes = computeLandRankFromResetAllocation(farming, goal, 0);
+                expect(zeroRes.pointsUsed).toBe(0);
+                expect(zeroRes.rows.every(r => r.targetLevel === 0)).toBe(true);
+            }
+
+            // Live domain must remain completely untouched.
+            expect(farming.landrankDatabase.upgrades.map(u => u.level)).toEqual(snapshotLevels);
         });
     });
 });
