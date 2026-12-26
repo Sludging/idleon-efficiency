@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Box, Button, Grid, Select, Text } from "grommet";
+import { Box, Button, Select, Text } from "grommet";
 import IconImage from "../../base/IconImage";
 import ShadowBox from "../../base/ShadowBox";
 import SmallButton from "../../base/SmallButton";
@@ -36,7 +36,7 @@ import { useAppDataStore } from "../../../lib/providers/appDataStoreProvider";
 import { useActiveAccountScope } from "../../../lib/providers/userPreferencesStoreProvider";
 import { useShallow } from "zustand/react/shallow";
 
-type FleetViewMode = "diff" | "recommended" | "current";
+type FleetViewMode = "changed" | "all" | "current";
 
 interface ObjectiveOption {
     readonly value: SailingObjective;
@@ -68,12 +68,6 @@ const BOAT_UPGRADE_TARGET_OPTIONS: readonly BoatUpgradeTargetOption[] = [
     { value: "most-levels", label: "Most Boat Levels" },
     { value: "reach-400", label: "Reach Lv 400 Boats" },
     { value: "push-600", label: "Push Lv 600+ Boats" },
-];
-
-const VIEW_MODE_OPTIONS: readonly { readonly value: FleetViewMode; readonly label: string }[] = [
-    { value: "diff", label: "Changes" },
-    { value: "recommended", label: "New Setup" },
-    { value: "current", label: "Current" },
 ];
 
 const SOLVER_TIME_BUDGET_MS = 5_000;
@@ -192,13 +186,21 @@ function KpiComparisonCard({
     );
 }
 
-function CaptainCell({ captain }: { captain: Captain | undefined }) {
+function CaptainCell({
+    captain,
+    highlight = false,
+}: {
+    captain: Captain | undefined;
+    highlight?: boolean;
+}) {
     if (!captain) {
         return <Text size="xsmall" color="accent-3">Unassigned</Text>;
     }
     return (
         <Box direction="row" align="center" gap="xsmall" wrap>
-            <Text size="xsmall" weight="bold">{getCaptainLabel(captain.index)}</Text>
+            <Text size="xsmall" weight="bold" color={highlight ? "status-ok" : undefined}>
+                {getCaptainLabel(captain.index)}
+            </Text>
             <Box direction="row" align="center" gap="xxsmall" wrap>
                 {captain.traits.map((trait, idx) => (
                     <Box
@@ -208,7 +210,7 @@ function CaptainCell({ captain }: { captain: Captain | undefined }) {
                         gap="xxsmall"
                         title={trait.bonus.bonus.replace("{", String(trait.currentBonus))}
                     >
-                        <IconImage data={trait.getImageData()} scale={0.55} />
+                        <IconImage data={trait.getImageData()} scale={0.5} />
                         <Text size="xsmall" color="accent-2">{`+${formatCompact(trait.currentBonus)}%`}</Text>
                     </Box>
                 ))}
@@ -220,17 +222,21 @@ function CaptainCell({ captain }: { captain: Captain | undefined }) {
 function IslandCell({
     island,
     evaluation,
+    highlight = false,
 }: {
     island: Island | undefined;
     evaluation: SailingBoatEvaluation | undefined;
+    highlight?: boolean;
 }) {
     if (!island) {
         return <Text size="xsmall" color="accent-3">Docked</Text>;
     }
     return (
-        <Box direction="row" align="center" gap="xsmall" wrap>
-            <IconImage data={island.getImageData()} scale={0.85} />
-            <Text size="xsmall">{island.data.name}</Text>
+        <Box direction="row" align="center" gap="xxsmall" wrap>
+            <IconImage data={island.getImageData()} scale={0.75} />
+            <Text size="xsmall" weight={highlight ? "bold" : undefined} color={highlight ? "status-ok" : undefined}>
+                {island.data.name}
+            </Text>
             {evaluation && evaluation.tripHours > 0 && (
                 <Text size="xsmall" color={evaluation.atMinTravelTime ? "status-ok" : "accent-2"}>
                     {evaluation.atMinTravelTime
@@ -322,7 +328,7 @@ export default function SailingOptimizer({
     const [objective, setObjective] = useState<SailingObjective>(defaultObjective);
     const [targetSelection, setTargetSelection] = useState<string>("auto");
     const [boatUpgradeTarget, setBoatUpgradeTarget] = useState<SailingBoatUpgradeTarget>("value-breakpoints");
-    const [viewMode, setViewMode] = useState<FleetViewMode>("diff");
+    const [viewMode, setViewMode] = useState<FleetViewMode>("changed");
 
     const targetOptions = useMemo<TargetSelectOption[]>(() => {
         if (objective === "island-discovery") {
@@ -530,7 +536,9 @@ export default function SailingOptimizer({
         ?? BOAT_UPGRADE_TARGET_OPTIONS[0];
 
     const hasRecommendation = recommendedEvaluation !== null && result !== null;
-    const effectiveViewMode: FleetViewMode = hasRecommendation ? viewMode : "current";
+    const effectiveViewMode: FleetViewMode = !hasRecommendation
+        ? "current"
+        : (viewMode === "changed" && moves.length === 0 ? "all" : viewMode);
     const isAlreadyOptimal = hasRecommendation && result !== null && result.converged && moves.length === 0;
     const isBreakpointUpgradeMode = objective === "boat-upgrades" && boatUpgradeTarget === "value-breakpoints";
     const objectivePercentLabel = hasRecommendation && result !== null
@@ -552,8 +560,8 @@ export default function SailingOptimizer({
                             : "Faster progress toward your next big stat jump.";
                     }
                     return objectivePercentLabel
-                        ? `${objectivePercentLabel} stronger boat upgrades in 24h (${commaNotation(recommendedEvaluation.boatLevelsPer24h)} levels, ${commaNotation(jumpCount)} ${jumpWord}).`
-                        : `Stronger boat upgrades in 24h (${commaNotation(recommendedEvaluation.boatLevelsPer24h)} levels, ${commaNotation(jumpCount)} ${jumpWord}).`;
+                        ? `${objectivePercentLabel} stronger boat upgrades in 24h (${commaNotation(jumpCount)} ${jumpWord}, ${commaNotation(recommendedEvaluation.boatLevelsPer24h)} levels).`
+                        : `Stronger boat upgrades in 24h (${commaNotation(jumpCount)} ${jumpWord}, ${commaNotation(recommendedEvaluation.boatLevelsPer24h)} levels).`;
                 })()
                 : (recommendedEvaluation.boatLevelsPer24h > currentEvaluation.boatLevelsPer24h
                     ? `+${commaNotation(recommendedEvaluation.boatLevelsPer24h - currentEvaluation.boatLevelsPer24h)} more boat levels in 24h${objectivePercentLabel ? ` (${objectivePercentLabel})` : ""}.`
@@ -860,19 +868,38 @@ export default function SailingOptimizer({
                         <>
                             {isBreakpointUpgradeMode ? (
                                 (() => {
-                                    const recJumps = recommendedEvaluation?.boatBreakpointsPer24h ?? 0;
+                                    const curJumps = currentEvaluation.boatBreakpointsPer24h;
+                                    const recJumps = recommendedEvaluation?.boatBreakpointsPer24h;
+                                    const curLevels = currentEvaluation.boatLevelsPer24h;
+                                    const recLevels = recommendedEvaluation?.boatLevelsPer24h ?? curLevels;
+                                    const statImproved = hasRecommendation && result !== null && result.score > result.baselineScore;
+
+                                    if (hasRecommendation && recJumps !== undefined && recJumps < curJumps && statImproved) {
+                                        return (
+                                            <KpiComparisonCard
+                                                label="Stat Power Gained (24h)"
+                                                currentText={objectivePercentLabel ?? "Higher"}
+                                                recommendedText={undefined}
+                                                deltaText={`${commaNotation(recJumps)} higher-tier ${recJumps === 1 ? "jump" : "jumps"} (${commaNotation(recLevels)} levels)`}
+                                                deltaColor="status-ok"
+                                                hasRecommendation={false}
+                                            />
+                                        );
+                                    }
+
                                     const jumpSubtitle = hasRecommendation && recommendedEvaluation
-                                        ? (recJumps > 0
-                                            ? `${commaNotation(recJumps)} big stat ${recJumps === 1 ? "jump" : "jumps"}${objectivePercentLabel ? ` (${objectivePercentLabel} stat value)` : ""}`
-                                            : (objectivePercentLabel ? `${objectivePercentLabel} faster to next stat jump` : "Faster progress to next stat jump"))
-                                        : undefined;
+                                        ? (objectivePercentLabel
+                                            ? `${objectivePercentLabel} more stat power (${commaNotation(recLevels)} levels)`
+                                            : `${commaNotation(recLevels)} levels earned`)
+                                        : `Current setup (${commaNotation(curLevels)} levels)`;
+
                                     return (
                                         <KpiComparisonCard
-                                            label="Upgrades Earned (24h)"
-                                            currentText={`${commaNotation(currentEvaluation.boatLevelsPer24h)} lv`}
-                                            recommendedText={recommendedEvaluation ? `${commaNotation(recommendedEvaluation.boatLevelsPer24h)} lv` : undefined}
+                                            label="Big Stat Jumps (24h)"
+                                            currentText={commaNotation(curJumps)}
+                                            recommendedText={recJumps !== undefined ? commaNotation(recJumps) : undefined}
                                             deltaText={jumpSubtitle}
-                                            deltaColor={hasRecommendation && result && result.score > result.baselineScore ? "status-ok" : "accent-2"}
+                                            deltaColor={statImproved ? "status-ok" : "accent-2"}
                                             hasRecommendation={hasRecommendation}
                                         />
                                     );
@@ -1004,7 +1031,14 @@ export default function SailingOptimizer({
                             </Text>
                         )}
                     </Box>
-                    <Grid columns={{ count: 2, size: "auto" }} gap="medium">
+                    <div
+                        style={{
+                            display: "grid",
+                            gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
+                            gap: "12px",
+                            width: "100%",
+                        }}
+                    >
                         <Box gap="xsmall" background="dark-2" pad="small" border={{ color: "grey-1", size: "1px" }}>
                             <Text size="xsmall" weight="bold">
                                 {`Buy Now (+${commaNotation(boatUpgradePlan.affordableLevelsNow)} levels)`}
@@ -1042,7 +1076,7 @@ export default function SailingOptimizer({
                                     })}
                                     {boatUpgradePlan.affordableUpgrades.length > 10 && (
                                         <Text size="xsmall" color="accent-2">
-                                            {`+${boatUpgradePlan.affordableUpgrades.length - 10} more boats can be upgraded`}
+                                            {`+${boatUpgradePlan.affordableUpgrades.length - 10} more upgrades available`}
                                         </Text>
                                     )}
                                 </Box>
@@ -1093,28 +1127,42 @@ export default function SailingOptimizer({
                                 </Box>
                             )}
                         </Box>
-                    </Grid>
+                    </div>
                 </ShadowBox>
             )}
 
-            <ShadowBox background="dark-1" pad="medium" gap="small">
+            <ShadowBox background="dark-1" pad="medium" gap="small" data-optimizer-moves>
                 <Box direction="row" wrap justify="between" align="center" gap="small">
                     <Box gap="xxsmall">
-                        <Text size="small" weight="bold">Your Fleet</Text>
+                        <Box direction="row" align="baseline" gap="small" wrap>
+                            <Text size="small" weight="bold">Your Fleet</Text>
+                            {hasRecommendation && (
+                                <Text size="xsmall" color={moves.length > 0 ? "status-ok" : "accent-2"}>
+                                    {moves.length === 0
+                                        ? "No changes needed"
+                                        : `${moves.length} of ${solverInput.boats.length} ${moves.length === 1 ? "boat" : "boats"} to update`}
+                                </Text>
+                            )}
+                        </Box>
                         <Text size="xsmall" color="accent-2">
                             Speed and loot include your Star Sign and Silkrode settings above.
                         </Text>
                     </Box>
                     <Box direction="row" gap="xxsmall" align="center">
-                        {VIEW_MODE_OPTIONS.map((option) => {
-                            const disabled = !hasRecommendation && option.value !== "current";
+                        {(
+                            [
+                                { value: "changed" as const, label: moves.length > 0 ? `Changed (${moves.length})` : "Changed", disabled: !hasRecommendation || moves.length === 0 },
+                                { value: "all" as const, label: "All Boats", disabled: !hasRecommendation },
+                                { value: "current" as const, label: "Current", disabled: false },
+                            ]
+                        ).map((option) => {
                             const active = effectiveViewMode === option.value;
                             return (
                                 <SmallButton
                                     key={option.value}
                                     primary={active}
                                     color={active ? "brand" : "grey-1"}
-                                    disabled={disabled}
+                                    disabled={option.disabled}
                                     label={option.label}
                                     onClick={() => setViewMode(option.value)}
                                     data-optimizer-view={option.value}
@@ -1124,155 +1172,139 @@ export default function SailingOptimizer({
                     </Box>
                 </Box>
 
-                <Box gap="xsmall" data-optimizer-fleet>
-                    {solverInput.boats.map((boatInput) => {
-                        const boat = boatByIndex.get(boatInput.index);
-                        const curRow = currentByBoat.get(boatInput.index);
-                        const recRow = recommendedByBoat.get(boatInput.index);
-                        const activeRow = effectiveViewMode === "current" ? curRow : (recRow ?? curRow);
-                        const move = moveByBoat.get(boatInput.index);
-                        const isChanged = effectiveViewMode === "diff" && move !== undefined;
+                <div
+                    data-optimizer-fleet
+                    style={{
+                        display: "grid",
+                        gridTemplateColumns: "repeat(auto-fill, minmax(265px, 1fr))",
+                        gap: "10px",
+                        width: "100%",
+                    }}
+                >
+                    {solverInput.boats
+                        .filter((boatInput) => effectiveViewMode !== "changed" || moveByBoat.has(boatInput.index))
+                        .map((boatInput) => {
+                            const boat = boatByIndex.get(boatInput.index);
+                            const curRow = currentByBoat.get(boatInput.index);
+                            const recRow = recommendedByBoat.get(boatInput.index);
+                            const activeRow = effectiveViewMode === "current" ? curRow : (recRow ?? curRow);
+                            const move = moveByBoat.get(boatInput.index);
+                            const isChanged = effectiveViewMode !== "current" && move !== undefined;
 
-                        const activeCaptain = activeRow && activeRow.captainIndex !== null
-                            ? captainByIndex.get(activeRow.captainIndex)
-                            : undefined;
-                        const activeIsland = activeRow && activeRow.islandIndex !== null
-                            ? islandByIndex.get(activeRow.islandIndex)
-                            : undefined;
-                        const curCaptain = curRow && curRow.captainIndex !== null
-                            ? captainByIndex.get(curRow.captainIndex)
-                            : undefined;
-                        const curIsland = curRow && curRow.islandIndex !== null
-                            ? islandByIndex.get(curRow.islandIndex)
-                            : undefined;
+                            const activeCaptain = activeRow && activeRow.captainIndex !== null
+                                ? captainByIndex.get(activeRow.captainIndex)
+                                : undefined;
+                            const activeIsland = activeRow && activeRow.islandIndex !== null
+                                ? islandByIndex.get(activeRow.islandIndex)
+                                : undefined;
+                            const curCaptain = curRow && curRow.captainIndex !== null
+                                ? captainByIndex.get(curRow.captainIndex)
+                                : undefined;
+                            const curIsland = curRow && curRow.islandIndex !== null
+                                ? islandByIndex.get(curRow.islandIndex)
+                                : undefined;
 
-                        const curRate = getBoatObjectiveRate(objective, curRow);
-                        const recRate = getBoatObjectiveRate(objective, recRow);
-                        const rateDelta = recRate - curRate;
-                        const showRateDiff = effectiveViewMode === "diff" && hasRecommendation && recRow !== undefined;
+                            const curRate = getBoatObjectiveRate(objective, curRow);
+                            const recRate = getBoatObjectiveRate(objective, recRow);
+                            const rateDelta = recRate - curRate;
+                            const showRateDiff = effectiveViewMode !== "current" && hasRecommendation && recRow !== undefined;
 
-                        return (
-                            <Box
-                                key={boatInput.index}
-                                background="dark-2"
-                                pad="small"
-                                border={{ color: isChanged ? "status-ok" : "grey-1", size: "1px" }}
-                                data-optimizer-boat={boatInput.index}
-                                data-optimizer-changed={String(isChanged)}
-                            >
-                                <Grid columns={["18%", "34%", "28%", "20%"]} gap="small" align="center">
-                                    <Box gap="xxsmall">
-                                        <Text size="small" weight="bold">
-                                            {`Boat ${boatInput.index + 1} (Lv ${boatInput.lootUpgrades + boatInput.speedUpgrades})`}
-                                        </Text>
-                                        {boat && (
-                                            <Box direction="row" gap="small" align="center">
-                                                <Box direction="row" gap="xxsmall" align="center">
-                                                    <IconImage data={CaptainTrait.getSpeedImageData()} scale={0.55} />
-                                                    <Text size="xsmall" color="accent-2">{formatCompact(boatInput.baseSpeedWithoutCaptain)}</Text>
-                                                </Box>
-                                                <Box direction="row" gap="xxsmall" align="center">
-                                                    <IconImage data={CaptainTrait.getLootImageData()} scale={0.55} />
-                                                    <Text size="xsmall" color="accent-2">{formatCompact(boatInput.baseLootWithoutCaptain)}</Text>
-                                                </Box>
-                                            </Box>
-                                        )}
-                                    </Box>
-
-                                    <Box gap="xxsmall">
-                                        {effectiveViewMode === "diff" && move?.captainChanged ? (
-                                            <Box direction="row" align="center" gap="xsmall" wrap>
-                                                <Text size="xsmall" color="accent-2">{getCaptainLabel(curCaptain?.index ?? null)}</Text>
-                                                <Text size="xsmall" color="accent-2">→</Text>
-                                                <CaptainCell captain={activeCaptain} />
-                                            </Box>
-                                        ) : (
-                                            <CaptainCell captain={activeCaptain} />
-                                        )}
-                                    </Box>
-
-                                    <Box gap="xxsmall">
-                                        {effectiveViewMode === "diff" && move?.islandChanged ? (
-                                            <Box direction="row" align="center" gap="xsmall" wrap>
-                                                <Text size="xsmall" color="accent-2">{curIsland?.data.name ?? "Docked"}</Text>
-                                                <Text size="xsmall" color="accent-2">→</Text>
-                                                <IslandCell island={activeIsland} evaluation={activeRow} />
-                                            </Box>
-                                        ) : (
-                                            <IslandCell island={activeIsland} evaluation={activeRow} />
-                                        )}
-                                    </Box>
-
-                                    <Box align="end" gap="xxsmall">
-                                        <Text size="xsmall" weight="bold">
-                                            {`${formatCompact(getBoatObjectiveRate(objective, activeRow))}${rateUnitLabel}`}
-                                        </Text>
-                                        {showRateDiff && Math.abs(rateDelta) > relativeTolerance(curRate, recRate) && (
-                                            <Text size="xsmall" color={rateDelta > 0 ? "status-ok" : "status-warning"}>
-                                                {`${formatSignedDelta(rateDelta, curRate)}${rateUnitLabel}`}
-                                            </Text>
-                                        )}
-                                    </Box>
-                                </Grid>
-                            </Box>
-                        );
-                    })}
-                </Box>
-            </ShadowBox>
-
-            {hasRecommendation && (
-                <ShadowBox background="dark-1" pad="medium" gap="small" data-optimizer-moves>
-                    <Box direction="row" wrap justify="between" align="baseline" gap="small">
-                        <Text size="small" weight="bold">Changes to Make</Text>
-                        {moves.length > 0 && (
-                            <Text size="xsmall" color="accent-2">
-                                {`${moves.length} ${moves.length === 1 ? "boat" : "boats"} to update`}
-                            </Text>
-                        )}
-                    </Box>
-
-                    {moves.length === 0 ? (
-                        <Text size="small" color="accent-2">
-                            No changes needed — your fleet already matches this setup.
-                        </Text>
-                    ) : (
-                        <Grid columns={{ count: 2, size: "auto" }} gap="small">
-                            {moves.map((move) => {
-                                const recIsland = move.recommendedIslandIndex !== null
-                                    ? islandByIndex.get(move.recommendedIslandIndex)
-                                    : undefined;
-                                const curIsland = move.currentIslandIndex !== null
-                                    ? islandByIndex.get(move.currentIslandIndex)
-                                    : undefined;
-                                return (
-                                    <Box
-                                        key={move.boatIndex}
-                                        background="dark-2"
-                                        pad="small"
-                                        gap="xxsmall"
-                                        border={{ color: "grey-1", size: "1px" }}
-                                    >
-                                        <Text size="small" weight="bold">{`Boat ${move.boatIndex + 1}`}</Text>
-                                        {move.captainChanged && (
-                                            <Text size="xsmall" color="status-ok">
-                                                {`Captain: ${getCaptainLabel(move.currentCaptainIndex)} → ${getCaptainLabel(move.recommendedCaptainIndex)}`}
-                                            </Text>
-                                        )}
-                                        {move.islandChanged && (
-                                            <Box direction="row" align="center" gap="xxsmall">
-                                                <Text size="xsmall" color="status-ok">
-                                                    {`Island: ${curIsland?.data.name ?? "Docked"} → ${recIsland?.data.name ?? "Docked"}`}
+                            return (
+                                <Box
+                                    key={boatInput.index}
+                                    background="dark-2"
+                                    pad="small"
+                                    gap="xsmall"
+                                    border={{
+                                        color: isChanged ? "status-ok" : "grey-1",
+                                        size: "1px",
+                                    }}
+                                    style={{
+                                        boxSizing: "border-box",
+                                        minWidth: 0,
+                                        opacity: effectiveViewMode === "all" && hasRecommendation && !isChanged ? 0.72 : 1,
+                                    }}
+                                    data-optimizer-boat={boatInput.index}
+                                    data-optimizer-changed={String(isChanged)}
+                                >
+                                    <Box direction="row" justify="between" align="start" gap="xsmall">
+                                        <Box gap="xxsmall" style={{ minWidth: 0 }}>
+                                            <Box direction="row" align="baseline" gap="xsmall">
+                                                <Text size="small" weight="bold">{`Boat ${boatInput.index + 1}`}</Text>
+                                                <Text size="xsmall" color="accent-2">
+                                                    {`Lv ${boatInput.lootUpgrades + boatInput.speedUpgrades}`}
                                                 </Text>
-                                                {recIsland && <IconImage data={recIsland.getImageData()} scale={0.7} />}
                                             </Box>
-                                        )}
+                                            {boat && (
+                                                <Box direction="row" gap="small" align="center" wrap>
+                                                    <Box direction="row" gap="xxsmall" align="center">
+                                                        <IconImage data={CaptainTrait.getSpeedImageData()} scale={0.5} />
+                                                        <Text size="xsmall" color="accent-2">{formatCompact(boatInput.baseSpeedWithoutCaptain)}</Text>
+                                                    </Box>
+                                                    <Box direction="row" gap="xxsmall" align="center">
+                                                        <IconImage data={CaptainTrait.getLootImageData()} scale={0.5} />
+                                                        <Text size="xsmall" color="accent-2">{formatCompact(boatInput.baseLootWithoutCaptain)}</Text>
+                                                    </Box>
+                                                </Box>
+                                            )}
+                                        </Box>
+
+                                        <Box align="end" flex={false} style={{ whiteSpace: "nowrap" }}>
+                                            <Text size="xsmall" weight="bold">
+                                                {`${formatCompact(getBoatObjectiveRate(objective, activeRow))}${rateUnitLabel}`}
+                                            </Text>
+                                            {showRateDiff && Math.abs(rateDelta) > relativeTolerance(curRate, recRate) && (
+                                                <Text size="xsmall" color={rateDelta > 0 ? "status-ok" : "status-warning"}>
+                                                    {`${formatSignedDelta(rateDelta, curRate)}${rateUnitLabel}`}
+                                                </Text>
+                                            )}
+                                        </Box>
                                     </Box>
-                                );
-                            })}
-                        </Grid>
-                    )}
-                </ShadowBox>
-            )}
+
+                                    <Box
+                                        gap="xsmall"
+                                        pad={{ top: "xsmall" }}
+                                        border={{ side: "top", color: "grey-1", size: "1px" }}
+                                    >
+                                        <Box direction="row" align="start" gap="xsmall">
+                                            <Text size="xsmall" color="accent-3" style={{ width: "48px", flexShrink: 0 }}>
+                                                Captain
+                                            </Text>
+                                            <Box style={{ minWidth: 0, flex: 1 }}>
+                                                {isChanged && move?.captainChanged ? (
+                                                    <Box direction="row" align="center" gap="xxsmall" wrap>
+                                                        <Text size="xsmall" color="accent-2">{getCaptainLabel(curCaptain?.index ?? null)}</Text>
+                                                        <Text size="xsmall" color="accent-2">→</Text>
+                                                        <CaptainCell captain={activeCaptain} highlight />
+                                                    </Box>
+                                                ) : (
+                                                    <CaptainCell captain={activeCaptain} />
+                                                )}
+                                            </Box>
+                                        </Box>
+
+                                        <Box direction="row" align="start" gap="xsmall">
+                                            <Text size="xsmall" color="accent-3" style={{ width: "48px", flexShrink: 0 }}>
+                                                Island
+                                            </Text>
+                                            <Box style={{ minWidth: 0, flex: 1 }}>
+                                                {isChanged && move?.islandChanged ? (
+                                                    <Box direction="row" align="center" gap="xxsmall" wrap>
+                                                        <Text size="xsmall" color="accent-2">{curIsland?.data.name ?? "Docked"}</Text>
+                                                        <Text size="xsmall" color="accent-2">→</Text>
+                                                        <IslandCell island={activeIsland} evaluation={activeRow} highlight />
+                                                    </Box>
+                                                ) : (
+                                                    <IslandCell island={activeIsland} evaluation={activeRow} />
+                                                )}
+                                            </Box>
+                                        </Box>
+                                    </Box>
+                                </Box>
+                            );
+                        })}
+                </div>
+            </ShadowBox>
         </Box>
     );
 }
