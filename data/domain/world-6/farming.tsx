@@ -198,7 +198,7 @@ export class LandRankUpgrade {
         this.plumpDatabaseBonus = plumpDatabaseBonus;
     }
 
-    getUpgradeBonus = (dankRanksBonus?: number): number => {
+    getUpgradeBonus = (dankRanksBonus?: number, level: number = this.level): number => {
         // Dank Ranks cannot reduce bonuses. An explicit recipient replaces only the display projection.
         const talentMultiplier = Math.max(1, dankRanksBonus === undefined ? this.dankRanksBonus : dankRanksBonus);
         const exoticMultiplier = 1 + this.plumpDatabaseBonus / 100;
@@ -209,10 +209,26 @@ export class LandRankUpgrade {
             case 9:
             case 14:
             case 19:
-                return talentMultiplier * exoticMultiplier * this.bonus * this.level;
+                return talentMultiplier * exoticMultiplier * this.bonus * level;
             default:
-                return talentMultiplier * exoticMultiplier * ((1.7 * this.bonus * this.level) / (this.level + 80));
+                return talentMultiplier * exoticMultiplier * ((1.7 * this.bonus * level) / (level + 80));
         }
+    }
+
+    copy = (): LandRankUpgrade => {
+        const clone = new LandRankUpgrade(
+            this.index,
+            this.name,
+            this.bonusText,
+            this.bonus,
+            this.unlockThreshold,
+            this.fifthColumnBonus,
+        );
+        clone.level = this.level;
+        clone.unlocked = this.unlocked;
+        clone.maxLevel = this.maxLevel;
+        clone.updateBonusInputs(this.dankRanksBonus, this.plumpDatabaseBonus);
+        return clone;
     }
 
     getUpgradeBonusText = () => {
@@ -2089,6 +2105,104 @@ export class Farming extends Domain {
 
     getCropsWithStockEqualOrGreaterThan = (stockLimit: number): number => {
         return this.cropDepot.filter(crop => crop.quantityOwned >= stockLimit).length;
+    }
+
+    /** Evaluates account Crop Value multiplier for a simulated Value GMO multiplier. */
+    calculateAccountCropQuantityWithOverrides(overrides?: {
+        readonly valueGmoBonus?: number;
+        readonly landRankBonusTotal?: number;
+        readonly rounded?: boolean;
+    }): number {
+        const inputs = this.quantityFormulaInputs;
+        if (!inputs) {
+            return this.cropQuantityBreakdown.value;
+        }
+        const landRankTotal = overrides?.landRankBonusTotal ?? inputs.landRankBonusTotal;
+        const valueGmo = Math.max(1, overrides?.valueGmoBonus ?? inputs.valueGmoBonus);
+        const raw = (1 + landRankTotal / 100) * valueGmo * (1 + inputs.bonusFromVoting29 / 100);
+        return Math.min(inputs.cap, overrides?.rounded === false ? raw : Math.round(raw));
+    }
+
+    /** Evaluates a plot's deterministic Crop Value multiplier for simulated Land Rank bonuses. */
+    calculatePlotCropQuantityWithOverrides(
+        plotIndex: number,
+        overrides?: {
+            readonly landRankBonusTotal?: number;
+            readonly landRankBonusCurrentRank?: number;
+            readonly valueGmoBonus?: number;
+            readonly rounded?: boolean;
+        },
+    ): number {
+        const inputs = this.quantityFormulaInputs;
+        const plot = this.farmPlots[plotIndex];
+        if (!inputs || !plot) {
+            return 0;
+        }
+        const landRankTotal = overrides?.landRankBonusTotal ?? inputs.landRankBonusTotal;
+        const landRankCurrent = overrides?.landRankBonusCurrentRank ?? inputs.landRankBonusCurrentRank;
+        const valueGmo = Math.max(1, overrides?.valueGmoBonus ?? inputs.valueGmoBonus);
+        const raw = (1 + landRankTotal / 100)
+            * valueGmo
+            * (1 + (landRankCurrent * plot.landRank + inputs.bonusFromVoting29) / 100);
+        return Math.min(inputs.cap, overrides?.rounded === false ? raw : Math.round(raw));
+    }
+
+    /** Evaluates account or per-plot Crop Evolution multiplier for simulated GMO or Land Rank bonuses. */
+    calculateEvolutionMultiplierWithOverrides = (
+        starSignEquipped: boolean,
+        silkrodeBonus: boolean,
+        overrides?: {
+            readonly bonusFromMarketUpgrade9?: number;
+            readonly landRankBonusTotal?: number;
+            readonly landRankBonusCurrentRank?: number;
+            readonly plotContext?: { readonly plotIndex: number; readonly landRank: number };
+        },
+    ): number => {
+        const inputs = this.evolutionFormulaInputs;
+        if (!inputs || inputs.farmingLevel < 2) {
+            return 0;
+        }
+        const mergedInputs: FarmingEvolutionFormulaInputs = {
+            ...inputs,
+            bonusFromMarketUpgrade9: overrides?.bonusFromMarketUpgrade9 ?? inputs.bonusFromMarketUpgrade9,
+            landRankBonusTotal: overrides?.landRankBonusTotal ?? inputs.landRankBonusTotal,
+            landRankBonusCurrentRank: overrides?.landRankBonusCurrentRank ?? inputs.landRankBonusCurrentRank,
+        };
+        const contributors = buildEvolutionMultiplierContributors(
+            mergedInputs,
+            starSignEquipped,
+            silkrodeBonus,
+            overrides?.plotContext,
+        );
+        let value = 1;
+        for (const contributor of contributors) {
+            value *= contributor.currentValue;
+        }
+        return value;
+    }
+
+    /** Evaluates account Overgrowth multiplier for a simulated Land Rank OG total. */
+    calculateOGMultiplierWithOverrides = (
+        starSignEquipped: boolean,
+        silkrodeBonus: boolean,
+        overrides?: {
+            readonly landRankTotalOg?: number;
+        },
+    ): number => {
+        const inputs = this.ogFormulaInputs;
+        if (!inputs) {
+            return this.ogChanceBreakdown.value;
+        }
+        const mergedInputs: FarmingOGFormulaInputs = {
+            ...inputs,
+            landRankTotalOg: overrides?.landRankTotalOg ?? inputs.landRankTotalOg,
+        };
+        const contributors = buildOGMultiplierContributors(mergedInputs, starSignEquipped, silkrodeBonus);
+        let value = Math.max(1, mergedInputs.bonusFromMarketUpgrade11);
+        for (const contributor of contributors) {
+            value *= contributor.currentValue;
+        }
+        return value;
     }
 
     getMarketUpgradeBonusValue = (upgradeId: number): number => {

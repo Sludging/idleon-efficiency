@@ -15,6 +15,11 @@ import {
     type ResearchLensSolverInput,
 } from '../../data/domain/world-7/researchLensSolver';
 import {
+    SAILING_SOLVER_ID,
+    type SailingAssignmentLayout,
+    type SailingSolverInput,
+} from '../../data/domain/world-5/sailing/sailingSolver';
+import {
     canonicalJsonStringify,
     hashSolverInput,
     type WorkerRequestMessage,
@@ -915,6 +920,97 @@ describe('CombinatorialSolverRunner', () => {
             expect(outcome.result.converged).toBe(true);
             // 2 Glasses on obs 1 (base 100) + 1 Kaleidoscope on orthogonal neighbor obs 0 (+100%) => 2 * 100 * 2 = 400.
             expect(outcome.result.score).toBe(400);
+
+            const sailingInput: SailingSolverInput = {
+                objective: 'island-discovery',
+                targetMode: 'single-island',
+                targetIslandIndex: 0,
+                boatUpgradeTarget: 'most-levels',
+                minTravelTimeMinutes: 120,
+                arrowheadTierBonus: 0,
+                extraChestStacks: 0,
+                sailingLevel: 30,
+                sharedArtifactAdditive: 0,
+                sharedArtifactMultiplier: 1,
+                treasureBalances: Array(31).fill(0),
+                boats: [
+                    {
+                        index: 0,
+                        baseSpeedWithoutCaptain: 100,
+                        baseLootWithoutCaptain: 50,
+                        daveyJonesResearchBonus: 1,
+                        lootUpgrades: 10,
+                        speedUpgrades: 10,
+                        lootUpgradeTreasureType: 0,
+                        speedUpgradeTreasureType: 0,
+                        currentCaptainIndex: 0,
+                        currentIslandIndex: 0,
+                    },
+                    {
+                        index: 1,
+                        baseSpeedWithoutCaptain: 500,
+                        baseLootWithoutCaptain: 50,
+                        daveyJonesResearchBonus: 1,
+                        lootUpgrades: 10,
+                        speedUpgrades: 10,
+                        lootUpgradeTreasureType: 0,
+                        speedUpgradeTreasureType: 1,
+                        currentCaptainIndex: 1,
+                        currentIslandIndex: 0,
+                    },
+                ],
+                captains: [
+                    {
+                        index: 0,
+                        label: 'A',
+                        level: 5,
+                        tier: 1,
+                        speedBonus: 100,
+                        lootBonus: 0,
+                        cloudBonus: 100,
+                        artifactBonus: 0,
+                        rareChestBonus: 0,
+                    },
+                    {
+                        index: 1,
+                        label: 'B',
+                        level: 5,
+                        tier: 1,
+                        speedBonus: 0,
+                        lootBonus: 0,
+                        cloudBonus: 0,
+                        artifactBonus: 0,
+                        rareChestBonus: 0,
+                    },
+                ],
+                islands: [
+                    {
+                        index: 0,
+                        name: 'Hidden Isle',
+                        distance: 25,
+                        discovered: false,
+                        discoverProgress: 0,
+                        unlockQty: 1000,
+                        eligibleArtifactDenominators: [],
+                    },
+                ],
+                baselineLayout: {
+                    assignments: [
+                        { boatIndex: 0, captainIndex: 0, islandIndex: 0 },
+                        { boatIndex: 1, captainIndex: 1, islandIndex: 0 },
+                    ],
+                },
+            };
+
+            const sailingOutcome = await bundleRunner.run<SailingSolverInput, SailingAssignmentLayout>({
+                solverId: SAILING_SOLVER_ID,
+                input: sailingInput,
+            });
+
+            expect(sailingOutcome.executionMode).toBe('worker');
+            expect(sailingOutcome.result.converged).toBe(true);
+            // Captain A (+100% speed, +100% cloud => 4x) on Boat 1 (500) + Captain B (1x) on Boat 0 (100) = 2100.
+            expect(sailingOutcome.result.score).toBe(2100);
         });
     });
 });

@@ -122,26 +122,26 @@ export const RoyalArmoryOptimizer = ({ armory, lastUpdated }: RoyalArmoryOptimiz
             valueColor: "status-ok",
             formatValue: (value: number) => `+${notateNumber(value, "Smaller")}/hr`,
             noResultsText: armory.selectedRoyalGuardian
-                ? "No efficient Outpost production upgrades available."
+                ? "No Outpost production upgrades available."
                 : "Unlock a Royal Guardian character to calculate Outpost production.",
         },
         "Outpost Rank EXP / Hour": {
             valueHeader: "Rank EXP / hr +",
             valueColor: "accent-2",
             formatValue: (value: number) => `+${notateNumber(value, "Smaller")}/hr`,
-            noResultsText: "No efficient Outpost Rank EXP upgrades available.",
+            noResultsText: "No Outpost Rank EXP upgrades available.",
         },
         "Royal Castle Max Damage": {
-            valueHeader: "Castle DMG +",
+            valueHeader: "Castle Damage +",
             valueColor: "status-warning",
             formatValue: (value: number) => `+${notateNumber(value)}`,
-            noResultsText: "No efficient Castle damage upgrades available.",
+            noResultsText: "No Castle Damage upgrades available.",
         },
     };
 
     const notice = (
         <Text size="xsmall" color="grey-2">
-            Costs are weighted automatically by your live Outpost production per hour. Upgrades for materials with 0/hr production are hidden unless you can already afford them.
+            Costs are compared using how fast your Outposts make each material. Upgrades that need materials you are not producing are hidden unless you already have enough.
         </Text>
     );
 

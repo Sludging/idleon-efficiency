@@ -140,6 +140,26 @@ export class Artifact {
         return this.data.omnipotentBonusQty;
     }
 
+    /** Returns the tier-specific secondary quantity (`ArtifactBonus(index, 1)`), or 0 below Ancient. */
+    getTierBonusQty = (): number => {
+        switch (this.status) {
+            case ArtifactStatus.Ancient:
+                return this.data.ancientBonusQty ?? 0;
+            case ArtifactStatus.Eldritch:
+                return this.data.eldritchBonusQty ?? 0;
+            case ArtifactStatus.Sovereign:
+                return this.data.sovereignBonusQty ?? 0;
+            case ArtifactStatus.Omnipotent:
+                return this.data.omnipotentBonusQty ?? 0;
+            case ArtifactStatus.Transcendent:
+                return this.data.transcendentBonusQty ?? 0;
+            case ArtifactStatus.Verisimilitude:
+                return this.data.verisimilitudeBonusQty ?? 0;
+            default:
+                return 0;
+        }
+    }
+
     hasCalculatedBonus = () => {
         return this.data.bonus.includes("Total Bonus: ");
     }
