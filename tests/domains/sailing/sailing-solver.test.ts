@@ -163,6 +163,7 @@ describe('Sailing combinatorial solver', () => {
             if (testCase.objective === 'boat-upgrades') {
                 const summary = summarizeBoatUpgradePlan(input, result.solution);
                 expect(summary.affordableLevelsNow).toBeGreaterThanOrEqual(0);
+                expect(Array.isArray(summary.farmedUpgrades24h)).toBe(true);
             }
         }
     });
@@ -388,10 +389,98 @@ describe('Sailing combinatorial solver', () => {
 
         const baselineDiscovery = evaluateSailingMetrics(hiddenDiscoveryInput, hiddenDiscoveryInput.baselineLayout);
         expect(baselineDiscovery.cloudDiscoverPerHour).toBe(0);
+        expect(baselineDiscovery.discreteUnlockHours).toBeNull();
 
         const solvedDiscovery = sailingAssignmentSolver.solve(hiddenDiscoveryInput);
         expect(solvedDiscovery.solution.assignments[0].islandIndex).toBe(1);
-        expect(solvedDiscovery.score).toBeCloseTo(100 * 1.2 * 1.5, 10);
+        const solvedEval = evaluateSailingMetrics(hiddenDiscoveryInput, solvedDiscovery.solution);
+        // Remaining = 990, trip distance = 500, speed = 120 -> tripHours = 500/120, creditPerTrip = 1.5 * 500 = 750 -> 2 trips.
+        const expectedUnlockHours = 2 * (500 / 120);
+        expect(solvedEval.discreteUnlockHours).toBeCloseTo(expectedUnlockHours, 10);
+        expect(solvedEval.perBoat[0].tripsBeforeUnlock).toBe(2);
+        expect(solvedEval.activeDiscoveryBoats).toBe(1);
+    });
+
+    it('excludes slow boats that cannot finish a trip before hidden-island unlock and keeps them on their current island', () => {
+        const pruneInput: SailingSolverInput = {
+            objective: 'island-discovery',
+            targetMode: 'single-island',
+            targetIslandIndex: 1,
+            boatUpgradeTarget: 'value-breakpoints',
+            minTravelTimeMinutes: 120,
+            arrowheadTierBonus: 0,
+            extraChestStacks: 0,
+            sailingLevel: 20,
+            sharedArtifactAdditive: 0,
+            sharedArtifactMultiplier: 1,
+            treasureBalances: Array(31).fill(0),
+            boats: [
+                {
+                    // Fast boat: trip = 1000 / 500 = 2h, credit = 1000/trip -> 2 trips = 4h unlocks remaining 1800.
+                    index: 0,
+                    baseSpeedWithoutCaptain: 500,
+                    baseLootWithoutCaptain: 100,
+                    daveyJonesResearchBonus: 1,
+                    lootUpgrades: 20,
+                    speedUpgrades: 50,
+                    lootUpgradeTreasureType: 0,
+                    speedUpgradeTreasureType: 1,
+                    currentCaptainIndex: 0,
+                    currentIslandIndex: 0,
+                },
+                {
+                    // Slow boat: trip = 1000 / 50 = 20h >> 4h -> 0 trips before unlock; must stay on Isle 0.
+                    index: 1,
+                    baseSpeedWithoutCaptain: 50,
+                    baseLootWithoutCaptain: 100,
+                    daveyJonesResearchBonus: 1,
+                    lootUpgrades: 20,
+                    speedUpgrades: 5,
+                    lootUpgradeTreasureType: 0,
+                    speedUpgradeTreasureType: 1,
+                    currentCaptainIndex: 1,
+                    currentIslandIndex: 0,
+                },
+            ],
+            captains: [
+                { index: 0, label: 'A', level: 5, tier: 1, speedBonus: 0, lootBonus: 0, cloudBonus: 0, artifactBonus: 0, rareChestBonus: 0 },
+                { index: 1, label: 'B', level: 5, tier: 1, speedBonus: 0, lootBonus: 0, cloudBonus: 0, artifactBonus: 0, rareChestBonus: 0 },
+            ],
+            islands: [
+                { index: 0, name: 'Home Isle', distance: 100, discovered: true, discoverProgress: -1, unlockQty: 10, eligibleArtifactDenominators: [] },
+                { index: 1, name: 'Cloudy Quay', distance: 1000, discovered: false, discoverProgress: 200, unlockQty: 2000, eligibleArtifactDenominators: [] },
+            ],
+            baselineLayout: {
+                assignments: [
+                    { boatIndex: 0, captainIndex: 0, islandIndex: 0 },
+                    { boatIndex: 1, captainIndex: 1, islandIndex: 0 },
+                ],
+            },
+        };
+
+        const solved = sailingAssignmentSolver.solve(pruneInput);
+        const solvedEval = evaluateSailingMetrics(pruneInput, solved.solution);
+        expect(solved.solution.assignments[0].islandIndex).toBe(1);
+        expect(solved.solution.assignments[1].islandIndex).toBe(0);
+        expect(solvedEval.activeDiscoveryBoats).toBe(1);
+        expect(solvedEval.discreteUnlockHours).toBeCloseTo(4, 10);
+        expect(solvedEval.perBoat[0].tripsBeforeUnlock).toBe(2);
+        expect(solvedEval.perBoat[1].tripsBeforeUnlock).toBe(0);
+
+        // Even when the slow boat starts ON the hidden island, the solver moves it back to a discovered island.
+        const slowStartsOnHidden: SailingSolverInput = {
+            ...pruneInput,
+            boats: pruneInput.boats.map(b => ({ ...b, currentIslandIndex: 1 })),
+            baselineLayout: {
+                assignments: [
+                    { boatIndex: 0, captainIndex: 0, islandIndex: 1 },
+                    { boatIndex: 1, captainIndex: 1, islandIndex: 1 },
+                ],
+            },
+        };
+        const movedOff = sailingAssignmentSolver.solve(slowStartsOnHidden);
+        expect(movedOff.solution.assignments[0].islandIndex).toBe(1);
+        expect(movedOff.solution.assignments[1].islandIndex).toBe(0);
     });
 
     it('converges cleanly in boat-upgrades without oscillation and prioritizes push-600 across distinct treasures', () => {

@@ -119,6 +119,7 @@ export interface SailingBoatEvaluation {
     readonly tripHours: number;
     readonly tripsPerHour: number;
     readonly cloudDiscoverPerHour: number;
+    readonly tripsBeforeUnlock: number;
     readonly boatArtifactMultiplier: number;
     readonly expectedArtifactChancePerChest: number;
     readonly expectedArtifactsPerHour: number;
@@ -143,6 +144,7 @@ export interface SailingBoatUpgradePlanSummary {
     readonly affordableUpgrades: readonly SailingBoatUpgradeCandidateSummary[];
     readonly farmedLevelsPer24h: number;
     readonly farmedLevelsPerHour: number;
+    readonly farmedUpgrades24h: readonly SailingBoatUpgradeCandidateSummary[];
     readonly bottleneckTreasures: readonly {
         readonly treasureType: number;
         readonly islandIndex: number | null;
@@ -157,6 +159,8 @@ export interface SailingBoatUpgradePlanSummary {
 
 export interface SailingFleetEvaluation {
     readonly cloudDiscoverPerHour: number;
+    readonly discreteUnlockHours: number | null;
+    readonly activeDiscoveryBoats: number;
     readonly expectedArtifactsPerHour: number;
     readonly expectedLootPerHour: number;
     readonly boatLevelsPerHour: number;
@@ -369,6 +373,7 @@ function evaluateSingleBoat(
         tripHours,
         tripsPerHour,
         cloudDiscoverPerHour,
+        tripsBeforeUnlock: 0,
         boatArtifactMultiplier,
         expectedArtifactChancePerChest,
         expectedArtifactsPerHour,
@@ -1366,12 +1371,153 @@ function getCachedPostWalletState(input: SailingSolverInput): PostWalletBoatStat
     return cached;
 }
 
+interface DiscoveryTripSpec {
+    readonly tripHours: number;
+    readonly creditPerTrip: number;
+}
+
+/**
+ * Computes exact discrete unlock hours for a hidden island, matching N.js (`Sailing[0][island] += CloudDiscoverBonus * IslandDistance` on trip completion).
+ */
+export function computeDiscreteIslandUnlockHours(
+    trips: readonly DiscoveryTripSpec[],
+    remaining: number,
+): number {
+    if (remaining <= 0) {
+        return 0;
+    }
+    const valid = trips.filter(t => t.tripHours > 0 && t.creditPerTrip > 0);
+    if (valid.length === 0) {
+        return Number.POSITIVE_INFINITY;
+    }
+
+    let sumRate = 0;
+    let maxTrip = 0;
+    for (let i = 0; i < valid.length; i++) {
+        sumRate += valid[i].creditPerTrip / valid[i].tripHours;
+        if (valid[i].tripHours > maxTrip) {
+            maxTrip = valid[i].tripHours;
+        }
+    }
+    if (sumRate <= 0) {
+        return Number.POSITIVE_INFINITY;
+    }
+
+    const progressAt = (hours: number): number => {
+        let total = 0;
+        for (let i = 0; i < valid.length; i++) {
+            const count = Math.floor((hours + 1e-11) / valid[i].tripHours);
+            if (count > 0) {
+                total += count * valid[i].creditPerTrip;
+            }
+        }
+        return total;
+    };
+
+    const targetRemaining = remaining * (1 - 1e-12);
+
+    let lo = 0;
+    let hi = (remaining / sumRate) + maxTrip;
+    while (progressAt(hi) < targetRemaining) {
+        hi *= 2;
+        if (!Number.isFinite(hi)) {
+            return Number.POSITIVE_INFINITY;
+        }
+    }
+
+    for (let iter = 0; iter < 64; iter++) {
+        const mid = (lo + hi) * 0.5;
+        if (progressAt(mid) >= targetRemaining) {
+            hi = mid;
+        } else {
+            lo = mid;
+        }
+    }
+
+    // Snap to the exact latest trip landing time at or before `hi` that still satisfies `remaining`.
+    const snapTol = Math.max(1e-9, hi * 1e-9);
+    let snapped = 0;
+    for (let i = 0; i < valid.length; i++) {
+        const count = Math.floor((hi + snapTol) / valid[i].tripHours);
+        if (count > 0) {
+            const landing = count * valid[i].tripHours;
+            if (landing > snapped) {
+                snapped = landing;
+            }
+        }
+    }
+    return snapped > 0 ? snapped : hi;
+}
+
+function getHiddenDiscoveryTarget(input: SailingSolverInput): SailingSolverIslandInput | undefined {
+    if (input.objective !== 'island-discovery') {
+        return undefined;
+    }
+    if (input.targetMode === 'single-island' && input.targetIslandIndex !== null) {
+        const target = input.islands.find(island => island.index === input.targetIslandIndex);
+        return target && !target.discovered ? target : undefined;
+    }
+    return input.islands.find(island => !island.discovered);
+}
+
 /** Evaluates full fleet KPIs and objective score for a Sailing assignment layout. */
 export function evaluateSailingMetrics(
     input: SailingSolverInput,
     layout: SailingAssignmentLayout,
 ): SailingFleetEvaluation {
-    const perBoat = buildBoatEvaluationList(input, layout);
+    const rawPerBoat = buildBoatEvaluationList(input, layout);
+    const hiddenTarget = getHiddenDiscoveryTarget(input);
+    const hiddenRemaining = hiddenTarget
+        ? Math.max(0, hiddenTarget.unlockQty - Math.max(0, hiddenTarget.discoverProgress))
+        : 0;
+
+    let discreteUnlockHours: number | null = null;
+    let activeDiscoveryBoats = 0;
+    let assignedToHiddenCount = 0;
+    let perBoat: SailingBoatEvaluation[] = rawPerBoat;
+
+    if (hiddenTarget && hiddenRemaining > 0) {
+        const captainCloudByIndex = new Map<number, number>();
+        for (let i = 0; i < input.captains.length; i++) {
+            captainCloudByIndex.set(input.captains[i].index, input.captains[i].cloudBonus);
+        }
+
+        const tripSpecs: DiscoveryTripSpec[] = [];
+        for (let i = 0; i < rawPerBoat.length; i++) {
+            const row = rawPerBoat[i];
+            if (row.islandIndex === hiddenTarget.index) {
+                assignedToHiddenCount += 1;
+                if (row.tripHours > 0 && row.cloudDiscoverPerHour > 0) {
+                    const capCloud = row.captainIndex !== null ? (captainCloudByIndex.get(row.captainIndex) ?? 0) : 0;
+                    tripSpecs.push({
+                        tripHours: row.tripHours,
+                        creditPerTrip: hiddenTarget.distance * (1 + capCloud / 100),
+                    });
+                }
+            }
+        }
+        const unlockHours = computeDiscreteIslandUnlockHours(tripSpecs, hiddenRemaining);
+        discreteUnlockHours = Number.isFinite(unlockHours) ? unlockHours : null;
+
+        const tripTol = discreteUnlockHours !== null ? Math.max(1e-9, discreteUnlockHours * 1e-9) : 1e-9;
+        perBoat = rawPerBoat.map((row) => {
+            if (row.islandIndex !== hiddenTarget.index) {
+                return row;
+            }
+            const trips = discreteUnlockHours !== null && row.tripHours > 0
+                ? Math.floor((discreteUnlockHours + tripTol) / row.tripHours)
+                : 0;
+            if (trips > 0) {
+                activeDiscoveryBoats += 1;
+            }
+            return {
+                ...row,
+                tripsBeforeUnlock: trips,
+                cloudDiscoverPerHour: trips > 0 ? row.cloudDiscoverPerHour : 0,
+            };
+        });
+    }
+
     let cloudDiscoverPerHour = 0;
     let expectedArtifactsPerHour = 0;
     let expectedLootPerHour = 0;
@@ -1416,7 +1562,18 @@ export function evaluateSailingMetrics(
     let score = 0;
     switch (input.objective) {
         case 'island-discovery':
-            score = cloudDiscoverPerHour;
+            if (hiddenTarget && hiddenRemaining > 0) {
+                if (discreteUnlockHours !== null && discreteUnlockHours > 0) {
+                    const effectiveSpeed = hiddenRemaining / discreteUnlockHours;
+                    // Tiny tie-breaker prefers freeing slow/redundant boats off the hidden island without adding unlock delay.
+                    const freeBoatRatio = (perBoat.length - assignedToHiddenCount) / Math.max(1, perBoat.length);
+                    score = effectiveSpeed * (1 + 1e-6 * freeBoatRatio);
+                } else {
+                    score = 0;
+                }
+            } else {
+                score = cloudDiscoverPerHour;
+            }
             break;
         case 'artifact-find':
             score = expectedArtifactsPerHour;
@@ -1431,6 +1588,8 @@ export function evaluateSailingMetrics(
 
     return {
         cloudDiscoverPerHour,
+        discreteUnlockHours,
+        activeDiscoveryBoats,
         expectedArtifactsPerHour,
         expectedLootPerHour,
         boatLevelsPerHour,
@@ -1520,6 +1679,38 @@ export function summarizeBoatUpgradePlan(
         }
     }
 
+    const income24h = new Float64Array(MAX_BOAT_UPGRADE_TREASURE_INDEX + 1);
+    for (let i = 0; i < metrics.perBoat.length; i++) {
+        const row = metrics.perBoat[i];
+        if (row.islandIndex !== null && row.expectedLootPerHour > 0) {
+            addIslandTreasureIncome(
+                income24h,
+                row.islandIndex,
+                row.expectedLootPerHour * BOAT_UPGRADE_HORIZON_HOURS,
+                input.sailingLevel,
+            );
+        }
+    }
+    const combinedBalances24h = postWallet.balances.map((bal, idx) => bal + (income24h[idx] ?? 0));
+    const sim24h = simulateBoatUpgradePurchases(
+        postWallet.boats,
+        combinedBalances24h,
+        input.boatUpgradeTarget,
+        4000,
+        postWallet.breakpointContext,
+    );
+    const farmedUpgrades24h = Array.from(sim24h.boughtBySlot.values()).sort((a, b) => {
+        const bpDiff = (b.breakpointsHit ?? 0) - (a.breakpointsHit ?? 0);
+        if (bpDiff !== 0) {
+            return bpDiff;
+        }
+        const lvlDiff = (b.toLevel - b.fromLevel) - (a.toLevel - a.fromLevel);
+        if (lvlDiff !== 0) {
+            return lvlDiff;
+        }
+        return a.boatIndex - b.boatIndex;
+    });
+
     const bottleneckTreasures = Array.from(bestByTreasure.values())
         .sort((a, b) => (isBreakpointMode ? b.sortMetric - a.sortMetric : a.nextCost - b.nextCost))
         .slice(0, 6)
@@ -1531,6 +1722,7 @@ export function summarizeBoatUpgradePlan(
         affordableUpgrades: postWallet.affordableUpgrades,
         farmedLevelsPer24h: metrics.boatLevelsPer24h,
         farmedLevelsPerHour: metrics.boatLevelsPerHour,
+        farmedUpgrades24h,
         bottleneckTreasures,
     };
 }
@@ -1626,6 +1818,152 @@ function solveLinearObjective(input: SailingSolverInput): {
     }
 
     const candidateLayout: SailingAssignmentLayout = { assignments };
+
+    // For discrete hidden-island discovery, keep boats that won't finish a trip before unlock
+    // (or don't speed up the unlock time) on their current island instead of wasting their trip.
+    const hiddenTarget = getHiddenDiscoveryTarget(input);
+    const hiddenRemaining = hiddenTarget
+        ? Math.max(0, hiddenTarget.unlockQty - Math.max(0, hiddenTarget.discoverProgress))
+        : 0;
+
+    if (hiddenTarget && hiddenRemaining > 0) {
+        const fullEval = evaluateSailingMetrics(input, candidateLayout);
+        const targetUnlockHours = fullEval.discreteUnlockHours;
+
+        if (targetUnlockHours !== null && Number.isFinite(targetUnlockHours)) {
+            interface DiscoveryCandidate {
+                readonly boatIdx: number;
+                readonly boatIndex: number;
+                readonly captainIndex: number | null;
+                readonly tripHours: number;
+                readonly creditPerTrip: number;
+            }
+
+            const captainCloudByIndex = new Map<number, number>();
+            for (let i = 0; i < input.captains.length; i++) {
+                captainCloudByIndex.set(input.captains[i].index, input.captains[i].cloudBonus);
+            }
+
+            const active: DiscoveryCandidate[] = [];
+            for (let bIdx = 0; bIdx < nBoats; bIdx++) {
+                const row = fullEval.perBoat[bIdx];
+                if (row.islandIndex === hiddenTarget.index && row.tripsBeforeUnlock > 0 && row.tripHours > 0) {
+                    const capCloud = row.captainIndex !== null ? (captainCloudByIndex.get(row.captainIndex) ?? 0) : 0;
+                    active.push({
+                        boatIdx: bIdx,
+                        boatIndex: row.boatIndex,
+                        captainIndex: row.captainIndex,
+                        tripHours: row.tripHours,
+                        creditPerTrip: hiddenTarget.distance * (1 + capCloud / 100),
+                    });
+                }
+            }
+
+            // Greedily drop slowest redundant boats whose removal does not delay `targetUnlockHours`.
+            active.sort((a, b) => {
+                if (b.tripHours !== a.tripHours) {
+                    return b.tripHours - a.tripHours;
+                }
+                return a.creditPerTrip - b.creditPerTrip;
+            });
+
+            const keptSet = new Set<number>(active.map(entry => entry.boatIdx));
+            for (const candidate of active) {
+                if (keptSet.size <= 1) {
+                    break;
+                }
+                keptSet.delete(candidate.boatIdx);
+                const remainingSpecs: DiscoveryTripSpec[] = [];
+                for (const entry of active) {
+                    if (keptSet.has(entry.boatIdx)) {
+                        remainingSpecs.push({
+                            tripHours: entry.tripHours,
+                            creditPerTrip: entry.creditPerTrip,
+                        });
+                    }
+                }
+                const withoutHours = computeDiscreteIslandUnlockHours(remainingSpecs, hiddenRemaining);
+                if (withoutHours > targetUnlockHours + 1e-9) {
+                    keptSet.add(candidate.boatIdx);
+                }
+            }
+
+            // Preserve kept discovery boats' matched captains; keep excluded boats on their current islands
+            // and keep their current captain when free (otherwise assign an unused captain).
+            const usedCaptains = new Set<number>();
+            const prunedAssignments: SailingBoatAssignment[] = new Array(nBoats);
+
+            for (let bIdx = 0; bIdx < nBoats; bIdx++) {
+                if (keptSet.has(bIdx)) {
+                    prunedAssignments[bIdx] = assignments[bIdx];
+                    const capIdx = assignments[bIdx].captainIndex;
+                    if (capIdx !== null) {
+                        usedCaptains.add(capIdx);
+                    }
+                }
+            }
+
+            const discoveredIslandIds = new Set<number>();
+            let firstDiscoveredIslandIndex: number | null = null;
+            for (let i = 0; i < input.islands.length; i++) {
+                if (input.islands[i].discovered) {
+                    discoveredIslandIds.add(input.islands[i].index);
+                    if (firstDiscoveredIslandIndex === null) {
+                        firstDiscoveredIslandIndex = input.islands[i].index;
+                    }
+                }
+            }
+            const pickFallbackIsland = (currentIslandIndex: number | null): number | null => {
+                if (currentIslandIndex !== null && currentIslandIndex !== hiddenTarget.index && discoveredIslandIds.has(currentIslandIndex)) {
+                    return currentIslandIndex;
+                }
+                return firstDiscoveredIslandIndex ?? currentIslandIndex;
+            };
+
+            // First pass for excluded boats: keep current captain if still available.
+            const needCaptain: number[] = [];
+            for (let bIdx = 0; bIdx < nBoats; bIdx++) {
+                if (keptSet.has(bIdx)) {
+                    continue;
+                }
+                const boat = input.boats[bIdx];
+                const fallbackIsland = pickFallbackIsland(boat.currentIslandIndex);
+                if (boat.currentCaptainIndex !== null && !usedCaptains.has(boat.currentCaptainIndex)) {
+                    usedCaptains.add(boat.currentCaptainIndex);
+                    prunedAssignments[bIdx] = {
+                        boatIndex: boat.index,
+                        captainIndex: boat.currentCaptainIndex,
+                        islandIndex: fallbackIsland,
+                    };
+                } else {
+                    needCaptain.push(bIdx);
+                }
+            }
+
+            const freeCaptains = input.captains
+                .map(c => c.index)
+                .filter(idx => !usedCaptains.has(idx));
+            let freePtr = 0;
+            for (const bIdx of needCaptain) {
+                const boat = input.boats[bIdx];
+                const capIdx = freePtr < freeCaptains.length ? freeCaptains[freePtr++] : null;
+                prunedAssignments[bIdx] = {
+                    boatIndex: boat.index,
+                    captainIndex: capIdx,
+                    islandIndex: pickFallbackIsland(boat.currentIslandIndex),
+                };
+            }
+
+            const prunedLayout: SailingAssignmentLayout = { assignments: prunedAssignments };
+            const prunedEval = evaluateSailingMetrics(input, prunedLayout);
+            return {
+                layout: prunedLayout,
+                score: prunedEval.score,
+                iterations,
+            };
+        }
+    }
+
     const candidateEval = evaluateSailingMetrics(input, candidateLayout);
     return {
         layout: candidateLayout,

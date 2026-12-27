@@ -2107,6 +2107,10 @@ export class Farming extends Domain {
         return this.cropDepot.filter(crop => crop.quantityOwned >= stockLimit).length;
     }
 
+    getCropValueCap = (): number => {
+        return this.quantityFormulaInputs?.cap ?? 1e4;
+    }
+
     /** Evaluates account Crop Value multiplier for a simulated Value GMO multiplier. */
     calculateAccountCropQuantityWithOverrides(overrides?: {
         readonly valueGmoBonus?: number;

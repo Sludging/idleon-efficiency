@@ -1009,8 +1009,9 @@ describe('CombinatorialSolverRunner', () => {
 
             expect(sailingOutcome.executionMode).toBe('worker');
             expect(sailingOutcome.result.converged).toBe(true);
-            // Captain A (+100% speed, +100% cloud => 4x) on Boat 1 (500) + Captain B (1x) on Boat 0 (100) = 2100.
-            expect(sailingOutcome.result.score).toBe(2100);
+            // Captain A (+100% speed, +100% cloud) on Boat 1 (500) finishes 20 trips of 50 credit in 0.5h -> 1000 / 0.5h = 2000.
+            expect(sailingOutcome.result.solution.assignments[1].captainIndex).toBe(0);
+            expect(sailingOutcome.result.score).toBe(2000);
         });
     });
 });

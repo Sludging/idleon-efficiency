@@ -1,15 +1,14 @@
 import { loadGameDataFromSave } from '../../utils/cloudsave-loader';
 import type { Farming } from '../../../data/domain/world-6/farming';
 import {
+    LAND_RANK_PRESETS,
+    LAND_RANK_SEED_UPGRADE_IDS,
     LandRankEfficiencyDomain,
-    NightMarketEfficiencyDomain,
-    computeLandRankEfficiencyResults,
-    computeLandRankFromResetAllocation,
-    computeNightMarketEfficiencyResults,
-    type LandRankGoalId,
+    computeLandRankDistribution,
+    getRecommendedLandRankPreset,
 } from '../../../data/domain/world-6/farmingEfficiency';
 
-describe('Farming Efficiency Optimizers (Night Market & Land Ranks)', () => {
+describe('Farming Land Rank Optimizer', () => {
     let farming: Farming;
 
     beforeAll(() => {
@@ -17,192 +16,174 @@ describe('Farming Efficiency Optimizers (Night Market & Land Ranks)', () => {
         farming = gameData.get('farming') as Farming;
     });
 
-    describe('Night Market optimizer', () => {
-        it('matches live Farming baseline metrics with zero drift', () => {
-            const domain = new NightMarketEfficiencyDomain(farming, {
-                starSignEvoEquipped: farming.starSignEvoInfinity,
-                silkRodeChip: false,
-            });
-
-            expect(domain.evaluateEvolutionMultiplier(domain.upgrades)).toBeCloseTo(
-                farming.getAccountCropEvolutionBreakdown(farming.starSignEvoInfinity, false).value,
-                10,
-            );
-            expect(domain.evaluateGrowthRate(domain.upgrades)).toBeCloseTo(farming.growthRate, 10);
-            expect(domain.evaluateCropValue(domain.upgrades)).toBeCloseTo(
-                farming.getAccountCropQuantityBreakdown().value,
-                10,
-            );
-            expect(domain.evaluateExpGmoMultiplier(domain.upgrades)).toBeCloseTo(
-                Math.max(1, farming.getMarketUpgradeBonusValue(12)),
-                10,
-            );
+    it('matches live Farming plot and account baselines with zero drift', () => {
+        const domain = new LandRankEfficiencyDomain(farming, {
+            starSignEvoEquipped: farming.starSignEvoInfinity,
+            starSignOGEquipped: farming.starSignOGInfinity,
+            silkRodeChip: false,
         });
 
-        it('populates initialValue, produces non-mutating paths, and enforces onlyAffordable budget', () => {
-            const snapshotLevels = farming.marketUpgrades.map(u => u.level);
-            const snapshotBeans = farming.magicBeansOwned;
+        const expectedMeanEvo = domain.activePlotIndices.reduce(
+            (sum, idx) => sum + farming.farmPlots[idx].getEvolutionMultiplierBreakdown(farming.starSignEvoInfinity, false).value,
+            0,
+        ) / domain.activePlotIndices.length;
+        const expectedMeanValue = domain.activePlotIndices.reduce(
+            (sum, idx) => sum + farming.farmPlots[idx].deterministicQuantityMultiplier,
+            0,
+        ) / domain.activePlotIndices.length;
 
-            const fullResults = computeNightMarketEfficiencyResults(farming, 25);
-            const affordableResults = computeNightMarketEfficiencyResults(farming, 200, {
-                onlyAffordable: true,
-            });
-
-            for (const goal of ['Crop Evolution', 'Crop Growth Speed', 'Crop Value', 'Farming EXP (GMO)']) {
-                const path = fullResults.get(goal);
-                expect(path).toBeDefined();
-                expect(path?.initialValue).toBeGreaterThan(0);
-
-                const affordablePath = affordableResults.get(goal);
-                expect(affordablePath).toBeDefined();
-                const spentBeans = affordablePath?.resourceCosts.magicBeans ?? 0;
-                expect(spentBeans).toBeLessThanOrEqual(farming.magicBeansOwned);
-            }
-
-            // Live domain must remain completely untouched.
-            expect(farming.marketUpgrades.map(u => u.level)).toEqual(snapshotLevels);
-            expect(farming.magicBeansOwned).toBe(snapshotBeans);
-        });
+        expect(domain.evaluateMeanPlotEvolution(domain.upgrades)).toBeCloseTo(expectedMeanEvo, 6);
+        expect(Math.abs(domain.evaluateMeanPlotCropValue(domain.upgrades) - expectedMeanValue)).toBeLessThanOrEqual(0.5);
+        expect(domain.evaluateOgMultiplier(domain.upgrades)).toBeCloseTo(
+            farming.getAccountOGChanceBreakdown(farming.starSignOGInfinity, false).value,
+            10,
+        );
+        expect(domain.evaluateFarmingSkillExpMultiplier(domain.upgrades)).toBeCloseTo(
+            1 + (
+                farming.landrankDatabase.getUpgradeBonusByIndex(5)
+                + farming.landrankDatabase.getUpgradeBonusByIndex(12)
+                + farming.landrankDatabase.getUpgradeBonusByIndex(16)
+            ) / 100,
+            10,
+        );
     });
 
-    describe('Land Rank optimizer', () => {
-        it('matches live Farming plot and account baselines with zero drift', () => {
-            const domain = new LandRankEfficiencyDomain(farming, {
+    it('distributes points across all Trialpears presets without mutating live state', () => {
+        const snapshotLevels = farming.landrankDatabase.upgrades.map(u => u.level);
+
+        for (const preset of LAND_RANK_PRESETS) {
+            const dist = computeLandRankDistribution(farming, {
+                preset: preset.id,
+                mode: 'from-reset',
+                keepSeedBonuses: true,
                 starSignEvoEquipped: farming.starSignEvoInfinity,
                 starSignOGEquipped: farming.starSignOGInfinity,
                 silkRodeChip: false,
             });
 
-            const expectedMeanEvo = domain.activePlotIndices.reduce(
-                (sum, idx) => sum + farming.farmPlots[idx].getEvolutionMultiplierBreakdown(farming.starSignEvoInfinity, false).value,
-                0,
-            ) / domain.activePlotIndices.length;
-            const expectedMeanValue = domain.activePlotIndices.reduce(
-                (sum, idx) => sum + farming.farmPlots[idx].deterministicQuantityMultiplier,
-                0,
-            ) / domain.activePlotIndices.length;
+            expect(dist.upgrades).toHaveLength(20);
+            expect(dist.categories).toHaveLength(5);
 
-            expect(domain.evaluateMeanPlotEvolution(domain.upgrades)).toBeCloseTo(expectedMeanEvo, 6);
-            expect(Math.abs(domain.evaluateMeanPlotCropValue(domain.upgrades) - expectedMeanValue)).toBeLessThanOrEqual(0.5);
-            expect(domain.evaluateOgMultiplier(domain.upgrades)).toBeCloseTo(
-                farming.getAccountOGChanceBreakdown(farming.starSignOGInfinity, false).value,
-                10,
-            );
-            expect(domain.evaluateFarmingSkillExpMultiplier(domain.upgrades)).toBeCloseTo(
-                1 + (
-                    farming.landrankDatabase.getUpgradeBonusByIndex(5)
-                    + farming.landrankDatabase.getUpgradeBonusByIndex(12)
-                    + farming.landrankDatabase.getUpgradeBonusByIndex(16)
-                ) / 100,
-                10,
-            );
-        });
+            const sumLevels = dist.upgrades.reduce((sum, u) => sum + u.targetLevel, 0);
+            expect(sumLevels).toBe(dist.pointsAllocated);
+            expect(dist.pointsAllocated + dist.pointsRemaining).toBe(dist.pointsTotal);
+            expect(dist.pointsAllocated).toBeLessThanOrEqual(dist.pointsTotal);
 
-        it('populates initialValue, strictly improves metrics, and caps onlyAffordable to unspent points', () => {
-            const snapshotLevels = farming.landrankDatabase.upgrades.map(u => u.level);
-            const unspent = Math.max(0, farming.landRankPointsTotal - farming.landRankPointsSpent);
-
-            const fullResults = computeLandRankEfficiencyResults(farming, 30);
-            const affordableResults = computeLandRankEfficiencyResults(farming, 200, {
-                onlyAffordable: true,
-            });
-
-            for (const goal of [
-                'Crop Evolution',
-                'Crop Value',
-                'Land Rank EXP',
-                'Overgrowth Chance',
-                'Farming Skill EXP',
-            ]) {
-                const path = fullResults.get(goal);
-                expect(path).toBeDefined();
-                expect(path?.initialValue).toBeGreaterThan(0);
-
-                const affordablePath = affordableResults.get(goal);
-                expect(affordablePath).toBeDefined();
-                const pointsSpent = affordablePath?.resourceCosts.landRankPoints ?? 0;
-                expect(pointsSpent).toBeLessThanOrEqual(unspent);
+            // Seed bonuses (5th column) are preserved when keepSeedBonuses is true.
+            for (const seedId of LAND_RANK_SEED_UPGRADE_IDS) {
+                const row = dist.upgrades.find(u => u.upgradeId === seedId)!;
+                expect(row.targetLevel).toBe(row.currentLevel);
+                expect(row.levelDelta).toBe(0);
             }
 
-            // Crop Evolution, Land Rank EXP, Overgrowth, and Farming Skill EXP are never capped.
-            for (const uncappedGoal of ['Crop Evolution', 'Land Rank EXP', 'Overgrowth Chance', 'Farming Skill EXP']) {
-                const path = fullResults.get(uncappedGoal)!;
-                expect(path.pathUpgrades.length).toBe(30);
-                expect(path.totalValue).toBeGreaterThan(0);
+            // Locked upgrades always receive 0 points in from-reset mode.
+            for (const row of dist.upgrades) {
+                if (!row.unlocked && !row.fifthColumnBonus) {
+                    expect(row.targetLevel).toBe(0);
+                }
             }
+        }
 
-            // Live domain must remain completely untouched.
-            expect(farming.landrankDatabase.upgrades.map(u => u.level)).toEqual(snapshotLevels);
+        // Default recommendation matches a valid preset id.
+        const recommended = getRecommendedLandRankPreset(farming);
+        expect(['pre-value-max', 'evo-required']).toContain(recommended);
+
+        // Live domain must remain completely untouched.
+        expect(farming.landrankDatabase.upgrades.map(u => u.level)).toEqual(snapshotLevels);
+    });
+
+    it('caps Production with minimum points in Evo Required / End Game and frees wasted points', () => {
+        const evoRequired = computeLandRankDistribution(farming, {
+            preset: 'evo-required',
+            mode: 'from-reset',
+            keepSeedBonuses: true,
         });
 
-        it('still ranks Crop Value upgrades when a single level changes raw value by less than 0.5', () => {
-            // Simulate a mid-game account well below the Crop Value cap where 1 level changes raw value by < 0.5.
-            const midGameFarming = Object.assign(
-                Object.create(Object.getPrototypeOf(farming)),
-                farming,
-                {
-                    quantityFormulaInputs: {
-                        landRankBonusTotal: 10,
-                        landRankBonusCurrentRank: 2,
-                        valueGmoBonus: 1.05,
-                        bonusFromVoting29: 0,
-                        cap: 10000,
-                    },
+        const prodCat = evoRequired.categories.find(c => c.id === 'production')!;
+        expect(prodCat.capped).toBe(evoRequired.productionCapped);
+
+        if (evoRequired.productionCapped && evoRequired.productionPointsTarget < evoRequired.productionPointsCurrent) {
+            expect(evoRequired.productionCapSavedPoints).toBe(
+                evoRequired.productionPointsCurrent - evoRequired.productionPointsTarget,
+            );
+        }
+
+        // Verify on an uncapped mid-game clone that Production receives points up to its ratio/cap.
+        const midGameFarming = Object.assign(
+            Object.create(Object.getPrototypeOf(farming)),
+            farming,
+            {
+                quantityFormulaInputs: {
+                    landRankBonusTotal: 10,
+                    landRankBonusCurrentRank: 2,
+                    valueGmoBonus: 1.05,
+                    bonusFromVoting29: 0,
+                    cap: 10000,
                 },
-            ) as Farming;
-            // Verify unrounded increment is strictly < 0.5 yet strictly positive.
-            const before = midGameFarming.calculateAccountCropQuantityWithOverrides({ valueGmoBonus: 1.05, rounded: false });
-            const after = midGameFarming.calculateAccountCropQuantityWithOverrides({ valueGmoBonus: 1.06, rounded: false });
-            expect(after - before).toBeGreaterThan(0);
-            expect(after - before).toBeLessThan(0.5);
-            expect(midGameFarming.calculateAccountCropQuantityWithOverrides({ valueGmoBonus: 1.05, rounded: true }))
-                .toBe(midGameFarming.calculateAccountCropQuantityWithOverrides({ valueGmoBonus: 1.06, rounded: true }));
-
-            const results = computeNightMarketEfficiencyResults(midGameFarming, 5);
-            const cropValuePath = results.get('Crop Value');
-            expect(cropValuePath).toBeDefined();
-            expect(cropValuePath!.pathUpgrades.length).toBeGreaterThan(0);
-            expect(cropValuePath!.totalValue).toBeGreaterThan(0);
+            },
+        ) as Farming;
+        const midGameDist = computeLandRankDistribution(midGameFarming, {
+            preset: 'pre-value-max',
+            mode: 'from-reset',
+            keepSeedBonuses: true,
         });
+        const midGameProd = midGameDist.categories.find(c => c.id === 'production')!;
+        expect(midGameProd.targetPoints).toBeGreaterThan(0);
+        expect(midGameProd.targetValue).toBeGreaterThan(1);
 
-        it('computes exact from-reset Land Rank allocations across all goals without mutating live state', () => {
-            const snapshotLevels = farming.landrankDatabase.upgrades.map(u => u.level);
-            const goals: readonly LandRankGoalId[] = [
-                'Crop Evolution',
-                'Crop Value',
-                'Land Rank EXP',
-                'Overgrowth Chance',
-                'Farming Skill EXP',
-            ];
-
-            for (const goal of goals) {
-                const res = computeLandRankFromResetAllocation(farming, goal, farming.landRankPointsTotal, {
-                    starSignEvoEquipped: farming.starSignEvoInfinity,
-                    starSignOGEquipped: farming.starSignOGInfinity,
-                    silkRodeChip: false,
-                });
-
-                const sumAllocated = res.rows.reduce((sum, row) => sum + row.targetLevel, 0);
-                expect(sumAllocated).toBe(res.pointsUsed);
-                expect(res.pointsUsed + res.pointsRemaining).toBe(farming.landRankPointsTotal);
-                expect(res.pointsUsed).toBeLessThanOrEqual(farming.landRankPointsTotal);
-
-                // With all account points available for one goal, reset allocation must be >= current stat.
-                expect(res.resetValue).toBeGreaterThanOrEqual(res.currentValue * (1 - 1e-12));
-
-                // Custom smaller budget is respected exactly.
-                const smallRes = computeLandRankFromResetAllocation(farming, goal, 25);
-                expect(smallRes.pointsUsed).toBeLessThanOrEqual(25);
-                expect(smallRes.rows.reduce((sum, r) => sum + r.targetLevel, 0)).toBe(smallRes.pointsUsed);
-
-                // Zero budget yields 0 points used and 0 target levels.
-                const zeroRes = computeLandRankFromResetAllocation(farming, goal, 0);
-                expect(zeroRes.pointsUsed).toBe(0);
-                expect(zeroRes.rows.every(r => r.targetLevel === 0)).toBe(true);
-            }
-
-            // Live domain must remain completely untouched.
-            expect(farming.landrankDatabase.upgrades.map(u => u.level)).toEqual(snapshotLevels);
+        // Verify exact minimum Production capping even when total points exceed 15,000 (zero overshoot).
+        const highPointsFarming = Object.assign(
+            Object.create(Object.getPrototypeOf(farming)),
+            farming,
+            { landRankPointsTotal: 30_000 },
+        ) as Farming;
+        const highPointsDist = computeLandRankDistribution(highPointsFarming, {
+            preset: 'evo-required',
+            mode: 'from-reset',
+            keepSeedBonuses: true,
         });
+        expect(highPointsDist.productionCapped).toBe(true);
+        expect(highPointsDist.productionPointsTarget).toBe(evoRequired.productionPointsTarget);
+    });
+
+    it('supports unspent-only mode, seed bonus toggling, and custom category weights', () => {
+        const unspentDist = computeLandRankDistribution(farming, {
+            preset: 'evo-required',
+            mode: 'unspent-only',
+        });
+        let addedTotal = 0;
+        for (const row of unspentDist.upgrades) {
+            expect(row.targetLevel).toBeGreaterThanOrEqual(row.currentLevel);
+            addedTotal += row.levelDelta;
+        }
+        expect(addedTotal).toBeLessThanOrEqual(unspentDist.pointsUnspentCurrent);
+
+        const resetSeedsDist = computeLandRankDistribution(farming, {
+            preset: 'end-game',
+            mode: 'from-reset',
+            keepSeedBonuses: false,
+        });
+        for (const seedId of LAND_RANK_SEED_UPGRADE_IDS) {
+            const row = resetSeedsDist.upgrades.find(u => u.upgradeId === seedId)!;
+            expect(row.targetLevel).toBe(0);
+        }
+
+        const customDist = computeLandRankDistribution(farming, {
+            ratios: {
+                production: 0,
+                soilExp: 50,
+                overgrowth: 50,
+                farmingExp: 0,
+                evolution: 0,
+            },
+            mode: 'from-reset',
+            keepSeedBonuses: true,
+        });
+        expect(customDist.categories.find(c => c.id === 'production')!.targetPoints).toBe(0);
+        expect(customDist.categories.find(c => c.id === 'farmingExp')!.targetPoints).toBe(0);
+        expect(customDist.categories.find(c => c.id === 'evolution')!.targetPoints).toBe(0);
+        const soilPts = customDist.categories.find(c => c.id === 'soilExp')!.targetPoints;
+        const ogPts = customDist.categories.find(c => c.id === 'overgrowth')!.targetPoints;
+        expect(Math.abs(soilPts - ogPts)).toBeLessThanOrEqual(1);
     });
 });

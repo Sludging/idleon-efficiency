@@ -15,7 +15,14 @@ import {
     type Captain,
     type Island,
 } from "../../../data/domain/world-5/sailing/sailing";
-import { selectBestArtifactFindPlayer } from "../../../data/domain/world-5/sailing/artifactChance";
+import {
+    ArtifactStatus,
+    type Artifact,
+} from "../../../data/domain/world-5/sailing/artifacts";
+import {
+    getArtifactNextTierDenominator,
+    selectBestArtifactFindPlayer,
+} from "../../../data/domain/world-5/sailing/artifactChance";
 import {
     SAILING_SOLVER_ID,
     diffSailingAssignments,
@@ -54,6 +61,34 @@ interface TargetSelectOption {
 interface BoatUpgradeTargetOption {
     readonly value: SailingBoatUpgradeTarget;
     readonly label: string;
+}
+
+interface MissingArtifactTarget {
+    readonly index: number;
+    readonly name: string;
+    readonly displayLabel: string;
+    readonly artifact: Artifact;
+}
+
+function formatArtifactTargetLabel(artifact: Artifact): string {
+    switch (artifact.status) {
+        case ArtifactStatus.Unobtained:
+            return `${artifact.data.name} (Unlock)`;
+        case ArtifactStatus.Obtained:
+            return `Ancient ${artifact.data.name}`;
+        case ArtifactStatus.Ancient:
+            return `Eldritch ${artifact.data.name}`;
+        case ArtifactStatus.Eldritch:
+            return `Sovereign ${artifact.data.name}`;
+        case ArtifactStatus.Sovereign:
+            return `Omnipotent ${artifact.data.name}`;
+        case ArtifactStatus.Omnipotent:
+            return `Transcendent ${artifact.data.name}`;
+        case ArtifactStatus.Transcendent:
+            return `Verisimilitude ${artifact.data.name}`;
+        default:
+            return artifact.data.name;
+    }
 }
 
 const OBJECTIVE_OPTIONS: readonly ObjectiveOption[] = [
@@ -223,25 +258,36 @@ function IslandCell({
     island,
     evaluation,
     highlight = false,
+    showDiscoveryTrips = false,
+    staysFarming = false,
 }: {
     island: Island | undefined;
     evaluation: SailingBoatEvaluation | undefined;
     highlight?: boolean;
+    showDiscoveryTrips?: boolean;
+    staysFarming?: boolean;
 }) {
     if (!island) {
         return <Text size="xsmall" color="accent-3">Docked</Text>;
     }
+    const tripSuffix = showDiscoveryTrips && evaluation && evaluation.tripsBeforeUnlock > 0
+        ? `${formatDurationHours(evaluation.tripHours)} · ${evaluation.tripsBeforeUnlock} ${evaluation.tripsBeforeUnlock === 1 ? "trip" : "trips"}`
+        : evaluation && evaluation.tripHours > 0
+            ? (evaluation.atMinTravelTime
+                ? `${formatDurationHours(evaluation.tripHours)} (min)`
+                : formatDurationHours(evaluation.tripHours))
+            : null;
     return (
         <Box direction="row" align="center" gap="xxsmall" wrap>
             <IconImage data={island.getImageData()} scale={0.75} />
             <Text size="xsmall" weight={highlight ? "bold" : undefined} color={highlight ? "status-ok" : undefined}>
                 {island.data.name}
             </Text>
-            {evaluation && evaluation.tripHours > 0 && (
-                <Text size="xsmall" color={evaluation.atMinTravelTime ? "status-ok" : "accent-2"}>
-                    {evaluation.atMinTravelTime
-                        ? `${formatDurationHours(evaluation.tripHours)} (min)`
-                        : formatDurationHours(evaluation.tripHours)}
+            {staysFarming ? (
+                <Text size="xsmall" color="accent-2">(stays farming)</Text>
+            ) : tripSuffix && (
+                <Text size="xsmall" color={evaluation?.atMinTravelTime ? "status-ok" : "accent-2"}>
+                    {tripSuffix}
                 </Text>
             )}
         </Box>
@@ -520,6 +566,34 @@ export default function SailingOptimizer({
         return map;
     }, [sailing]);
 
+    const missingArtifactsByIsland = useMemo(() => {
+        const map = new Map<number, MissingArtifactTarget[]>();
+        if (!sailing) {
+            return map;
+        }
+        for (const island of sailing.islands) {
+            if (island.status !== IslandStatus.Discoverd) {
+                continue;
+            }
+            const missing: MissingArtifactTarget[] = [];
+            for (const artifact of island.artifacts) {
+                if (getArtifactNextTierDenominator(sailing, island.index, artifact) !== null) {
+                    missing.push({
+                        index: artifact.index,
+                        name: artifact.data.name,
+                        displayLabel: formatArtifactTargetLabel(artifact),
+                        artifact,
+                    });
+                }
+            }
+            if (missing.length > 0) {
+                map.set(island.index, missing);
+            }
+        }
+        return map;
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [sailing, lastUpdated]);
+
     if (!sailing || sailing.boats.length === 0 || !solverInput || !currentEvaluation) {
         return (
             <ShadowBox background="dark-1" pad="medium" gap="small" data-sailing-optimizer-empty>
@@ -548,28 +622,74 @@ export default function SailingOptimizer({
                 : formatPercentDelta(currentEvaluation.boatLevelsPer24h, recommendedEvaluation.boatLevelsPer24h))
             : formatPercentDelta(result.baselineScore, result.score))
         : null;
+    const selectedHiddenIsland = objective === "island-discovery" && activeTargetOption.islandIndex !== null
+        ? islandByIndex.get(activeTargetOption.islandIndex)
+        : undefined;
+    const hiddenRemaining = selectedHiddenIsland
+        ? Math.max(0, selectedHiddenIsland.data.unlockQty - Math.max(0, selectedHiddenIsland.discoverProgress))
+        : 0;
+
+    const huntedArtifacts = (() => {
+        if (objective !== "artifact-find") {
+            return [] as MissingArtifactTarget[];
+        }
+        const activeEval = recommendedEvaluation ?? currentEvaluation;
+        const seen = new Set<number>();
+        const targets: MissingArtifactTarget[] = [];
+        for (const row of activeEval.perBoat) {
+            if (row.islandIndex === null) {
+                continue;
+            }
+            const islandMissing = missingArtifactsByIsland.get(row.islandIndex);
+            if (!islandMissing) {
+                continue;
+            }
+            for (const artifactTarget of islandMissing) {
+                if (!seen.has(artifactTarget.index)) {
+                    seen.add(artifactTarget.index);
+                    targets.push(artifactTarget);
+                }
+            }
+        }
+        return targets;
+    })();
+
     const objectiveSummaryText = hasRecommendation && result !== null
-        ? (objective === "boat-upgrades" && recommendedEvaluation
-            ? (isBreakpointUpgradeMode
-                ? (() => {
-                    const jumpCount = recommendedEvaluation.boatBreakpointsPer24h;
-                    const jumpWord = jumpCount === 1 ? "big stat jump" : "big stat jumps";
-                    if (jumpCount === 0) {
+        ? (objective === "island-discovery" && selectedHiddenIsland && recommendedEvaluation && recommendedEvaluation.discreteUnlockHours !== null
+            ? (() => {
+                const recHours = recommendedEvaluation.discreteUnlockHours;
+                const curHours = currentEvaluation.discreteUnlockHours;
+                const boatNote = recommendedEvaluation.activeDiscoveryBoats < solverInput.boats.length
+                    ? ` using ${recommendedEvaluation.activeDiscoveryBoats} of ${solverInput.boats.length} boats`
+                    : "";
+                if (curHours !== null && curHours > recHours + 1e-6) {
+                    const saved = curHours - recHours;
+                    return `Unlocks ${selectedHiddenIsland.data.name} in ${formatDurationHours(recHours)} (${formatDurationHours(saved)} faster)${boatNote}.`;
+                }
+                return `Unlocks ${selectedHiddenIsland.data.name} in ${formatDurationHours(recHours)}${boatNote}.`;
+            })()
+            : objective === "boat-upgrades" && recommendedEvaluation
+                ? (isBreakpointUpgradeMode
+                    ? (() => {
+                        const jumpCount = recommendedEvaluation.boatBreakpointsPer24h;
+                        const jumpWord = jumpCount === 1 ? "big stat jump" : "big stat jumps";
+                        if (jumpCount === 0) {
+                            return objectivePercentLabel
+                                ? `${objectivePercentLabel} faster progress toward your next big stat jump.`
+                                : "Faster progress toward your next big stat jump.";
+                        }
                         return objectivePercentLabel
-                            ? `${objectivePercentLabel} faster progress toward your next big stat jump.`
-                            : "Faster progress toward your next big stat jump.";
-                    }
-                    return objectivePercentLabel
-                        ? `${objectivePercentLabel} stronger boat upgrades in 24h (${commaNotation(jumpCount)} ${jumpWord}, ${commaNotation(recommendedEvaluation.boatLevelsPer24h)} levels).`
-                        : `Stronger boat upgrades in 24h (${commaNotation(jumpCount)} ${jumpWord}, ${commaNotation(recommendedEvaluation.boatLevelsPer24h)} levels).`;
-                })()
-                : (recommendedEvaluation.boatLevelsPer24h > currentEvaluation.boatLevelsPer24h
-                    ? `+${commaNotation(recommendedEvaluation.boatLevelsPer24h - currentEvaluation.boatLevelsPer24h)} more boat levels in 24h${objectivePercentLabel ? ` (${objectivePercentLabel})` : ""}.`
-                    : "Faster progress toward your next boat upgrades."))
-            : (objectivePercentLabel
-                ? `${objectivePercentLabel} ${selectedObjectiveOption.metricLabel}.`
-                : `Higher ${selectedObjectiveOption.metricLabel}.`))
+                            ? `${objectivePercentLabel} stronger boat upgrades in 24h (${commaNotation(jumpCount)} ${jumpWord}, ${commaNotation(recommendedEvaluation.boatLevelsPer24h)} levels).`
+                            : `Stronger boat upgrades in 24h (${commaNotation(jumpCount)} ${jumpWord}, ${commaNotation(recommendedEvaluation.boatLevelsPer24h)} levels).`;
+                    })()
+                    : (recommendedEvaluation.boatLevelsPer24h > currentEvaluation.boatLevelsPer24h
+                        ? `+${commaNotation(recommendedEvaluation.boatLevelsPer24h - currentEvaluation.boatLevelsPer24h)} more boat levels in 24h${objectivePercentLabel ? ` (${objectivePercentLabel})` : ""}.`
+                        : "Faster progress toward your next boat upgrades."))
+                : (objectivePercentLabel
+                    ? `${objectivePercentLabel} ${selectedObjectiveOption.metricLabel}.`
+                    : `Higher ${selectedObjectiveOption.metricLabel}.`))
         : null;
+
     const objectiveGainPercent = hasRecommendation && result !== null
         ? (result.baselineScore > 0
             ? ((result.score - result.baselineScore) / result.baselineScore) * 100
@@ -587,12 +707,13 @@ export default function SailingOptimizer({
         }
     }
 
-    const selectedHiddenIsland = objective === "island-discovery" && activeTargetOption.islandIndex !== null
-        ? islandByIndex.get(activeTargetOption.islandIndex)
-        : undefined;
-    const hiddenRemaining = selectedHiddenIsland
-        ? Math.max(0, selectedHiddenIsland.data.unlockQty - Math.max(0, selectedHiddenIsland.discoverProgress))
-        : 0;
+    const freedDiscoveryBoats = objective === "island-discovery"
+        && selectedHiddenIsland !== undefined
+        && hiddenRemaining > 0
+        && recommendedEvaluation !== null
+        && recommendedEvaluation.discreteUnlockHours !== null
+        && recommendedEvaluation.activeDiscoveryBoats
+            < currentEvaluation.perBoat.filter(r => r.islandIndex === selectedHiddenIsland.index).length;
 
     const makeDeltaDisplay = (current: number, recommended: number | undefined, unit: string) => {
         if (!hasRecommendation || recommended === undefined) {
@@ -738,7 +859,7 @@ export default function SailingOptimizer({
                                     <Text size="small" color="status-warning" data-optimizer-summary>
                                         Your current fleet is already the best option found.
                                     </Text>
-                                ) : objectiveGainPercent > 0 && objectiveGainPercent < OPTIMAL_GAIN_THRESHOLD_PERCENT ? (
+                                ) : !freedDiscoveryBoats && objectiveGainPercent > 0 && objectiveGainPercent < OPTIMAL_GAIN_THRESHOLD_PERCENT ? (
                                     <Text size="small" color="status-ok" data-optimizer-summary>
                                         Your fleet is almost optimal (less than 0.01% gain available).
                                     </Text>
@@ -761,6 +882,30 @@ export default function SailingOptimizer({
                     <Text size="xsmall" color="accent-2">
                         All islands are already unlocked. Showing how fast your fleet would discover new islands.
                     </Text>
+                )}
+
+                {objective === "island-discovery" && selectedHiddenIsland && hiddenRemaining > 0 && hasRecommendation && recommendedEvaluation && recommendedEvaluation.discreteUnlockHours !== null && recommendedEvaluation.activeDiscoveryBoats < solverInput.boats.length && (
+                    <Text size="xsmall" color="accent-2" data-sailing-discovery-prune-note>
+                        Only boats that finish a trip before the island unlocks are sent. Slower boats stay on their current islands so they do not waste a trip.
+                    </Text>
+                )}
+
+                {objective === "artifact-find" && huntedArtifacts.length > 0 && (
+                    <Box
+                        direction="row"
+                        wrap
+                        align="center"
+                        style={{ columnGap: "12px", rowGap: "6px" }}
+                        data-sailing-hunted-artifacts
+                    >
+                        <Text size="xsmall" color="accent-2" weight="bold">Hunting for:</Text>
+                        {huntedArtifacts.map((target) => (
+                            <Box key={target.index} direction="row" align="center" gap="xxsmall">
+                                <IconImage data={target.artifact.getImageData()} scale={0.55} />
+                                <Text size="xsmall">{target.displayLabel}</Text>
+                            </Box>
+                        ))}
+                    </Box>
                 )}
 
                 {objective !== "island-discovery" && sailing.unendingSearchBonus > 0 && (
@@ -799,13 +944,17 @@ export default function SailingOptimizer({
                             {selectedHiddenIsland && hiddenRemaining > 0 && (
                                 <KpiComparisonCard
                                     label={`Time to Unlock (${selectedHiddenIsland.data.name})`}
-                                    currentText={currentEvaluation.cloudDiscoverPerHour > 0
-                                        ? formatDurationHours(hiddenRemaining / currentEvaluation.cloudDiscoverPerHour)
+                                    currentText={currentEvaluation.discreteUnlockHours !== null
+                                        ? formatDurationHours(currentEvaluation.discreteUnlockHours)
                                         : "—"}
-                                    recommendedText={recommendedEvaluation && recommendedEvaluation.cloudDiscoverPerHour > 0
-                                        ? formatDurationHours(hiddenRemaining / recommendedEvaluation.cloudDiscoverPerHour)
+                                    recommendedText={recommendedEvaluation && recommendedEvaluation.discreteUnlockHours !== null
+                                        ? formatDurationHours(recommendedEvaluation.discreteUnlockHours)
                                         : undefined}
-                                    deltaText={hasRecommendation ? `${formatCompact(hiddenRemaining)} left` : undefined}
+                                    deltaText={hasRecommendation && recommendedEvaluation
+                                        ? (recommendedEvaluation.activeDiscoveryBoats < solverInput.boats.length
+                                            ? `${recommendedEvaluation.activeDiscoveryBoats} of ${solverInput.boats.length} boats sent · ${solverInput.boats.length - recommendedEvaluation.activeDiscoveryBoats} kept farming`
+                                            : `${formatCompact(hiddenRemaining)} left`)
+                                        : undefined}
                                     deltaColor="accent-2"
                                     hasRecommendation={hasRecommendation}
                                 />
@@ -939,13 +1088,16 @@ export default function SailingOptimizer({
                                     recommendedEvaluation?.expectedLootPerHour,
                                     " / hr",
                                 );
+                                const unchangedWithMoves = hasRecommendation
+                                    && moves.length > 0
+                                    && delta.text === "No change";
                                 return (
                                     <KpiComparisonCard
                                         label="Loot"
                                         currentText={`${formatCompact(currentEvaluation.expectedLootPerHour)} / hr`}
                                         recommendedText={recommendedEvaluation ? `${formatCompact(recommendedEvaluation.expectedLootPerHour)} / hr` : undefined}
-                                        deltaText={delta.text}
-                                        deltaColor={delta.color}
+                                        deltaText={unchangedWithMoves ? "Same loot/hr, better treasures" : delta.text}
+                                        deltaColor={unchangedWithMoves ? "status-ok" : delta.color}
                                         hasRecommendation={hasRecommendation}
                                     />
                                 );
@@ -1034,7 +1186,7 @@ export default function SailingOptimizer({
                     <div
                         style={{
                             display: "grid",
-                            gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
+                            gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
                             gap: "12px",
                             width: "100%",
                         }}
@@ -1051,7 +1203,7 @@ export default function SailingOptimizer({
                                 </Text>
                             ) : (
                                 <Box gap="xxsmall">
-                                    {boatUpgradePlan.affordableUpgrades.slice(0, 10).map((entry) => {
+                                    {boatUpgradePlan.affordableUpgrades.slice(0, 8).map((entry) => {
                                         const jumpCount = entry.breakpointsHit ?? 0;
                                         const jumpLabel = jumpCount > 0
                                             ? `, ${jumpCount} stat ${jumpCount === 1 ? "jump" : "jumps"}`
@@ -1074,9 +1226,51 @@ export default function SailingOptimizer({
                                             </Box>
                                         );
                                     })}
-                                    {boatUpgradePlan.affordableUpgrades.length > 10 && (
+                                    {boatUpgradePlan.affordableUpgrades.length > 8 && (
                                         <Text size="xsmall" color="accent-2">
-                                            {`+${boatUpgradePlan.affordableUpgrades.length - 10} more upgrades available`}
+                                            {`+${boatUpgradePlan.affordableUpgrades.length - 8} more upgrades available`}
+                                        </Text>
+                                    )}
+                                </Box>
+                            )}
+                        </Box>
+
+                        <Box gap="xsmall" background="dark-2" pad="small" border={{ color: "grey-1", size: "1px" }} data-sailing-funded-24h>
+                            <Text size="xsmall" weight="bold">
+                                {`Funded in 24h (+${commaNotation(boatUpgradePlan.farmedLevelsPer24h)} levels)`}
+                            </Text>
+                            {boatUpgradePlan.farmedUpgrades24h.length === 0 ? (
+                                <Text size="xsmall" color="accent-2">
+                                    Keep farming — next boat upgrades take longer than 24h of loot.
+                                </Text>
+                            ) : (
+                                <Box gap="xxsmall">
+                                    {boatUpgradePlan.farmedUpgrades24h.slice(0, 8).map((entry) => {
+                                        const jumpCount = entry.breakpointsHit ?? 0;
+                                        const jumpLabel = jumpCount > 0
+                                            ? `, ${jumpCount} stat ${jumpCount === 1 ? "jump" : "jumps"}`
+                                            : "";
+                                        return (
+                                            <Box
+                                                key={`24h-${entry.boatIndex}-${entry.upgradeType}`}
+                                                direction="row"
+                                                justify="between"
+                                                align="center"
+                                                gap="small"
+                                            >
+                                                <Text size="xsmall">
+                                                    {`Boat ${entry.boatIndex + 1} ${entry.upgradeType === "loot" ? "Loot" : "Speed"}: ${entry.fromLevel} → ${entry.toLevel} (+${entry.toLevel - entry.fromLevel}${jumpLabel})`}
+                                                </Text>
+                                                <Box direction="row" align="center" gap="xxsmall">
+                                                    <IconImage data={SailingDomain.getLootImageData(entry.treasureType)} scale={0.7} />
+                                                    <Text size="xsmall" color="accent-2">{formatCompact(entry.totalCost)}</Text>
+                                                </Box>
+                                            </Box>
+                                        );
+                                    })}
+                                    {boatUpgradePlan.farmedUpgrades24h.length > 8 && (
+                                        <Text size="xsmall" color="accent-2">
+                                            {`+${boatUpgradePlan.farmedUpgrades24h.length - 8} more upgrades funded`}
                                         </Text>
                                     )}
                                 </Box>
@@ -1208,6 +1402,14 @@ export default function SailingOptimizer({
                             const recRate = getBoatObjectiveRate(objective, recRow);
                             const rateDelta = recRate - curRate;
                             const showRateDiff = effectiveViewMode !== "current" && hasRecommendation && recRow !== undefined;
+                            const isExcludedDiscovery = objective === "island-discovery"
+                                && selectedHiddenIsland !== undefined
+                                && effectiveViewMode !== "current"
+                                && activeRow !== undefined
+                                && activeRow.islandIndex !== selectedHiddenIsland.index;
+                            const boatHuntedArtifacts = objective === "artifact-find" && activeIsland
+                                ? (missingArtifactsByIsland.get(activeIsland.index) ?? [])
+                                : [];
 
                             return (
                                 <Box
@@ -1292,13 +1494,45 @@ export default function SailingOptimizer({
                                                     <Box direction="row" align="center" gap="xxsmall" wrap>
                                                         <Text size="xsmall" color="accent-2">{curIsland?.data.name ?? "Docked"}</Text>
                                                         <Text size="xsmall" color="accent-2">→</Text>
-                                                        <IslandCell island={activeIsland} evaluation={activeRow} highlight />
+                                                        <IslandCell
+                                                            island={activeIsland}
+                                                            evaluation={activeRow}
+                                                            highlight
+                                                            showDiscoveryTrips={objective === "island-discovery" && selectedHiddenIsland !== undefined}
+                                                            staysFarming={isExcludedDiscovery}
+                                                        />
                                                     </Box>
                                                 ) : (
-                                                    <IslandCell island={activeIsland} evaluation={activeRow} />
+                                                    <IslandCell
+                                                        island={activeIsland}
+                                                        evaluation={activeRow}
+                                                        showDiscoveryTrips={objective === "island-discovery" && selectedHiddenIsland !== undefined}
+                                                        staysFarming={isExcludedDiscovery}
+                                                    />
                                                 )}
                                             </Box>
                                         </Box>
+
+                                        {boatHuntedArtifacts.length > 0 && (
+                                            <Box direction="row" align="start" gap="xsmall">
+                                                <Text size="xsmall" color="accent-3" style={{ width: "48px", flexShrink: 0 }}>
+                                                    Hunting
+                                                </Text>
+                                                <Box
+                                                    direction="row"
+                                                    align="center"
+                                                    wrap
+                                                    style={{ minWidth: 0, flex: 1, columnGap: "10px", rowGap: "4px" }}
+                                                >
+                                                    {boatHuntedArtifacts.map((target) => (
+                                                        <Box key={target.index} direction="row" align="center" gap="xxsmall">
+                                                            <IconImage data={target.artifact.getImageData()} scale={0.45} />
+                                                            <Text size="xsmall" color="accent-2">{target.displayLabel}</Text>
+                                                        </Box>
+                                                    ))}
+                                                </Box>
+                                            </Box>
+                                        )}
                                     </Box>
                                 </Box>
                             );
