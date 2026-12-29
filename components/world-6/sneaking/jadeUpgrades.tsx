@@ -14,7 +14,7 @@ export const JadeUpgrades = ({
 }) => {
     return (
         <Box>
-            <Box direction="row" wrap margin={{ top: 'large' }}>
+            <Box direction="row" wrap margin={{ top: 'xsmall' }}>
                 <Grid columns={{ size: 'auto', count: 4 }} fill>
                     {
                         jadeUpgrades
