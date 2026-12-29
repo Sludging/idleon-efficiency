@@ -124,33 +124,33 @@ export const UpgradeVaultOptimizer = ({ upgradeVault, lastUpdated }: UpgradeVaul
             valueColor: "accent-2",
             formatValue: (_value: number) => "",
             noResultsText: nextUnlock
-                ? "No eligible Upgrade Vault upgrades available."
+                ? "No Upgrade Vault upgrades available."
                 : "All Upgrade Vault upgrades are already unlocked.",
             showPercentGain: false,
         },
         "Vault Damage Multiplier": {
-            valueHeader: "Multiplier +",
+            valueHeader: "Damage Multi +",
             valueColor: "status-ok",
             formatValue: (value: number) => `+${formatCompactMultiplier(value)}`,
-            noResultsText: "No efficient damage multiplier upgrades available.",
+            noResultsText: "No Damage Multiplier upgrades available.",
         },
         "Vault Base Damage": {
-            valueHeader: "Base DMG +",
+            valueHeader: "Base Damage +",
             valueColor: "status-warning",
             formatValue: (value: number) => `+${notateNumber(value)}`,
-            noResultsText: "No efficient base damage upgrades available.",
+            noResultsText: "No Base Damage upgrades available.",
         },
         "Vault Class EXP Bonus %": {
             valueHeader: "Class EXP +",
             valueColor: "accent-2",
             formatValue: (value: number) => `+${notateNumber(value)}%`,
-            noResultsText: "No efficient Class EXP upgrades available.",
+            noResultsText: "No Class EXP upgrades available.",
         },
     };
 
     const notice = (
         <Text size="xsmall" color="grey-2">
-            Note: Major Discount reduces coin costs for early upgrades, so it does not appear in stat goals. Level it alongside these goals or in Unlock Path.
+            Major Discount lowers coin costs instead of raising stats directly, so it only appears in Unlock Path.
         </Text>
     );
 

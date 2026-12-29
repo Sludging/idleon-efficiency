@@ -232,7 +232,13 @@ function Farming() {
                     {activeTab == "Plots" && <PlotsDisplay silkRodeChip={silkRodeChip} starSignEvoEquipped={isStarSignEvoActive} starSignOGEquipped={isStarSignOGActive} />}
                     {activeTab == "Market Upgrades" && <MarketUpgradesDisplay/>}
                     {activeTab == "Crop Depot" && <CropDepotDisplay/>}
-                    {activeTab == "Land Rank" && <LandRankDisplay/>}
+                    {activeTab == "Land Rank" && (
+                        <LandRankDisplay
+                            starSignEvoEquipped={isStarSignEvoActive}
+                            starSignOGEquipped={isStarSignOGActive}
+                            silkRodeChip={silkRodeChip}
+                        />
+                    )}
                     {activeTab == "Exotic Market" && <ExoticMarketDisplay farming={farming} />}
                     {activeTab == "Stickers" && <StickersDisplay farming={farming} />}
                 </Box>

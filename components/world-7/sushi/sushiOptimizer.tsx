@@ -109,25 +109,25 @@ export const SushiOptimizer = ({ station, lastUpdated }: SushiOptimizerProps) =>
             valueHeader: "Bucks / hr +",
             valueColor: "status-ok",
             formatValue: (value: number) => `+${notateNumber(value, "Big")}/hr`,
-            noResultsText: "No efficient Bucks upgrades available. Place Sushi on the board or unlock more upgrades.",
+            noResultsText: "No Bucks upgrades available. Place Sushi on the board or unlock more upgrades first.",
         },
         "Fuel / Hour": {
             valueHeader: "Fuel / hr +",
             valueColor: "status-warning",
             formatValue: (value: number) => `+${notateNumber(value, "Big")}/hr`,
-            noResultsText: "No efficient Fuel generation upgrades available.",
+            noResultsText: "No Fuel generation upgrades available.",
         },
         "Fuel Capacity": {
             valueHeader: "Fuel Cap +",
             valueColor: "accent-2",
             formatValue: (value: number) => `+${notateNumber(value, "Big")}`,
-            noResultsText: "No efficient Fuel Capacity upgrades available.",
+            noResultsText: "No Fuel Capacity upgrades available.",
         },
         "Knowledge EXP / Cook": {
             valueHeader: "EXP / Cook +",
             valueColor: "accent-2",
             formatValue: (value: number) => `+${notateNumber(value, "Small")}`,
-            noResultsText: "No efficient Knowledge EXP upgrades available.",
+            noResultsText: "No Knowledge EXP upgrades available.",
         },
         "Cheapest Levels": {
             valueHeader: "Levels +",
@@ -140,7 +140,7 @@ export const SushiOptimizer = ({ station, lastUpdated }: SushiOptimizerProps) =>
 
     const notice = (
         <Text size="xsmall" color="grey-2">
-            Note: Wholesale Pricing reduces Bucks costs for all upgrades, so it does not appear in stat goals. Level it alongside these goals or in Cheapest Levels.
+            Wholesale Pricing lowers Bucks costs instead of raising stats directly, so it only appears in Cheapest Levels.
         </Text>
     );
 

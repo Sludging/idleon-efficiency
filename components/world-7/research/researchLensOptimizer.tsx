@@ -27,7 +27,7 @@ import {
     type ResearchLensObservationRate,
     type ResearchLensSolverInput,
 } from "../../../data/domain/world-7/researchLensSolver";
-import { commaNotation, notateNumber } from "../../../data/utility";
+import { notateNumber } from "../../../data/utility";
 import { useCombinatorialSolver } from "../../../lib/hooks/useCombinatorialSolver";
 import { useAppDataStore } from "../../../lib/providers/appDataStoreProvider";
 import { useActiveAccountScope } from "../../../lib/providers/userPreferencesStoreProvider";
@@ -48,8 +48,8 @@ const OBJECTIVE_OPTIONS: readonly ObjectiveOption[] = [
 ];
 
 const VIEW_MODE_OPTIONS: readonly { readonly value: GridViewMode; readonly label: string }[] = [
-    { value: "diff", label: "Diff" },
-    { value: "recommended", label: "Recommended" },
+    { value: "diff", label: "Changes" },
+    { value: "recommended", label: "New Layout" },
     { value: "current", label: "Current" },
 ];
 
@@ -592,13 +592,13 @@ export default function ResearchLensOptimizer({ research }: { research: Research
                             <ComponentAndLabel
                                 label={
                                     <label htmlFor="research-optimizer-objective">
-                                        <Text size="xsmall" color="accent-2">Objective</Text>
+                                        <Text size="xsmall" color="accent-2">Goal</Text>
                                     </label>
                                 }
                                 component={
                                     <Select
                                         id="research-optimizer-objective"
-                                        aria-label="Optimization objective"
+                                        aria-label="Optimization goal"
                                         size="medium"
                                         options={[...OBJECTIVE_OPTIONS]}
                                         labelKey="label"
@@ -651,43 +651,41 @@ export default function ResearchLensOptimizer({ research }: { research: Research
                     <Box direction="row" wrap justify="between" align="center" gap="small">
                         {status === "running" && (
                             <Text size="small" color="accent-2" data-optimizer-progress>
-                                {progress
-                                    ? `Evaluated ${commaNotation(progress.evaluated)} layouts…`
-                                    : "Starting optimization…"}
+                                {progress ? "Checking layouts…" : "Finding best layout…"}
                             </Text>
                         )}
                         {status === "cancelled" && (
-                            <Text size="small" color="accent-2">Optimization cancelled.</Text>
+                            <Text size="small" color="accent-2">Stopped.</Text>
                         )}
                         {status === "error" && (
                             <Text size="small" color="status-critical">
-                                {error ?? "Optimization failed."}
+                                {error ?? "Could not find a layout."}
                             </Text>
                         )}
                         {hasRecommendation && result && (
                             <Box direction="row" wrap align="center" gap="small">
                                 {isAlreadyOptimal ? (
                                     <Text size="small" color="status-ok" data-optimizer-optimal>
-                                        Current layout is already optimal.
+                                        Your lenses are already placed as well as possible.
                                     </Text>
                                 ) : moves.length === 0 ? (
                                     <Text size="small" color="status-warning" data-optimizer-summary>
-                                        No better layout found within the time limit.
+                                        No better layout was found in time.
                                     </Text>
                                 ) : objectiveGainPercent < OPTIMAL_GAIN_THRESHOLD_PERCENT ? (
                                     <Text size="small" color="status-ok" data-optimizer-summary>
-                                        Minor optimization available (under 0.01% objective gain).
+                                        Your layout is almost optimal (less than 0.01% gain available).
                                     </Text>
                                 ) : (
                                     <Text size="small" color="status-ok" data-optimizer-summary>
                                         {objectivePercentLabel
                                             ? `${objectivePercentLabel} ${selectedObjectiveOption.metricLabel}.`
-                                            : `Improved ${selectedObjectiveOption.metricLabel}.`}
+                                            : `Higher ${selectedObjectiveOption.metricLabel}.`}
                                     </Text>
                                 )}
                                 {!result.converged && moves.length > 0 && (
                                     <Text size="xsmall" color="status-warning">
-                                        Reached time limit; showing best layout found.
+                                        Stopped early at the time limit; showing the best layout found so far.
                                     </Text>
                                 )}
                             </Box>
@@ -729,7 +727,7 @@ export default function ResearchLensOptimizer({ research }: { research: Research
                     <Box gap="xxsmall">
                         <Text size="small" weight="bold">Observation Grid</Text>
                         <Text size="xsmall" color="accent-2">
-                            {`Kaleidoscopes boost orthogonal neighbors by +${formatAmount(production.kaleidoscopeBoostPercent)}% each. Hover a slot for before and after rates.`}
+                            {`Kaleidoscopes boost adjacent slots (up, down, left, right) by +${formatAmount(production.kaleidoscopeBoostPercent)}% each. Hover a slot to compare before and after.`}
                         </Text>
                     </Box>
                     <Box direction="row" gap="xxsmall" align="center">
@@ -775,7 +773,7 @@ export default function ResearchLensOptimizer({ research }: { research: Research
             {hasRecommendation && (
                 <ShadowBox background="dark-1" pad="medium" gap="small" data-optimizer-moves>
                     <Box direction="row" wrap justify="between" align="baseline" gap="small">
-                        <Text size="small" weight="bold">Move Checklist</Text>
+                        <Text size="small" weight="bold">Changes to Make</Text>
                         {moves.length > 0 && (
                             <Text size="xsmall" color="accent-2">
                                 {`Remove ${moveTotals.removals}, then place ${moveTotals.placements} across ${moves.length} ${moves.length === 1 ? "Observation" : "Observations"}.`}

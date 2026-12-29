@@ -151,34 +151,34 @@ export const SpelunkingOptimizer = ({ spelunking, lastUpdated }: SpelunkingOptim
             noResultsText: "No efficient POW upgrades available.",
         },
         "Saved Amber Gain": {
-            valueHeader: "Amber Multi +",
+            valueHeader: "Amber Bonus +",
             valueColor: "status-warning",
             formatValue: (value: number) => `+${notateNumber(value, "Smaller")}x`,
-            noResultsText: "No efficient Amber Gain upgrades available.",
+            noResultsText: "No Amber Gain upgrades available.",
         },
         "Max Stamina": {
             valueHeader: "Max Stamina +",
             valueColor: "accent-2",
             formatValue: (value: number) => `+${formatStamina(value)}`,
-            noResultsText: "No efficient Max Stamina upgrades available.",
+            noResultsText: "No Max Stamina upgrades available.",
         },
         "Stamina Recharge / Hour": {
             valueHeader: "Recharge +",
             valueColor: "accent-2",
             formatValue: (value: number) => `+${formatRechargeRate(value)}`,
-            noResultsText: "No Stamina Recharge shop upgrades available to level.",
+            noResultsText: "No Stamina Recharge shop upgrades available.",
         },
         "Grand Discovery Chance": {
             valueHeader: "Chance +",
             valueColor: "accent-2",
             formatValue: formatGrandChanceGain,
-            noResultsText: "No eligible Grand Discovery upgrades available. Unlock Grand Discoveries and find a tunnel's final object first.",
+            noResultsText: "No Grand Discovery upgrades available yet. Unlock Grand Discoveries and find a tunnel's final object first.",
         },
     };
 
     const notice = (
         <Text size="xsmall" color="grey-2">
-            Note: Amber Supply Swap is excluded from Amber Gain because it reduces drop frequency while increasing Amber value.
+            Amber Supply Swap is not included in Amber Gain because it lowers how often Amber drops while raising each drop&apos;s value.
         </Text>
     );
 

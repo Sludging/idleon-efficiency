@@ -18,6 +18,7 @@ import ContentTabs from '../../../components/base/ContentTabs';
 import TextAndLabel, { ComponentAndLabel } from '../../../components/base/TextAndLabel';
 import { TimeDisplaySize, TimeDown } from '../../../components/base/TimeDisplay';
 import TipDisplay, { TipDirection } from '../../../components/base/TipDisplay';
+import SailingOptimizer from '../../../components/world-5/sailing/sailingOptimizer';
 import { BoatUpgradeType, CaptainTrait, IslandStatus, Sailing as SailingDomain } from '../../../data/domain/world-5/sailing/sailing';
 import {
     buildAccountArtifactFindBreakdown,
@@ -687,7 +688,7 @@ function Sailing() {
             </Box>
             <Box margin={{ bottom: 'small' }}>
                 <ContentTabs
-                    options={["Overview", "Islands", "Artifacts", "Captains", "Boats"].map(tabName => ({ value: tabName, label: tabName }))}
+                    options={["Overview", "Islands", "Artifacts", "Captains", "Boats", "Optimizer"].map(tabName => ({ value: tabName, label: tabName }))}
                     value={activeTab}
                     onChange={setActiveTab}
                 />
@@ -697,6 +698,7 @@ function Sailing() {
             {activeTab == "Artifacts" && <ArtifactDisplay />}
             {activeTab == "Captains" && <CaptainsDisplay />}
             {activeTab == "Boats" && <ShipsDisplay silkRodeChip={silkRodeChip} starSignEquipped={isStarSignActive} />}
+            {activeTab == "Optimizer" && <SailingOptimizer silkRodeChip={silkRodeChip} starSignEquipped={isStarSignActive} />}
         </Box>
     )
 }

@@ -1,0 +1,294 @@
+{
+  "extractions": {
+    "cloud_discover_bonuses": {
+      "expression": "Array.from({ length: Math.round(1 + idleon.getAttr('Sailing')[2][1]) }, (_, index) => ({ index, bonus: idleon.callFunction('Sailing', 'CloudDiscoverBonus', index, 0) }))",
+      "result": [
+        {
+          "index": 0,
+          "bonus": 1
+        },
+        {
+          "index": 1,
+          "bonus": 1
+        },
+        {
+          "index": 2,
+          "bonus": 1
+        },
+        {
+          "index": 3,
+          "bonus": 1
+        },
+        {
+          "index": 4,
+          "bonus": 2.98
+        },
+        {
+          "index": 5,
+          "bonus": 1
+        },
+        {
+          "index": 6,
+          "bonus": 1
+        },
+        {
+          "index": 7,
+          "bonus": 1
+        },
+        {
+          "index": 8,
+          "bonus": 4.52
+        },
+        {
+          "index": 9,
+          "bonus": 1
+        },
+        {
+          "index": 10,
+          "bonus": 1
+        },
+        {
+          "index": 11,
+          "bonus": 1
+        },
+        {
+          "index": 12,
+          "bonus": 1
+        },
+        {
+          "index": 13,
+          "bonus": 1
+        },
+        {
+          "index": 14,
+          "bonus": 1
+        },
+        {
+          "index": 15,
+          "bonus": 1
+        },
+        {
+          "index": 16,
+          "bonus": 1
+        },
+        {
+          "index": 17,
+          "bonus": 1
+        },
+        {
+          "index": 18,
+          "bonus": 1
+        },
+        {
+          "index": 19,
+          "bonus": 1
+        }
+      ]
+    },
+    "arrowhead_tier_bonus": {
+      "expression": "idleon.callFunction('Sailing', 'ArtifactBonus', 9, 1)",
+      "result": 110
+    },
+    "artifact_tier_unlocks": {
+      "expression": "({ eldritch: idleon.getAttr('Rift')[0] > 29, sovereign: idleon.callFunction('Ninja', 'EmporiumBonus', 35, 0) === 1, omnipotent: idleon.callFunction('Spelunk', 'OmnipotentArtifactsUnlocked', 0, 0) === 1, transcendent: idleon.callFunction('ResearchStuff', 'TranscendentArtifactsUnlocked', 0, 0) === 1, verisimilitude: idleon.callFunction('Sailing', 'VerisimilitudeUnlocked', 0, 0) === 1 })",
+      "result": {
+        "eldritch": true,
+        "sovereign": true,
+        "omnipotent": true,
+        "transcendent": true,
+        "verisimilitude": true
+      }
+    },
+    "ancient_chances": {
+      "expression": "[0, 2, 3, 5, 10, 15, 16].map(island => ({ island, value: idleon.callFunction('Sailing', 'AncientChances', island, 0) }))",
+      "result": [
+        {
+          "island": 0,
+          "value": 850
+        },
+        {
+          "island": 2,
+          "value": 850
+        },
+        {
+          "island": 3,
+          "value": 1000
+        },
+        {
+          "island": 5,
+          "value": 2920
+        },
+        {
+          "island": 10,
+          "value": 7720
+        },
+        {
+          "island": 15,
+          "value": 12520
+        },
+        {
+          "island": 16,
+          "value": 13480
+        }
+      ]
+    },
+    "eldritch_chances": {
+      "expression": "[0, 2, 3, 5, 10, 15, 16].map(island => ({ island, value: idleon.callFunction('Sailing', 'EldritchChances', island, 0) }))",
+      "result": [
+        {
+          "island": 0,
+          "value": 900
+        },
+        {
+          "island": 2,
+          "value": 1400
+        },
+        {
+          "island": 3,
+          "value": 4000
+        },
+        {
+          "island": 5,
+          "value": 11680
+        },
+        {
+          "island": 10,
+          "value": 30880
+        },
+        {
+          "island": 15,
+          "value": 50080
+        },
+        {
+          "island": 16,
+          "value": 53920
+        }
+      ]
+    },
+    "sovereign_chances": {
+      "expression": "[0, 4, 5, 10, 15, 16].map(island => ({ island, value: idleon.callFunction('Sailing', 'SovereignChances', island, 0) }))",
+      "result": [
+        {
+          "island": 0,
+          "value": 9000
+        },
+        {
+          "island": 4,
+          "value": 17000
+        },
+        {
+          "island": 5,
+          "value": 612000
+        },
+        {
+          "island": 10,
+          "value": 1692000
+        },
+        {
+          "island": 15,
+          "value": 2772000
+        },
+        {
+          "island": 16,
+          "value": 2988000
+        }
+      ]
+    },
+    "omnipotent_chances": {
+      "expression": "[0, 5, 6, 10, 15, 16].map(island => ({ island, value: idleon.callFunction('Sailing', 'OmnipotentChances', island, 0) }))",
+      "result": [
+        {
+          "island": 0,
+          "value": 120000
+        },
+        {
+          "island": 5,
+          "value": 320000
+        },
+        {
+          "island": 6,
+          "value": 88200000
+        },
+        {
+          "island": 10,
+          "value": 609000000
+        },
+        {
+          "island": 15,
+          "value": 1908000000
+        },
+        {
+          "island": 16,
+          "value": 2254200000
+        }
+      ]
+    },
+    "transcendent_chances": {
+      "expression": "[0, 5, 6, 8, 10, 15, 16].map(island => ({ island, value: idleon.callFunction('Sailing', 'TranscendentChances', island, 0) }))",
+      "result": [
+        {
+          "island": 0,
+          "value": 40000000
+        },
+        {
+          "island": 5,
+          "value": 340000000
+        },
+        {
+          "island": 6,
+          "value": 30000000000
+        },
+        {
+          "island": 8,
+          "value": 170000000000
+        },
+        {
+          "island": 10,
+          "value": 1547594999999.9998
+        },
+        {
+          "island": 15,
+          "value": 184159996442399.97
+        },
+        {
+          "island": 16,
+          "value": 416243446504469.8
+        }
+      ]
+    },
+    "verisimilitude_chances": {
+      "expression": "[0, 5, 6, 8, 10, 15, 16].map(island => ({ island, value: idleon.callFunction('Sailing', 'VerisimilitudeChances', island, 0) }))",
+      "result": [
+        {
+          "island": 0,
+          "value": 500000000000000
+        },
+        {
+          "island": 5,
+          "value": 121500000000000000
+        },
+        {
+          "island": 6,
+          "value": 121000000000000000000
+        },
+        {
+          "island": 8,
+          "value": 236600000000000000000
+        },
+        {
+          "island": 10,
+          "value": 679139999999999900000
+        },
+        {
+          "island": 15,
+          "value": 9.445049958399996e+21
+        },
+        {
+          "island": 16,
+          "value": 1.548958677396479e+22
+        }
+      ]
+    }
+  },
+  "errors": {}
+}
