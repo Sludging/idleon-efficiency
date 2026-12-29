@@ -83,6 +83,23 @@ function formatCompact(value: number): string {
     return value.toFixed(2).replace(/\.?0+$/, "");
 }
 
+function formatDurationHours(hours: number): string {
+    if (!Number.isFinite(hours) || hours <= 0) return "Now";
+    if (hours >= 24 * 365) return "> 1y";
+    if (hours >= 48) {
+        const days = Math.floor(hours / 24);
+        const remH = Math.round(hours - days * 24);
+        return remH > 0 ? `${days}d ${remH}h` : `${days}d`;
+    }
+    if (hours >= 1) {
+        const h = Math.floor(hours);
+        const m = Math.round((hours - h) * 60);
+        return m > 0 ? `${h}h ${m}m` : `${h}h`;
+    }
+    const mins = Math.max(1, Math.round(hours * 60));
+    return `${mins}m`;
+}
+
 function formatPercentDelta(current: number, recommended: number): string | null {
     const delta = recommended - current;
     if (Math.abs(delta) <= Math.max(Math.abs(current), Math.abs(recommended)) * 1e-12) {
@@ -468,7 +485,61 @@ export default function ResearchShapeOptimizer({ research }: { research: Researc
                             </Box>
                         </Box>
                     )}
+
+                    {(() => {
+                        const xpLeft = Math.max(0, research.progress.xpReq - research.progress.currentXP);
+                        const curHrs = currentEvaluation.expPerHour > 0 ? xpLeft / currentEvaluation.expPerHour : null;
+                        const recHrs = recommendedEvaluation && recommendedEvaluation.expPerHour > 0 ? xpLeft / recommendedEvaluation.expPerHour : null;
+                        if (curHrs === null) return null;
+                        return (
+                            <Box gap="xxsmall" style={{ minWidth: "170px" }}>
+                                <Text size="xsmall" color="accent-2">{`Next Research Lv (${research.progress.highestLevel + 1})`}</Text>
+                                <Box direction="row" align="baseline" gap="xsmall">
+                                    <Text size="large">{formatDurationHours(curHrs)}</Text>
+                                    {hasRecommendation && recHrs !== null && (
+                                        <>
+                                            <Text size="small" color="accent-2">→</Text>
+                                            <Text size="large" weight="bold" color={recHrs <= curHrs ? "status-ok" : "status-warning"}>
+                                                {formatDurationHours(recHrs)}
+                                            </Text>
+                                        </>
+                                    )}
+                                </Box>
+                            </Box>
+                        );
+                    })()}
                 </Box>
+
+                {hasRecommendation && (() => {
+                    const changedNodes: { name: string; curMult: number; recMult: number }[] = [];
+                    for (const sq of solverInput.squares) {
+                        if (sq.level <= 0 || sq.name === "Name") continue;
+                        const curOwner = currentEvaluation.ownerBySquare[sq.index];
+                        const recOwner = recommendedEvaluation.ownerBySquare[sq.index];
+                        const curMult = curOwner !== null && curOwner !== undefined ? (research.shapes[curOwner]?.bonusMultiplier ?? 1) : 1;
+                        const recMult = recOwner !== null && recOwner !== undefined ? (research.shapes[recOwner]?.bonusMultiplier ?? 1) : 1;
+                        if (Math.abs(recMult - curMult) > 1e-4) {
+                            changedNodes.push({ name: sq.name, curMult, recMult });
+                        }
+                    }
+                    changedNodes.sort((a, b) => (b.recMult - b.curMult) - (a.recMult - a.curMult));
+                    if (changedNodes.length === 0) return null;
+                    return (
+                        <Box pad={{ top: "xsmall" }} border={{ side: "top", color: "grey-1" }} gap="xxsmall">
+                            <Text size="xsmall" color="accent-2">Grid Bonus Multiplier Changes</Text>
+                            <Box direction="row" wrap style={{ columnGap: "14px", rowGap: "4px" }}>
+                                {changedNodes.slice(0, 8).map((n) => (
+                                    <Text key={n.name} size="xsmall" color="accent-2">
+                                        {`${n.name}: ×${formatCompact(n.curMult)} → `}
+                                        <Text size="xsmall" weight="bold" color={n.recMult > n.curMult ? "status-ok" : "status-warning"}>
+                                            {`×${formatCompact(n.recMult)}`}
+                                        </Text>
+                                    </Text>
+                                ))}
+                            </Box>
+                        </Box>
+                    );
+                })()}
             </ShadowBox>
 
             <ShadowBox background="dark-1" pad="medium" gap="small">

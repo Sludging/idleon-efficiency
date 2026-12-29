@@ -311,6 +311,9 @@ describe('W6 Sneaking Optimizers (Setup Solver + Jade Upgrades Efficiency)', () 
                 expect(full.initialValue).toBeGreaterThanOrEqual(0);
                 expect(affordable!.resourceCosts[0] ?? 0).toBeLessThanOrEqual(sneaking.jade * (1 + 1e-9));
             }
+            // Door Damage / hr always produces a positive projected rate and ranks upgrades cleanly.
+            expect(fullBundle.currentMetrics.projectedDoorDamagePerHour).toBeGreaterThan(0);
+            expect(fullBundle.results.get('Door Damage / hr')!.pathUpgrades.length).toBeGreaterThan(0);
         });
     });
 });

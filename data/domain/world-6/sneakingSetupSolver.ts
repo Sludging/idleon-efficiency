@@ -407,9 +407,14 @@ export function evaluateSneakingSetup(
         case 'max-exp':
             score = totalXpPerHour;
             break;
-        case 'door-break':
-            score = totalUntiePerHour > 0 ? totalUntiePerHour * 1e9 + totalDoorDamagePerHour : totalDoorDamagePerHour;
+        case 'door-break': {
+            const primary = totalUntiePerHour > 0 ? totalUntiePerHour * 1e9 + totalDoorDamagePerHour : totalDoorDamagePerHour;
+            // Tiny bounded secondary tie-break so non-breaching Twins keep useful Gloves & charms instead of being stripped to Empty.
+            const idleTieBreak = Math.log10(1 + Math.max(0, totalJadePerHour)) * 1e-6
+                + Math.log10(1 + Math.max(0, totalXpPerHour)) * 1e-7;
+            score = primary + idleTieBreak;
             break;
+        }
         case 'item-find':
             score = totalExpectedItemsPerHour;
             break;
@@ -676,8 +681,8 @@ function optimizeEquipmentForFloors(
         if (!picked && input.objective === 'door-break' && fl && fl.remainingDoorHp > 0) {
             picked = sortedWeapons.find((w) => !usedWeapons.has(w.instanceId) && w.itemId === 1);
         }
-        if (!picked && input.objective !== 'door-break') {
-            // Only equip Gloves (itemId === 0) when sneaking — Nunchaku on an unbroken door would switch activity to Breaching!
+        if (!picked) {
+            // Fall back to Gloves (itemId === 0) so non-breaching Twins keep farming speed instead of being stripped to Empty.
             picked = sortedWeapons.find((w) => !usedWeapons.has(w.instanceId) && w.itemId === 0);
         }
         if (!picked && input.objective !== 'door-break' && fl && fl.remainingDoorHp <= 0 && !fl.hasTiedTwins) {

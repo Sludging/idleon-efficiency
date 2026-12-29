@@ -128,6 +128,7 @@ export interface RoyalArmoryPlacementLayout {
 export interface RoyalArmoryPlacementSolverInput {
     readonly objective: RoyalArmoryPlacementObjective;
     readonly worldFilter: number | null;
+    readonly resourceGradesUnlocked?: boolean;
     readonly maxSupportCampsPerWorld: number;
     readonly maxSavageStrongholdsPerWorld: number;
     readonly unlockedStationaryRoles: readonly (
@@ -215,8 +216,9 @@ function isResourceNodeInRange(
     outpost: RoyalArmorySolverOutpostInput,
     node: RoyalArmorySolverResourceNodeInput,
     connectionRange: number,
+    allowDepleted: boolean = false,
 ): boolean {
-    if (node.world !== outpost.world || node.depleted || node.y + 26 >= 800) {
+    if (node.world !== outpost.world || (!allowDepleted && node.depleted) || node.y + 26 >= 800) {
         return false;
     }
     const dx = outpost.x + 15 - (node.x + 28);
@@ -418,10 +420,12 @@ export function evaluateRoyalArmoryPlacement(
             score = totalRankExpPerHour;
             break;
         case 'map-clearing':
-            score = mapClearingScore > 0 ? mapClearingScore * 1e6 + totalProductionPerHour * 1e-6 : totalProductionPerHour;
+            score = mapClearingScore > 0 ? mapClearingScore * 1e6 + totalRankExpPerHour * 1e-6 : totalRankExpPerHour;
             break;
         case 'node-upgrades':
-            score = savageNodeGradesPer24h * 1e6 + totalProductionPerHour * 1e-6;
+            // Maximize 24h node grade-ups across both Resource Depots and Savage Strongholds,
+            // preferring Resource Depots (which keep the collected resources) on any tie.
+            score = savageNodeGradesPer24h * 1e6 + Math.log10(1 + Math.max(0, totalProductionPerHour)) * 1e-2;
             break;
     }
 
@@ -471,7 +475,7 @@ export function isRoyalArmoryLayoutCompatibleWithInput(
             if (!link) continue;
             if (link.kind === 'resource') {
                 const node = nodeById.get(link.resourceId);
-                if (!node || !isResourceNodeInRange(o, node, range)) return false;
+                if (!node || !isResourceNodeInRange(o, node, range, true)) return false;
             } else {
                 const target = outpostById.get(link.mapId);
                 if (!target || !isSupportTargetInRange(o, target, range)) return false;
@@ -632,7 +636,10 @@ function optimizeOutpostForFixedSupports(
         const range = computeConnectionRange(input, outpost, 0);
         const cur0Id = outpost.currentLinks[0]?.kind === 'resource' ? outpost.currentLinks[0].resourceId : null;
         const cur1Id = outpost.currentLinks[1]?.kind === 'resource' ? outpost.currentLinks[1].resourceId : null;
-        const inRange = worldNodes.filter((n) => isResourceNodeInRange(outpost, n, range));
+        const activeInRange = worldNodes.filter((n) => isResourceNodeInRange(outpost, n, range, false));
+        const inRange = activeInRange.length > 0
+            ? activeInRange
+            : worldNodes.filter((n) => isResourceNodeInRange(outpost, n, range, true));
         inRange.sort((a, b) => {
             if (b.grade !== a.grade) return b.grade - a.grade;
             const aCur = a.nodeId === cur0Id || a.nodeId === cur1Id ? 1 : 0;
@@ -687,9 +694,15 @@ function optimizeOutpostForFixedSupports(
         const range = computeConnectionRange(input, outpost, g);
         const collectionRate = getCollectionRate(input, outpost, incomingSupports, workers);
 
-        const scoredNodes = worldNodes
-            .filter((node) => isResourceNodeInRange(outpost, node, range))
-            .map((node) => ({ node, score: scoreNode(collectionRate, node) }));
+        const activeNodes = worldNodes.filter((node) => isResourceNodeInRange(outpost, node, range, false));
+        const candidateNodes = activeNodes.length > 0
+            ? activeNodes
+            : worldNodes.filter((node) => isResourceNodeInRange(outpost, node, range, true));
+        const scoredNodes = candidateNodes
+            .map((node) => ({
+                node,
+                score: node.depleted ? 1e-9 * (1 + node.grade) : scoreNode(collectionRate, node),
+            }));
         if (scoredNodes.length === 0) continue;
 
         scoredNodes.sort((a, b) => {
@@ -847,13 +860,41 @@ function solveWorld(
         .filter((o) => o.world === world)
         .sort((a, b) => a.mapId - b.mapId);
     const worldUnbuilt = input.unbuiltMaps.filter((m) => m.world === world);
-    const worldNodes = input.resourceNodes.filter((n) => n.world === world && !n.depleted);
+    // Keep all world nodes (including temporarily depleted ones) so we never recommend removing an outpost's link.
+    const worldNodes = input.resourceNodes.filter((n) => n.world === world);
     const worldMovables = input.movableUnits.filter((u) => u.world === world);
 
     if (worldOutposts.length === 0) {
         return {
             outposts: [],
             movableUnits: assignMovableUnitsForWorld(input, worldOutposts, worldUnbuilt, worldMovables, new Map()),
+        };
+    }
+
+    // For Fastest Map Clearing, Outpost kinds/stationary units/links do not speed up Militia clearing:
+    // preserve the player's existing Outpost setup and ONLY optimize Movable Units!
+    if (input.objective === 'map-clearing') {
+        const worldOutpostIds = new Set(worldOutposts.map((o) => o.mapId));
+        const keptOutposts = input.baselineLayout.outposts.filter((o) => worldOutpostIds.has(o.mapId));
+        const incomingSupports = new Map<number, number>();
+        for (const o of keptOutposts) {
+            if (o.kind !== KIND_SUPPORT_CAMP) continue;
+            for (const link of o.links) {
+                if (link?.kind === 'support') {
+                    incomingSupports.set(link.mapId, (incomingSupports.get(link.mapId) ?? 0) + 1);
+                }
+            }
+        }
+        const movableUnits = assignMovableUnitsForWorld(
+            input,
+            worldOutposts,
+            worldUnbuilt,
+            worldMovables,
+            incomingSupports,
+        );
+        return {
+            outposts: keptOutposts,
+            movableUnits,
         };
     }
 

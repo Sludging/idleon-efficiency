@@ -160,6 +160,7 @@ export function buildRoyalArmoryPlacementSolverInput(
     return {
         objective,
         worldFilter,
+        resourceGradesUnlocked: armory.getUpgradeBonus(0) > 0,
         maxSupportCampsPerWorld: Math.max(0, Math.floor(armory.getUpgradeBonus(42))),
         maxSavageStrongholdsPerWorld: Math.max(0, Math.floor(armory.getUpgradeBonus(44))),
         unlockedStationaryRoles,

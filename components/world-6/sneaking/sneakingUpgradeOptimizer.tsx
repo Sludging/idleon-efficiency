@@ -111,9 +111,21 @@ export function SneakingUpgradeOptimizer() {
             showConsolidation: true,
             currentValues: [
                 {
-                    label: "Door Damage / hr",
-                    value: <Text size="small">{`${nFormatter(currentMetrics.totalDoorDamagePerHour, "Smaller")}/hr`}</Text>,
+                    label: currentMetrics.usingProjectedDoorDamage ? "Projected Door DMG / hr" : "Door Damage / hr",
+                    value: <Text size="small">{`${nFormatter(currentMetrics.projectedDoorDamagePerHour, "Smaller")}/hr`}</Text>,
                 },
+                ...(bundle.nextUnbrokenDoor
+                    ? [
+                        {
+                            label: `Floor ${bundle.nextUnbrokenDoor.floorIndex + 1} Door HP`,
+                            value: (
+                                <Text size="small">
+                                    {`${nFormatter(bundle.nextUnbrokenDoor.remainingHp, "Smaller")} / ${nFormatter(bundle.nextUnbrokenDoor.maxHp, "Smaller")}`}
+                                </Text>
+                            ),
+                        },
+                    ]
+                    : []),
             ],
         },
     ];
@@ -147,7 +159,7 @@ export function SneakingUpgradeOptimizer() {
             valueHeader: "Door DMG / hr +",
             valueColor: "status-warning",
             formatValue: (value: number) => `+${nFormatter(value, "Smaller")}/hr`,
-            noResultsText: "Equip Nunchaku on a Twin facing an unbroken door to rank Door Damage upgrades.",
+            noResultsText: "No Door Damage upgrades available.",
         },
     };
 

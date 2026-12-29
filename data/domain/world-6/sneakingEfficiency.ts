@@ -298,9 +298,61 @@ function evaluateSimulatedSneakingMetrics(
         totalStealth += row.stealth;
     }
 
+    // Ninja Knowledge door-damage upgrades apply across all Twins whenever you breach a door:
+    // if no Twin currently has Nunchakus equipped, project Door Damage/hr using a standard Nunchaku
+    // on the lowest unbroken door (or highest unlocked floor) so Door Damage upgrades always rank cleanly.
+    let projectedDoorDamagePerHour = ev.totalDoorDamagePerHour;
+    let usingProjectedDoorDamage = false;
+    if (projectedDoorDamagePerHour <= 0) {
+        const targetFloor = modifiedInput.floors.find((f) => f.unlocked && f.remainingDoorHp > 0)
+            ?? [...modifiedInput.floors].reverse().find((f) => f.unlocked && f.index > 0);
+        if (targetFloor) {
+            usingProjectedDoorDamage = true;
+            const bestNunchaku = modifiedInput.itemPool
+                .filter((i) => i.category === 'weapon' && i.itemId === 1)
+                .sort((a, b) => b.baseStat - a.baseStat)[0];
+            const weaponBaseStat = bestNunchaku?.baseStat ?? 100;
+            const virtualWeaponId = '__virtual_nunchaku__';
+            const virtualInput: SneakingSetupSolverInput = {
+                ...modifiedInput,
+                floors: modifiedInput.floors.map((f) =>
+                    f.index === targetFloor.index
+                        ? { ...f, remainingDoorHp: Math.max(1, f.remainingDoorHp) }
+                        : f,
+                ),
+                itemPool: [
+                    ...modifiedInput.itemPool,
+                    {
+                        instanceId: virtualWeaponId,
+                        category: 'weapon',
+                        internalId: 'NjWep1',
+                        name: 'Nunchaku',
+                        itemId: 1,
+                        level: bestNunchaku?.level ?? 1,
+                        x1: 0,
+                        x3: 0,
+                        baseStat: weaponBaseStat,
+                        currentTwinIndex: null,
+                        currentSlot: 'inventory',
+                    },
+                ],
+            };
+            const virtualLayout = {
+                assignments: adapter.setupInput.baselineLayout.assignments.map((a) => ({
+                    ...a,
+                    floor: targetFloor.index,
+                    weaponId: virtualWeaponId,
+                })),
+            };
+            projectedDoorDamagePerHour = evaluateSneakingSetup(virtualInput, virtualLayout).totalDoorDamagePerHour;
+        }
+    }
+
     return {
         ...ev,
         totalStealth,
+        projectedDoorDamagePerHour,
+        usingProjectedDoorDamage,
     };
 }
 
@@ -345,6 +397,7 @@ export interface SneakingEfficiencyBundle {
     readonly results: Map<string, EfficiencyPathInfo<number>>;
     readonly currentMetrics: ReturnType<typeof evaluateSimulatedSneakingMetrics>;
     readonly costContext: SneakingCostContext;
+    readonly nextUnbrokenDoor: { readonly floorIndex: number; readonly remainingHp: number; readonly maxHp: number } | null;
 }
 
 export function buildSneakingCostContext(theData: Map<string, unknown>): SneakingCostContext {
@@ -429,7 +482,7 @@ export function computeSneakingEfficiencyResults(
         new SneakingMetricCalculator(
             'Door Damage / hr',
             [4, 5, 13, 15, 21, 23, 27],
-            (m) => m.totalDoorDamagePerHour,
+            (m) => m.projectedDoorDamagePerHour,
         ),
     ];
 
@@ -439,9 +492,18 @@ export function computeSneakingEfficiencyResults(
         results.set(calc.name, { ...path, initialValue });
     }
 
+    const unbrokenFloor = setupInput.floors.find((f) => f.unlocked && f.remainingDoorHp > 0) ?? null;
+
     return {
         results,
         currentMetrics,
         costContext,
+        nextUnbrokenDoor: unbrokenFloor
+            ? {
+                floorIndex: unbrokenFloor.index,
+                remainingHp: unbrokenFloor.remainingDoorHp,
+                maxHp: unbrokenFloor.maxDoorHp,
+            }
+            : null,
     };
 }

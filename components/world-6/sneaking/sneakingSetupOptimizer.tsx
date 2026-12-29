@@ -7,6 +7,7 @@ import ShadowBox from "../../base/ShadowBox";
 import SmallButton from "../../base/SmallButton";
 import { ComponentAndLabel } from "../../base/TextAndLabel";
 import type { Player } from "../../../data/domain/player";
+import type { Sneaking } from "../../../data/domain/world-6/sneaking";
 import {
     SNEAKING_SETUP_SOLVER_ID,
     diffSneakingSetups,
@@ -64,6 +65,23 @@ function formatPercentDelta(current: number, recommended: number): string | null
     return `${pct > 0 ? "+" : ""}${formatCompact(pct)}%`;
 }
 
+function formatDurationHours(hours: number): string {
+    if (!Number.isFinite(hours) || hours <= 0) return "Now";
+    if (hours >= 24 * 365) return "> 1y";
+    if (hours >= 48) {
+        const days = Math.floor(hours / 24);
+        const remH = Math.round(hours - days * 24);
+        return remH > 0 ? `${days}d ${remH}h` : `${days}d`;
+    }
+    if (hours >= 1) {
+        const h = Math.floor(hours);
+        const m = Math.round((hours - h) * 60);
+        return m > 0 ? `${h}h ${m}m` : `${h}h`;
+    }
+    const mins = Math.max(1, Math.round(hours * 60));
+    return `${mins}m`;
+}
+
 function formatDetectionPercent(rate: number): string {
     if (!Number.isFinite(rate) || rate <= 0) return "0%";
     if (rate >= 1) return "100%";
@@ -83,6 +101,7 @@ export function SneakingSetupOptimizer() {
         (state) => ({ theData: state.data.getData(), lastUpdated: state.lastUpdated }),
     ));
     const players = (theData.get("players") as Player[] | undefined) ?? [];
+    const sneaking = theData.get("sneaking") as Sneaking | undefined;
 
     const [objective, setObjective] = useState<SneakingSetupObjective>("max-jade");
     const [floorSelection, setFloorSelection] = useState<string>("auto");
@@ -362,6 +381,76 @@ export function SneakingSetupOptimizer() {
                     border={{ side: "top", color: "grey-1" }}
                     style={{ columnGap: "36px", rowGap: "12px" }}
                 >
+                    {objective === "door-break" && (() => {
+                        const targetDoor = solverInput.floors.find((f) => f.unlocked && f.remainingDoorHp > 0) ?? null;
+                        const curDoorHrs = targetDoor && currentEvaluation.totalDoorDamagePerHour > 0
+                            ? targetDoor.remainingDoorHp / currentEvaluation.totalDoorDamagePerHour
+                            : null;
+                        const recDoorHrs = targetDoor && recommendedEvaluation && recommendedEvaluation.totalDoorDamagePerHour > 0
+                            ? targetDoor.remainingDoorHp / recommendedEvaluation.totalDoorDamagePerHour
+                            : null;
+                        return (
+                            <>
+                                <Box gap="xxsmall" style={{ minWidth: "200px" }}>
+                                    <Text size="xsmall" color="accent-2">Door Damage / hr</Text>
+                                    <Box direction="row" align="baseline" gap="xsmall">
+                                        <Text size="large">{formatCompact(currentEvaluation.totalDoorDamagePerHour)}</Text>
+                                        {hasRecommendation && (
+                                            <>
+                                                <Text size="small" color="accent-2">→</Text>
+                                                <Text size="large" weight="bold">{formatCompact(recommendedEvaluation.totalDoorDamagePerHour)}</Text>
+                                            </>
+                                        )}
+                                    </Box>
+                                    {hasRecommendation && (
+                                        <Text size="xsmall" color={recommendedEvaluation.totalDoorDamagePerHour >= currentEvaluation.totalDoorDamagePerHour ? "status-ok" : "status-warning"}>
+                                            {formatPercentDelta(currentEvaluation.totalDoorDamagePerHour, recommendedEvaluation.totalDoorDamagePerHour) ?? "Breaching active"}
+                                        </Text>
+                                    )}
+                                </Box>
+
+                                <Box gap="xxsmall" style={{ minWidth: "220px" }}>
+                                    <Text size="xsmall" color="accent-2">
+                                        {targetDoor ? `Est. Time to Break Floor ${targetDoor.index + 1} Door` : "Next Unbroken Door"}
+                                    </Text>
+                                    <Box direction="row" align="baseline" gap="xsmall">
+                                        <Text size="large">{curDoorHrs !== null ? formatDurationHours(curDoorHrs) : "—"}</Text>
+                                        {hasRecommendation && (
+                                            <>
+                                                <Text size="small" color="accent-2">→</Text>
+                                                <Text size="large" weight="bold" color="status-ok">
+                                                    {recDoorHrs !== null ? formatDurationHours(recDoorHrs) : "—"}
+                                                </Text>
+                                            </>
+                                        )}
+                                    </Box>
+                                    {targetDoor ? (
+                                        <Text size="xsmall" color="accent-2">
+                                            {`HP: ${formatCompact(targetDoor.remainingDoorHp)} / ${formatCompact(targetDoor.maxDoorHp)}`}
+                                        </Text>
+                                    ) : (
+                                        <Text size="xsmall" color="status-ok">All unlocked doors broken</Text>
+                                    )}
+                                </Box>
+
+                                {(currentEvaluation.totalUntiePerHour > 0 || (recommendedEvaluation?.totalUntiePerHour ?? 0) > 0) && (
+                                    <Box gap="xxsmall" style={{ minWidth: "170px" }}>
+                                        <Text size="xsmall" color="accent-2">Untie Progress / hr</Text>
+                                        <Box direction="row" align="baseline" gap="xsmall">
+                                            <Text size="large">{formatCompact(currentEvaluation.totalUntiePerHour)}</Text>
+                                            {hasRecommendation && (
+                                                <>
+                                                    <Text size="small" color="accent-2">→</Text>
+                                                    <Text size="large" weight="bold">{formatCompact(recommendedEvaluation.totalUntiePerHour)}</Text>
+                                                </>
+                                            )}
+                                        </Box>
+                                    </Box>
+                                )}
+                            </>
+                        );
+                    })()}
+
                     <Box gap="xxsmall" style={{ minWidth: "180px" }}>
                         <Text size="xsmall" color="accent-2">Jade / hr</Text>
                         <Box direction="row" align="baseline" gap="xsmall">
@@ -424,6 +513,85 @@ export function SneakingSetupOptimizer() {
                         </Box>
                     </Box>
                 </Box>
+
+                {sneaking && (() => {
+                    const activeEval = recommendedEvaluation ?? currentEvaluation;
+                    if (objective === "max-jade") {
+                        const nextEmporium = sneaking.jadeUpgrades
+                            .filter((u) => !u.purchased && u.displayOrder >= 0)
+                            .sort((a, b) => a.unlockCost() - b.unlockCost())[0];
+                        const nextEmporiumCost = nextEmporium ? nextEmporium.unlockCost() : 0;
+                        const remainingJade = nextEmporium ? Math.max(0, nextEmporiumCost - sneaking.jade) : 0;
+                        const curEta = nextEmporium && currentEvaluation.totalJadePerHour > 0 ? remainingJade / currentEvaluation.totalJadePerHour : null;
+                        const recEta = nextEmporium && recommendedEvaluation && recommendedEvaluation.totalJadePerHour > 0 ? remainingJade / recommendedEvaluation.totalJadePerHour : null;
+                        return (
+                            <Box pad={{ top: "xsmall" }} border={{ side: "top", color: "grey-1" }} direction="row" wrap style={{ columnGap: "24px", rowGap: "6px" }}>
+                                <Text size="xsmall" color="accent-2">
+                                    {`24h Jade Gain: ${formatCompact(currentEvaluation.totalJadePerHour * 24)}`}
+                                    {hasRecommendation && (
+                                        <>
+                                            {" → "}
+                                            <Text size="xsmall" weight="bold" color="status-ok">{formatCompact(recommendedEvaluation.totalJadePerHour * 24)}</Text>
+                                        </>
+                                    )}
+                                </Text>
+                                {nextEmporium && (
+                                    <Text size="xsmall" color="accent-2">
+                                        {`Next Emporium (${nextEmporium.data.name}, ${formatCompact(nextEmporiumCost)} Jade): `}
+                                        {remainingJade <= 0
+                                            ? "Affordable now"
+                                            : curEta !== null
+                                                ? `${formatDurationHours(curEta)}${hasRecommendation && recEta !== null ? ` → ${formatDurationHours(recEta)}` : ""}`
+                                                : "—"}
+                                    </Text>
+                                )}
+                            </Box>
+                        );
+                    }
+                    if (objective === "max-exp") {
+                        return (
+                            <Box pad={{ top: "xsmall" }} border={{ side: "top", color: "grey-1" }} direction="row" wrap style={{ columnGap: "24px", rowGap: "6px" }}>
+                                <Text size="xsmall" color="accent-2">
+                                    {`24h Sneaking EXP Gain: ${formatCompact(currentEvaluation.totalXpPerHour * 24)}`}
+                                    {hasRecommendation && (
+                                        <>
+                                            {" → "}
+                                            <Text size="xsmall" weight="bold" color="status-ok">{formatCompact(recommendedEvaluation.totalXpPerHour * 24)}</Text>
+                                        </>
+                                    )}
+                                </Text>
+                            </Box>
+                        );
+                    }
+                    if (objective === "item-find") {
+                        const rollsLeft = Math.max(
+                            sneaking.dailyCharmRolls.pristineRemaining,
+                            sneaking.dailyCharmRolls.symbolsUnlocked ? sneaking.dailyCharmRolls.symbolRemaining : 0,
+                        );
+                        const etaRolls = rollsLeft > 0 && activeEval.totalExpectedItemsPerHour > 0
+                            ? rollsLeft / activeEval.totalExpectedItemsPerHour
+                            : null;
+                        return (
+                            <Box pad={{ top: "xsmall" }} border={{ side: "top", color: "grey-1" }} direction="row" wrap style={{ columnGap: "24px", rowGap: "6px" }}>
+                                <Text size="xsmall" color="accent-2">
+                                    {`Expected Drops / 24h: ${formatCompact(currentEvaluation.totalExpectedItemsPerHour * 24)}`}
+                                    {hasRecommendation && (
+                                        <>
+                                            {" → "}
+                                            <Text size="xsmall" weight="bold" color="status-ok">{formatCompact(recommendedEvaluation.totalExpectedItemsPerHour * 24)}</Text>
+                                        </>
+                                    )}
+                                </Text>
+                                {rollsLeft > 0 && (
+                                    <Text size="xsmall" color="accent-2">
+                                        {`Daily Charm Rolls Remaining: ${rollsLeft}${etaRolls !== null ? ` (~${formatDurationHours(etaRolls)} to use)` : ""}`}
+                                    </Text>
+                                )}
+                            </Box>
+                        );
+                    }
+                    return null;
+                })()}
             </ShadowBox>
 
             <ShadowBox background="dark-1" pad="medium" gap="small">

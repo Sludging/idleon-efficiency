@@ -359,7 +359,15 @@ export function JellyBoardOptimizer({ jelly }: { jelly: JellyOperator }) {
                             )}
                         </Box>
                         <Text size="xsmall" color={(recommendedEvaluation ?? currentEvaluation).clearsCurrentTarget ? "status-ok" : "status-warning"}>
-                            {`Target HP: ${formatCompact(solverInput.currentTargetHp)} (${(recommendedEvaluation ?? currentEvaluation).clearsCurrentTarget ? "Clearable" : "Below HP"})`}
+                            {(() => {
+                                const activeEv = recommendedEvaluation ?? currentEvaluation;
+                                const pct = solverInput.currentTargetHp > 0
+                                    ? (activeEv.totalOperationDamage / solverInput.currentTargetHp) * 100
+                                    : 0;
+                                return activeEv.clearsCurrentTarget
+                                    ? `Clears Target HP (${formatCompact(solverInput.currentTargetHp)}) in 1 run`
+                                    : `${formatCompact(pct)}% of Target HP (${formatCompact(solverInput.currentTargetHp)})`;
+                            })()}
                         </Text>
                     </Box>
 
@@ -374,6 +382,20 @@ export function JellyBoardOptimizer({ jelly }: { jelly: JellyOperator }) {
                                 </>
                             )}
                         </Box>
+                        {(() => {
+                            const activeBlood = (recommendedEvaluation ?? currentEvaluation).estimatedBloodcells;
+                            const transfusionPct = jelly.getDailyTransfusionPercentage();
+                            if (transfusionPct <= 0) return null;
+                            const projectedDaily = Math.max(jelly.bestOperationBloodcells, activeBlood) * (transfusionPct / 100);
+                            const currentDaily = jelly.getDailyBloodcells();
+                            return (
+                                <Text size="xsmall" color={projectedDaily > currentDaily * 1.001 ? "status-ok" : "accent-2"}>
+                                    {projectedDaily > currentDaily * 1.001
+                                        ? `Daily Transfusion: ${formatCompact(currentDaily)} → ${formatCompact(projectedDaily)}`
+                                        : `Daily Transfusion: ${formatCompact(currentDaily)}/day`}
+                                </Text>
+                            );
+                        })()}
                     </Box>
 
                     <Box gap="xxsmall" style={{ minWidth: "160px" }}>

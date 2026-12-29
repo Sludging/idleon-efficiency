@@ -984,6 +984,31 @@ export default function ResearchLensOptimizer({ research }: { research: Research
                         recommendedValue={recommendedEvaluation?.insightLevelsPerHour}
                         hasRecommendation={hasRecommendation}
                     />
+                    {(() => {
+                        const xpLeft = Math.max(0, research.progress.xpReq - research.progress.currentXP);
+                        const curHrs = currentEvaluation.expPerHour > 0 ? xpLeft / currentEvaluation.expPerHour : null;
+                        const recHrs = recommendedEvaluation && recommendedEvaluation.expPerHour > 0 ? xpLeft / recommendedEvaluation.expPerHour : null;
+                        if (curHrs === null) return null;
+                        return (
+                            <Box gap="xxsmall" style={{ minWidth: "180px" }}>
+                                <Text size="xsmall" color="accent-2">{`Next Research Lv (${research.progress.highestLevel + 1})`}</Text>
+                                <Box direction="row" align="baseline" gap="xsmall">
+                                    <Text size="large">{formatDurationHours(curHrs)}</Text>
+                                    {hasRecommendation && recHrs !== null && (
+                                        <>
+                                            <Text size="small" color="accent-2">→</Text>
+                                            <Text size="large" weight="bold" color={recHrs <= curHrs ? "status-ok" : "status-warning"}>
+                                                {formatDurationHours(recHrs)}
+                                            </Text>
+                                        </>
+                                    )}
+                                </Box>
+                                <Text size="xsmall" color="accent-2">
+                                    {`${formatAmount(xpLeft)} EXP remaining`}
+                                </Text>
+                            </Box>
+                        );
+                    })()}
                 </Box>
                 {effectiveIncludeShapes && activeShapePlan && shapeMoves.length > 0 && (
                     <Box pad={{ top: "xsmall" }} border={{ side: "top", color: "grey-1" }} gap="xxsmall">

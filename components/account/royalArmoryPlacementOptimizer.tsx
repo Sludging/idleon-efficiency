@@ -34,7 +34,7 @@ const OBJECTIVE_OPTIONS: readonly ObjectiveOption[] = [
     { value: "max-production", label: "Max Resource Production / hr" },
     { value: "max-rank-exp", label: "Max Outpost Rank EXP / hr" },
     { value: "map-clearing", label: "Fastest Map Clearing (Militia)" },
-    { value: "node-upgrades", label: "Fastest Node Grade-Ups (Savage)" },
+    { value: "node-upgrades", label: "Fastest Node Grade-Ups" },
 ];
 
 const OUTPOST_KIND_LABELS: Record<OutpostKind, string> = {
@@ -126,18 +126,26 @@ export function RoyalArmoryPlacementOptimizer({
         return opts;
     }, [availableWorlds]);
 
+    const resourceGradesUnlocked = armory.getUpgradeBonus(0) > 0;
+    const availableObjectives = useMemo(
+        () => OBJECTIVE_OPTIONS.filter((o) => o.value !== "node-upgrades" || resourceGradesUnlocked),
+        [resourceGradesUnlocked],
+    );
+    const effectiveObjective: RoyalArmoryPlacementObjective =
+        objective === "node-upgrades" && !resourceGradesUnlocked ? "max-production" : objective;
+
     const solverInput = useMemo<RoyalArmoryPlacementSolverInput | null>(() => {
         void lastUpdated;
         if (armory.builtOutpostCount === 0 && armory.units.roster.length === 0) {
             return null;
         }
-        return buildRoyalArmoryPlacementSolverInput(armory, objective, worldFilter);
-    }, [armory, objective, worldFilter, lastUpdated]);
+        return buildRoyalArmoryPlacementSolverInput(armory, effectiveObjective, worldFilter);
+    }, [armory, effectiveObjective, worldFilter, lastUpdated]);
 
     const solverRunOptions = useMemo(() => ({ timeBudgetMs: SOLVER_TIME_BUDGET_MS }), []);
     const planScopeKey = useMemo(
-        () => JSON.stringify([accountScope ?? "default", objective, worldFilter]),
-        [accountScope, objective, worldFilter],
+        () => JSON.stringify([accountScope ?? "default", effectiveObjective, worldFilter]),
+        [accountScope, effectiveObjective, worldFilter],
     );
 
     const {
@@ -217,7 +225,7 @@ export function RoyalArmoryPlacementOptimizer({
     const planCompletedByUser = hasRecommendation && moves.totalMoves === 0 && activePlan.initialMoveCount > 0;
     const isAlreadyOptimal = hasRecommendation && activePlan.converged && moves.totalMoves === 0 && !planCompletedByUser;
 
-    const selectedObjective = OBJECTIVE_OPTIONS.find((opt) => opt.value === objective) ?? OBJECTIVE_OPTIONS[0];
+    const selectedObjective = availableObjectives.find((opt) => opt.value === effectiveObjective) ?? availableObjectives[0];
     const selectedWorld = worldOptions.find((opt) => opt.value === worldFilter) ?? worldOptions[0];
 
     const displayedOutposts = hasRecommendation && viewMode === "changed"
@@ -258,7 +266,7 @@ export function RoyalArmoryPlacementOptimizer({
                                         id="royal-placement-objective"
                                         aria-label="Outpost optimization goal"
                                         size="medium"
-                                        options={[...OBJECTIVE_OPTIONS]}
+                                        options={[...availableObjectives]}
                                         labelKey="label"
                                         valueKey={{ key: "value", reduce: false }}
                                         value={selectedObjective}
@@ -425,7 +433,7 @@ export function RoyalArmoryPlacementOptimizer({
                         <Text size="xsmall" color="accent-2">Fastest next unbuilt map</Text>
                     </Box>
 
-                    {objective === "node-upgrades" && (
+                    {effectiveObjective === "node-upgrades" && (
                         <Box gap="xxsmall" style={{ minWidth: "180px" }}>
                             <Text size="xsmall" color="accent-2">Node Grade-Ups (24h)</Text>
                             <Box direction="row" align="baseline" gap="xsmall">
@@ -440,6 +448,89 @@ export function RoyalArmoryPlacementOptimizer({
                         </Box>
                     )}
                 </Box>
+
+                {effectiveObjective === "max-production" && (() => {
+                    const activeProd = (recommendedEvaluation ?? currentEvaluation).productionByResource;
+                    const allTypes = Array.from(new Set([
+                        ...Object.keys(currentEvaluation.productionByResource),
+                        ...Object.keys(activeProd),
+                    ])).map(Number).filter((t) => (currentEvaluation.productionByResource[t] ?? 0) > 0 || (activeProd[t] ?? 0) > 0);
+                    allTypes.sort((a, b) => (activeProd[b] ?? 0) - (activeProd[a] ?? 0));
+                    const topTypes = allTypes.slice(0, 6);
+                    if (topTypes.length === 0) return null;
+                    return (
+                        <Box pad={{ top: "xsmall" }} border={{ side: "top", color: "grey-1" }} gap="xxsmall">
+                            <Text size="xsmall" color="accent-2">Top Resource Rates / hr</Text>
+                            <Box direction="row" wrap style={{ columnGap: "16px", rowGap: "6px" }}>
+                                {topTypes.map((resType) => {
+                                    const res = armory.resources.get(resType);
+                                    const cur = currentEvaluation.productionByResource[resType] ?? 0;
+                                    const rec = activeProd[resType] ?? 0;
+                                    return (
+                                        <Box key={resType} direction="row" align="center" gap="xsmall">
+                                            {res && <IconImage data={res.getImageData()} scale={18 / 28} />}
+                                            <Text size="xsmall" color="accent-2">
+                                                {formatCompact(cur)}
+                                                {hasRecommendation && Math.abs(rec - cur) > Math.max(1, cur) * 1e-4 && (
+                                                    <>
+                                                        {" → "}
+                                                        <Text size="xsmall" weight="bold" color={rec >= cur ? "status-ok" : "status-warning"}>
+                                                            {formatCompact(rec)}
+                                                        </Text>
+                                                    </>
+                                                )}
+                                                {"/h"}
+                                            </Text>
+                                        </Box>
+                                    );
+                                })}
+                            </Box>
+                        </Box>
+                    );
+                })()}
+
+                {effectiveObjective === "map-clearing" && (() => {
+                    const activeLayout = recommendedLayout ?? solverInput.baselineLayout;
+                    const militiaByMap = new Map<number, number>();
+                    for (const u of activeLayout.movableUnits) {
+                        if (u.role === 4) {
+                            militiaByMap.set(u.mapId, (militiaByMap.get(u.mapId) ?? 0) + 1);
+                        }
+                    }
+                    const targets = solverInput.unbuiltMaps
+                        .filter((m) => m.remainingKills > 0 && (worldFilter === null || m.world === worldFilter))
+                        .sort((a, b) => a.remainingKills - b.remainingKills)
+                        .slice(0, 4);
+                    if (targets.length === 0) return null;
+                    return (
+                        <Box pad={{ top: "xsmall" }} border={{ side: "top", color: "grey-1" }} gap="xxsmall">
+                            <Text size="xsmall" color="accent-2">
+                                Next Unbuilt Outpost Targets (existing Outpost units & links stay untouched)
+                            </Text>
+                            <Box direction="row" wrap style={{ columnGap: "16px", rowGap: "6px" }}>
+                                {targets.map((m) => {
+                                    const assigned = militiaByMap.get(m.mapId) ?? 0;
+                                    const hours = assigned > 0 && solverInput.militiaClearRatePerHour > 0
+                                        ? m.remainingKills / (assigned * solverInput.militiaClearRatePerHour)
+                                        : null;
+                                    return (
+                                        <Text key={m.mapId} size="xsmall" color="accent-2">
+                                            <Text size="xsmall" weight="bold">{m.mapName}</Text>
+                                            {` (W${m.world + 1}) · ${formatCompact(m.remainingKills)} kills left`}
+                                            {hours !== null ? ` · ${assigned} Militia (${formatDurationHours(hours)})` : ""}
+                                        </Text>
+                                    );
+                                })}
+                            </Box>
+                        </Box>
+                    );
+                })()}
+
+                {effectiveObjective === "node-upgrades" && (
+                    <Text size="xsmall" color="accent-2">
+                        Resource Depots grade up nodes when emptied too — Savage Strongholds are only recommended where extra depletion speed empties a node within 24 hours.
+                    </Text>
+                )}
             </ShadowBox>
 
             {hasRecommendation && moves.movableMoves.length > 0 && (

@@ -86,6 +86,12 @@ describe('W6 Royal Armory Outpost & Unit Placement Solver', () => {
                     expect(Math.floor(unit.mapId / 50)).toBe(unit.world);
                 }
             }
+
+            // Fastest Map Clearing must never churn existing Outpost units/links (only Movable Units move).
+            if (objective === 'map-clearing') {
+                const diff = diffRoyalArmoryPlacements(input, input.baselineLayout, result.solution);
+                expect(diff.outpostMoves).toHaveLength(0);
+            }
         }
     });
 
