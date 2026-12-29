@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Box, Button, Select, Text } from "grommet";
 import IconImage from "../../base/IconImage";
 import ShadowBox from "../../base/ShadowBox";
@@ -27,6 +27,7 @@ import {
     SAILING_SOLVER_ID,
     diffSailingAssignments,
     evaluateSailingMetrics,
+    isSailingLayoutCompatibleWithInput,
     summarizeBoatUpgradePlan,
     type SailingAssignmentLayout,
     type SailingAssignmentMove,
@@ -107,6 +108,98 @@ const BOAT_UPGRADE_TARGET_OPTIONS: readonly BoatUpgradeTargetOption[] = [
 
 const SOLVER_TIME_BUDGET_MS = 5_000;
 const OPTIMAL_GAIN_THRESHOLD_PERCENT = 0.01;
+const PINNED_PLAN_STORAGE_PREFIX = "ie:sailing-optimizer-plan:v1:";
+
+interface PinnedSailingPlan {
+    readonly scopeKey: string;
+    readonly layout: SailingAssignmentLayout;
+    readonly converged: boolean;
+    readonly initialMoveCount: number;
+    readonly solvedAt: number;
+}
+
+function loadPinnedPlan(scopeKey: string): PinnedSailingPlan | null {
+    if (typeof window === "undefined") {
+        return null;
+    }
+    try {
+        const raw = window.sessionStorage.getItem(`${PINNED_PLAN_STORAGE_PREFIX}${scopeKey}`);
+        if (!raw) {
+            return null;
+        }
+        const parsed = JSON.parse(raw) as Partial<PinnedSailingPlan>;
+        if (
+            parsed
+            && parsed.scopeKey === scopeKey
+            && parsed.layout
+            && Array.isArray(parsed.layout.assignments)
+        ) {
+            return {
+                scopeKey: parsed.scopeKey,
+                layout: parsed.layout,
+                converged: Boolean(parsed.converged),
+                initialMoveCount: typeof parsed.initialMoveCount === "number" ? parsed.initialMoveCount : 0,
+                solvedAt: typeof parsed.solvedAt === "number" ? parsed.solvedAt : 0,
+            };
+        }
+    } catch {
+        // Ignore unavailable or malformed sessionStorage.
+    }
+    return null;
+}
+
+const pinnedPlanMemoryCache = new Map<string, PinnedSailingPlan | null>();
+const pinnedPlanListeners = new Set<() => void>();
+
+function emitPinnedPlanChange(): void {
+    for (const listener of pinnedPlanListeners) {
+        listener();
+    }
+}
+
+function subscribePinnedPlans(listener: () => void): () => void {
+    pinnedPlanListeners.add(listener);
+    return () => {
+        pinnedPlanListeners.delete(listener);
+    };
+}
+
+function getPinnedPlanSnapshot(scopeKey: string): PinnedSailingPlan | null {
+    if (pinnedPlanMemoryCache.has(scopeKey)) {
+        return pinnedPlanMemoryCache.get(scopeKey) ?? null;
+    }
+    const loaded = loadPinnedPlan(scopeKey);
+    pinnedPlanMemoryCache.set(scopeKey, loaded);
+    return loaded;
+}
+
+function getServerPinnedPlanSnapshot(): PinnedSailingPlan | null {
+    return null;
+}
+
+function savePinnedPlan(plan: PinnedSailingPlan): void {
+    pinnedPlanMemoryCache.set(plan.scopeKey, plan);
+    if (typeof window !== "undefined") {
+        try {
+            window.sessionStorage.setItem(`${PINNED_PLAN_STORAGE_PREFIX}${plan.scopeKey}`, JSON.stringify(plan));
+        } catch {
+            // Ignore quota or privacy-mode storage errors.
+        }
+    }
+    emitPinnedPlanChange();
+}
+
+function clearPinnedPlanStorage(scopeKey: string): void {
+    pinnedPlanMemoryCache.set(scopeKey, null);
+    if (typeof window !== "undefined") {
+        try {
+            window.sessionStorage.removeItem(`${PINNED_PLAN_STORAGE_PREFIX}${scopeKey}`);
+        } catch {
+            // Ignore storage errors.
+        }
+    }
+    emitPinnedPlanChange();
+}
 
 function relativeTolerance(a: number, b: number): number {
     return Math.max(Math.abs(a), Math.abs(b)) * 1e-12;
@@ -488,6 +581,27 @@ export default function SailingOptimizer({
         [],
     );
 
+    // Keyed ONLY on user settings + account (not save timestamp, treasures, or current boat positions)
+    // so an active recommendation survives cloud save refreshes while the player applies moves.
+    const planScopeKey = useMemo(
+        () => JSON.stringify([
+            accountScope ?? "default",
+            objective,
+            activeTargetOption.value,
+            objective === "boat-upgrades" ? boatUpgradeTarget : null,
+            starSignEquipped,
+            silkRodeChip,
+        ]),
+        [accountScope, objective, activeTargetOption.value, boatUpgradeTarget, starSignEquipped, silkRodeChip],
+    );
+
+    const pinnedPlan = useSyncExternalStore(
+        subscribePinnedPlans,
+        () => getPinnedPlanSnapshot(planScopeKey),
+        getServerPinnedPlanSnapshot,
+    );
+    const lastSavedResultRef = useRef<object | null>(null);
+
     const {
         status,
         progress,
@@ -504,12 +618,35 @@ export default function SailingOptimizer({
         },
     );
 
+    // Pin each newly completed solver result into the external store + sessionStorage
+    // so subsequent cloud save refreshes keep the checklist intact.
+    useEffect(() => {
+        if (status === "done" && result && !result.cancelled && solverInput && result !== lastSavedResultRef.current) {
+            lastSavedResultRef.current = result;
+            const nextPlan: PinnedSailingPlan = {
+                scopeKey: planScopeKey,
+                layout: result.solution,
+                converged: result.converged,
+                initialMoveCount: diffSailingAssignments(solverInput.baselineLayout, result.solution).length,
+                solvedAt: Date.now(),
+            };
+            savePinnedPlan(nextPlan);
+        }
+    }, [status, result, solverInput, planScopeKey]);
+
+    const activePinnedPlan = useMemo(() => {
+        if (!solverInput || !pinnedPlan || pinnedPlan.scopeKey !== planScopeKey) {
+            return null;
+        }
+        return isSailingLayoutCompatibleWithInput(solverInput, pinnedPlan.layout) ? pinnedPlan : null;
+    }, [solverInput, pinnedPlan, planScopeKey]);
+
     const currentEvaluation = useMemo(
         () => (solverInput ? evaluateSailingMetrics(solverInput, solverInput.baselineLayout) : null),
         [solverInput],
     );
 
-    const recommendedLayout = status === "done" && result ? result.solution : null;
+    const recommendedLayout = activePinnedPlan ? activePinnedPlan.layout : null;
 
     const recommendedEvaluation = useMemo(
         () => (solverInput && recommendedLayout ? evaluateSailingMetrics(solverInput, recommendedLayout) : null),
@@ -609,18 +746,29 @@ export default function SailingOptimizer({
     const selectedUpgradeTargetOption = BOAT_UPGRADE_TARGET_OPTIONS.find(opt => opt.value === boatUpgradeTarget)
         ?? BOAT_UPGRADE_TARGET_OPTIONS[0];
 
-    const hasRecommendation = recommendedEvaluation !== null && result !== null;
+    const hasRecommendation = recommendedEvaluation !== null && activePinnedPlan !== null;
+    const effectiveBaselineScore = currentEvaluation.score;
+    const effectiveRecommendedScore = recommendedEvaluation ? recommendedEvaluation.score : currentEvaluation.score;
+    const effectiveConverged = activePinnedPlan?.converged ?? true;
+    const appliedMoveCount = activePinnedPlan && activePinnedPlan.initialMoveCount > moves.length
+        ? activePinnedPlan.initialMoveCount - moves.length
+        : 0;
+    const planCompletedByUser = hasRecommendation && moves.length === 0 && (activePinnedPlan?.initialMoveCount ?? 0) > 0;
+    const planOutdatedBySave = hasRecommendation
+        && moves.length > 0
+        && effectiveRecommendedScore + relativeTolerance(effectiveBaselineScore, effectiveRecommendedScore) < effectiveBaselineScore;
+
     const effectiveViewMode: FleetViewMode = !hasRecommendation
         ? "current"
         : (viewMode === "changed" && moves.length === 0 ? "all" : viewMode);
-    const isAlreadyOptimal = hasRecommendation && result !== null && result.converged && moves.length === 0;
+    const isAlreadyOptimal = hasRecommendation && effectiveConverged && moves.length === 0 && !planCompletedByUser;
     const isBreakpointUpgradeMode = objective === "boat-upgrades" && boatUpgradeTarget === "value-breakpoints";
-    const objectivePercentLabel = hasRecommendation && result !== null
+    const objectivePercentLabel = hasRecommendation
         ? (objective === "boat-upgrades" && recommendedEvaluation
             ? (isBreakpointUpgradeMode
-                ? formatPercentDelta(result.baselineScore, result.score)
+                ? formatPercentDelta(effectiveBaselineScore, effectiveRecommendedScore)
                 : formatPercentDelta(currentEvaluation.boatLevelsPer24h, recommendedEvaluation.boatLevelsPer24h))
-            : formatPercentDelta(result.baselineScore, result.score))
+            : formatPercentDelta(effectiveBaselineScore, effectiveRecommendedScore))
         : null;
     const selectedHiddenIsland = objective === "island-discovery" && activeTargetOption.islandIndex !== null
         ? islandByIndex.get(activeTargetOption.islandIndex)
@@ -654,7 +802,7 @@ export default function SailingOptimizer({
         return targets;
     })();
 
-    const objectiveSummaryText = hasRecommendation && result !== null
+    const objectiveSummaryText = hasRecommendation
         ? (objective === "island-discovery" && selectedHiddenIsland && recommendedEvaluation && recommendedEvaluation.discreteUnlockHours !== null
             ? (() => {
                 const recHours = recommendedEvaluation.discreteUnlockHours;
@@ -690,10 +838,10 @@ export default function SailingOptimizer({
                     : `Higher ${selectedObjectiveOption.metricLabel}.`))
         : null;
 
-    const objectiveGainPercent = hasRecommendation && result !== null
-        ? (result.baselineScore > 0
-            ? ((result.score - result.baselineScore) / result.baselineScore) * 100
-            : result.score > 0 ? Infinity : 0)
+    const objectiveGainPercent = hasRecommendation
+        ? (effectiveBaselineScore > 0
+            ? ((effectiveRecommendedScore - effectiveBaselineScore) / effectiveBaselineScore) * 100
+            : effectiveRecommendedScore > 0 ? Infinity : 0)
         : 0;
 
     const currentByBoat = new Map<number, SailingBoatEvaluation>();
@@ -817,13 +965,23 @@ export default function SailingOptimizer({
                                 data-optimizer-cancel
                             />
                         ) : (
-                            <Button
-                                primary
-                                color="brand"
-                                label={<Text size="small">Optimize</Text>}
-                                onClick={() => run()}
-                                data-optimizer-run
-                            />
+                            <Box direction="row" gap="xsmall" align="center">
+                                <Button
+                                    primary
+                                    color="brand"
+                                    label={<Text size="small">Optimize</Text>}
+                                    onClick={() => run({ bypassCache: true })}
+                                    data-optimizer-run
+                                />
+                                {hasRecommendation && (
+                                    <Button
+                                        color="grey-1"
+                                        label={<Text size="small">Clear</Text>}
+                                        onClick={() => clearPinnedPlanStorage(planScopeKey)}
+                                        data-optimizer-clear
+                                    />
+                                )}
+                            </Box>
                         )}
                     </Box>
 
@@ -849,15 +1007,23 @@ export default function SailingOptimizer({
                                 {error ?? "Could not find a fleet setup."}
                             </Text>
                         )}
-                        {hasRecommendation && result && (
-                            <Box direction="row" wrap align="center" gap="small">
-                                {isAlreadyOptimal ? (
+                        {hasRecommendation && status !== "running" && (
+                            <Box direction="row" wrap align="center" style={{ columnGap: "12px", rowGap: "4px" }}>
+                                {planCompletedByUser ? (
+                                    <Text size="small" color="status-ok" data-optimizer-optimal>
+                                        All changes applied — your fleet now matches this plan.
+                                    </Text>
+                                ) : isAlreadyOptimal ? (
                                     <Text size="small" color="status-ok" data-optimizer-optimal>
                                         Your fleet is already set up as well as possible.
                                     </Text>
                                 ) : moves.length === 0 ? (
                                     <Text size="small" color="status-warning" data-optimizer-summary>
                                         Your current fleet is already the best option found.
+                                    </Text>
+                                ) : planOutdatedBySave ? (
+                                    <Text size="small" color="status-warning" data-optimizer-summary>
+                                        Your save changed since this plan was made — click Optimize for an updated plan.
                                     </Text>
                                 ) : !freedDiscoveryBoats && objectiveGainPercent > 0 && objectiveGainPercent < OPTIMAL_GAIN_THRESHOLD_PERCENT ? (
                                     <Text size="small" color="status-ok" data-optimizer-summary>
@@ -868,7 +1034,12 @@ export default function SailingOptimizer({
                                         {objectiveSummaryText}
                                     </Text>
                                 )}
-                                {!result.converged && moves.length > 0 && (
+                                {appliedMoveCount > 0 && moves.length > 0 && activePinnedPlan && (
+                                    <Text size="xsmall" color="accent-2" data-optimizer-progress-count>
+                                        {`${appliedMoveCount} of ${activePinnedPlan.initialMoveCount} moves applied · plan stays pinned across save refreshes`}
+                                    </Text>
+                                )}
+                                {!effectiveConverged && moves.length > 0 && (
                                     <Text size="xsmall" color="status-warning">
                                         Stopped early at the time limit; showing the best setup found so far.
                                     </Text>
@@ -1021,7 +1192,7 @@ export default function SailingOptimizer({
                                     const recJumps = recommendedEvaluation?.boatBreakpointsPer24h;
                                     const curLevels = currentEvaluation.boatLevelsPer24h;
                                     const recLevels = recommendedEvaluation?.boatLevelsPer24h ?? curLevels;
-                                    const statImproved = hasRecommendation && result !== null && result.score > result.baselineScore;
+                                    const statImproved = hasRecommendation && effectiveRecommendedScore > effectiveBaselineScore;
 
                                     if (hasRecommendation && recJumps !== undefined && recJumps < curJumps && statImproved) {
                                         return (

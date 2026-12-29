@@ -10,6 +10,9 @@ export const SAILING_SOLVER_ID = 'sailing-assignment';
 const SCORE_EPSILON = 1e-12;
 const BOAT_UPGRADE_HORIZON_HOURS = 24;
 const BOAT_UPGRADE_MAX_ROUNDS = 30;
+const CAPTAIN_STAY_PUT_WEIGHT_FACTOR = 1e-10;
+const BOAT_UPGRADE_ALT_SEED_MARGIN = 0.005;
+const BOAT_UPGRADE_MIN_SWITCH_GAIN = 0.001;
 const RARE_TREASURE_CHANCE = 0.05;
 const MAX_BOAT_UPGRADE_TREASURE_INDEX = 30;
 const LOOT_BREAKPOINT_STEP = 8;
@@ -1727,6 +1730,73 @@ export function summarizeBoatUpgradePlan(
     };
 }
 
+/**
+ * Adds a negligible tie-breaking bonus when a boat keeps its current captain so Hungarian matching
+ * never recommends pointless swaps between equivalent captains.
+ */
+function applyCaptainStayPutBonus(
+    input: SailingSolverInput,
+    weights: readonly Float64Array[],
+    nCaptains: number,
+): Float64Array[] {
+    let maxWeight = 0;
+    for (let b = 0; b < weights.length; b++) {
+        const row = weights[b];
+        for (let c = 0; c < row.length; c++) {
+            if (row[c] > maxWeight) {
+                maxWeight = row[c];
+            }
+        }
+    }
+    const stayBonus = maxWeight > 0 ? maxWeight * CAPTAIN_STAY_PUT_WEIGHT_FACTOR : CAPTAIN_STAY_PUT_WEIGHT_FACTOR;
+    return weights.map((row, bIdx) => {
+        const adjusted = new Float64Array(row);
+        const currentCap = input.boats[bIdx]?.currentCaptainIndex ?? null;
+        for (let cIdx = 0; cIdx < adjusted.length; cIdx++) {
+            const candidateCap = cIdx < nCaptains ? input.captains[cIdx].index : null;
+            if (candidateCap === currentCap) {
+                adjusted[cIdx] += stayBonus;
+            }
+        }
+        return adjusted;
+    });
+}
+
+/**
+ * Checks whether a previously solved layout is still structurally valid for a refreshed save
+ * (same boats present, every assigned captain and island still exists, no duplicate captains).
+ */
+export function isSailingLayoutCompatibleWithInput(
+    input: SailingSolverInput,
+    layout: SailingAssignmentLayout,
+): boolean {
+    if (!layout || !Array.isArray(layout.assignments) || layout.assignments.length !== input.boats.length) {
+        return false;
+    }
+    const boatIds = new Set(input.boats.map(b => b.index));
+    const captainIds = new Set(input.captains.map(c => c.index));
+    const islandIds = new Set(input.islands.map(i => i.index));
+    const seenBoats = new Set<number>();
+    const seenCaptains = new Set<number>();
+
+    for (const entry of layout.assignments) {
+        if (!boatIds.has(entry.boatIndex) || seenBoats.has(entry.boatIndex)) {
+            return false;
+        }
+        seenBoats.add(entry.boatIndex);
+        if (entry.captainIndex !== null) {
+            if (!captainIds.has(entry.captainIndex) || seenCaptains.has(entry.captainIndex)) {
+                return false;
+            }
+            seenCaptains.add(entry.captainIndex);
+        }
+        if (entry.islandIndex !== null && !islandIds.has(entry.islandIndex)) {
+            return false;
+        }
+    }
+    return seenBoats.size === boatIds.size;
+}
+
 function solveLinearObjective(input: SailingSolverInput): {
     layout: SailingAssignmentLayout;
     score: number;
@@ -1802,7 +1872,7 @@ function solveLinearObjective(input: SailingSolverInput): {
         }
     }
 
-    const matchedCol = solveMaximumWeightMatching(weights);
+    const matchedCol = solveMaximumWeightMatching(applyCaptainStayPutBonus(input, weights, nCaptains));
     const assignments: SailingBoatAssignment[] = [];
 
     for (let bIdx = 0; bIdx < nBoats; bIdx++) {
@@ -2046,7 +2116,9 @@ function solveBoatUpgradesObjective(
         };
     };
 
-    // Build initial seed 1: greedy sequential island assignment (automatically spreads across bottlenecks).
+    // Build initial seed 1: canonical baseline-independent greedy assignment.
+    // Because Seed 1 never reads currentCaptainIndex or currentIslandIndex, re-running
+    // after partially applying its own recommendations converges to the same fleet plan.
     const greedyCaptains = new Int32Array(nBoats);
     const greedyIslands = new Int32Array(nBoats).fill(-1);
     const sortedCaptainCols = Array.from({ length: nCols }, (_, idx) => idx).sort((a, b) => {
@@ -2054,11 +2126,18 @@ function solveBoatUpgradesObjective(
         const capB = captainByCol[b];
         const scoreA = capA ? (1 + capA.lootBonus / 100) * (1 + capA.rareChestBonus / 200) * (1 + capA.speedBonus / 200) : 0;
         const scoreB = capB ? (1 + capB.lootBonus / 100) * (1 + capB.rareChestBonus / 200) * (1 + capB.speedBonus / 200) : 0;
-        return scoreB - scoreA;
+        if (Math.abs(scoreB - scoreA) > 1e-12) {
+            return scoreB - scoreA;
+        }
+        return a - b;
     });
-    const sortedBoatIndices = Array.from({ length: nBoats }, (_, idx) => idx).sort(
-        (a, b) => input.boats[b].baseLootWithoutCaptain - input.boats[a].baseLootWithoutCaptain,
-    );
+    const sortedBoatIndices = Array.from({ length: nBoats }, (_, idx) => idx).sort((a, b) => {
+        const diff = input.boats[b].baseLootWithoutCaptain - input.boats[a].baseLootWithoutCaptain;
+        if (Math.abs(diff) > 1e-12) {
+            return diff;
+        }
+        return input.boats[a].index - input.boats[b].index;
+    });
     for (let rank = 0; rank < nBoats; rank++) {
         greedyCaptains[sortedBoatIndices[rank]] = sortedCaptainCols[rank];
     }
@@ -2191,11 +2270,13 @@ function solveBoatUpgradesObjective(
                 }
             }
 
-            const matchedCols = solveMaximumWeightMatching(weights);
+            const matchedCols = solveMaximumWeightMatching(
+                s === 0 ? weights : applyCaptainStayPutBonus(input, weights, nCaptains),
+            );
             const matchedEval = scoreAssignment(matchedCols, curIslands);
             iterations += 1;
 
-            if (matchedEval.score > curScore + scoreTolerance(matchedEval.score, curScore)) {
+            if (matchedEval.score > curScore + Math.max(scoreTolerance(matchedEval.score, curScore), curScore * 1e-7)) {
                 curCaptains.set(matchedCols);
                 curEval = matchedEval;
                 curScore = matchedEval.score;
@@ -2344,7 +2425,12 @@ function solveBoatUpgradesObjective(
             converged = false;
         }
 
-        if (curScore > globalBestScore + scoreTolerance(curScore, globalBestScore)) {
+        // Prefer canonical Seed 1 unless baseline-seeded Seed 2 beats it by a meaningful margin,
+        // preventing tiny local-optimum jitter from reshuffling captains after partial edits.
+        const requiredMargin = s === 0
+            ? scoreTolerance(curScore, globalBestScore)
+            : Math.max(scoreTolerance(curScore, globalBestScore), globalBestScore * BOAT_UPGRADE_ALT_SEED_MARGIN);
+        if (curScore > globalBestScore + requiredMargin) {
             globalBestScore = curScore;
             globalBestCaptains = new Int32Array(curCaptains);
             globalBestIslands = new Int32Array(curIslands);
@@ -2352,6 +2438,94 @@ function solveBoatUpgradesObjective(
 
         if (cancelled) {
             break;
+        }
+    }
+
+    // Pairwise island-swap tie-breaker: if swapping two boats' islands keeps the same score
+    // while strictly reducing island moves from the user's current setup, apply the swap.
+    const countIslandMovesPair = (b1: number, isl1: number, b2: number, isl2: number): number =>
+        (isl1 !== (input.boats[b1].currentIslandIndex ?? -1) ? 1 : 0)
+        + (isl2 !== (input.boats[b2].currentIslandIndex ?? -1) ? 1 : 0);
+
+    for (let b1 = 0; b1 < nBoats; b1++) {
+        for (let b2 = b1 + 1; b2 < nBoats; b2++) {
+            const isl1 = globalBestIslands[b1];
+            const isl2 = globalBestIslands[b2];
+            if (isl1 === isl2 || isl1 < 0 || isl2 < 0) {
+                continue;
+            }
+            if (
+                !allowedIslandsByBoat[b1].some(i => i.index === isl2)
+                || !allowedIslandsByBoat[b2].some(i => i.index === isl1)
+            ) {
+                continue;
+            }
+            if (countIslandMovesPair(b1, isl2, b2, isl1) >= countIslandMovesPair(b1, isl1, b2, isl2)) {
+                continue;
+            }
+            const trialIslands = new Int32Array(globalBestIslands);
+            trialIslands[b1] = isl2;
+            trialIslands[b2] = isl1;
+            const swapEval = scoreAssignment(globalBestCaptains, trialIslands);
+            if (swapEval.score >= globalBestScore - Math.max(scoreTolerance(swapEval.score, globalBestScore), globalBestScore * 1e-9)) {
+                globalBestIslands[b1] = isl2;
+                globalBestIslands[b2] = isl1;
+                globalBestScore = Math.max(globalBestScore, swapEval.score);
+            }
+        }
+    }
+
+    // Final captain-stability cleanup: keep the optimal island distribution while avoiding
+    // pointless swaps between equivalent captains (e.g., boats already at min travel time).
+    const finalEvalBeforeCleanup = scoreAssignment(globalBestCaptains, globalBestIslands);
+    const cleanupMarginals = new Map<number, number>();
+    for (let b = 0; b < nBoats; b++) {
+        const islandIdx = globalBestIslands[b];
+        if (islandIdx < 0 || cleanupMarginals.has(islandIdx)) {
+            continue;
+        }
+        const island = islandByIndex.get(islandIdx);
+        const captain = captainByCol[globalBestCaptains[b]];
+        const probeDelta = Math.max(1, lootRateFor(input.boats[b], captain, island) * BOAT_UPGRADE_HORIZON_HOURS);
+        const trialIncome = new Float64Array(finalEvalBeforeCleanup.income24h);
+        addIslandTreasureIncome(trialIncome, islandIdx, probeDelta, input.sailingLevel);
+        const plusEval = evaluateBoatLevelsFromTreasureIncome(postWallet, trialIncome, input.boatUpgradeTarget);
+        cleanupMarginals.set(
+            islandIdx,
+            Math.max(
+                1e-18,
+                (plusEval.weightedProgress / BOAT_UPGRADE_HORIZON_HOURS - finalEvalBeforeCleanup.score) / probeDelta,
+            ),
+        );
+    }
+    const cleanupWeights: Float64Array[] = Array.from({ length: nBoats }, () => new Float64Array(nCols));
+    for (let b = 0; b < nBoats; b++) {
+        const islandIdx = globalBestIslands[b];
+        const island = islandIdx >= 0 ? islandByIndex.get(islandIdx) : undefined;
+        const marginal = cleanupMarginals.get(islandIdx) ?? 0;
+        for (let c = 0; c < nCols; c++) {
+            cleanupWeights[b][c] = lootRateFor(input.boats[b], captainByCol[c], island) * marginal;
+        }
+    }
+    const stabilizedCols = solveMaximumWeightMatching(applyCaptainStayPutBonus(input, cleanupWeights, nCaptains));
+    const stabilizedEval = scoreAssignment(stabilizedCols, globalBestIslands);
+    if (stabilizedEval.score >= globalBestScore - Math.max(scoreTolerance(stabilizedEval.score, globalBestScore), globalBestScore * 1e-6)) {
+        const countCaptainChanges = (cols: Int32Array): number => {
+            let changes = 0;
+            for (let b = 0; b < nBoats; b++) {
+                const capIdx = cols[b] >= 0 && cols[b] < nCaptains ? input.captains[cols[b]].index : null;
+                if (capIdx !== input.boats[b].currentCaptainIndex) {
+                    changes++;
+                }
+            }
+            return changes;
+        };
+        if (
+            stabilizedEval.score > globalBestScore + scoreTolerance(stabilizedEval.score, globalBestScore)
+            || countCaptainChanges(stabilizedCols) <= countCaptainChanges(globalBestCaptains)
+        ) {
+            globalBestCaptains = new Int32Array(stabilizedCols);
+            globalBestScore = stabilizedEval.score;
         }
     }
 
@@ -2441,7 +2615,10 @@ export const sailingAssignmentSolver: CombinatorialSolver<SailingSolverInput, Sa
 
         if (input.objective === 'boat-upgrades') {
             const solved = solveBoatUpgradesObjective(input, context);
-            const tol = scoreTolerance(solved.score, baselineScore);
+            const tol = Math.max(
+                scoreTolerance(solved.score, baselineScore),
+                baselineScore * BOAT_UPGRADE_MIN_SWITCH_GAIN,
+            );
             const keepsBaseline = solved.score <= baselineScore + tol;
             return {
                 solution: keepsBaseline ? input.baselineLayout : solved.layout,

@@ -14,6 +14,7 @@ import {
     diffSailingAssignments,
     evaluateSailingMetrics,
     getNextBoatBreakpointLevel,
+    isSailingLayoutCompatibleWithInput,
     sailingAssignmentSolver,
     summarizeBoatUpgradePlan,
     type SailingAssignmentLayout,
@@ -697,5 +698,139 @@ describe('Sailing combinatorial solver', () => {
             })),
         };
         expect(evaluateSailingMetrics(latestBpInput, allDockedLayout).score).toBe(0);
+    });
+
+    it('stays consistent after partially applying moves and avoids pointless swaps between tied captains', () => {
+        const bpInput = buildSailingSolverInput(gameData, bestPlayer, {
+            objective: 'boat-upgrades',
+            targetMode: 'auto',
+            targetIslandIndex: null,
+            boatUpgradeTarget: 'value-breakpoints',
+            starSignEquipped: true,
+            silkRodeEquipped: false,
+        });
+
+        const firstRun = sailingAssignmentSolver.solve(bpInput);
+        const firstMoves = diffSailingAssignments(bpInput.baselineLayout, firstRun.solution);
+        expect(firstMoves.length).toBeGreaterThan(0);
+
+        // Simulate partially applying half of the island moves + valid captain swaps (as a player works through the list).
+        const partialAssignments = bpInput.baselineLayout.assignments.map(a => ({ ...a }));
+        const halfCount = Math.max(1, Math.floor(firstMoves.length / 2));
+        for (let i = 0; i < halfCount; i++) {
+            const move = firstMoves[i];
+            const boatRow = partialAssignments.find(a => a.boatIndex === move.boatIndex)!;
+            boatRow.islandIndex = move.recommendedIslandIndex;
+            if (move.captainChanged) {
+                const holder = partialAssignments.find(a => a.captainIndex === move.recommendedCaptainIndex);
+                const prevCap = boatRow.captainIndex;
+                boatRow.captainIndex = move.recommendedCaptainIndex;
+                if (holder && holder.boatIndex !== boatRow.boatIndex) {
+                    holder.captainIndex = prevCap;
+                }
+            }
+        }
+        const partialLayout: SailingAssignmentLayout = { assignments: partialAssignments };
+        const partialInput: SailingSolverInput = {
+            ...bpInput,
+            boats: bpInput.boats.map(boat => {
+                const row = partialAssignments.find(a => a.boatIndex === boat.index)!;
+                return {
+                    ...boat,
+                    currentCaptainIndex: row.captainIndex,
+                    currentIslandIndex: row.islandIndex,
+                };
+            }),
+            baselineLayout: partialLayout,
+        };
+
+        // Pinned layout remains structurally valid across cloud save refreshes (boat/captain moves & loot updates).
+        expect(isSailingLayoutCompatibleWithInput(partialInput, firstRun.solution)).toBe(true);
+        expect(
+            isSailingLayoutCompatibleWithInput(
+                { ...partialInput, boats: partialInput.boats.slice(0, -1) },
+                firstRun.solution,
+            ),
+        ).toBe(false);
+
+        // Re-running after partial application must keep the exact same island plan (zero reshuffling!).
+        const secondRun = sailingAssignmentSolver.solve(partialInput);
+        for (let i = 0; i < firstRun.solution.assignments.length; i++) {
+            expect(secondRun.solution.assignments[i].islandIndex).toBe(firstRun.solution.assignments[i].islandIndex);
+        }
+
+        // Applying the full plan and re-running must report 0 moves needed.
+        const fullAppliedInput: SailingSolverInput = {
+            ...bpInput,
+            boats: bpInput.boats.map(boat => {
+                const row = firstRun.solution.assignments.find(a => a.boatIndex === boat.index)!;
+                return {
+                    ...boat,
+                    currentCaptainIndex: row.captainIndex,
+                    currentIslandIndex: row.islandIndex,
+                };
+            }),
+            baselineLayout: firstRun.solution,
+        };
+        const afterFullRun = sailingAssignmentSolver.solve(fullAppliedInput);
+        expect(diffSailingAssignments(fullAppliedInput.baselineLayout, afterFullRun.solution)).toHaveLength(0);
+
+        // Tied/equivalent captains (same bonuses on min-timed boats) must never be needlessly swapped.
+        const tiedInput: SailingSolverInput = {
+            objective: 'boat-upgrades',
+            targetMode: 'auto',
+            targetIslandIndex: null,
+            boatUpgradeTarget: 'value-breakpoints',
+            minTravelTimeMinutes: 120,
+            arrowheadTierBonus: 0,
+            extraChestStacks: 0,
+            sailingLevel: 50,
+            sharedArtifactAdditive: 0,
+            sharedArtifactMultiplier: 1,
+            treasureBalances: Array(31).fill(0),
+            boats: [
+                {
+                    index: 0,
+                    baseSpeedWithoutCaptain: 10000,
+                    baseLootWithoutCaptain: 500,
+                    daveyJonesResearchBonus: 1,
+                    lootUpgrades: 24,
+                    speedUpgrades: 50,
+                    lootUpgradeTreasureType: 0,
+                    speedUpgradeTreasureType: 1,
+                    currentCaptainIndex: 0,
+                    currentIslandIndex: 0,
+                },
+                {
+                    index: 1,
+                    baseSpeedWithoutCaptain: 10000,
+                    baseLootWithoutCaptain: 500,
+                    daveyJonesResearchBonus: 1,
+                    lootUpgrades: 24,
+                    speedUpgrades: 50,
+                    lootUpgradeTreasureType: 0,
+                    speedUpgradeTreasureType: 1,
+                    currentCaptainIndex: 1,
+                    currentIslandIndex: 0,
+                },
+            ],
+            captains: [
+                { index: 0, label: 'A', level: 10, tier: 2, speedBonus: 24, lootBonus: 0, cloudBonus: 0, artifactBonus: 0, rareChestBonus: 0 },
+                { index: 1, label: 'B', level: 10, tier: 2, speedBonus: 24, lootBonus: 0, cloudBonus: 0, artifactBonus: 0, rareChestBonus: 0 },
+            ],
+            islands: [
+                { index: 0, name: 'Isle 0', distance: 100, discovered: true, discoverProgress: -1, unlockQty: 1, eligibleArtifactDenominators: [5000] },
+            ],
+            baselineLayout: {
+                assignments: [
+                    { boatIndex: 0, captainIndex: 0, islandIndex: 0 },
+                    { boatIndex: 1, captainIndex: 1, islandIndex: 0 },
+                ],
+            },
+        };
+        const tiedBp = sailingAssignmentSolver.solve(tiedInput);
+        expect(diffSailingAssignments(tiedInput.baselineLayout, tiedBp.solution)).toHaveLength(0);
+        const tiedArti = sailingAssignmentSolver.solve({ ...tiedInput, objective: 'artifact-find' });
+        expect(diffSailingAssignments(tiedInput.baselineLayout, tiedArti.solution)).toHaveLength(0);
     });
 });
