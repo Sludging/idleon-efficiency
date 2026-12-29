@@ -18,7 +18,8 @@ export default function ContentTabs<T extends string>({ options, value, onChange
             align="center"
             direction="row"
             justify="center"
-            gap="small"
+            wrap
+            style={{ columnGap: "8px", rowGap: "4px" }}
         >
             {options.map(option => (
                 <TabButton

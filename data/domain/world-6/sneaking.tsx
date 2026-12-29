@@ -425,6 +425,8 @@ export class SneakingPlayer {
     detectionChance: number = 0;
     jadePerAction: number = 0;
     xpPerAction: number = 0;
+    charm1SymbolLevel: number = 0;
+    charm2SymbolLevel: number = 0;
     stealthBreakdown: StatBreakdown = createStatBreakdown({
         id: 'sneaking.stealth',
         name: 'Ninja Stealth',
@@ -1092,6 +1094,7 @@ export class Sneaking extends Domain {
     jade: number = 0;
     completedMasteries: number = 0;
     selectedMastery: number = 0;
+    secondPageUpgradeUnlocks: number = 0;
     beanstalking: Beanstalking = new Beanstalking();
 
     minibossKills: number[] = [];
@@ -1109,7 +1112,11 @@ export class Sneaking extends Domain {
 
     updateUnlockedUpgrades = () => {
         this.sneakingUpgrades.forEach(upgrade => {
-            upgrade.unlocked = upgrade.data.unlockId == 0 ? true : (this.sneakingUpgrades.find(value => value.index == upgrade.data.unlockId)?.level?.valueOf() || 0) > 0 || false;
+            if (upgrade.index > 16) {
+                upgrade.unlocked = this.secondPageUpgradeUnlocks > upgrade.index - 17;
+            } else {
+                upgrade.unlocked = upgrade.data.unlockId == 0 ? true : (this.sneakingUpgrades.find(value => value.index == upgrade.data.unlockId)?.level?.valueOf() || 0) > 0 || false;
+            }
         });
     }
 
@@ -1171,6 +1178,7 @@ export class Sneaking extends Domain {
         const discoveries = (ninjaData?.[106] ?? []) as string[];
         sneaking.gemstones.forEach(gemstone => gemstone.parse(optionList[233 + gemstone.gemstoneIndex], discoveries));
         const spelunking = data.get("Spelunk") as (number | string)[][];
+        sneaking.secondPageUpgradeUnlocks = Number(spelunking?.[13]?.[3] ?? 0);
         sneaking.floors.forEach(floor => floor.parse(ninjaData?.[100]?.[floor.index], spelunking[15]?.[floor.index]));
         sneaking.dailyCharmRolls.parse(optionList[402]);
         sneaking.pristineCharms.forEach(charm => {
@@ -1196,14 +1204,19 @@ export class Sneaking extends Domain {
             const weapon: SneakingWeapon | undefined = SneakingItem.fromBase(sneaking.baseItems.find(item => item.data.internalId == playerEquipment[1][0]), playerEquipment[1][1]) as SneakingWeapon | undefined;
             const trinket1: SneakingTrinket | undefined = SneakingItem.fromBase(sneaking.baseItems.find(item => item.data.internalId == playerEquipment[2][0]), playerEquipment[2][1]) as SneakingTrinket | undefined;
             const trinket2: SneakingTrinket | undefined = SneakingItem.fromBase(sneaking.baseItems.find(item => item.data.internalId == playerEquipment[3][0]), playerEquipment[3][1]) as SneakingTrinket | undefined;
+            const charm1SymbolLevel = Number(spelunking[14]?.[2 * index] ?? 0);
+            const charm2SymbolLevel = Number(spelunking[14]?.[2 * index + 1] ?? 0);
             if (trinket1) {
-                trinket1.symbolLevel = Number(spelunking[14]?.[2 * index] ?? 0);
+                trinket1.symbolLevel = charm1SymbolLevel;
             }
             if (trinket2) {
-                trinket2.symbolLevel = Number(spelunking[14]?.[2 * index + 1] ?? 0);
+                trinket2.symbolLevel = charm2SymbolLevel;
             }
 
-            sneaking.players.push(new SneakingPlayer(index, sneakingLevel, playerInfo, new PlayerEquipment(hat, weapon, trinket1, trinket2)));
+            const sneakingPlayer = new SneakingPlayer(index, sneakingLevel, playerInfo, new PlayerEquipment(hat, weapon, trinket1, trinket2));
+            sneakingPlayer.charm1SymbolLevel = charm1SymbolLevel;
+            sneakingPlayer.charm2SymbolLevel = charm2SymbolLevel;
+            sneaking.players.push(sneakingPlayer);
         })
 
         sneaking.inventory = [];

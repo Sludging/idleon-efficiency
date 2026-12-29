@@ -8,7 +8,7 @@ import { Sneaking, SneakingOmnijade, SneakingUpgrade } from "../../../data/domai
 export const SneakingUpgrades = ({ upgrades, currentJade, omnijade } : { upgrades: SneakingUpgrade[], currentJade: number, omnijade: SneakingOmnijade } ) => {
     return (
         <Box>
-            <Box direction="row" wrap margin={{ top: 'large' }}>
+            <Box direction="row" wrap margin={{ top: 'xsmall' }}>
                 <Grid columns={{ size: 'medium', count: 'fill' }} fill>
                     {
                         upgrades

@@ -15,10 +15,30 @@ import {
     type ResearchLensSolverInput,
 } from '../../data/domain/world-7/researchLensSolver';
 import {
+    RESEARCH_SHAPE_SOLVER_ID,
+    type ResearchShapeLayout,
+    type ResearchShapeSolverInput,
+} from '../../data/domain/world-7/researchShapeSolver';
+import {
     SAILING_SOLVER_ID,
     type SailingAssignmentLayout,
     type SailingSolverInput,
 } from '../../data/domain/world-5/sailing/sailingSolver';
+import {
+    ROYAL_ARMORY_PLACEMENT_SOLVER_ID,
+    type RoyalArmoryPlacementLayout,
+    type RoyalArmoryPlacementSolverInput,
+} from '../../data/domain/world-6/royalArmory/royalArmoryPlacementSolver';
+import {
+    SNEAKING_SETUP_SOLVER_ID,
+    type SneakingSetupLayout,
+    type SneakingSetupSolverInput,
+} from '../../data/domain/world-6/sneakingSetupSolver';
+import {
+    JELLY_OPERATOR_SOLVER_ID,
+    type JellyBoardLayout,
+    type JellyOperatorSolverInput,
+} from '../../data/domain/world-7/jellyOperatorSolver';
 import {
     canonicalJsonStringify,
     hashSolverInput,
@@ -1012,6 +1032,125 @@ describe('CombinatorialSolverRunner', () => {
             // Captain A (+100% speed, +100% cloud) on Boat 1 (500) finishes 20 trips of 50 credit in 0.5h -> 1000 / 0.5h = 2000.
             expect(sailingOutcome.result.solution.assignments[1].captainIndex).toBe(0);
             expect(sailingOutcome.result.score).toBe(2000);
+
+            // Verify all 4 Wave 2 solvers are registered and executable inside the isolated worker bundle.
+            const shapeInput: ResearchShapeSolverInput = {
+                objective: 'custom-pick',
+                selectedSquareIndices: [0],
+                rotationUnlocked: false,
+                rotationStepDegrees: 5,
+                shapes: [],
+                squares: [],
+                productionContext: {
+                    nonGridAdditiveExpPercent: 0,
+                    nonNode70ExpMultiplierProduct: 1,
+                    totalOccurrencesFound: 0,
+                    totalObservationLevels: 0,
+                    nonGridInsightMultiplierProduct: 1,
+                    nonGridKaleidoscopeBoostPercent: 30,
+                    lensInput: input,
+                    lensLayout: { assignments: [] },
+                },
+                baselineLayout: { placements: [] },
+            };
+            const shapeOutcome = await bundleRunner.run<ResearchShapeSolverInput, ResearchShapeLayout>({
+                solverId: RESEARCH_SHAPE_SOLVER_ID,
+                input: shapeInput,
+            });
+            expect(shapeOutcome.executionMode).toBe('worker');
+            expect(shapeOutcome.result.converged).toBe(true);
+
+            const armoryInput: RoyalArmoryPlacementSolverInput = {
+                objective: 'max-production',
+                worldFilter: null,
+                maxSupportCampsPerWorld: 1,
+                maxSavageStrongholdsPerWorld: 1,
+                unlockedStationaryRoles: [0],
+                orbletRangeBonus: 0,
+                guardRangeBonus: 10,
+                militaryRankRangeBonus: 0,
+                supportCollectionBonus: 0,
+                supportExperienceBonus: 0,
+                workerCollectionBonus: 0,
+                savageCollectionMultiplier: 1,
+                militiaClearRatePerHour: 100,
+                militiaExperienceEnabled: false,
+                outposts: [],
+                unbuiltMaps: [],
+                resourceNodes: [],
+                movableUnits: [],
+                baselineLayout: { outposts: [], movableUnits: [] },
+            };
+            const armoryOutcome = await bundleRunner.run<RoyalArmoryPlacementSolverInput, RoyalArmoryPlacementLayout>({
+                solverId: ROYAL_ARMORY_PLACEMENT_SOLVER_ID,
+                input: armoryInput,
+            });
+            expect(armoryOutcome.executionMode).toBe('worker');
+            expect(armoryOutcome.result.converged).toBe(true);
+
+            const sneakingInput: SneakingSetupSolverInput = {
+                objective: 'max-jade',
+                floorMode: 'auto',
+                targetFloorIndex: null,
+                goldScrollBonus: 0,
+                goldQMarkBonus: 0,
+                wayOfHasteBonus: 0,
+                thickSkinBonus: 0,
+                funeralFlowerBonus: 0,
+                lootingAmbitionBonus: 0,
+                alchemyItemFindActiveMultiplier: 1,
+                floors: [],
+                twins: [],
+                itemPool: [],
+                baselineLayout: { assignments: [] },
+            };
+            const sneakingOutcome = await bundleRunner.run<SneakingSetupSolverInput, SneakingSetupLayout>({
+                solverId: SNEAKING_SETUP_SOLVER_ID,
+                input: sneakingInput,
+            });
+            expect(sneakingOutcome.executionMode).toBe('worker');
+            expect(sneakingOutcome.result.converged).toBe(true);
+
+            const jellyInput: JellyOperatorSolverInput = {
+                objective: 'max-dps',
+                unlockedSlots: [43],
+                cells: [
+                    {
+                        index: 0,
+                        name: 'Stingcell',
+                        unlocked: true,
+                        level: 10,
+                        tileCount: 1,
+                        footprintOffsets: [0],
+                        damageCoefficient: 2,
+                        attackCooldownCoefficient: 1,
+                    },
+                ],
+                plots: [],
+                plotPurchasesLeft: 0,
+                maxViruses: 0,
+                cellsOfThreeUnlocked: false,
+                proximityStimulusPercent: 0,
+                cellMutilationPercent: 0,
+                immunoWeakeningUnlocked: false,
+                criticalConditionUnlocked: false,
+                steroidMultiplier: 1,
+                organelleSpeedMultiplier: 1.5,
+                baseCellDamageMultiplier: 1,
+                baseCellSpeedMultiplier: 1,
+                timeLimitSeconds: 60,
+                currentTargetHp: 100,
+                bloodcellGainPerDamage: 1,
+                xpPerHit: 1,
+                baselineLayout: { placements: [] },
+            };
+            const jellyOutcome = await bundleRunner.run<JellyOperatorSolverInput, JellyBoardLayout>({
+                solverId: JELLY_OPERATOR_SOLVER_ID,
+                input: jellyInput,
+            });
+            expect(jellyOutcome.executionMode).toBe('worker');
+            expect(jellyOutcome.result.converged).toBe(true);
+            expect(jellyOutcome.result.score).toBeGreaterThan(0);
         });
     });
 });

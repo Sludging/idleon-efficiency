@@ -8,7 +8,7 @@ import TipDisplay from "../../base/TipDisplay";
 export const SneakingInventory = ({ inventory }: { inventory: (SneakingItem | undefined)[] }) => {
     return (
         <Box>
-            <Box direction="row" wrap margin={{ top: 'large', bottom: 'large' }}>
+            <Box direction="row" wrap margin={{ top: 'xsmall', bottom: 'small' }}>
                 <Grid columns={{ size: 'auto', count: 13 }} gap="medium" pad="xsmall" fill>
                     {
                         inventory

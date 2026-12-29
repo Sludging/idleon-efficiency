@@ -223,6 +223,8 @@ export class JellyOperator extends Domain {
     fevers: JellyFeverBase[] = initJellyFeverRepo();
     private operationMetadata = initJellyOperationMetadataRepo()[0].data;
     private plotPurchaseCounts: number[] = new Array(this.operationMetadata.board.plots.length).fill(0);
+    boardSlots: number[] = new Array(180).fill(-1);
+    purchasedPlotIndices: number[] = [];
 
     dailyAllowance: number = 2;
     bloodcellGainPerDamage: number = 1;
@@ -297,6 +299,7 @@ export class JellyOperator extends Domain {
         jellyOperator.superTalentPlotCapacity = Math.min(3, Math.ceil(Number(spelunk[18]?.[41] ?? 0) / 2));
         const purchasedPlots = research[18] || [];
         jellyOperator.purchasedPlotCount = purchasedPlots.length;
+        jellyOperator.purchasedPlotIndices = purchasedPlots.map(plotIndex => Number(plotIndex));
         jellyOperator.plotPurchaseCounts.fill(0);
         for (const plotIndex of purchasedPlots) {
             jellyOperator.plotPurchaseCounts[Number(plotIndex)]++;
@@ -309,9 +312,14 @@ export class JellyOperator extends Domain {
             cell.placedCopies = 0;
             cell.unlocked = false;
         });
-        for (const rawCellIndex of research[14] || []) {
+        const rawBoard = research[14] || [];
+        jellyOperator.boardSlots = Array.from({ length: 180 }, (_, slotIdx) => {
+            const val = rawBoard[slotIdx];
+            return val === undefined || val === null ? -1 : Number(val);
+        });
+        for (const rawCellIndex of rawBoard) {
             const cellIndex = Number(rawCellIndex);
-            if (cellIndex !== -1) {
+            if (cellIndex !== -1 && jellyOperator.cells[cellIndex]) {
                 jellyOperator.cells[cellIndex].placedCopies++;
             }
         }
@@ -395,15 +403,26 @@ export class JellyOperator extends Domain {
         return this.obstructions.find(obstruction => obstruction.index === this.successfulOperations + 1);
     }
 
-    getCurrentTargetHP(): number {
-        const index = this.successfulOperations;
+    getTargetHPForIndex(index: number): number {
         return index < 12
             ? this.operationMetadata.initialObstructionHp[index]
             : 100000 * Math.pow(1.65, index - 11) * (1 + 0.9 * Math.floor((index - 11) / 12));
     }
 
+    getCurrentTargetHP(): number {
+        return this.getTargetHPForIndex(this.successfulOperations);
+    }
+
+    getBoardMetadata() {
+        return this.operationMetadata.board;
+    }
+
+    getTimeLimitForIndex(index: number): number {
+        return 30 + 5 * Math.floor(index / 12);
+    }
+
     getCurrentTimeLimit(): number {
-        return 30 + 5 * Math.floor(this.successfulOperations / 12);
+        return this.getTimeLimitForIndex(this.successfulOperations);
     }
 
     canAffordUpgrade(index: number): boolean {

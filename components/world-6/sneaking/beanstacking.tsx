@@ -20,7 +20,7 @@ export const BeanstalkingDisplay = ({ beanstalking }: { beanstalking: Beanstalki
 
     return (
         <Box>
-            <Box margin={{ top: 'large', bottom: 'small' }} align="center">
+            <Box margin={{ top: 'xsmall', bottom: 'small' }}>
                 <ShadowBox background="dark-1" pad="small">
                     <Box gap="small">
                         {

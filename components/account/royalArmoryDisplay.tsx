@@ -25,6 +25,7 @@ import { UpgradeTable } from "./shared/UpgradeTable";
 import { FilterOptions } from "./shared/UpgradeTableFilters";
 import { ResourceDisplay } from "./shared/ResourceDisplay";
 import { RoyalArmoryOptimizer } from "./royalArmoryOptimizer";
+import { RoyalArmoryPlacementOptimizer } from "./royalArmoryPlacementOptimizer";
 import { commaNotation, formatOneInChance, nFormatter, notateNumber, toTime } from "../../data/utility";
 
 function ResourceBar({ armory, resourceTypes }: { armory: RoyalArmory, resourceTypes: number[] }) {
@@ -654,7 +655,8 @@ export default function RoyalArmoryDisplay() {
                         { value: 'Orblets', label: 'Orblets' },
                         { value: 'Outposts', label: 'Outposts' },
                         { value: 'Statues', label: 'Statues' },
-                        { value: 'Optimizer', label: 'Optimizer' }
+                        { value: 'Optimizer', label: 'Upgrade Optimizer' },
+                        { value: 'Outpost Optimizer', label: 'Outpost Optimizer' }
                     ]}
                     value={tab}
                     onChange={setTab}
@@ -681,6 +683,8 @@ export default function RoyalArmoryDisplay() {
                 <StatueCards armory={armory} />
             ) : tab === 'Optimizer' ? (
                 <RoyalArmoryOptimizer armory={armory} lastUpdated={lastUpdated} />
+            ) : tab === 'Outpost Optimizer' ? (
+                <RoyalArmoryPlacementOptimizer armory={armory} lastUpdated={lastUpdated} />
             ) : null}
         </Box>
     );
