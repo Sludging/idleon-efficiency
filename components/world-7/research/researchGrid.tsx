@@ -153,37 +153,39 @@ export default function ResearchGridDisplay({ research }: { research: ResearchGr
     const { points } = research;
     const changed = query !== "" || state !== "All" || !showMaxed;
     return <Box as="section" id="research-grid" gap="small" aria-label="Grid">
-        <Box direction="row" wrap gap="medium" align="end" data-research-points>
-            <ComponentAndLabel
-                label="Points"
-                labelSize="xsmall"
-                component={
-                    <BreakdownDisplay
-                        breakdown={points.earnedBreakdown}
-                        trigger={
-                            <Text size="small" data-research-source-value="Points" style={{ textDecoration: "underline dotted", textUnderlineOffset: "4px" }}>
-                                {`${points.available < 0 ? "-" : ""}${commaNotation(Math.abs(points.available))}/${commaNotation(points.earned)} available`}
-                            </Text>
-                        }
-                    />
-                }
-            />
-            <ComponentAndLabel
-                label="Shared Grid factor"
-                labelSize="xsmall"
-                component={
-                    <BreakdownDisplay
-                        breakdown={research.allBonusMultiplierBreakdown}
-                        trigger={
-                            <Text size="small" style={{ textDecoration: "underline dotted", textUnderlineOffset: "4px" }}>
-                                {`×${amount(research.getGridBonusAllmulti())}`}
-                            </Text>
-                        }
-                    />
-                }
-            />
+        <Box direction="row" wrap justify="between" align="end" style={{ columnGap: "16px", rowGap: "8px" }} data-research-points>
+            <Box direction="row" wrap align="end" style={{ columnGap: "24px", rowGap: "8px" }}>
+                <ComponentAndLabel
+                    label="Points"
+                    labelSize="xsmall"
+                    component={
+                        <BreakdownDisplay
+                            breakdown={points.earnedBreakdown}
+                            trigger={
+                                <Text size="small" data-research-source-value="Points" style={{ textDecoration: "underline dotted", textUnderlineOffset: "4px" }}>
+                                    {`${points.available < 0 ? "-" : ""}${commaNotation(Math.abs(points.available))}/${commaNotation(points.earned)} available`}
+                                </Text>
+                            }
+                        />
+                    }
+                />
+                <ComponentAndLabel
+                    label="Shared Grid factor"
+                    labelSize="xsmall"
+                    component={
+                        <BreakdownDisplay
+                            breakdown={research.allBonusMultiplierBreakdown}
+                            trigger={
+                                <Text size="small" style={{ textDecoration: "underline dotted", textUnderlineOffset: "4px" }}>
+                                    {`×${amount(research.getGridBonusAllmulti())}`}
+                                </Text>
+                            }
+                        />
+                    }
+                />
+            </Box>
         </Box>
-        <Box direction="row" wrap gap="small" align="center">
+        <Box direction="row" wrap align="center" style={{ columnGap: "12px", rowGap: "8px" }}>
             <Box width="medium">
                 <ComponentAndLabel label={<label htmlFor="research-grid-search"><Text size="xsmall" color="accent-2">Search</Text></label>}
                     component={<TextInput id="research-grid-search" aria-label="Search Grid upgrade names or effects" placeholder="Search names or effects"

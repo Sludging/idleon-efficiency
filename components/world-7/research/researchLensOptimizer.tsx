@@ -1,7 +1,7 @@
 "use client";
 
-import { Box, Button, Grid, Select, Text } from "grommet";
-import { useMemo, useState } from "react";
+import { Box, Button, CheckBox, Grid, Select, Text } from "grommet";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import IconImage from "../../base/IconImage";
 import ShadowBox from "../../base/ShadowBox";
 import SmallButton from "../../base/SmallButton";
@@ -18,8 +18,11 @@ import {
     RESEARCH_LENS_SOLVER_ID,
     buildResearchLensSolverInput,
     diffResearchLensLayouts,
+    evaluateResearchInsightBreakEven,
+    evaluateResearchLensLayout,
     evaluateResearchLensObservationRates,
     evaluateResearchLensRates,
+    isResearchLensLayoutCompatibleWithInput,
     type ObservationLensAssignment,
     type ResearchLensLayout,
     type ResearchLensMove,
@@ -27,10 +30,69 @@ import {
     type ResearchLensObservationRate,
     type ResearchLensSolverInput,
 } from "../../../data/domain/world-7/researchLensSolver";
+import {
+    RESEARCH_SHAPE_SOLVER_ID,
+    applyShapeBonusesToLensInput,
+    buildResearchShapeSolverInput,
+    diffResearchShapeLayouts,
+    evaluateResearchShapeLayout,
+    isResearchShapeLayoutCompatibleWithInput,
+    type ResearchShapeLayout,
+    type ResearchShapeSolverInput,
+} from "../../../data/domain/world-7/researchShapeSolver";
 import { notateNumber } from "../../../data/utility";
 import { useCombinatorialSolver } from "../../../lib/hooks/useCombinatorialSolver";
+import { usePinnedSolverPlan } from "../../../lib/hooks/usePinnedSolverPlan";
 import { useAppDataStore } from "../../../lib/providers/appDataStoreProvider";
 import { useActiveAccountScope } from "../../../lib/providers/userPreferencesStoreProvider";
+
+const PINNED_LENS_PLAN_PREFIX = "ie:research-lens-plan:v1:";
+const PINNED_SHAPE_PLAN_PREFIX = "ie:research-shape-plan:v1:";
+
+function isValidResearchShapeLayout(value: unknown): value is ResearchShapeLayout {
+    return Boolean(
+        value
+        && typeof value === "object"
+        && Array.isArray((value as Partial<ResearchShapeLayout>).placements),
+    );
+}
+
+function isValidResearchLensLayout(value: unknown): value is ResearchLensLayout {
+    return Boolean(
+        value
+        && typeof value === "object"
+        && Array.isArray((value as Partial<ResearchLensLayout>).assignments),
+    );
+}
+
+function formatDurationHours(hours: number): string {
+    if (!Number.isFinite(hours) || hours <= 0) {
+        return "—";
+    }
+    if (hours < 1 / 60) {
+        return "< 1m";
+    }
+    if (hours < 1) {
+        return `${Math.ceil(hours * 60)}m`;
+    }
+    if (hours < 24) {
+        const h = Math.floor(hours);
+        const m = Math.round((hours - h) * 60);
+        if (m === 60) {
+            return h + 1 >= 24 ? "1d" : `${h + 1}h`;
+        }
+        return m > 0 ? `${h}h ${m}m` : `${h}h`;
+    }
+    if (hours < 24 * 365) {
+        const d = Math.floor(hours / 24);
+        const h = Math.round(hours - d * 24);
+        if (h === 24) {
+            return d + 1 >= 365 ? "> 1y" : `${d + 1}d`;
+        }
+        return h > 0 ? `${d}d ${h}h` : `${d}d`;
+    }
+    return "> 1y";
+}
 
 type GridViewMode = "diff" | "recommended" | "current";
 
@@ -41,9 +103,10 @@ interface ObjectiveOption {
 }
 
 const OBJECTIVE_OPTIONS: readonly ObjectiveOption[] = [
-    { value: "max-exp", label: "Max Research EXP/hr", metricLabel: "Research EXP/hr" },
-    { value: "max-insight", label: "Max Insight/hr", metricLabel: "Insight/hr" },
-    { value: "fastest-insight-levels", label: "Fastest Next Insight Levels", metricLabel: "Insight levels/hr" },
+    { value: "max-exp", label: "Max Research EXP / hr", metricLabel: "Research EXP / hr" },
+    { value: "insight-exp-roi", label: "Best Insight for Future EXP", metricLabel: "future EXP gain rate" },
+    { value: "max-insight", label: "Max Insight / hr", metricLabel: "Insight / hr" },
+    { value: "fastest-insight-levels", label: "Fastest Next Insight Levels", metricLabel: "Insight levels / hr" },
     { value: "balanced", label: "Balanced EXP & Insight", metricLabel: "Balanced EXP & Insight" },
 ];
 
@@ -431,6 +494,7 @@ export default function ResearchLensOptimizer({ research }: { research: Research
 
     const [objective, setObjective] = useState<ResearchLensObjective>("max-exp");
     const [viewMode, setViewMode] = useState<GridViewMode>("diff");
+    const [includeShapes, setIncludeShapes] = useState<boolean>(false);
 
     const { lensOwnership, production } = research;
     const totalOwnedLenses = Math.max(0, lensOwnership.magnifyingGlasses)
@@ -442,11 +506,89 @@ export default function ResearchLensOptimizer({ research }: { research: Research
         [research, lastUpdated],
     );
     const canOptimize = totalOwnedLenses > 0 && eligibleObservations.length > 0 && lensOwnership.capacityPerObservation > 0;
+    const supportsCoupledShapes = research.shapeOwnership.count > 0 && (objective === "max-exp" || objective === "max-insight");
+    const effectiveIncludeShapes = supportsCoupledShapes && includeShapes;
 
-    const solverInput = useMemo<ResearchLensSolverInput>(
+    const baseSolverInput = useMemo<ResearchLensSolverInput>(
         () => buildResearchLensSolverInput(research, objective),
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [research, objective, lastUpdated],
+    );
+
+    const shapeSolverInput = useMemo<ResearchShapeSolverInput | null>(() => {
+        if (!effectiveIncludeShapes) {
+            return null;
+        }
+        const shapeObjective = objective === "max-insight" ? "max-insight" : "max-exp";
+        return buildResearchShapeSolverInput(
+            research,
+            shapeObjective,
+            baseSolverInput,
+            baseSolverInput.baselineLayout,
+        );
+    }, [effectiveIncludeShapes, objective, research, baseSolverInput]);
+
+    const shapeRunOptions = useMemo(() => ({ timeBudgetMs: 5_000 }), []);
+    const shapeScopeKey = useMemo(
+        () => JSON.stringify([accountScope ?? "default", objective === "max-insight" ? "max-insight" : "max-exp", null]),
+        [accountScope, objective],
+    );
+
+    const {
+        status: shapeStatus,
+        result: shapeResult,
+        error: shapeError,
+        executionMode: shapeExecutionMode,
+        run: runShapeSolver,
+        cancel: cancelShapeSolver,
+    } = useCombinatorialSolver<ResearchShapeSolverInput, ResearchShapeLayout>(
+        RESEARCH_SHAPE_SOLVER_ID,
+        shapeSolverInput,
+        {
+            accountScope,
+            runOptions: shapeRunOptions,
+        },
+    );
+
+    const countShapeMoves = useCallback(
+        (solution: ResearchShapeLayout) =>
+            (shapeSolverInput ? diffResearchShapeLayouts(shapeSolverInput, solution).length : 0),
+        [shapeSolverInput],
+    );
+
+    const isShapeCompatible = useCallback(
+        (solution: ResearchShapeLayout) =>
+            (shapeSolverInput ? isResearchShapeLayoutCompatibleWithInput(shapeSolverInput, solution) : false),
+        [shapeSolverInput],
+    );
+
+    const { activePlan: activeShapePlan, clearPlan: clearShapePlan } = usePinnedSolverPlan<ResearchShapeLayout>({
+        storagePrefix: PINNED_SHAPE_PLAN_PREFIX,
+        scopeKey: shapeScopeKey,
+        status: shapeStatus,
+        result: shapeResult,
+        executionMode: shapeExecutionMode,
+        hasInput: shapeSolverInput !== null,
+        countMoves: countShapeMoves,
+        isCompatible: isShapeCompatible,
+        isValidSolution: isValidResearchShapeLayout,
+    });
+
+    const recommendedShapeEval = useMemo(
+        () => (shapeSolverInput && activeShapePlan ? evaluateResearchShapeLayout(shapeSolverInput, activeShapePlan.solution) : null),
+        [shapeSolverInput, activeShapePlan],
+    );
+
+    const shapeMoves = useMemo(
+        () => (shapeSolverInput && activeShapePlan ? diffResearchShapeLayouts(shapeSolverInput, activeShapePlan.solution) : []),
+        [shapeSolverInput, activeShapePlan],
+    );
+
+    const solverInput = useMemo<ResearchLensSolverInput>(
+        () => (effectiveIncludeShapes && recommendedShapeEval
+            ? applyShapeBonusesToLensInput(baseSolverInput, recommendedShapeEval.derivedBonuses)
+            : baseSolverInput),
+        [effectiveIncludeShapes, recommendedShapeEval, baseSolverInput],
     );
 
     const solverRunOptions = useMemo(
@@ -454,11 +596,17 @@ export default function ResearchLensOptimizer({ research }: { research: Research
         [],
     );
 
+    const planScopeKey = useMemo(
+        () => JSON.stringify([accountScope ?? "default", objective, effectiveIncludeShapes]),
+        [accountScope, objective, effectiveIncludeShapes],
+    );
+
     const {
         status,
         progress,
         result,
         error,
+        executionMode,
         run,
         cancel,
     } = useCombinatorialSolver<ResearchLensSolverInput, ResearchLensLayout>(
@@ -470,6 +618,67 @@ export default function ResearchLensOptimizer({ research }: { research: Research
         },
     );
 
+    const pendingChainedLensRunRef = useRef(false);
+    useEffect(() => {
+        if (
+            pendingChainedLensRunRef.current
+            && shapeStatus === "done"
+            && effectiveIncludeShapes
+            && recommendedShapeEval
+            && shapeResult
+            && activeShapePlan?.solution === shapeResult.solution
+        ) {
+            pendingChainedLensRunRef.current = false;
+            run({ bypassCache: true });
+        } else if (shapeStatus === "error" || shapeStatus === "cancelled") {
+            pendingChainedLensRunRef.current = false;
+        }
+    }, [shapeStatus, effectiveIncludeShapes, recommendedShapeEval, shapeResult, activeShapePlan, run]);
+
+    const handleOptimizeClick = useCallback(() => {
+        if (effectiveIncludeShapes) {
+            pendingChainedLensRunRef.current = true;
+            runShapeSolver({ bypassCache: true });
+        } else {
+            run({ bypassCache: true });
+        }
+    }, [effectiveIncludeShapes, runShapeSolver, run]);
+
+    const handleCancelClick = useCallback(() => {
+        pendingChainedLensRunRef.current = false;
+        cancelShapeSolver();
+        cancel();
+    }, [cancelShapeSolver, cancel]);
+
+    const countLensMoves = useCallback(
+        (solution: ResearchLensLayout) => diffResearchLensLayouts(baseSolverInput.baselineLayout, solution).length,
+        [baseSolverInput.baselineLayout],
+    );
+
+    const isLensCompatible = useCallback(
+        (solution: ResearchLensLayout) => isResearchLensLayoutCompatibleWithInput(solverInput, solution),
+        [solverInput],
+    );
+
+    const { activePlan, clearPlan } = usePinnedSolverPlan<ResearchLensLayout>({
+        storagePrefix: PINNED_LENS_PLAN_PREFIX,
+        scopeKey: planScopeKey,
+        status,
+        result,
+        executionMode,
+        hasInput: canOptimize,
+        countMoves: countLensMoves,
+        isCompatible: isLensCompatible,
+        isValidSolution: isValidResearchLensLayout,
+    });
+
+    const handleClearClick = useCallback(() => {
+        clearPlan();
+        if (effectiveIncludeShapes) {
+            clearShapePlan();
+        }
+    }, [clearPlan, clearShapePlan, effectiveIncludeShapes]);
+
     const lensVisuals = useMemo(
         () => buildLensVisuals(research),
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -477,21 +686,41 @@ export default function ResearchLensOptimizer({ research }: { research: Research
     );
 
     const currentEvaluation = useMemo(
-        () => evaluateResearchLensRates(solverInput, solverInput.baselineLayout),
-        [solverInput],
+        () => evaluateResearchLensRates(baseSolverInput, baseSolverInput.baselineLayout),
+        [baseSolverInput],
     );
 
-    const recommendedLayout = status === "done" && result ? result.solution : null;
+    const recommendedLayout = activePlan ? activePlan.solution : null;
 
     const recommendedEvaluation = useMemo(
         () => (recommendedLayout ? evaluateResearchLensRates(solverInput, recommendedLayout) : null),
         [solverInput, recommendedLayout],
     );
 
-    const currentObservationRates = useMemo(
-        () => evaluateResearchLensObservationRates(solverInput, solverInput.baselineLayout),
-        [solverInput],
+    const insightBreakEvenRows = useMemo(
+        () => evaluateResearchInsightBreakEven(solverInput, recommendedLayout ?? baseSolverInput.baselineLayout),
+        [solverInput, recommendedLayout, baseSolverInput.baselineLayout],
     );
+
+    const currentScore = useMemo(
+        () => (objective === "balanced" ? (result?.baselineScore ?? 0) : evaluateResearchLensLayout(baseSolverInput, baseSolverInput.baselineLayout).score),
+        [objective, result, baseSolverInput],
+    );
+
+    const recommendedScore = useMemo(
+        () => (recommendedLayout
+            ? (objective === "balanced" ? (result?.score ?? 0) : evaluateResearchLensLayout(solverInput, recommendedLayout).score)
+            : currentScore),
+        [objective, result, solverInput, recommendedLayout, currentScore],
+    );
+
+    const currentObservationRates = useMemo(
+        () => evaluateResearchLensObservationRates(baseSolverInput, baseSolverInput.baselineLayout),
+        [baseSolverInput],
+    );
+
+    const isAnyRunning = status === "running" || (effectiveIncludeShapes && shapeStatus === "running");
+    const combinedError = error ?? (effectiveIncludeShapes ? shapeError : null);
 
     const recommendedObservationRates = useMemo(
         () => (recommendedLayout ? evaluateResearchLensObservationRates(solverInput, recommendedLayout) : null),
@@ -531,25 +760,29 @@ export default function ResearchLensOptimizer({ research }: { research: Research
     }, [research, currentAssignedByObservation, lastUpdated]);
 
     const selectedObjectiveOption = OBJECTIVE_OPTIONS.find((option) => option.value === objective) ?? OBJECTIVE_OPTIONS[0];
-    const hasRecommendation = recommendedEvaluation !== null && result !== null;
+    const hasRecommendation = recommendedEvaluation !== null && activePlan !== null;
 
     const objectiveGainPercent = useMemo(() => {
-        if (!hasRecommendation || !result) {
+        if (!hasRecommendation) {
             return 0;
         }
-        const delta = result.score - result.baselineScore;
-        if (delta <= relativeTolerance(result.baselineScore, result.score)) {
+        const delta = recommendedScore - currentScore;
+        if (delta <= relativeTolerance(currentScore, recommendedScore)) {
             return 0;
         }
-        if (result.baselineScore <= 0) {
+        if (currentScore <= 0) {
             return Infinity;
         }
-        return (delta / result.baselineScore) * 100;
-    }, [hasRecommendation, result]);
+        return (delta / currentScore) * 100;
+    }, [hasRecommendation, currentScore, recommendedScore]);
 
-    const isAlreadyOptimal = hasRecommendation && result !== null && result.converged && moves.length === 0;
-    const objectivePercentLabel = hasRecommendation && result !== null
-        ? formatPercentDelta(result.baselineScore, result.score)
+    const appliedMoveCount = activePlan && activePlan.initialMoveCount > moves.length
+        ? activePlan.initialMoveCount - moves.length
+        : 0;
+    const planCompletedByUser = hasRecommendation && moves.length === 0 && (activePlan?.initialMoveCount ?? 0) > 0;
+    const isAlreadyOptimal = hasRecommendation && (activePlan?.converged ?? true) && moves.length === 0 && !planCompletedByUser;
+    const objectivePercentLabel = hasRecommendation
+        ? formatPercentDelta(currentScore, recommendedScore)
         : null;
 
     const effectiveViewMode: GridViewMode = hasRecommendation ? viewMode : "current";
@@ -586,8 +819,8 @@ export default function ResearchLensOptimizer({ research }: { research: Research
     return (
         <Box as="section" id="research-optimizer" gap="medium" aria-label="Research Lens Optimizer">
             <ShadowBox background="dark-1" pad="medium" gap="medium">
-                <Box direction="row" wrap justify="between" align="end" gap="medium">
-                    <Box direction="row" wrap align="end" gap="small">
+                <Box direction="row" wrap justify="between" align="end" style={{ columnGap: "16px", rowGap: "12px" }}>
+                    <Box direction="row" wrap align="end" style={{ columnGap: "12px", rowGap: "8px" }}>
                         <Box width="300px">
                             <ComponentAndLabel
                                 label={
@@ -609,20 +842,39 @@ export default function ResearchLensOptimizer({ research }: { research: Research
                                 }
                             />
                         </Box>
-                        {status === "running" ? (
+                        {supportsCoupledShapes && (
+                            <Box pad={{ bottom: "xsmall" }}>
+                                <CheckBox
+                                    checked={includeShapes}
+                                    onChange={(event) => setIncludeShapes(event.target.checked)}
+                                    label={<Text size="small">Include 20×12 Grid Shapes</Text>}
+                                />
+                            </Box>
+                        )}
+                        {isAnyRunning ? (
                             <Button
                                 label={<Text size="small">Cancel</Text>}
-                                onClick={cancel}
+                                onClick={handleCancelClick}
                                 data-optimizer-cancel
                             />
                         ) : (
-                            <Button
-                                primary
-                                color="brand"
-                                label={<Text size="small">Optimize</Text>}
-                                onClick={() => run()}
-                                data-optimizer-run
-                            />
+                            <Box direction="row" gap="xsmall" align="center">
+                                <Button
+                                    primary
+                                    color="brand"
+                                    label={<Text size="small">Optimize</Text>}
+                                    onClick={handleOptimizeClick}
+                                    data-optimizer-run
+                                />
+                                {hasRecommendation && (
+                                    <Button
+                                        color="grey-1"
+                                        label={<Text size="small">Clear</Text>}
+                                        onClick={handleClearClick}
+                                        data-optimizer-clear
+                                    />
+                                )}
+                            </Box>
                         )}
                     </Box>
 
@@ -647,24 +899,30 @@ export default function ResearchLensOptimizer({ research }: { research: Research
                     </Box>
                 </Box>
 
-                {(status === "running" || status === "cancelled" || status === "error" || hasRecommendation) && (
+                {(isAnyRunning || status === "cancelled" || Boolean(combinedError) || hasRecommendation) && (
                     <Box direction="row" wrap justify="between" align="center" gap="small">
-                        {status === "running" && (
+                        {isAnyRunning && (
                             <Text size="small" color="accent-2" data-optimizer-progress>
-                                {progress ? "Checking layouts…" : "Finding best layout…"}
+                                {effectiveIncludeShapes && shapeStatus === "running"
+                                    ? "Finding best Grid Shape placements…"
+                                    : progress ? "Checking lens layouts…" : "Finding best layout…"}
                             </Text>
                         )}
-                        {status === "cancelled" && (
+                        {!isAnyRunning && status === "cancelled" && (
                             <Text size="small" color="accent-2">Stopped.</Text>
                         )}
-                        {status === "error" && (
+                        {!isAnyRunning && combinedError && (
                             <Text size="small" color="status-critical">
-                                {error ?? "Could not find a layout."}
+                                {combinedError}
                             </Text>
                         )}
-                        {hasRecommendation && result && (
-                            <Box direction="row" wrap align="center" gap="small">
-                                {isAlreadyOptimal ? (
+                        {hasRecommendation && !isAnyRunning && (
+                            <Box direction="row" wrap align="center" style={{ columnGap: "12px", rowGap: "4px" }}>
+                                {planCompletedByUser ? (
+                                    <Text size="small" color="status-ok" data-optimizer-optimal>
+                                        All lens moves applied — your board matches this plan.
+                                    </Text>
+                                ) : isAlreadyOptimal ? (
                                     <Text size="small" color="status-ok" data-optimizer-optimal>
                                         Your lenses are already placed as well as possible.
                                     </Text>
@@ -672,18 +930,25 @@ export default function ResearchLensOptimizer({ research }: { research: Research
                                     <Text size="small" color="status-warning" data-optimizer-summary>
                                         No better layout was found in time.
                                     </Text>
-                                ) : objectiveGainPercent < OPTIMAL_GAIN_THRESHOLD_PERCENT ? (
+                                ) : objectiveGainPercent > 0 && objectiveGainPercent < OPTIMAL_GAIN_THRESHOLD_PERCENT ? (
                                     <Text size="small" color="status-ok" data-optimizer-summary>
                                         Your layout is almost optimal (less than 0.01% gain available).
                                     </Text>
                                 ) : (
                                     <Text size="small" color="status-ok" data-optimizer-summary>
-                                        {objectivePercentLabel
-                                            ? `${objectivePercentLabel} ${selectedObjectiveOption.metricLabel}.`
-                                            : `Higher ${selectedObjectiveOption.metricLabel}.`}
+                                        {objective === "balanced" && !result
+                                            ? `Updated ${moves.length} ${moves.length === 1 ? "Observation" : "Observations"} for Balanced EXP & Insight.`
+                                            : objectivePercentLabel
+                                                ? `${objectivePercentLabel} ${selectedObjectiveOption.metricLabel}.`
+                                                : `Higher ${selectedObjectiveOption.metricLabel}.`}
                                     </Text>
                                 )}
-                                {!result.converged && moves.length > 0 && (
+                                {appliedMoveCount > 0 && moves.length > 0 && activePlan && (
+                                    <Text size="xsmall" color="accent-2" data-optimizer-progress-count>
+                                        {`${appliedMoveCount} of ${activePlan.initialMoveCount} moves applied · plan stays pinned across save refreshes`}
+                                    </Text>
+                                )}
+                                {!activePlan.converged && moves.length > 0 && (
                                     <Text size="xsmall" color="status-warning">
                                         Stopped early at the time limit; showing the best layout found so far.
                                     </Text>
@@ -696,9 +961,9 @@ export default function ResearchLensOptimizer({ research }: { research: Research
                 <Box
                     direction="row"
                     wrap
-                    gap="large"
                     pad={{ top: "small" }}
                     border={{ side: "top", color: "grey-1" }}
+                    style={{ columnGap: "32px", rowGap: "12px" }}
                     data-optimizer-kpis
                 >
                     <KpiComparisonItem
@@ -720,7 +985,85 @@ export default function ResearchLensOptimizer({ research }: { research: Research
                         hasRecommendation={hasRecommendation}
                     />
                 </Box>
+                {effectiveIncludeShapes && activeShapePlan && shapeMoves.length > 0 && (
+                    <Box pad={{ top: "xsmall" }} border={{ side: "top", color: "grey-1" }} gap="xxsmall">
+                        <Text size="xsmall" weight="bold" color="status-ok">
+                            {`Grid Shapes included: ${shapeMoves.length} ${shapeMoves.length === 1 ? "Shape move" : "Shape moves"} (open the Shape Optimizer tab to view the visual overlay).`}
+                        </Text>
+                        <Box direction="row" wrap style={{ columnGap: "12px", rowGap: "4px" }}>
+                            {shapeMoves.map((move) => {
+                                const shape = research.shapes[move.shapeIndex];
+                                if (!shape) return null;
+                                return (
+                                    <Text key={move.shapeIndex} size="xsmall" color="accent-2">
+                                        {`${shape.data.name}: (${move.recommendedX}, ${move.recommendedY})${research.shapeOwnership.rotationUnlocked ? ` rotated ${move.recommendedRotationDegrees}°` : ""}`}
+                                    </Text>
+                                );
+                            })}
+                        </Box>
+                    </Box>
+                )}
             </ShadowBox>
+
+            {insightBreakEvenRows.length > 0 && (
+                <ShadowBox background="dark-1" pad="medium" gap="small" data-research-insight-breakeven>
+                    <Box direction="row" wrap justify="between" align="baseline" style={{ columnGap: "12px", rowGap: "4px" }}>
+                        <Text size="small" weight="bold">Monocle Insight Gain & Payback</Text>
+                        <Text size="xsmall" color="accent-2">
+                            Monocles target Observations that raise permanent Research EXP fastest through your Insight Grid bonuses.
+                        </Text>
+                    </Box>
+                    <div
+                        style={{
+                            display: "grid",
+                            gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))",
+                            gap: "10px",
+                        }}
+                    >
+                        {insightBreakEvenRows.slice(0, 8).map((row) => {
+                            const obs = research.observations[row.observationIndex];
+                            if (!obs) {
+                                return null;
+                            }
+                            return (
+                                <Box
+                                    key={row.observationIndex}
+                                    background="dark-2"
+                                    pad="small"
+                                    gap="xxsmall"
+                                    border={{ color: "grey-1", size: "1px" }}
+                                    style={{ minWidth: 0 }}
+                                >
+                                    <Box direction="row" justify="between" align="center" gap="xsmall">
+                                        <Box direction="row" align="center" gap="xsmall" style={{ minWidth: 0 }}>
+                                            <IconImage data={obs.getImageData()} scale={0.55} />
+                                            <Text size="small" weight="bold" truncate>{`#${obs.index + 1} ${obs.data.name}`}</Text>
+                                        </Box>
+                                        <Text size="xsmall" color="accent-2" style={{ whiteSpace: "nowrap" }}>
+                                            {`Lv ${row.insightLevel} → ${row.insightLevel + 1}`}
+                                        </Text>
+                                    </Box>
+                                    <Box direction="row" wrap justify="between" style={{ columnGap: "12px", rowGap: "2px" }}>
+                                        <Text size="xsmall" color="accent-2">
+                                            {`Time to level: ${formatDurationHours(row.hoursToNextLevel)}`}
+                                        </Text>
+                                        <Text size="xsmall" color="status-ok">
+                                            {row.totalExpGainPerHour > 0 ? `+${formatAmount(row.totalExpGainPerHour)} EXP/hr` : "No EXP bonus unlocked"}
+                                        </Text>
+                                    </Box>
+                                    <Text size="xsmall" color="accent-2">
+                                        {row.zeroExpOpportunityCost
+                                            ? "Payback: Free (all Glasses placed)"
+                                            : row.recoupHoursIfSwappingGlass > 0 && Number.isFinite(row.recoupHoursIfSwappingGlass)
+                                                ? `Pays back in ${formatDurationHours(row.recoupHoursIfSwappingGlass)} after level-up`
+                                                : "Payback: —"}
+                                    </Text>
+                                </Box>
+                            );
+                        })}
+                    </div>
+                </ShadowBox>
+            )}
 
             <ShadowBox background="dark-1" pad="medium" gap="small">
                 <Box direction="row" wrap justify="between" align="center" gap="small">

@@ -23,6 +23,8 @@ import { useShallow } from 'zustand/react/shallow';
 import useHydrated from '../../../lib/hooks/useHydrated';
 import { MasteryDisplay } from '../../../components/world-6/sneaking/mastery';
 import { GemstonesDisplay } from '../../../components/world-6/sneaking/gemstones';
+import { SneakingSetupOptimizer } from '../../../components/world-6/sneaking/sneakingSetupOptimizer';
+import { SneakingUpgradeOptimizer } from '../../../components/world-6/sneaking/sneakingUpgradeOptimizer';
 
 function Sneaking() {
     const hydrated = useHydrated();
@@ -95,7 +97,18 @@ function Sneaking() {
             </Box>
             <Box gap="small">
                 <ContentTabs
-                    options={["Player Activity", "The Jade Emporium", "Sneaking Upgrades", "Inventory", "Pristine Charms", "Mastery", "Gemstones", (sneaking.beanstalking.unlocked ? "Beanstalk" : "")].filter(tab => tab != "").map(tabName => ({ value: tabName, label: tabName }))}
+                    options={[
+                        "Player Activity",
+                        "The Jade Emporium",
+                        "Sneaking Upgrades",
+                        "Inventory",
+                        "Pristine Charms",
+                        "Mastery",
+                        "Gemstones",
+                        ...(sneaking.beanstalking.unlocked ? ["Beanstalk"] : []),
+                        "Setup Optimizer",
+                        "Upgrade Optimizer",
+                    ].map(tabName => ({ value: tabName, label: tabName }))}
                     value={activeTab}
                     onChange={setActiveTab}
                 />
@@ -114,6 +127,8 @@ function Sneaking() {
                 {activeTab == "Mastery" && <MasteryDisplay rewards={sneaking.masteryRewards} />}
                 {activeTab == "Gemstones" && <GemstonesDisplay gemstones={sneaking.gemstones} />}
                 {activeTab == "Beanstalk" && <BeanstalkingDisplay beanstalking={sneaking.beanstalking} />}
+                {activeTab == "Setup Optimizer" && <SneakingSetupOptimizer />}
+                {activeTab == "Upgrade Optimizer" && <SneakingUpgradeOptimizer />}
             </Box>
         </Box>
     )

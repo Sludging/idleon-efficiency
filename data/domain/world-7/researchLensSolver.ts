@@ -17,6 +17,7 @@ const LOCAL_SEARCH_MAX_STEPS = 200;
 
 export type ResearchLensObjective =
     | 'max-exp'
+    | 'insight-exp-roi'
     | 'max-insight'
     | 'fastest-insight-levels'
     | 'balanced';
@@ -28,6 +29,7 @@ export interface ResearchLensObservationInput {
     readonly baseExpPerGlassPerHour: number;
     readonly localInsightFactor: number;
     readonly remainingInsightExp: number;
+    readonly insightLevel?: number;
 }
 
 export interface ObservationLensAssignment {
@@ -52,6 +54,12 @@ export interface ResearchLensSolverInput {
     readonly sharedInsightMultiplier: number;
     readonly objective: ResearchLensObjective;
     readonly balancedExpWeight?: number;
+    /** Grid Node 93 bonus (% Research EXP per Insight level on that Observation). */
+    readonly localInsightExpPerLevelPercent?: number;
+    /** Grid Node 94 bonus (% additive Research EXP per total Insight level across all Observations). */
+    readonly totalInsightExpPerLevelPercent?: number;
+    /** Current sum of additive Research EXP% contributors (Grid 94 adds into 1 + additiveExpPercent / 100). */
+    readonly additiveExpPercent?: number;
     readonly observations: readonly ResearchLensObservationInput[];
     readonly baselineLayout: ResearchLensLayout;
 }
@@ -60,6 +68,8 @@ export interface ResearchLensRates {
     readonly expPerHour: number;
     readonly insightAccrualPerHour: number;
     readonly insightLevelsPerHour: number;
+    /** Projected future permanent Research EXP/hr gained per hour spent leveling Insight with current Monocles. */
+    readonly monocleExpRoiPerHour: number;
 }
 
 export interface ResearchLensEvaluation extends ResearchLensRates {
@@ -76,6 +86,25 @@ export interface ResearchLensObservationRate {
     readonly expPerHour: number;
     readonly insightAccrualPerHour: number;
     readonly insightLevelsPerHour: number;
+}
+
+export interface ResearchInsightBreakEvenRow {
+    readonly observationIndex: number;
+    readonly insightLevel: number;
+    readonly monoclesAssigned: number;
+    readonly glassesAssigned: number;
+    readonly insightPerHour: number;
+    readonly remainingInsightExp: number;
+    readonly hoursToNextLevel: number;
+    readonly globalExpGainPerHour: number;
+    readonly localExpGainPerHour: number;
+    readonly totalExpGainPerHour: number;
+    /** Future permanent Research EXP/hr gained per hour spent leveling this Observation. */
+    readonly expRoiPerHourSpent: number;
+    /** Hours of permanent gain needed to recoup EXP if 1 Glass were displaced, or 0 when no Glass is displaced. */
+    readonly recoupHoursIfSwappingGlass: number;
+    /** True when all Magnifying Glasses are already placed in this layout (so Monocles displace 0 EXP). */
+    readonly zeroExpOpportunityCost: boolean;
 }
 
 export interface ResearchLensMove {
@@ -106,6 +135,11 @@ interface PreparedObservationGrid {
     readonly kaleidoscopeBoostFactor: number;
     readonly sharedExpMultiplier: number;
     readonly sharedInsightMultiplier: number;
+    readonly localInsightExpPerLevelPercent: number;
+    readonly totalInsightExpPerLevelPercent: number;
+    readonly additiveExpPercent: number;
+    /** Reference fleet EXP/hr with zero Kaleidoscopes, used to weight Node 94 vs Node 93 in pure ROI mode. */
+    readonly referenceBaseFleetExpPerHour: number;
     readonly byIndex: readonly (ResearchLensObservationInput | undefined)[];
     readonly neighbors: readonly (readonly number[])[];
     readonly eligibleIndices: readonly number[];
@@ -184,6 +218,35 @@ function buildOrthogonalNeighbors(count: number, columns: number): number[][] {
     return neighbors;
 }
 
+function computeReferenceBaseFleetExpPerHour(
+    byIndex: readonly (ResearchLensObservationInput | undefined)[],
+    eligibleIndices: readonly number[],
+    magnifyingGlasses: number,
+    capacity: number,
+    sharedExpMultiplier: number,
+): number {
+    if (eligibleIndices.length === 0 || capacity <= 0 || sharedExpMultiplier <= 0) {
+        return 0;
+    }
+    const perGlassRates = eligibleIndices
+        .map((index) => {
+            const obs = byIndex[index]!;
+            return obs.baseExpPerGlassPerHour * obs.localInsightFactor * sharedExpMultiplier;
+        })
+        .sort((a, b) => b - a);
+    let remaining = Math.max(1, magnifyingGlasses);
+    let total = 0;
+    for (const rate of perGlassRates) {
+        const take = Math.min(capacity, remaining);
+        if (take <= 0) {
+            break;
+        }
+        total += take * rate;
+        remaining -= take;
+    }
+    return total;
+}
+
 function prepareObservationGrid(input: ResearchLensSolverInput): PreparedObservationGrid {
     const columns = Math.max(1, sanitizeNonNegativeInt(input.columns || DEFAULT_OBSERVATION_COLUMNS));
     let maxIndex = input.observations.length - 1;
@@ -210,20 +273,87 @@ function prepareObservationGrid(input: ResearchLensSolverInput): PreparedObserva
         }
     }
 
+    const capacity = sanitizeNonNegativeInt(input.capacityPerObservation);
+    const magnifyingGlasses = sanitizeNonNegativeInt(input.magnifyingGlasses);
+    const sharedExpMultiplier = Math.max(0, input.sharedExpMultiplier);
+
     return {
         count,
         columns,
-        capacity: sanitizeNonNegativeInt(input.capacityPerObservation),
-        magnifyingGlasses: sanitizeNonNegativeInt(input.magnifyingGlasses),
+        capacity,
+        magnifyingGlasses,
         opticalMonocles: sanitizeNonNegativeInt(input.opticalMonocles),
         kaleidoscopes: sanitizeNonNegativeInt(input.kaleidoscopes),
         kaleidoscopeBoostFactor: Math.max(0, input.kaleidoscopeBoostPercent) / 100,
-        sharedExpMultiplier: Math.max(0, input.sharedExpMultiplier),
+        sharedExpMultiplier,
         sharedInsightMultiplier: Math.max(0, input.sharedInsightMultiplier),
+        localInsightExpPerLevelPercent: Math.max(0, input.localInsightExpPerLevelPercent ?? 0),
+        totalInsightExpPerLevelPercent: Math.max(0, input.totalInsightExpPerLevelPercent ?? 0),
+        additiveExpPercent: Math.max(0, input.additiveExpPercent ?? 0),
+        referenceBaseFleetExpPerHour: computeReferenceBaseFleetExpPerHour(
+            byIndex,
+            eligibleIndices,
+            magnifyingGlasses,
+            capacity,
+            sharedExpMultiplier,
+        ),
         byIndex,
         neighbors: buildOrthogonalNeighbors(count, columns),
         eligibleIndices,
     };
+}
+
+/**
+ * Computes the permanent future Research EXP/hr gained when Observation `slot` gains +1 Insight level.
+ * Combines Grid Node 94 (global additive EXP% across all Observations) and Grid Node 93 (local EXP% on `slot`).
+ */
+function computeNextInsightLevelExpGain(
+    grid: PreparedObservationGrid,
+    observation: ResearchLensObservationInput,
+    fleetExpPerHour: number,
+    slotExpPerHour: number,
+): { globalGain: number; localGain: number; totalGain: number } {
+    const effectiveFleetExp = fleetExpPerHour > 0 ? fleetExpPerHour : grid.referenceBaseFleetExpPerHour;
+    const additiveDenom = 100 + grid.additiveExpPercent;
+    const globalGain = (
+        grid.totalInsightExpPerLevelPercent > 0 && additiveDenom > 0 && effectiveFleetExp > 0
+            ? effectiveFleetExp * (grid.totalInsightExpPerLevelPercent / additiveDenom)
+            : 0
+    );
+
+    const localFactor = Math.max(1, observation.localInsightFactor);
+    const localGain = (
+        grid.localInsightExpPerLevelPercent > 0 && slotExpPerHour > 0
+            ? slotExpPerHour * (grid.localInsightExpPerLevelPercent / (100 * localFactor))
+            : 0
+    );
+
+    return {
+        globalGain,
+        localGain,
+        totalGain: globalGain + localGain,
+    };
+}
+
+/**
+ * Computes future EXP/hr gained per hour spent leveling Insight, per unit of Monocle × Kaleidoscope multiplier
+ * at Observation `slot`. Returns 0 if both Grid 93 & Grid 94 bonuses are 0 or remaining Insight EXP is 0.
+ */
+function computeMonocleRoiPerUnit(
+    grid: PreparedObservationGrid,
+    observation: ResearchLensObservationInput,
+    fleetExpPerHour: number,
+    slotExpPerHour: number,
+): number {
+    if (observation.remainingInsightExp <= 0 || !Number.isFinite(observation.remainingInsightExp)) {
+        return 0;
+    }
+    const { totalGain } = computeNextInsightLevelExpGain(grid, observation, fleetExpPerHour, slotExpPerHour);
+    if (totalGain <= 0) {
+        return 0;
+    }
+    const insightPerMonocle = 3 * grid.sharedInsightMultiplier;
+    return (totalGain * insightPerMonocle) / observation.remainingInsightExp;
 }
 
 function unpackLayoutCounts(
@@ -318,6 +448,16 @@ function isLayoutValidForGrid(
     );
 }
 
+/** Validates whether a persisted lens layout is still legal for the current save input. */
+export function isResearchLensLayoutCompatibleWithInput(
+    input: ResearchLensSolverInput,
+    layout: ResearchLensLayout,
+): boolean {
+    const grid = prepareObservationGrid(input);
+    const { glasses, monocles, kaleidoscopes } = unpackLayoutCounts(layout, grid.count);
+    return isLayoutValidForGrid(grid, glasses, monocles, kaleidoscopes);
+}
+
 function computeSupportingCounts(
     grid: PreparedObservationGrid,
     kaleidoscopes: Int32Array,
@@ -350,6 +490,7 @@ function evaluateRawProduction(
     expPerHour: number;
     insightAccrualPerHour: number;
     insightLevelsPerHour: number;
+    monocleExpRoiPerHour: number;
     perObservation: Map<number, ResearchLensObservationRate>;
 } {
     const supportCounts = computeSupportingCounts(grid, kaleidoscopes);
@@ -399,10 +540,27 @@ function evaluateRawProduction(
     }
 
     const expPerHour = expBeforeSharedSum * grid.sharedExpMultiplier;
+
+    let monocleExpRoiPerHour = 0;
+    for (let index = 0; index < grid.count; index++) {
+        const m = monocles[index];
+        if (m <= 0) {
+            continue;
+        }
+        const observation = grid.byIndex[index];
+        const obsRate = perObservation.get(index);
+        if (!observation || !obsRate) {
+            continue;
+        }
+        const roiPerUnit = computeMonocleRoiPerUnit(grid, observation, expPerHour, obsRate.expPerHour);
+        monocleExpRoiPerHour += m * roiPerUnit * obsRate.kaleidoscopeMultiplier;
+    }
+
     return {
         expPerHour,
         insightAccrualPerHour,
         insightLevelsPerHour,
+        monocleExpRoiPerHour,
         perObservation,
     };
 }
@@ -412,12 +570,21 @@ function scoreObjectiveFromRates(
     expPerHour: number,
     insightAccrualPerHour: number,
     insightLevelsPerHour: number,
+    monocleExpRoiPerHour: number,
     balancedExpWeight: number,
     balancedRef?: BalancedReferenceMaxima,
 ): { score: number; secondaryScore: number } {
     switch (objective) {
         case 'max-exp':
-            return { score: expPerHour, secondaryScore: insightAccrualPerHour };
+            return {
+                score: expPerHour,
+                secondaryScore: monocleExpRoiPerHour > 0 ? monocleExpRoiPerHour : insightAccrualPerHour,
+            };
+        case 'insight-exp-roi':
+            return {
+                score: monocleExpRoiPerHour > 0 ? monocleExpRoiPerHour : insightLevelsPerHour,
+                secondaryScore: expPerHour,
+            };
         case 'max-insight':
             return { score: insightAccrualPerHour, secondaryScore: expPerHour };
         case 'fastest-insight-levels':
@@ -457,6 +624,10 @@ function buildPerLensObjectiveValues(
     const expScale = balancedRef && balancedRef.maxExpPerHour > 0 ? wExp / balancedRef.maxExpPerHour : 0;
     const insScale = balancedRef && balancedRef.maxInsightAccrualPerHour > 0 ? wIns / balancedRef.maxInsightAccrualPerHour : 0;
 
+    // For insight-exp-roi, compute an optimistic upper-bound local slot EXP per slot for B&B admissibility
+    // while exact scoring uses the actual placed glass allocation on that slot.
+    const maxGlassesPerSlot = Math.min(grid.capacity, grid.magnifyingGlasses);
+
     for (const index of grid.eligibleIndices) {
         const observation = grid.byIndex[index]!;
         const expPerGlass = observation.baseExpPerGlassPerHour * observation.localInsightFactor * grid.sharedExpMultiplier;
@@ -466,11 +637,23 @@ function buildPerLensObjectiveValues(
                 ? insightPerMonocle / observation.remainingInsightExp
                 : 0
         );
+        const refSlotExp = maxGlassesPerSlot * expPerGlass;
+        const refRoiPerMonocle = computeMonocleRoiPerUnit(
+            grid,
+            observation,
+            grid.referenceBaseFleetExpPerHour,
+            refSlotExp,
+        );
 
         switch (objective) {
             case 'max-exp':
                 primaryGlass[index] = expPerGlass;
+                secondaryMonocle[index] = refRoiPerMonocle > 0 ? refRoiPerMonocle : insightPerMonocle;
+                break;
+            case 'insight-exp-roi':
+                primaryMonocle[index] = refRoiPerMonocle > 0 ? refRoiPerMonocle : levelsPerMonocle;
                 secondaryMonocle[index] = insightPerMonocle;
+                secondaryGlass[index] = expPerGlass;
                 break;
             case 'max-insight':
                 primaryMonocle[index] = insightPerMonocle;
@@ -492,7 +675,7 @@ function buildPerLensObjectiveValues(
 }
 
 /**
- * Exact inner solver for single-primary objectives (`max-exp`, `max-insight`, `fastest-insight-levels`).
+ * Exact inner solver for single-primary objectives (`max-exp`, `insight-exp-roi`, `max-insight`, `fastest-insight-levels`).
  * Greedily fills the primary lens kind first, then uses leftover capacity for the secondary lens
  * as a non-interfering tie-breaker.
  */
@@ -550,17 +733,35 @@ function solveSinglePrimaryInner(
             score += assign * value;
         }
 
-        // Fill residual capacity with Monocles as a tie-breaker without displacing Glasses.
+        // Fill residual capacity with Monocles ranked by exact projected future Research EXP/hr ROI
+        // (via Grid Nodes 93 & 94), using the actual placed Glasses on each Observation.
         if (grid.opticalMonocles > 0) {
+            const exactMonocleScore = new Float64Array(grid.count);
+            const hasRoiSources = grid.localInsightExpPerLevelPercent > 0 || grid.totalInsightExpPerLevelPercent > 0;
+            for (let i = 0; i < eligibleCount; i++) {
+                const slot = eligible[i];
+                if (hasRoiSources) {
+                    const obs = grid.byIndex[slot]!;
+                    const slotExp = glasses[slot] * primaryGlass[slot] * multipliers[slot];
+                    exactMonocleScore[slot] = computeMonocleRoiPerUnit(grid, obs, score, slotExp) * multipliers[slot];
+                } else {
+                    exactMonocleScore[slot] = secondaryMonocle[slot] * multipliers[slot];
+                }
+            }
+
             monocleOrder.sort((a, b) => {
-                const diff = secondaryMonocle[b] * multipliers[b] - secondaryMonocle[a] * multipliers[a];
-                return diff !== 0 ? diff : a - b;
+                const diff = exactMonocleScore[b] - exactMonocleScore[a];
+                if (diff !== 0) {
+                    return diff;
+                }
+                const fallbackDiff = secondaryMonocle[b] * multipliers[b] - secondaryMonocle[a] * multipliers[a];
+                return fallbackDiff !== 0 ? fallbackDiff : a - b;
             });
 
             let mRem = grid.opticalMonocles;
             for (let i = 0; i < eligibleCount && mRem > 0; i++) {
                 const slot = monocleOrder[i];
-                const value = secondaryMonocle[slot] * multipliers[slot];
+                const value = exactMonocleScore[slot];
                 if (value <= 0 || residual[slot] <= 0) {
                     continue;
                 }
@@ -569,6 +770,66 @@ function solveSinglePrimaryInner(
                 residual[slot] -= assign;
                 mRem -= assign;
                 secondaryScore += assign * value;
+            }
+        }
+    } else if (objective === 'insight-exp-roi') {
+        // Place Monocles by EXP-ROI first, then fill residual slots with Glasses for max EXP/hr,
+        // and evaluate exact ROI with the combined placement.
+        monocleOrder.sort((a, b) => {
+            const diff = primaryMonocle[b] * multipliers[b] - primaryMonocle[a] * multipliers[a];
+            if (diff !== 0) {
+                return diff;
+            }
+            const secDiff = secondaryMonocle[b] * multipliers[b] - secondaryMonocle[a] * multipliers[a];
+            return secDiff !== 0 ? secDiff : a - b;
+        });
+
+        let mRem = grid.opticalMonocles;
+        for (let i = 0; i < eligibleCount && mRem > 0; i++) {
+            const slot = monocleOrder[i];
+            const value = primaryMonocle[slot] * multipliers[slot];
+            if (value <= 0 || residual[slot] <= 0) {
+                continue;
+            }
+            const assign = Math.min(residual[slot], mRem);
+            monocles[slot] = assign;
+            residual[slot] -= assign;
+            mRem -= assign;
+        }
+
+        if (grid.magnifyingGlasses > 0) {
+            glassOrder.sort((a, b) => {
+                const diff = secondaryGlass[b] * multipliers[b] - secondaryGlass[a] * multipliers[a];
+                return diff !== 0 ? diff : a - b;
+            });
+
+            let gRem = grid.magnifyingGlasses;
+            for (let i = 0; i < eligibleCount && gRem > 0; i++) {
+                const slot = glassOrder[i];
+                const value = secondaryGlass[slot] * multipliers[slot];
+                if (value <= 0 || residual[slot] <= 0) {
+                    continue;
+                }
+                const assign = Math.min(residual[slot], gRem);
+                glasses[slot] = assign;
+                residual[slot] -= assign;
+                gRem -= assign;
+                secondaryScore += assign * value;
+            }
+        }
+
+        const hasRoiSources = grid.localInsightExpPerLevelPercent > 0 || grid.totalInsightExpPerLevelPercent > 0;
+        for (let i = 0; i < eligibleCount; i++) {
+            const slot = eligible[i];
+            if (monocles[slot] <= 0) {
+                continue;
+            }
+            if (hasRoiSources) {
+                const obs = grid.byIndex[slot]!;
+                const slotExp = glasses[slot] * secondaryGlass[slot] * multipliers[slot];
+                score += monocles[slot] * computeMonocleRoiPerUnit(grid, obs, secondaryScore, slotExp) * multipliers[slot];
+            } else {
+                score += monocles[slot] * primaryMonocle[slot] * multipliers[slot];
             }
         }
     } else {
@@ -628,12 +889,6 @@ function solveSinglePrimaryInner(
 
 /**
  * Exact O(|E| log |E| + M * |E|) two-commodity linear capacitated inner solver for `'balanced'`.
- *
- * Step 1 greedily assigns up to G Magnifying Glasses by descending glass value A_i.
- * Step 2 inserts up to M Optical Monocles one by one along the maximum-weight augmenting path:
- * - direct placement into a free slot i (gain B_i), or
- * - displacing a Glass from slot i to the best free glass slot j* (gain B_i - A_i + A_{j*}), or
- * - evicting a Glass from slot i when no positive free slot exists (gain B_i - A_i).
  */
 function solveBalancedInner(
     grid: PreparedObservationGrid,
@@ -732,7 +987,6 @@ function solveBalancedInner(
                 glasses[bestFreeGlassSlot] += 1;
                 residual[bestFreeGlassSlot] -= 1;
             } else {
-                // No positive free slot remains, so the displaced Glass returns to unplaced inventory.
                 gRem += 1;
             }
             score += bestDisplaceGain;
@@ -820,6 +1074,7 @@ function runBranchAndBound(
             baselineRaw.expPerHour,
             baselineRaw.insightAccrualPerHour,
             baselineRaw.insightLevelsPerHour,
+            baselineRaw.monocleExpRoiPerHour,
             balancedExpWeight,
             balancedRef,
         );
@@ -890,18 +1145,41 @@ function runBranchAndBound(
         };
     }
 
-    // Precompute eligible neighbors and admissible per-Kaleidoscope upper bound per perch.
-    // Assumes full slot capacity of the highest-value lens kind on every eligible neighbor,
-    // independent of the current fixed-k lens assignment (zero false pruning).
     const eligibleSet = new Uint8Array(grid.count);
     for (const index of grid.eligibleIndices) {
         eligibleSet[index] = 1;
     }
 
     const maxSlotBaseValue = new Float64Array(grid.count);
+    // Scale upper bound generously for insight-exp-roi because Kaleidoscopes can also raise fleet EXP/hr (Node 94).
+    const roiBoundScale = objective === 'insight-exp-roi'
+        ? 1 + grid.kaleidoscopes * grid.kaleidoscopeBoostFactor
+        : 1;
+    // Upper bound on Node 94 global-EXP ROI gain per unit of Glass EXP/hr added on a neighbor slot.
+    let roiGlobalGlassFactor = 0;
+    if (objective === 'insight-exp-roi' && grid.opticalMonocles > 0) {
+        const totalInsightPct = input.totalInsightExpPerLevelPercent ?? 0;
+        const addExpDenom = 100 + Math.max(0, input.additiveExpPercent ?? 0);
+        const globalDeltaPerInsightLevel = totalInsightPct > 0 && addExpDenom > 0
+            ? totalInsightPct / addExpDenom
+            : 0;
+        let maxInsightLevelRate = 0;
+        for (const slot of grid.eligibleIndices) {
+            const obs = grid.byIndex[slot];
+            if (obs && obs.remainingInsightExp > 0) {
+                const rate = (grid.sharedInsightMultiplier * roiBoundScale) / obs.remainingInsightExp;
+                if (rate > maxInsightLevelRate) maxInsightLevelRate = rate;
+            }
+        }
+        roiGlobalGlassFactor = globalDeltaPerInsightLevel * maxInsightLevelRate * grid.opticalMonocles;
+    }
     for (const slot of grid.eligibleIndices) {
-        const gVal = primaryGlass[slot];
-        const mVal = primaryMonocle[slot];
+        const obs = grid.byIndex[slot];
+        const glassRoiContribution = objective === 'insight-exp-roi' && obs
+            ? obs.baseExpPerGlassPerHour * grid.sharedExpMultiplier * roiGlobalGlassFactor
+            : 0;
+        const gVal = Math.max(primaryGlass[slot], glassRoiContribution);
+        const mVal = primaryMonocle[slot] * roiBoundScale;
         if (gVal >= mVal) {
             const gCount = Math.min(grid.capacity, grid.magnifyingGlasses);
             const mCount = Math.min(grid.capacity - gCount, grid.opticalMonocles);
@@ -932,12 +1210,16 @@ function runBranchAndBound(
             }
         }
 
-        // Tighten the per-perch bound by also respecting global Glass and Monocle inventory across the <= 4 neighbors.
-        // Taking min(independentSlotSum, globalGlassBound + globalMonocleBound) is strictly admissible for all objectives.
         let maxNeighborGlassSum = 0;
         if (grid.magnifyingGlasses > 0) {
             const glassValues = adjacentEligible
-                .map((neighbor) => primaryGlass[neighbor])
+                .map((neighbor) => {
+                    const obs = grid.byIndex[neighbor];
+                    const roiG = objective === 'insight-exp-roi' && obs
+                        ? obs.baseExpPerGlassPerHour * grid.sharedExpMultiplier * roiGlobalGlassFactor
+                        : 0;
+                    return Math.max(primaryGlass[neighbor], roiG);
+                })
                 .filter((value) => value > 0)
                 .sort((a, b) => b - a);
             let remainingGlasses = grid.magnifyingGlasses;
@@ -954,7 +1236,7 @@ function runBranchAndBound(
         let maxNeighborMonocleSum = 0;
         if (grid.opticalMonocles > 0) {
             const monocleValues = adjacentEligible
-                .map((neighbor) => primaryMonocle[neighbor])
+                .map((neighbor) => primaryMonocle[neighbor] * roiBoundScale)
                 .filter((value) => value > 0)
                 .sort((a, b) => b - a);
             let remainingMonocles = grid.opticalMonocles;
@@ -1066,7 +1348,6 @@ function runBranchAndBound(
         const adjacent = perchEligibleNeighbors[perch];
         const maxAtPerch = Math.min(grid.capacity, kRem);
 
-        // Try larger Kaleidoscope counts on high-gain perches first to tighten bestScore quickly.
         for (let count = maxAtPerch; count >= 1; count--) {
             if (cancelled || stoppedByIterations || stoppedByTimeBudget) {
                 return;
@@ -1092,7 +1373,6 @@ function runBranchAndBound(
             kCounts[perch] = 0;
         }
 
-        // Branch with count === 0 on this perch: kCounts and currentFixedKScore are unchanged.
         if (!cancelled && !stoppedByIterations && !stoppedByTimeBudget && perchCursor + 1 < perches.length) {
             dfs(perchCursor + 1, kRem, currentFixedKScore);
         }
@@ -1168,7 +1448,6 @@ function runBranchAndBound(
             const accepted = updateIncumbent(currentK, inner);
 
             if (!accepted) {
-                // Revert non-improving move.
                 currentK[targetPerch] -= 1;
                 for (const neighbor of grid.neighbors[targetPerch]) {
                     currentSupport[neighbor] -= 1;
@@ -1198,10 +1477,6 @@ function runBranchAndBound(
     };
 }
 
-/**
- * Computes single-objective EXP and Insight reference maxima so `'balanced'` normalizes both
- * metrics onto a comparable 0..1 scale. Cached per input reference and deterministic.
- */
 function getBalancedReferenceMaxima(
     input: ResearchLensSolverInput,
     grid: PreparedObservationGrid,
@@ -1272,7 +1547,7 @@ function getBalancedReferenceMaxima(
 }
 
 /**
- * Evaluates raw Research EXP, Insight, and Insight levels/hr in O(N) without running balanced reference searches.
+ * Evaluates raw Research EXP, Insight, Insight levels/hr, and Monocle EXP-ROI in O(N).
  */
 export function evaluateResearchLensRates(
     input: ResearchLensSolverInput,
@@ -1292,6 +1567,7 @@ export function evaluateResearchLensRates(
         expPerHour: raw.expPerHour,
         insightAccrualPerHour: raw.insightAccrualPerHour,
         insightLevelsPerHour: raw.insightLevelsPerHour,
+        monocleExpRoiPerHour: raw.monocleExpRoiPerHour,
     };
 }
 
@@ -1320,6 +1596,7 @@ export function evaluateResearchLensLayout(
         raw.expPerHour,
         raw.insightAccrualPerHour,
         raw.insightLevelsPerHour,
+        raw.monocleExpRoiPerHour,
         input.balancedExpWeight ?? 0.5,
         balancedRef,
     );
@@ -1329,6 +1606,7 @@ export function evaluateResearchLensLayout(
         expPerHour: raw.expPerHour,
         insightAccrualPerHour: raw.insightAccrualPerHour,
         insightLevelsPerHour: raw.insightLevelsPerHour,
+        monocleExpRoiPerHour: raw.monocleExpRoiPerHour,
     };
 }
 
@@ -1349,6 +1627,91 @@ export function evaluateResearchLensObservationRates(
         kaleidoscopes,
     );
     return raw.perObservation;
+}
+
+/**
+ * Computes player-friendly Insight EXP-ROI and break-even timings for Observations receiving Monocles
+ * (or the top eligible Insight targets when no Monocles are placed).
+ */
+export function evaluateResearchInsightBreakEven(
+    input: ResearchLensSolverInput,
+    layout: ResearchLensLayout,
+): ResearchInsightBreakEvenRow[] {
+    const grid = prepareObservationGrid(input);
+    const { glasses, monocles, kaleidoscopes } = unpackLayoutCounts(layout, grid.count);
+    const raw = evaluateRawProduction(
+        grid,
+        input.kaleidoscopeBoostPercent,
+        glasses,
+        monocles,
+        kaleidoscopes,
+    );
+
+    let totalGlassesPlaced = 0;
+    for (let i = 0; i < grid.count; i++) {
+        totalGlassesPlaced += glasses[i];
+    }
+    const zeroExpOpportunityCost = totalGlassesPlaced >= grid.magnifyingGlasses;
+
+    const rows: ResearchInsightBreakEvenRow[] = [];
+    for (const index of grid.eligibleIndices) {
+        const obs = grid.byIndex[index]!;
+        const rate = raw.perObservation.get(index);
+        if (!rate || rate.opticalMonocles <= 0) {
+            continue;
+        }
+        const { globalGain, localGain, totalGain } = computeNextInsightLevelExpGain(
+            grid,
+            obs,
+            raw.expPerHour,
+            rate.expPerHour,
+        );
+        const hoursToNextLevel = rate.insightAccrualPerHour > 0 && obs.remainingInsightExp > 0
+            ? obs.remainingInsightExp / rate.insightAccrualPerHour
+            : Infinity;
+        const expRoiPerHourSpent = Number.isFinite(hoursToNextLevel) && hoursToNextLevel > 0
+            ? totalGain / hoursToNextLevel
+            : 0;
+
+        // What 1 Magnifying Glass on this slot would produce per hour while leveling.
+        const glassRateOnSlot = obs.baseExpPerGlassPerHour
+            * obs.localInsightFactor
+            * rate.kaleidoscopeMultiplier
+            * grid.sharedExpMultiplier;
+        const recoupHoursIfSwappingGlass = (
+            !zeroExpOpportunityCost
+            && Number.isFinite(hoursToNextLevel)
+            && totalGain > 0
+                ? (glassRateOnSlot * rate.opticalMonocles * hoursToNextLevel) / totalGain
+                : 0
+        );
+
+        rows.push({
+            observationIndex: index,
+            insightLevel: obs.insightLevel ?? 0,
+            monoclesAssigned: rate.opticalMonocles,
+            glassesAssigned: rate.magnifyingGlasses,
+            insightPerHour: rate.insightAccrualPerHour,
+            remainingInsightExp: obs.remainingInsightExp,
+            hoursToNextLevel,
+            globalExpGainPerHour: globalGain,
+            localExpGainPerHour: localGain,
+            totalExpGainPerHour: totalGain,
+            expRoiPerHourSpent,
+            recoupHoursIfSwappingGlass,
+            zeroExpOpportunityCost,
+        });
+    }
+
+    rows.sort((a, b) => {
+        const diff = b.expRoiPerHourSpent - a.expRoiPerHourSpent;
+        if (Math.abs(diff) > 1e-12) {
+            return diff;
+        }
+        return a.hoursToNextLevel - b.hoursToNextLevel;
+    });
+
+    return rows;
 }
 
 /**
@@ -1407,6 +1770,7 @@ export function buildResearchLensSolverInput(
         baseExpPerGlassPerHour: observation.baseExpPerGlassPerHour,
         localInsightFactor: observation.localInsightExpContributor.value,
         remainingInsightExp: Math.max(0, observation.nextInsightRequirement - observation.insightExperience),
+        insightLevel: observation.insightLevel,
     }));
 
     return {
@@ -1418,6 +1782,9 @@ export function buildResearchLensSolverInput(
         kaleidoscopeBoostPercent: research.production.kaleidoscopeBoostPercent,
         sharedExpMultiplier: research.production.expMultiplier,
         sharedInsightMultiplier: research.production.insightMultiplier,
+        localInsightExpPerLevelPercent: research.getBonusForId(93, 0),
+        totalInsightExpPerLevelPercent: research.getBonusForId(94, 0),
+        additiveExpPercent: research.production.additiveExpPercent,
         objective,
         balancedExpWeight: objective === 'balanced' ? clampUnit(options?.balancedExpWeight ?? 0.5) : undefined,
         observations,
@@ -1547,6 +1914,7 @@ export class ResearchLensSolver implements CombinatorialSolver<ResearchLensSolve
             baselineRates.expPerHour,
             baselineRates.insightAccrualPerHour,
             baselineRates.insightLevelsPerHour,
+            baselineRates.monocleExpRoiPerHour,
             input.balancedExpWeight ?? 0.5,
             balancedRef,
         ).score;
@@ -1562,6 +1930,7 @@ export class ResearchLensSolver implements CombinatorialSolver<ResearchLensSolve
             finalRates.expPerHour,
             finalRates.insightAccrualPerHour,
             finalRates.insightLevelsPerHour,
+            finalRates.monocleExpRoiPerHour,
             input.balancedExpWeight ?? 0.5,
             balancedRef,
         ).score;

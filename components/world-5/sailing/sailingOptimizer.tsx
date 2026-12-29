@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Box, Button, Select, Text } from "grommet";
 import IconImage from "../../base/IconImage";
 import ShadowBox from "../../base/ShadowBox";
@@ -40,6 +40,7 @@ import {
 import { buildSailingSolverInput } from "../../../data/domain/world-5/sailing/sailingSolverInput";
 import { commaNotation, nFormatter } from "../../../data/utility";
 import { useCombinatorialSolver } from "../../../lib/hooks/useCombinatorialSolver";
+import { usePinnedSolverPlan } from "../../../lib/hooks/usePinnedSolverPlan";
 import { useAppDataStore } from "../../../lib/providers/appDataStoreProvider";
 import { useActiveAccountScope } from "../../../lib/providers/userPreferencesStoreProvider";
 import { useShallow } from "zustand/react/shallow";
@@ -110,95 +111,12 @@ const SOLVER_TIME_BUDGET_MS = 5_000;
 const OPTIMAL_GAIN_THRESHOLD_PERCENT = 0.01;
 const PINNED_PLAN_STORAGE_PREFIX = "ie:sailing-optimizer-plan:v1:";
 
-interface PinnedSailingPlan {
-    readonly scopeKey: string;
-    readonly layout: SailingAssignmentLayout;
-    readonly converged: boolean;
-    readonly initialMoveCount: number;
-    readonly solvedAt: number;
-}
-
-function loadPinnedPlan(scopeKey: string): PinnedSailingPlan | null {
-    if (typeof window === "undefined") {
-        return null;
-    }
-    try {
-        const raw = window.sessionStorage.getItem(`${PINNED_PLAN_STORAGE_PREFIX}${scopeKey}`);
-        if (!raw) {
-            return null;
-        }
-        const parsed = JSON.parse(raw) as Partial<PinnedSailingPlan>;
-        if (
-            parsed
-            && parsed.scopeKey === scopeKey
-            && parsed.layout
-            && Array.isArray(parsed.layout.assignments)
-        ) {
-            return {
-                scopeKey: parsed.scopeKey,
-                layout: parsed.layout,
-                converged: Boolean(parsed.converged),
-                initialMoveCount: typeof parsed.initialMoveCount === "number" ? parsed.initialMoveCount : 0,
-                solvedAt: typeof parsed.solvedAt === "number" ? parsed.solvedAt : 0,
-            };
-        }
-    } catch {
-        // Ignore unavailable or malformed sessionStorage.
-    }
-    return null;
-}
-
-const pinnedPlanMemoryCache = new Map<string, PinnedSailingPlan | null>();
-const pinnedPlanListeners = new Set<() => void>();
-
-function emitPinnedPlanChange(): void {
-    for (const listener of pinnedPlanListeners) {
-        listener();
-    }
-}
-
-function subscribePinnedPlans(listener: () => void): () => void {
-    pinnedPlanListeners.add(listener);
-    return () => {
-        pinnedPlanListeners.delete(listener);
-    };
-}
-
-function getPinnedPlanSnapshot(scopeKey: string): PinnedSailingPlan | null {
-    if (pinnedPlanMemoryCache.has(scopeKey)) {
-        return pinnedPlanMemoryCache.get(scopeKey) ?? null;
-    }
-    const loaded = loadPinnedPlan(scopeKey);
-    pinnedPlanMemoryCache.set(scopeKey, loaded);
-    return loaded;
-}
-
-function getServerPinnedPlanSnapshot(): PinnedSailingPlan | null {
-    return null;
-}
-
-function savePinnedPlan(plan: PinnedSailingPlan): void {
-    pinnedPlanMemoryCache.set(plan.scopeKey, plan);
-    if (typeof window !== "undefined") {
-        try {
-            window.sessionStorage.setItem(`${PINNED_PLAN_STORAGE_PREFIX}${plan.scopeKey}`, JSON.stringify(plan));
-        } catch {
-            // Ignore quota or privacy-mode storage errors.
-        }
-    }
-    emitPinnedPlanChange();
-}
-
-function clearPinnedPlanStorage(scopeKey: string): void {
-    pinnedPlanMemoryCache.set(scopeKey, null);
-    if (typeof window !== "undefined") {
-        try {
-            window.sessionStorage.removeItem(`${PINNED_PLAN_STORAGE_PREFIX}${scopeKey}`);
-        } catch {
-            // Ignore storage errors.
-        }
-    }
-    emitPinnedPlanChange();
+function isValidSailingLayout(value: unknown): value is SailingAssignmentLayout {
+    return Boolean(
+        value
+        && typeof value === "object"
+        && Array.isArray((value as Partial<SailingAssignmentLayout>).assignments),
+    );
 }
 
 function relativeTolerance(a: number, b: number): number {
@@ -595,18 +513,12 @@ export default function SailingOptimizer({
         [accountScope, objective, activeTargetOption.value, boatUpgradeTarget, starSignEquipped, silkRodeChip],
     );
 
-    const pinnedPlan = useSyncExternalStore(
-        subscribePinnedPlans,
-        () => getPinnedPlanSnapshot(planScopeKey),
-        getServerPinnedPlanSnapshot,
-    );
-    const lastSavedResultRef = useRef<object | null>(null);
-
     const {
         status,
         progress,
         result,
         error,
+        executionMode,
         run,
         cancel,
     } = useCombinatorialSolver<SailingSolverInput, SailingAssignmentLayout>(
@@ -618,35 +530,36 @@ export default function SailingOptimizer({
         },
     );
 
-    // Pin each newly completed solver result into the external store + sessionStorage
-    // so subsequent cloud save refreshes keep the checklist intact.
-    useEffect(() => {
-        if (status === "done" && result && !result.cancelled && solverInput && result !== lastSavedResultRef.current) {
-            lastSavedResultRef.current = result;
-            const nextPlan: PinnedSailingPlan = {
-                scopeKey: planScopeKey,
-                layout: result.solution,
-                converged: result.converged,
-                initialMoveCount: diffSailingAssignments(solverInput.baselineLayout, result.solution).length,
-                solvedAt: Date.now(),
-            };
-            savePinnedPlan(nextPlan);
-        }
-    }, [status, result, solverInput, planScopeKey]);
+    const countSailingMoves = useCallback(
+        (solution: SailingAssignmentLayout) =>
+            (solverInput ? diffSailingAssignments(solverInput.baselineLayout, solution).length : 0),
+        [solverInput],
+    );
 
-    const activePinnedPlan = useMemo(() => {
-        if (!solverInput || !pinnedPlan || pinnedPlan.scopeKey !== planScopeKey) {
-            return null;
-        }
-        return isSailingLayoutCompatibleWithInput(solverInput, pinnedPlan.layout) ? pinnedPlan : null;
-    }, [solverInput, pinnedPlan, planScopeKey]);
+    const isSailingCompatible = useCallback(
+        (solution: SailingAssignmentLayout) =>
+            (solverInput ? isSailingLayoutCompatibleWithInput(solverInput, solution) : false),
+        [solverInput],
+    );
+
+    const { activePlan: activePinnedPlan, clearPlan } = usePinnedSolverPlan<SailingAssignmentLayout>({
+        storagePrefix: PINNED_PLAN_STORAGE_PREFIX,
+        scopeKey: planScopeKey,
+        status,
+        result,
+        executionMode,
+        hasInput: solverInput !== null,
+        countMoves: countSailingMoves,
+        isCompatible: isSailingCompatible,
+        isValidSolution: isValidSailingLayout,
+    });
 
     const currentEvaluation = useMemo(
         () => (solverInput ? evaluateSailingMetrics(solverInput, solverInput.baselineLayout) : null),
         [solverInput],
     );
 
-    const recommendedLayout = activePinnedPlan ? activePinnedPlan.layout : null;
+    const recommendedLayout = activePinnedPlan ? activePinnedPlan.solution : null;
 
     const recommendedEvaluation = useMemo(
         () => (solverInput && recommendedLayout ? evaluateSailingMetrics(solverInput, recommendedLayout) : null),
@@ -977,7 +890,7 @@ export default function SailingOptimizer({
                                     <Button
                                         color="grey-1"
                                         label={<Text size="small">Clear</Text>}
-                                        onClick={() => clearPinnedPlanStorage(planScopeKey)}
+                                        onClick={clearPlan}
                                         data-optimizer-clear
                                     />
                                 )}
