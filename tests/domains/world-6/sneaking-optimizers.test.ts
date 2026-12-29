@@ -1,3 +1,6 @@
+import type { Player } from '../../../data/domain/player';
+import { Skilling } from '../../../data/domain/skilling';
+import { SkillsIndex } from '../../../data/domain/SkillsIndex';
 import type { Sneaking } from '../../../data/domain/world-6/sneaking';
 import {
     buildSneakingCostContext,
@@ -314,6 +317,15 @@ describe('W6 Sneaking Optimizers (Setup Solver + Jade Upgrades Efficiency)', () 
             // Door Damage / hr always produces a positive projected rate and ranks upgrades cleanly.
             expect(fullBundle.currentMetrics.projectedDoorDamagePerHour).toBeGreaterThan(0);
             expect(fullBundle.results.get('Door Damage / hr')!.pathUpgrades.length).toBeGreaterThan(0);
+
+            // Sneaking skill XP curve matches live saved ExpReq0_0[17] with zero drift.
+            const players = (gameData.get('players') as Player[] | undefined) ?? [];
+            for (const p of players) {
+                const skill = p.skills.get(SkillsIndex.Sneaking);
+                if (skill && skill.level > 0 && skill.xpReq > 0) {
+                    expectRelativeClose(Skilling.getXPReq(SkillsIndex.Sneaking, skill.level), skill.xpReq, 1e-9);
+                }
+            }
         });
     });
 });

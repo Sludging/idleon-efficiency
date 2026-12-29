@@ -7,6 +7,8 @@ import ShadowBox from "../../base/ShadowBox";
 import SmallButton from "../../base/SmallButton";
 import { ComponentAndLabel } from "../../base/TextAndLabel";
 import type { Player } from "../../../data/domain/player";
+import { Skilling } from "../../../data/domain/skilling";
+import { SkillsIndex } from "../../../data/domain/SkillsIndex";
 import type { Sneaking } from "../../../data/domain/world-6/sneaking";
 import {
     SNEAKING_SETUP_SOLVER_ID,
@@ -549,10 +551,61 @@ export function SneakingSetupOptimizer() {
                         );
                     }
                     if (objective === "max-exp") {
+                        const compute24hLevels = (evalToUse: typeof currentEvaluation) => {
+                            let totalLevels = 0;
+                            let fastestHours: number | null = null;
+                            let fastestTwinName: string | null = null;
+                            for (const row of evalToUse.perTwin) {
+                                const player = players.find((p) => p.playerID === row.twinIndex);
+                                const skill = player?.skills.get(SkillsIndex.Sneaking);
+                                if (!skill || row.xpPerHour <= 0) continue;
+                                totalLevels += Skilling.estimateSkillLevelUps(
+                                    SkillsIndex.Sneaking,
+                                    skill.level,
+                                    skill.currentXP,
+                                    row.xpPerHour * 24,
+                                );
+                                const xpToNext = Math.max(0, skill.xpReq - skill.currentXP);
+                                const hrs = xpToNext / row.xpPerHour;
+                                if (fastestHours === null || hrs < fastestHours) {
+                                    fastestHours = hrs;
+                                    fastestTwinName = player?.playerName ?? `Twin ${row.twinIndex + 1}`;
+                                }
+                            }
+                            return { totalLevels, fastestHours, fastestTwinName };
+                        };
+                        const curLv = compute24hLevels(currentEvaluation);
+                        const recLv = recommendedEvaluation ? compute24hLevels(recommendedEvaluation) : null;
                         return (
                             <Box pad={{ top: "xsmall" }} border={{ side: "top", color: "grey-1" }} direction="row" wrap style={{ columnGap: "24px", rowGap: "6px" }}>
                                 <Text size="xsmall" color="accent-2">
-                                    {`24h Sneaking EXP Gain: ${formatCompact(currentEvaluation.totalXpPerHour * 24)}`}
+                                    {`Est. Twin Level-Ups (24h): +${curLv.totalLevels}`}
+                                    {hasRecommendation && recLv && (
+                                        <>
+                                            {" → "}
+                                            <Text size="xsmall" weight="bold" color={recLv.totalLevels >= curLv.totalLevels ? "status-ok" : "status-warning"}>
+                                                {`+${recLv.totalLevels}`}
+                                            </Text>
+                                        </>
+                                    )}
+                                    {" across all Twins"}
+                                </Text>
+                                {(curLv.fastestHours !== null || recLv?.fastestHours !== null) && (
+                                    <Text size="xsmall" color="accent-2">
+                                        {`Fastest Next Level${(recLv?.fastestTwinName ?? curLv.fastestTwinName) ? ` (${recLv?.fastestTwinName ?? curLv.fastestTwinName})` : ""}: `}
+                                        {curLv.fastestHours !== null ? formatDurationHours(curLv.fastestHours) : "—"}
+                                        {hasRecommendation && recLv?.fastestHours !== null && recLv && (
+                                            <>
+                                                {" → "}
+                                                <Text size="xsmall" weight="bold" color="status-ok">
+                                                    {formatDurationHours(recLv.fastestHours!)}
+                                                </Text>
+                                            </>
+                                        )}
+                                    </Text>
+                                )}
+                                <Text size="xsmall" color="accent-2">
+                                    {`24h EXP: ${formatCompact(currentEvaluation.totalXpPerHour * 24)}`}
                                     {hasRecommendation && (
                                         <>
                                             {" → "}

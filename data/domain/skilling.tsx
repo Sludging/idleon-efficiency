@@ -1356,9 +1356,29 @@ export class Skilling extends Domain {
                 return (((10 + Math.pow(level, 2.81) + 4 * level) * Math.pow(1.003, level) - 6) / 2.35) * (1 + Math.pow(level, 1.72) / 300);
             case SkillsIndex.Worship:
                 return (15 + Math.pow(level, 1.3) + 6 * level) * Math.pow(1.17 - Math.min(0.07, (0.135 * level) / (level + 50)), level) - 26;
+            case SkillsIndex.Sneaking:
+                return (15 + Math.pow(level, 2) + 13 * level) * Math.pow(1.245 - Math.min(0.114, (0.135 * level) / (level + 50)), level) - 10;
             default:
                 return (15 + Math.pow(level, 2) + 15 * level) * Math.pow(1.225 - Math.min(0.18, (0.135 * level) / (level + 50)), level) - 30;
         }
+    }
+
+    /** Estimates how many whole levels a character gains in a skill from `xpGain` starting at `(level, currentXp)`. */
+    static estimateSkillLevelUps = (skill: SkillsIndex, level: number, currentXp: number, xpGain: number, maxLevels: number = 500): number => {
+        if (!Number.isFinite(xpGain) || xpGain <= 0) return 0;
+        let remaining = Math.max(0, currentXp) + xpGain;
+        let lv = Math.max(0, Math.floor(level));
+        let gained = 0;
+        while (gained < maxLevels) {
+            const req = Skilling.getXPReq(skill, lv);
+            if (!Number.isFinite(req) || req <= 0 || remaining < req) {
+                break;
+            }
+            remaining -= req;
+            lv += 1;
+            gained += 1;
+        }
+        return gained;
     }
 
     getAllSkillXP = (
